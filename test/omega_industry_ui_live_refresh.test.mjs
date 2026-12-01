@@ -109,7 +109,7 @@ test('Industry runtime updates do not route through navigation scheduling', () =
   const eventBinder = source.slice(source.indexOf('function bindIndustryRuntimeEvents'), source.indexOf('function render(root, options)'));
   assert.match(eventBinder, /eventName === 'OMEGA_SIMULATION_TURN_COMMITTED'[\s\S]*?updateFactoryInputCoverageSnapshotV1\(event\)/,
     'derived factory coverage is calculated only by the active Industry screen');
-  assert.doesNotMatch(source, /g\.addEventListener\\('OMEGA_SIMULATION_TURN_COMMITTED', updateFactoryInputCoverageSnapshotV1\)/,
+  assert.equal(source.includes("g.addEventListener('OMEGA_SIMULATION_TURN_COMMITTED', updateFactoryInputCoverageSnapshotV1)"), false,
     'the application must not keep an always-on Industry coverage listener');
   assert.equal(typeof h.api.scheduleRuntimeRefresh, 'function');
 });
