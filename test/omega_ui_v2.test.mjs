@@ -2182,8 +2182,11 @@ test('universal navigation and the isolated legacy-free shell are wired into the
   assert.ok(app.includes('function exitToMap('));
   assert.ok(app.includes('state.history.length = 0'));
   assert.ok(app.includes("root.addEventListener('keydown'"));
-  assert.ok(app.includes('root.contains(ownControl)'));
+  assert.ok(app.includes('root.contains(appNavigationControl)'));
+  assert.ok(app.includes("target.closest('[data-omega-v2-exit], [data-omega-v2-jump-ministry], [data-omega-v2-jump-route], [data-omega-v2-global-nav], [data-omega-v2-more-ministry], [data-omega-v2-back], [data-omega-v2-action=\"back-to-map\"]')"));
   assert.ok(app.includes('event.stopPropagation()'));
+  assert.equal(app.includes("target.closest('button,a[href],[role=\"button\"],summary')"), false,
+    'ordinary screen controls must not be swallowed by the app shell');
   assert.ok(html.includes('omega_ui_v2/ministry-visual-refresh.css'));
   assert.match(worker, /omega-offline-atlas-shell-v\d+/);
   assert.ok(worker.includes('"./omega_ui_v2/legacy-disconnect.css"'));

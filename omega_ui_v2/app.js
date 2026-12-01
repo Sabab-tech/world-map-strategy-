@@ -799,11 +799,11 @@
       root.addEventListener('click', function (event) {
         var target = event && event.target;
         if (!target || typeof target.closest !== 'function') return;
-        // Stop app-owned controls at the UI v2 boundary after screen-local handlers
-        // have run. This prevents document-level map and retired UI listeners from
-        // acting on the same tap and duplicating expensive state transitions.
-        var ownControl = target.closest('button,a[href],[role="button"],summary');
-        if (ownControl && root.contains(ownControl) && event && typeof event.stopPropagation === 'function') {
+        // Only consume navigation clicks that this host handles below. Other
+        // screen controls may rely on active document-level delegated handlers;
+        // swallowing every button here made those controls appear unresponsive.
+        var appNavigationControl = target.closest('[data-omega-v2-exit], [data-omega-v2-jump-ministry], [data-omega-v2-jump-route], [data-omega-v2-global-nav], [data-omega-v2-more-ministry], [data-omega-v2-back], [data-omega-v2-action="back-to-map"]');
+        if (appNavigationControl && root.contains(appNavigationControl) && event && typeof event.stopPropagation === 'function') {
           event.stopPropagation();
         }
         var exit = target.closest('[data-omega-v2-exit]');

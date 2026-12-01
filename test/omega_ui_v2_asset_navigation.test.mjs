@@ -268,3 +268,17 @@ test("UI v2 screen renderers are lazy-loaded and cached on first use with upgrad
   assert.ok(worker.includes("const response = await fetchAndCache(cache, url.href)"),
     "first-time route requests must be cached by the fetch handler");
 });
+
+test("UI v2 only stops bubbling for navigation controls owned by the app host", () => {
+  const app = read("omega_ui_v2/app.js");
+  const clickStart = app.indexOf("root.addEventListener('click'");
+  const changeStart = app.indexOf("root.addEventListener('change'", clickStart);
+  assert.ok(clickStart >= 0 && changeStart > clickStart, "the app host must have a delegated click handler");
+  const clickHandler = app.slice(clickStart, changeStart);
+  assert.match(clickHandler, /var appNavigationControl = target\.closest\('\[data-omega-v2-exit\]/,
+    "only controls handled as app navigation should be intercepted at the host boundary");
+  assert.match(clickHandler, /if \(appNavigationControl && root\.contains\(appNavigationControl\)/,
+    "the host must stop propagation only for its own navigation controls");
+  assert.doesNotMatch(clickHandler, /target\.closest\('button,a\[href\],\[role="button"\],summary'\)/,
+    "ordinary screen buttons and tabs must be allowed to reach document-level delegated actions");
+});
