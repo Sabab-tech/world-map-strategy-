@@ -1112,6 +1112,29 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
         lastError: result?.checkpoint?.lastError || null
       };
     });
+    const resourceState = state.resource?.BGD || {};
+    const resourcePeriodId = 'RESOURCE:' + encodeURIComponent(session.sessionId) + ':BGD:' +
+      (firstCommittedTurn + day - 1);
+    const periodLedger = (resourceState.mineProductionLedger || []).filter(row =>
+      row?.productionPeriodId === resourcePeriodId);
+    const periodReceipts = (resourceState.warehouse?.receipts || []).filter(row =>
+      row?.productionPeriodId === resourcePeriodId && row?.receivedFrom === 'MINE_EXTRACTION');
+    const resourcePeriodIntegrity = periodLedger.map(row => {
+      const batchId = String(row.batchId || '');
+      const matches = (resourceState.batches || []).filter(batch => String(batch?.batchId || '') === batchId);
+      const lot = resourceState.inventoryLots?.[batchId] || null;
+      return {
+        batchId,
+        ledgerQuantity: row.quantity,
+        receipt: periodReceipts.find(receipt => String(receipt?.batchId || '') === batchId) || null,
+        batchCount: matches.length,
+        batchPeriodId: matches[0]?.productionPeriodId || null,
+        batchQuantity: matches[0]?.quantity ?? matches[0]?.remainingQuantity ?? null,
+        lotPeriodId: lot?.productionPeriodId || null,
+        lotQuantity: lot?.quantity ?? lot?.remainingQuantity ?? null,
+        storedInWarehouse: (resourceState.warehouse?.storedBatchIds || []).map(String).includes(batchId)
+      };
+    });
     return {
       day,
       expectedTurn: firstCommittedTurn + day - 1,
@@ -1126,6 +1149,7 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
       participant: simulationDiagnostics.lastTurnParticipantResults,
       scheduler: schedulerDiagnostics.lastPlan,
       checkpoints,
+      resourcePeriodIntegrity,
       phaseTimings: simulationDiagnostics.lastTurnPhaseTimings,
       turnPerformance: simulationDiagnostics.lastTurnPerformance,
       finalizers: simulationDiagnostics.lastTurnFinalizerResults,
