@@ -834,6 +834,7 @@
       this.turnParticipants=new Map();
       this.turnParticipantSequence=0;
       this.lastTurnParticipantResults=[];
+      this.activeTurnParticipant=null;
       // Bounded, process-local diagnostics do not enter the durable simulation snapshot.
       this.participantTimings=new Map();
       this.phaseTimings=new Map();
@@ -885,6 +886,7 @@
       for(const entry of rows){
         if(this.turnParticipants.get(entry.id)!==entry)continue;
         const participantStartedAt=monotonicNow();
+        this.activeTurnParticipant={id:entry.id,turn,priority:entry.priority,startedAt:participantStartedAt};
         try{
           const value=await entry.handler.call(global,browserEvent,{
             turn,
@@ -928,6 +930,8 @@
           session.failedParticipant=entry.id;
           this.world.setSession(session);
           try{console.error('[OMEGA TURN PARTICIPANT]',failure);}catch(_){}
+        }finally{
+          this.activeTurnParticipant=null;
         }
         participantSliceCount+=1;
         if(participantSliceCount>=MAX_PARTICIPANTS_PER_SLICE){
@@ -1874,6 +1878,11 @@
         manualAdvanceInProgress:this.manualAdvanceInProgress,
         manualAdvanceProgress:clone(this.manualAdvanceProgress),
         lastStep:clone(this.lastStepSummary),
+        activeTurnParticipant:this.activeTurnParticipant?{
+          id:this.activeTurnParticipant.id,turn:this.activeTurnParticipant.turn,
+          priority:this.activeTurnParticipant.priority,
+          elapsedMs:Number(Math.max(0,monotonicNow()-this.activeTurnParticipant.startedAt).toFixed(2))
+        }:null,
         lastError:this.lastError,
         lastLoadIntegrity:this.lastLoadIntegrity,
         turnParticipantCount:this.turnParticipants.size,
