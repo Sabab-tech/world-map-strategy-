@@ -106,6 +106,32 @@ test('canonical simulation authority owns the clock and ordered turn pipeline',a
   assert.equal(sandbox.Omega.Simulation.diagnostics().authoritativeState.worldStateLinked,true);
 });
 
+
+test('diagnostics identify the awaited turn participant while its promise is pending',async()=>{
+  const {sandbox,state}=makeSandbox();
+  loadScript('omega_simulation_runtime.js',sandbox);
+  const sim=sandbox.Omega.Simulation;
+  sim.configure({state,worldEngine:{setAuthoritativeState(){},processSimulationTick(){return{advanced:true};}}});
+  sim.createSession({playerCountryId:'BANGLADESH'});
+  let release,notifyStarted;
+  const started=new Promise(resolve=>{notifyStarted=resolve;});
+  const gate=new Promise(resolve=>{release=resolve;});
+  sim.registerTurnParticipant('test.waiting-turn-participant',async()=>{
+    notifyStarted();await gate;return{status:'COMPLETED'};
+  },{priority:17});
+  const pending=sim.advance(1);
+  await started;
+  const active=sim.diagnostics().activeTurnParticipant;
+  assert.equal(active.id,'test.waiting-turn-participant');
+  assert.equal(active.turn,1);
+  assert.equal(active.priority,17);
+  assert.ok(active.elapsedMs>=0);
+  release();
+  const result=await pending;
+  assert.equal(result.turn,1);
+  assert.equal(sim.diagnostics().activeTurnParticipant,null);
+});
+
 test('real-time frame drops excess elapsed time instead of running a multi-turn catch-up burst',async()=>{
   const {sandbox,state,events}=makeSandbox();
   loadScript('omega_simulation_runtime.js',sandbox);
