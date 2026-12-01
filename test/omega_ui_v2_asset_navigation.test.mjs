@@ -273,13 +273,13 @@ test("UI v2 screen renderers are lazy-loaded and cached on first use with upgrad
 test("the UI button release bumps the offline shell so installed clients fetch the corrected app bundle", () => {
   const worker = read("omega-offline-map-sw.js");
   const html = read("index.html");
-  const cache = worker.match(/const CACHE_NAME = "omega-offline-atlas-shell-v(\\d+)"/);
+  const cache = worker.match(/const CACHE_NAME = "omega-offline-atlas-shell-v(\d+)"/);
   assert.ok(cache, "the active service worker must expose one versioned app-shell cache");
   assert.ok(Number(cache[1]) >= 164,
     "the release must create a new shell cache so clients do not keep the previous cached app.js");
   assert.ok(html.includes('<script src="omega_ui_v2/app.js" defer></script>'),
     "the corrected UI app must remain part of the production HTML shell");
-  assert.match(worker, /fetch\\(url, \\{ cache: "reload"/,
+  assert.ok(worker.includes('fetch(url, { cache: "reload"'),
     "a new service-worker install must fetch fresh app shell assets instead of copying stale JS");
 });
 
