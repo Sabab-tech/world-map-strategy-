@@ -1098,7 +1098,7 @@ assert.match(endowmentRuntimeSource,/warehouseId:batch\.warehouseId,turn:product
   'mine production ledger rows must preserve legacy turn fields and add period identity');
 assert.match(endowmentRuntimeSource,/const samePeriod=row=>row\?\.productionPeriodId/,
   'duplicate suppression must use period identity instead of treating every elapsed day as one current turn');
-assert.match(endowmentRuntimeSource,/extractCountry\(c,slice,\{productionPeriodTurn:t,productionPeriodId,extractionIndexCacheId\}\)/,
+assert.match(endowmentRuntimeSource,/extractCountry\(c,slice,\{productionPeriodTurn:t,productionPeriodId,extractionIndexCacheId,finalExtractionSlice\}\)/,
   'all slices in a country-day extraction must share one stable historical-index context');
 assert.match(endowmentRuntimeSource,/function createExtractionHistoryIndexCache/);
 assert.match(endowmentRuntimeSource,/function getExtractionHistoryIndexCache/);
