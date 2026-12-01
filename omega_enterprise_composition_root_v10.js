@@ -191,10 +191,14 @@
                 function scheduleEngineLoop(delayMs) {
                     if (isPaused || shutdownRequested || !simulationIsRunning() ||
                         loopInProgress || loopTimerId !== null) return;
+                    const simulation = window.Omega?.Simulation;
+                    const resolvedDelay = delayMs > 0 && simulation?.scheduler?.recommendedPollIntervalMs
+                        ? simulation.scheduler.recommendedPollIntervalMs(delayMs)
+                        : delayMs;
                     loopTimerId = window.setTimeout(() => {
                         loopTimerId = null;
                         engineLoop();
-                    }, Math.max(0, delayMs));
+                    }, Math.max(0, resolvedDelay));
                 }
 
                 async function engineLoop() {
@@ -215,15 +219,22 @@
                         if (simulation && typeof simulation.frame === "function") {
                             await simulation.frame(dt);
                             if (simulation.clock) {
-                                window.dispatchEvent(new CustomEvent("OMEGA_SIMULATION_CLOCK_TICK", {
-                                    detail: {
-                                        frameTick,
-                                        turn: simulation.clock.turn,
-                                        accumulatorMs: simulation.clock.accumulatorMs,
-                                        speed: simulation.clock.speed,
-                                        status: simulation.status
-                                    }
-                                }));
+                                const dispatchUiClockTick = () => {
+                                    window.dispatchEvent(new CustomEvent("OMEGA_SIMULATION_CLOCK_TICK", {
+                                        detail: {
+                                            frameTick,
+                                            turn: simulation.clock.turn,
+                                            accumulatorMs: simulation.clock.accumulatorMs,
+                                            speed: simulation.clock.speed,
+                                            status: simulation.status
+                                        }
+                                    }));
+                                };
+                                if (simulation.scheduler && typeof simulation.scheduler.scheduleUiRender === "function") {
+                                    simulation.scheduler.scheduleUiRender("engine-clock-tick", dispatchUiClockTick);
+                                } else {
+                                    dispatchUiClockTick();
+                                }
                             }
                         }
 
@@ -250,6 +261,7 @@
                 function cancelEngineTimer() {
                     if (loopTimerId !== null) window.clearTimeout(loopTimerId);
                     loopTimerId = null;
+                    window.Omega?.Simulation?.scheduler?.cancelUiRenders?.();
                 }
                 function resumeEngineTimer() {
                     if (document.hidden === true || shutdownRequested || !simulationIsRunning()) return;
@@ -270,6 +282,7 @@
                     if (isPaused) {
                         if (loopTimerId !== null) window.clearTimeout(loopTimerId);
                         loopTimerId = null;
+                        window.Omega?.Simulation?.scheduler?.cancelUiRenders?.();
                         window.__LOG_EVENT__("CORE_SLEEP");
                         return;
                     }
@@ -298,6 +311,7 @@
                     isPaused = true;
                     if (loopTimerId !== null) window.clearTimeout(loopTimerId);
                     loopTimerId = null;
+                    window.Omega?.Simulation?.scheduler?.cancelUiRenders?.();
                     window.__LOG_EVENT__("SYSTEM_SHUTDOWN_CLEANUP");
                     if (kernel && typeof kernel.stopOrchestratedPipeline === 'function') kernel.stopOrchestratedPipeline();
                     if (presentation && typeof presentation.destroy === 'function') presentation.destroy();

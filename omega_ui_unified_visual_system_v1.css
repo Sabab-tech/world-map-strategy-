@@ -778,16 +778,36 @@ td { color: var(--omega-ui-text); }
   color: var(--omega-atlas-copy);
   font-size: 11px !important;
   line-height: 1.25 !important;
+  font-variant-numeric: tabular-nums !important;
 }
 #ui-engine-root .res-val {
   color: var(--omega-atlas-white) !important;
   font-size: 11px !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
 }
 #ui-engine-root .metric-pill-btn,
 #ui-engine-root #top-bar-dropdown-trigger {
-  border-color: rgba(104, 201, 240, .46) !important;
-  background: linear-gradient(145deg, rgba(30, 81, 105, .62), rgba(12, 36, 54, .9)) !important;
-  box-shadow: 0 0 13px rgba(58, 174, 225, .10) !important;
+  cursor: pointer;
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(114, 183, 234, .42) !important;
+  background: linear-gradient(145deg, rgba(22, 56, 80, .86), rgba(11, 31, 48, .94)) !important;
+  color: #e6f4ff !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .24) !important;
+}
+#ui-engine-root #top-bar-dropdown-trigger {
+  margin-left: auto;
+  font-weight: 800 !important;
+}
+#ui-engine-root #metric-selector-pill .res-trend,
+#ui-engine-root #top-bar-dropdown-trigger .res-trend {
+  color: var(--omega-ui-gold) !important;
+  font-size: 10px !important;
 }
 
 /* Forms stay quiet until focused; focus is visible without a full-screen glow. */

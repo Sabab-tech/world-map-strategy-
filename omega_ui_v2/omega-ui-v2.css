@@ -51,16 +51,16 @@
 }
 .omega-v2-title { font-size: clamp(20px, 5vw, 28px); font-weight: 760; line-height: 1.18; margin: 4px 0; }
 .omega-v2-subtitle { color: var(--omega-v2-muted); font-size: 12px; margin: 4px 0 0; }
-.omega-v2-kpis { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 14px 0; }
+.omega-v2-kpis { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 14px 0; }
 .omega-v2-kpi {
-  background: var(--omega-v2-surface);
+  background: linear-gradient(160deg, var(--omega-v2-surface-raised), var(--omega-v2-surface));
   border: 1px solid var(--omega-v2-border);
   border-radius: 10px;
   min-width: 0;
-  padding: 10px;
+  padding: 11px 12px;
 }
-.omega-v2-kpi span { color: var(--omega-v2-muted); display: block; font-size: 11px; }
-.omega-v2-kpi strong { display: block; font-size: 18px; margin-top: 3px; overflow-wrap: anywhere; }
+.omega-v2-kpi span { color: var(--omega-v2-muted); display: block; font-size: 11px; letter-spacing: .01em; }
+.omega-v2-kpi strong { display: block; font-size: 18px; font-variant-numeric: tabular-nums; margin-top: 3px; overflow-wrap: anywhere; }
 .omega-v2-grid { display: grid; gap: var(--omega-v2-gap); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .omega-v2-card {
   background: linear-gradient(155deg, var(--omega-v2-surface-raised), var(--omega-v2-surface));

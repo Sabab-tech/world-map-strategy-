@@ -186,7 +186,11 @@
   global.OmegaMinisterStateRegistry=API;
   global.MinisterStateRegistry=API;
 
+  let consistencyTimer=null;
+  function scheduleConsistencyCheck(){if(consistencyTimer)return;consistencyTimer=setTimeout(()=>{consistencyTimer=null;if(global.document&&global.document.hidden===true)return;consistencyCheck();},1500);}
   try{if(global.OmegaMinisterRuntimeConfig)setConfig(global.OmegaMinisterRuntimeConfig);}catch(_){}
   load();bindExternalEvents();
-  setInterval(()=>{consistencyCheck();},5000);
+  if(typeof global.addEventListener==='function'){
+    for(const evt of ['OMEGA_MINISTER_CHANGED','MINISTER_TASK_FINISHED','OMEGA_SIMULATION_TURN_COMMITTED'])global.addEventListener(evt,scheduleConsistencyCheck);
+  }
 })(typeof window!=='undefined'?window:globalThis);

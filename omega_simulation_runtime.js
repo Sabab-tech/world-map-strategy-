@@ -801,6 +801,170 @@
     }
   }
 
+  class UnifiedGameClockScheduler{
+    constructor(sim,globalObj){
+      this.sim=sim;
+      this.global=globalObj||global;
+      this.uiSubscribers=new Map();
+      this.pendingUiTasks=new Map();
+      this.debounceTimers=new Map();
+      this.rafId=null;
+      this.rafKind=null;
+      this.metrics={
+        scheduledFlushes:0,
+        coalescedCount:0,
+        skippedHiddenCount:0,
+        frameCount:0,
+        lastFrameDurationMs:0,
+        maxFrameDurationMs:0,
+        stepsCommitted:0
+      };
+    }
+
+    isHidden(){
+      const doc=this.global.document;
+      if(!doc)return false;
+      return Boolean(doc.hidden||doc.visibilityState==='hidden');
+    }
+
+    recommendedPollIntervalMs(baseMs=500){
+      const fallback=Math.max(100,finite(baseMs,500));
+      if(this.isHidden())return Math.max(2500,fallback);
+      if(!this.sim||this.sim.status!=='RUNNING'||this.sim.clock?.paused||this.sim.manualAdvanceInProgress){
+        return Math.max(1000,fallback);
+      }
+      const speed=Math.max(0.25,finite(this.sim.clock?.speed,1));
+      if(speed>=4)return 180;
+      if(speed>=2)return 250;
+      return Math.max(250,Math.min(1000,fallback));
+    }
+
+    recordFrameExecution(durationMs,steps=0){
+      const elapsed=Math.max(0,finite(durationMs,0));
+      const committed=Math.max(0,finite(steps,0));
+      this.metrics.frameCount+=1;
+      this.metrics.lastFrameDurationMs=Number(elapsed.toFixed(2));
+      if(elapsed>this.metrics.maxFrameDurationMs){
+        this.metrics.maxFrameDurationMs=this.metrics.lastFrameDurationMs;
+      }
+      this.metrics.stepsCommitted+=committed;
+    }
+
+    subscribeUiRender(key,handler){
+      const id=String(key||'').trim();
+      if(!id||typeof handler!=='function')return()=>{};
+      this.uiSubscribers.set(id,handler);
+      return()=>{
+        if(this.uiSubscribers.get(id)===handler)this.uiSubscribers.delete(id);
+      };
+    }
+
+    scheduleUiRender(key,handler){
+      const id=String(key||'default').trim()||'default';
+      if(this.isHidden()){
+        this.metrics.skippedHiddenCount+=1;
+        return false;
+      }
+      if(this.pendingUiTasks.has(id)){
+        this.metrics.coalescedCount+=1;
+      }
+      if(typeof handler==='function')this.pendingUiTasks.set(id,handler);
+      else if(this.uiSubscribers.has(id))this.pendingUiTasks.set(id,this.uiSubscribers.get(id));
+      else return false;
+
+      if(this.rafId!==null)return true;
+
+      const flush=()=>{
+        this.rafId=null;
+        this.rafKind=null;
+        if(this.isHidden()){
+          this.metrics.skippedHiddenCount+=this.pendingUiTasks.size;
+          this.pendingUiTasks.clear();
+          return;
+        }
+        const entries=[...this.pendingUiTasks.entries()];
+        this.pendingUiTasks.clear();
+        if(!entries.length)return;
+        this.metrics.scheduledFlushes+=1;
+        for(const [,fn] of entries){
+          try{fn();}catch(_){}
+        }
+      };
+
+      if(typeof this.global.requestAnimationFrame==='function'){
+        this.rafKind='raf';
+        this.rafId=this.global.requestAnimationFrame(flush);
+      }else if(typeof this.global.setTimeout==='function'){
+        this.rafKind='timeout';
+        this.rafId=this.global.setTimeout(flush,16);
+      }else{
+        flush();
+      }
+      return true;
+    }
+
+    scheduleDebouncedUiRender(key,handler,delayMs=240){
+      const id=String(key||'debounced').trim()||'debounced';
+      if(typeof handler!=='function')return false;
+      if(this.isHidden()){
+        this.metrics.skippedHiddenCount+=1;
+        return false;
+      }
+      const existing=this.debounceTimers.get(id);
+      if(existing!==undefined){
+        this.metrics.coalescedCount+=1;
+        if(typeof this.global.clearTimeout==='function'){
+          try{this.global.clearTimeout(existing);}catch(_){}
+        }
+        this.debounceTimers.delete(id);
+      }
+      const wait=Math.max(16,finite(delayMs,240));
+      if(typeof this.global.setTimeout!=='function'){
+        return this.scheduleUiRender(id,handler);
+      }
+      const timer=this.global.setTimeout(()=>{
+        this.debounceTimers.delete(id);
+        this.scheduleUiRender(id,handler);
+      },wait);
+      this.debounceTimers.set(id,timer);
+      return true;
+    }
+
+    cancelUiRenders(){
+      if(this.rafId!==null){
+        try{
+          if(this.rafKind==='raf'&&typeof this.global.cancelAnimationFrame==='function')
+            this.global.cancelAnimationFrame(this.rafId);
+          else if(typeof this.global.clearTimeout==='function')
+            this.global.clearTimeout(this.rafId);
+        }catch(_){}
+        this.rafId=null;
+        this.rafKind=null;
+      }
+      this.pendingUiTasks.clear();
+      for(const timer of this.debounceTimers.values()){
+        if(typeof this.global.clearTimeout==='function'){
+          try{this.global.clearTimeout(timer);}catch(_){}
+        }
+      }
+      this.debounceTimers.clear();
+    }
+
+    diagnostics(){
+      return {
+        version:VERSION,
+        hidden:this.isHidden(),
+        paused:Boolean(!this.sim||this.sim.status!=='RUNNING'||this.sim.clock?.paused),
+        speed:finite(this.sim?.clock?.speed,0),
+        recommendedPollIntervalMs:this.recommendedPollIntervalMs(500),
+        pendingUiKeys:[...this.pendingUiTasks.keys()],
+        pendingDebounceKeys:[...this.debounceTimers.keys()],
+        subscriberCount:this.uiSubscribers.size,
+        ...this.metrics
+      };
+    }
+  }
+
   class SimulationCoordinator{
     constructor(options={}){
       this.version=VERSION;
@@ -847,6 +1011,7 @@
       this.turnFinalizerSequence=0;
       this.finalizerTimings=new Map();
       this.lastTurnFinalizerResults=[];
+      this.scheduler=new UnifiedGameClockScheduler(this,global);
       this.installDefaultHandlers();
     }
 
@@ -1365,6 +1530,7 @@
       this.clock.pause();
       // Time collected while a slow turn was active must not replay after resume.
       this.pendingRealDeltaMs=0;
+      this.scheduler?.cancelUiRenders?.();
       this.status='PAUSED';
       const session=this.world.state.simulation?.session||{};
       session.status='PAUSED';
@@ -1387,6 +1553,7 @@
 
     stopSession(){
       this.clock.stop();
+      this.scheduler?.cancelUiRenders?.();
       this.status='STOPPED';
       const session=this.world.state.simulation?.session||{};
       session.status='STOPPED';
@@ -1396,6 +1563,7 @@
     }
 
     async frame(realDeltaMs){
+      const frameStarted=typeof global.performance?.now==='function'?global.performance.now():Date.now();
       const delta=Math.max(0,finite(realDeltaMs,0));
       if(this.manualAdvanceInProgress)return {steps:0,turn:this.clock.turn,status:this.status,busy:true,reason:'MANUAL_ADVANCE_IN_PROGRESS'};
       if(this.frameInProgress){
@@ -1431,6 +1599,8 @@
           if(last&&last.skipped)break;
           completedSteps+=1;
         }
+        const frameEnded=typeof global.performance?.now==='function'?global.performance.now():Date.now();
+        this.scheduler?.recordFrameExecution?.(frameEnded-frameStarted,completedSteps);
         return {steps:completedSteps,scheduledSteps,turn:this.clock.turn,last,status:this.status};
       }finally{
         this.frameInProgress=false;
@@ -1903,7 +2073,8 @@
         },
         turnFinalizerCount:this.turnFinalizers.size,
         turnFinalizers:this.finalizerDiagnostics(),
-        lastTurnFinalizerResults:clone(this.lastTurnFinalizerResults)
+        lastTurnFinalizerResults:clone(this.lastTurnFinalizerResults),
+        scheduler:this.scheduler?.diagnostics?.()||null
       };
     }
   }
@@ -2147,6 +2318,8 @@
   global.Omega.GameSession=simulation;
   global.Omega.AuthoritativeWorldState=simulation.world;
   global.Omega.SimulationClock=SimulationClock;
+  global.Omega.GameClockScheduler=UnifiedGameClockScheduler;
+  global.Omega.UnifiedGameClockScheduler=UnifiedGameClockScheduler;
 
   // Legacy compatibility bridge: every window-level turn listener becomes an awaited
   // participant. New subsystems should use registerTurnParticipant/registerSubsystem.
