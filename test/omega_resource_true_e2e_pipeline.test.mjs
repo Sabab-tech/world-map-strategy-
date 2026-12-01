@@ -945,8 +945,32 @@ test('playable mine extraction feeds a commissioned private factory through prod
   console.log('OMEGA PLAYABLE RESOURCE PIPELINE + SAVE/LOAD PROOF PASSED');
 });
 
-test('committed game turns run the selected country mine and industrial pipeline once without wall-clock timers', async () => {
+test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day 1 through Day 8', async () => {
   const h = buildContext(), g = h.context, state = h.state;
+  const coreModules = [
+    'omega_simulation_runtime.js',
+    'omega_daily_workload_scheduler_v1.js'
+  ];
+  for (const file of coreModules) vm.runInContext(readText(file), g, { filename: file });
+  const simulation = g.Omega?.Simulation;
+  assert.ok(simulation?.advance && simulation?.registerTurnParticipant,
+    'the canonical Simulation Clock must be loaded before the resource runtime');
+  simulation.configure({
+    state,
+    interoperability: g.Omega.MinistryInteroperability,
+    worldEngine: {
+      setAuthoritativeState(root) { assert.strictEqual(root, state); },
+      processSimulationTick(_stepDurationMs, turn) { return { advanced: true, turn }; }
+    }
+  });
+  const session = simulation.createSession({
+    playerCountryId: 'BGD',
+    startTurn: 0,
+    sessionId: 'OMEGA-REAL-DAILY-WORKLOAD-E2E'
+  });
+  assert.equal(session.playerCountryId, 'BGD');
+  assert.equal(session.sessionId, 'OMEGA-REAL-DAILY-WORKLOAD-E2E');
+
   const modules = [
     'omega_resource_part04_identity_runtime.js',
     'omega_resource_part05_reserve_extraction_runtime.js',
@@ -984,25 +1008,83 @@ test('committed game turns run the selected country mine and industrial pipeline
     }
   };
   state.simulation.playerCountryId = 'BGD';
-  const firstCommittedTurn = Number(state.simulation.turn) || 1;
+  const firstCommittedTurn = simulation.clock.turn + 1;
   const routeLoad = await industry.loadSiteLogisticsRoutes('BGD');
   assert.equal(routeLoad.status, 'READY', JSON.stringify(routeLoad));
   const foreignBefore = JSON.stringify(state.resource.KWT || null);
-  const extractionCalls = [], industrialCalls = [];
+  const extractionCalls = [], industrialCalls = [], stageTrace = [], dayReports = [];
+  const stage = (name, work, metadata = {}) => {
+    const startedAt = Date.now();
+    const record = (result, error) => {
+      stageTrace.push({
+        stage: name,
+        turn: Number(state.simulation.turn) || 0,
+        durationMs: Math.max(0, Number((Date.now() - startedAt).toFixed(2))),
+        status: error ? 'FAILED' : (result?.status || (result?.ok === false ? 'FAILED' : 'COMPLETED')),
+        ...(result?.ok === true || result?.ok === false ? { reconciled: result.ok } : {}),
+        ...metadata,
+        ...(error ? { error: String(error?.message || error) } : {})
+      });
+    };
+    let value;
+    try {
+      value = work();
+    } catch (error) {
+      record(null, error);
+      throw error;
+    }
+    if (value && typeof value.then === 'function') {
+      return value.then(result => {
+        record(result, null);
+        return result;
+      }, error => {
+        record(null, error);
+        throw error;
+      });
+    }
+    record(value, null);
+    return value;
+  };
+
+  // Observe the existing authorities without mutating their frozen API objects.
+  const checkpointApi = g.Omega.EconomyPhaseCheckpoints;
+  const beginCheckpoint = checkpointApi.begin.bind(checkpointApi);
+  const commitCheckpoint = checkpointApi.commit.bind(checkpointApi);
+  g.Omega.EconomyPhaseCheckpoints = Object.assign({}, checkpointApi, {
+    begin(input) {
+      return stage('checkpoint.begin.' + input.domain,
+        () => beginCheckpoint(input), { periodTurn: input.targetTurn });
+    },
+    commit(input) {
+      return stage('checkpoint.commit.' + input.domain,
+        () => commitCheckpoint(input), {
+          periodTurn: input.processedThroughTurn,
+          reconciliationEvidenceId: input.reconciliation?.evidenceId || null
+        });
+    }
+  });
+
+  const initialize = endowment.initialize.bind(endowment);
   const startProduction = endowment.startCountryProduction.bind(endowment);
   const runCountryTurn = industry.runCountryTurn.bind(industry);
-  // Runtime APIs are intentionally frozen. Wrap the references in the test harness
-  // instead of mutating production API objects.
+  const reconcileProductionPeriod = industry.reconcileProductionPeriod.bind(industry);
   const observedEndowment = Object.assign({}, endowment, {
+    initialize: (...args) => stage('resource-initialization', () => initialize(...args)),
     startCountryProduction: async function (countryId, ...args) {
       extractionCalls.push({ countryId, turn: state.simulation.turn });
-      return startProduction(countryId, ...args);
+      return stage('mine-extraction-and-warehouse-reconciliation',
+        () => startProduction(countryId, ...args));
     }
   });
   const observedIndustry = Object.assign({}, industry, {
     runCountryTurn: async function (countryId, ...args) {
       industrialCalls.push({ countryId, turn: state.simulation.turn });
-      return runCountryTurn(countryId, ...args);
+      return stage('industrial-production', () => runCountryTurn(countryId, ...args));
+    },
+    reconcileProductionPeriod: function (countryId, periodTurn, periodId, result) {
+      return stage('industrial-warehouse-reconciliation',
+        () => reconcileProductionPeriod(countryId, periodTurn, periodId, result),
+        { periodTurn });
     }
   });
   g.OmegaResourceEndowmentRuntime = observedEndowment;
@@ -1010,28 +1092,119 @@ test('committed game turns run the selected country mine and industrial pipeline
   g.OmegaResourceIndustrialNetwork = observedIndustry;
   g.Omega.ResourceIndustrialNetwork = observedIndustry;
 
-  const firstCommit = h.events.dispatchAndWait(new CustomEventMock('OMEGA_SIMULATION_TURN_COMMITTED'));
-  const firstTurnPromise = economy.runTurn();
-  await firstCommit;
-  await firstTurnPromise;
-  const repeatedSameTurn = economy.runTurn();
-  assert.strictEqual(repeatedSameTurn, firstTurnPromise,
-    'a second resource run in the same committed turn reuses the same in-flight/completed task');
-  await repeatedSameTurn;
-  assert.deepEqual(extractionCalls, [{ countryId: 'BGD', turn: firstCommittedTurn }]);
-  assert.deepEqual(industrialCalls, [{ countryId: 'BGD', turn: firstCommittedTurn }]);
+  assert.ok(simulation.diagnostics().turnParticipants.some(row =>
+    row.id === 'omega.resource-economy.player-country'),
+    'the real economy participant must be registered with the canonical Simulation Clock');
 
-  advanceOneGameTurn(state);
-  await h.events.dispatchAndWait(new CustomEventMock('OMEGA_SIMULATION_TURN_COMMITTED'));
-  await economy.runTurn();
-  assert.deepEqual(extractionCalls.map(row => row.turn), [firstCommittedTurn, firstCommittedTurn + 1],
-    'mine extraction advances once on each committed game turn, not from a wall-clock timer');
-  assert.deepEqual(industrialCalls.map(row => row.turn), [firstCommittedTurn, firstCommittedTurn + 1],
-    'mine-haul arrivals and factory input transfers advance once on each committed game turn');
+  function dailyDiagnostics(day, advanceResult) {
+    const simulationDiagnostics = simulation.diagnostics();
+    const schedulerDiagnostics = g.Omega.DailyWorkloadScheduler.diagnostics();
+    const checkpoints = ['resources', 'industrial'].map(domain => {
+      const result = g.Omega.EconomyPhaseCheckpoints.get({
+        domain, countryId: 'BGD', sessionId: session.sessionId
+      });
+      return {
+        domain,
+        status: result?.status || 'MISSING',
+        lastProcessedTurn: Number(result?.checkpoint?.lastProcessedTurn || 0),
+        checkpointStatus: result?.checkpoint?.status || null,
+        activeExecution: result?.checkpoint?.activeExecution || null,
+        lastError: result?.checkpoint?.lastError || null
+      };
+    });
+    return {
+      day,
+      expectedTurn: firstCommittedTurn + day - 1,
+      actualTurn: simulation.clock.turn,
+      advance: {
+        status: advanceResult?.status,
+        steps: advanceResult?.steps,
+        reason: advanceResult?.reason || null
+      },
+      session: simulationDiagnostics.session,
+      lastError: simulationDiagnostics.lastError,
+      participant: simulationDiagnostics.lastTurnParticipantResults,
+      scheduler: schedulerDiagnostics.lastPlan,
+      checkpoints,
+      phaseTimings: simulationDiagnostics.lastTurnPhaseTimings,
+      turnPerformance: simulationDiagnostics.lastTurnPerformance,
+      finalizers: simulationDiagnostics.lastTurnFinalizerResults,
+      stageTrace: stageTrace.slice(-24)
+    };
+  }
+
+  // Use the actual clock one committed day at a time. This deliberately exercises
+  // the same awaited participant and persisted checkpoint path as the browser game.
+  for (let day = 1; day <= 8; day += 1) {
+    const startedAt = Date.now();
+    const advanced = await simulation.advance(1, { yieldEvery: 1 });
+    const report = dailyDiagnostics(day, advanced);
+    assert.equal(advanced.steps, 1,
+      'the canonical clock must finish game day ' + day + ': ' + JSON.stringify(report));
+    assert.equal(advanced.turn, firstCommittedTurn + day - 1,
+      'the authoritative clock must advance exactly once on day ' + day + ': ' + JSON.stringify(report));
+    assert.notEqual(simulation.diagnostics().status, 'ERROR',
+      'the Simulation Clock must not enter ERROR on day ' + day + ': ' + JSON.stringify(report));
+
+    const playerParticipant = report.participant.find(row =>
+      row.id === 'omega.resource-economy.player-country');
+    assert.ok(playerParticipant && playerParticipant.status === 'COMPLETED',
+      'the selected-country economy participant must complete on day ' + day + ': ' + JSON.stringify(report));
+
+    assert.equal(report.scheduler?.status, 'COMPLETED',
+      'the real Daily Workload Scheduler must complete day ' + day + ': ' + JSON.stringify(report));
+    assert.equal(report.scheduler?.targetTurn, report.expectedTurn);
+    for (const domain of ['resources', 'industrial']) {
+      const result = (report.scheduler.results || []).find(row =>
+        row.id === domain && row.periodTurn === report.expectedTurn);
+      assert.ok(result && result.status === 'COMPLETED',
+        domain + ' period must reconcile on day ' + day + ': ' + JSON.stringify(report));
+      const checkpoint = report.checkpoints.find(row => row.domain === domain);
+      assert.equal(checkpoint.status, 'OK');
+      assert.equal(checkpoint.lastProcessedTurn, report.expectedTurn,
+        domain + ' checkpoint must commit the exact current turn on day ' + day + ': ' + JSON.stringify(report));
+      assert.equal(checkpoint.activeExecution, null,
+        domain + ' must not leave an active execution after day ' + day + ': ' + JSON.stringify(report));
+    }
+
+    const publish = advanced.last?.phases?.PUBLISH;
+    assert.ok(publish?.participants?.some(row =>
+      row.id === 'omega.resource-economy.player-country' && row.status === 'COMPLETED'),
+      'the PUBLISH phase must await and record the player economy participant on day ' + day);
+    const phaseRows = report.phaseTimings || {};
+    for (const phase of ['SIMULATE', 'COMMIT', 'PUBLISH', 'CHECKPOINT', 'FINALIZE', 'TOTAL']) {
+      assert.ok(Number.isFinite(Number(phaseRows[phase]?.durationMs)),
+        'the real Simulation Clock must record ' + phase + ' duration on day ' + day + ': ' + JSON.stringify(report));
+    }
+    const dayDurationMs = Math.max(0, Date.now() - startedAt);
+    dayReports.push({
+      turn: report.expectedTurn,
+      durationMs: dayDurationMs,
+      schedulerDurationMs: Number(report.scheduler.elapsedMs) || 0,
+      domains: (report.scheduler.results || []).map(row => ({
+        id: row.id, durationMs: row.durationMs,
+        mainThreadBlockingMs: row.mainThreadBlockingMs ?? null,
+        longTaskCount: row.longTaskCount ?? null
+      })),
+      participantDurationMs: Number(playerParticipant.durationMs) || 0,
+      participantMainThreadBlockingMs: playerParticipant.mainThreadBlockingMs ?? null,
+      phases: Object.fromEntries(['SIMULATE', 'COMMIT', 'PUBLISH', 'CHECKPOINT', 'FINALIZE', 'TOTAL']
+        .map(name => [name, Number(phaseRows[name].durationMs) || 0]))
+    });
+  }
+
+  assert.deepEqual(extractionCalls.map(row => row.turn),
+    Array.from({ length: 8 }, (_, index) => firstCommittedTurn + index),
+    'mine extraction must execute exactly once on each of the eight committed days');
+  assert.deepEqual(industrialCalls.map(row => row.turn),
+    Array.from({ length: 8 }, (_, index) => firstCommittedTurn + index),
+    'industrial production must execute exactly once on each of the eight committed days');
   assert.ok(extractionCalls.every(row => row.countryId === 'BGD'));
   assert.ok(industrialCalls.every(row => row.countryId === 'BGD'));
   assert.equal(JSON.stringify(state.resource.KWT || null), foreignBefore,
-    'other countries are not hydrated or mutated by the selected-country turn runner');
+    'other countries are not hydrated or mutated by the selected-country daily runner');
+  assert.equal(dayReports.length, 8);
+  console.log('OMEGA REAL SIMULATION CLOCK + DAILY WORKLOAD DAY 1-8: PASS ' + JSON.stringify(dayReports));
 });
 
 test('player-country turn batches finished-goods and owner publications into one economy and market publish', async () => {
