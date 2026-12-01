@@ -179,9 +179,11 @@ assert.ok(extractionHandlerSource.includes("ctx.stateTransaction.set(path+'.'+(b
   'new history rows must be appended through per-row StateTransaction child paths');
 assert.doesNotMatch(extractionHandlerSource,/extractionHistoryIndex\.(?:mineProductionLedger|batches|extractionLedger)\.slice\(\)/,
   'a slice must not clone the full retained history arrays');
+assert.doesNotMatch(endowmentRuntimeSource,/while\(cache\.(?:mineProductionLedger|batches|extractionLedger)\.length>/,
+  'the transient country-day index must retain appended rows until its final transaction is committed');
 assert.match(extractionHandlerSource,/finalExtractionSlice&&base\.length\+additions\.length>maxRows/,
   'retention caps must be enforced by a single end-of-day compaction when exceeded');
-assert.match(extractionHandlerSource,/const finalExtractionSlice=offset\+sliceSize>=candidates\.length/);
+assert.match(endowmentRuntimeSource,/const finalExtractionSlice=offset\+sliceSize>=candidates\.length/);
 assert.match(extractionHandlerSource,/const mineOutputWrites=new Map\(\)/,
   'mine-output updates must be staged as a small set of changed records rather than by copying the full history map');
 assert.match(extractionHandlerSource,/const touchedMinePathStageOffsets=new Map\(\)/,
