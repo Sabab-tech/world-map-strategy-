@@ -150,9 +150,81 @@
   // expensive historical identity indexes for that whole extraction window,
   // then increment them only after each slice has committed successfully.
   const extractionHistoryIndexCaches=new Map();
+  const mineProductionLedgerPeriodIndexCache=new WeakMap();
+  const batchIdentityIndexCache=new WeakMap();
+  const extractionRecordIdentityIndexCache=new WeakMap();
   let extractionHistoryIndexCacheSequence=0,extractionHistoryIndexCacheBuildCount=0;
   let extractionHistoryIndexCacheHitCount=0,extractionHistoryIndexRowsIndexed=0;
   let extractionHistoryIndexRowsReused=0;
+  function mineProductionRowPeriodId(row){
+    if(row?.productionPeriodId)return String(row.productionPeriodId);
+    const rowTurn=n(row?.turn??row?.simulationTurn);
+    return rowTurn===null?'':'GAME_DAY_'+rowTurn;
+  }
+  function getMineProductionPeriodIndex(rows,periodId){
+    const source=Array.isArray(rows)?rows:[];
+    let index=mineProductionLedgerPeriodIndexCache.get(source);
+    if(!index){
+      index=new Map();
+      for(const row of source){
+        const key=mineProductionRowPeriodId(row);
+        if(!key)continue;
+        let period=index.get(key);
+        if(!period){
+          period={positiveRows:[],rowKeys:new Set(),
+            firstPositiveProductionByOccurrence:new Map(),committedProductionByOccurrence:new Map()};
+          index.set(key,period);
+        }
+        const quantity=n(row?.quantity)||0;
+        if(quantity<=0)continue;
+        const occurrenceKey=String(row?.occurrenceKey||row?.mineId||'').trim();
+        if(!occurrenceKey)continue;
+        period.positiveRows.push(row);
+        period.rowKeys.add(occurrenceKey);
+        if(!period.firstPositiveProductionByOccurrence.has(occurrenceKey))
+          period.firstPositiveProductionByOccurrence.set(occurrenceKey,row);
+        if(String(row?.batchId||'').trim()&&!period.committedProductionByOccurrence.has(occurrenceKey))
+          period.committedProductionByOccurrence.set(occurrenceKey,row);
+      }
+      mineProductionLedgerPeriodIndexCache.set(source,index);
+      extractionHistoryIndexRowsIndexed+=source.length;
+    }
+    let period=index.get(String(periodId||''));
+    if(!period){
+      period={positiveRows:[],rowKeys:new Set(),
+        firstPositiveProductionByOccurrence:new Map(),committedProductionByOccurrence:new Map()};
+      index.set(String(periodId||''),period);
+    }
+    return period;
+  }
+  function getBatchIdentityIndex(rows){
+    const source=Array.isArray(rows)?rows:[];
+    let index=batchIdentityIndexCache.get(source);
+    if(!index){
+      index=new Map();
+      for(const batch of source){
+        const batchId=String(batch?.batchId||'');
+        if(batchId&&!index.has(batchId))index.set(batchId,batch);
+      }
+      batchIdentityIndexCache.set(source,index);
+      extractionHistoryIndexRowsIndexed+=source.length;
+    }
+    return index;
+  }
+  function getExtractionRecordIdentityIndex(rows){
+    const source=Array.isArray(rows)?rows:[];
+    let index=extractionRecordIdentityIndexCache.get(source);
+    if(!index){
+      index=new Map();
+      for(const row of source){
+        const key=String(row?.extractionId||'')+'\\u0000'+String(row?.occurrenceKey||'');
+        if(!index.has(key))index.set(key,row);
+      }
+      extractionRecordIdentityIndexCache.set(source,index);
+      extractionHistoryIndexRowsIndexed+=source.length;
+    }
+    return index;
+  }
   function requestedSiteReferenceRows(rows,requestedKeys){
     if(!Array.isArray(rows)||!requestedKeys?.size)return[];
     let index=siteReferenceRowIndexCache.get(rows);
@@ -1862,32 +1934,18 @@ function batchFromExtraction(x,record){
     const mineProductionLedger=Array.isArray(resourceState?.mineProductionLedger)?resourceState.mineProductionLedger:[];
     const batches=Array.isArray(resourceState?.batches)?resourceState.batches:[];
     const extractionLedger=Array.isArray(resourceState?.extractionLedger)?resourceState.extractionLedger:[];
-    const firstPositiveProductionByOccurrence=new Map(),committedProductionByOccurrence=new Map();
-    for(const row of mineProductionLedger){
-      const key=String(row?.occurrenceKey||row?.mineId||'').trim();
-      if(!key||(row?.productionPeriodId?String(row.productionPeriodId)!==periodId:
-        (periodId!=='GAME_DAY_'+periodTurn||n(row?.turn??row?.simulationTurn)!==periodTurn))||(n(row?.quantity)||0)<=0)continue;
-      if(!firstPositiveProductionByOccurrence.has(key))firstPositiveProductionByOccurrence.set(key,row);
-      if(String(row?.batchId||'').trim()&&!committedProductionByOccurrence.has(key))
-        committedProductionByOccurrence.set(key,row);
-    }
-    const existingBatchById=new Map();
-    for(const batch of batches){
-      const batchId=String(batch?.batchId||'');
-      if(!existingBatchById.has(batchId))existingBatchById.set(batchId,batch);
-    }
-    const extractionRecordByIdAndOccurrence=new Map();
-    for(const row of extractionLedger){
-      const key=String(row?.extractionId||'')+'\\u0000'+String(row?.occurrenceKey||'');
-      if(!extractionRecordByIdAndOccurrence.has(key))extractionRecordByIdAndOccurrence.set(key,row);
-    }
-    // Shallow array snapshots are safe: the handler only appends new immutable
-    // ledger/batch rows and commits fresh capped arrays through StateTransaction.
+    const mineProductionPeriodIndex=getMineProductionPeriodIndex(mineProductionLedger,periodId);
+    const existingBatchById=getBatchIdentityIndex(batches);
+    const extractionRecordByIdAndOccurrence=getExtractionRecordIdentityIndex(extractionLedger);
+    // These are the live country arrays. Numeric child-path writes append in place;
+    // retention compaction replaces an array only on the final slice, after which
+    // this transient context is immediately released.
     extractionHistoryIndexCaches.set(cacheId,{countryId:c,productionPeriodId:periodId,productionPeriodTurn:periodTurn,
-      mineProductionLedger:mineProductionLedger.slice(),batches:batches.slice(),extractionLedger:extractionLedger.slice(),
-      firstPositiveProductionByOccurrence,committedProductionByOccurrence,existingBatchById,extractionRecordByIdAndOccurrence});
+      mineProductionLedger,batches,extractionLedger,mineProductionPeriodIndex,
+      firstPositiveProductionByOccurrence:mineProductionPeriodIndex.firstPositiveProductionByOccurrence,
+      committedProductionByOccurrence:mineProductionPeriodIndex.committedProductionByOccurrence,
+      existingBatchById,extractionRecordByIdAndOccurrence});
     extractionHistoryIndexCacheBuildCount++;
-    extractionHistoryIndexRowsIndexed+=mineProductionLedger.length+batches.length+extractionLedger.length;
     while(extractionHistoryIndexCaches.size>8)
       extractionHistoryIndexCaches.delete(extractionHistoryIndexCaches.keys().next().value);
     return cacheId;
@@ -1927,20 +1985,17 @@ function batchFromExtraction(x,record){
         if(!cache.firstPositiveProductionByOccurrence.has(occurrenceKey))
           cache.firstPositiveProductionByOccurrence.set(occurrenceKey,ledgerRow);
         if(batchId)cache.committedProductionByOccurrence.set(occurrenceKey,ledgerRow);
-        cache.mineProductionLedger.push(ledgerRow);
-        while(cache.mineProductionLedger.length>MAX_MINE_HISTORY)cache.mineProductionLedger.shift();
+        if(!cache.mineProductionPeriodIndex.rowKeys.has(occurrenceKey)){
+          cache.mineProductionPeriodIndex.rowKeys.add(occurrenceKey);
+          cache.mineProductionPeriodIndex.positiveRows.push(ledgerRow);
+        }
       }
-      if(batchId&&batch&&!cache.existingBatchById.has(batchId)){
+      // The committed StateTransaction already appended these rows to the live
+      // arrays. Update only the identity indexes; pushing here would duplicate data.
+      if(batchId&&batch&&!cache.existingBatchById.has(batchId))
         cache.existingBatchById.set(batchId,batch);
-        cache.batches.push(batch);
-        while(cache.batches.length>MAX_LEDGER)cache.batches.shift();
-      }
-      if(extractionId&&!cache.extractionRecordByIdAndOccurrence.has(extractionRecordKey)){
-        const extractionRecord={...record,producedBatch:batch};
-        cache.extractionRecordByIdAndOccurrence.set(extractionRecordKey,extractionRecord);
-        cache.extractionLedger.push(extractionRecord);
-        while(cache.extractionLedger.length>MAX_LEDGER)cache.extractionLedger.shift();
-      }
+      if(extractionId&&!cache.extractionRecordByIdAndOccurrence.has(extractionRecordKey))
+        cache.extractionRecordByIdAndOccurrence.set(extractionRecordKey,{...record,producedBatch:batch});
       extractionHistoryIndexRowsReused++;
     }
   }
@@ -1966,12 +2021,14 @@ function batchFromExtraction(x,record){
     }
     const inventory=ctx.stateTransaction.get('resource.inventory')||{};
     const reserves=ctx.stateTransaction.get('resource.reserves')||{};
-    const extractionLedgerSnapshot=extractionHistoryIndex?extractionHistoryIndex.extractionLedger.slice():ctx.stateTransaction.get('resource.extractionLedger');
+    // Multi-slice runs keep their opening histories in the country-day index.
+    // Each transaction carries only rows newly produced by its current slice.
+    const extractionLedgerSnapshot=extractionHistoryIndex?[]:ctx.stateTransaction.get('resource.extractionLedger');
     const ledger=Array.isArray(extractionLedgerSnapshot)?extractionLedgerSnapshot:[];
-    const mineProductionLedgerSnapshot=extractionHistoryIndex?extractionHistoryIndex.mineProductionLedger.slice():ctx.stateTransaction.get('resource.mineProductionLedger');
+    const mineProductionLedgerSnapshot=extractionHistoryIndex?[]:ctx.stateTransaction.get('resource.mineProductionLedger');
     const mineProductionLedger=Array.isArray(mineProductionLedgerSnapshot)?mineProductionLedgerSnapshot:[];
     const mineOutputTotals=ctx.stateTransaction.get('resource.mineOutputTotals')||{};
-    const existingBatchesSnapshot=extractionHistoryIndex?extractionHistoryIndex.batches.slice():ctx.stateTransaction.get('resource.batches');
+    const existingBatchesSnapshot=extractionHistoryIndex?[]:ctx.stateTransaction.get('resource.batches');
     const existingBatches=Array.isArray(existingBatchesSnapshot)?existingBatchesSnapshot:[];
     // Read the large keyed maps without cloning them. Each extraction transaction
     // stages only the entries it actually changes, avoiding a full historical-map
@@ -2073,7 +2130,8 @@ function batchFromExtraction(x,record){
     // Standalone/manual extraction retains the authoritative one-pass fallback.
     let firstPositiveProductionByOccurrence=extractionHistoryIndex?.firstPositiveProductionByOccurrence;
     let committedProductionByOccurrence=extractionHistoryIndex?.committedProductionByOccurrence;
-    let existingBatchById=extractionHistoryIndex?new Map(extractionHistoryIndex.existingBatchById):null;
+    let existingBatchById=extractionHistoryIndex?extractionHistoryIndex.existingBatchById:null;
+    const sliceBatchById=new Map();
     let extractionRecordByIdAndOccurrence=extractionHistoryIndex?.extractionRecordByIdAndOccurrence;
     const extractionTurn=productionPeriodTurn;
     if(!extractionHistoryIndex){
@@ -2374,7 +2432,7 @@ function batchFromExtraction(x,record){
       if(batchCheck&&!batchCheck.ok)throw new Error(batchCheck.reason||'RESOURCE_COUNTRY_BOUNDARY_VIOLATION');
       if(!batch.batchId||batch.quantity<=0)throw new Error('EXTRACTION_BATCH_CREATION_FAILED');
       const batchIdentity=String(batch.batchId);
-      const conflictingBatch=existingBatchById.get(batchIdentity);
+      const conflictingBatch=sliceBatchById.get(batchIdentity)||existingBatchById.get(batchIdentity);
       if(conflictingBatch||Object.prototype.hasOwnProperty.call(existingInventoryLots,batch.batchId)||inventoryLotWrites.has(String(batch.batchId))){
         const reason='EXTRACTION_BATCH_ID_COLLISION';
         blocked.push({occurrenceKey:x.occurrenceKey,resourceId:resource,reason,batchId:batch.batchId});
@@ -2387,7 +2445,8 @@ function batchFromExtraction(x,record){
       reserves[resource]=n(result.reserveAfter.residualQuantity)||0;
       current[x.occurrenceKey]=clone(result.reserveAfter.toJSON?.()||result.reserveAfter);
       existingBatches.push(batch);
-      existingBatchById.set(batchIdentity,batch);
+      sliceBatchById.set(batchIdentity,batch);
+      if(!extractionHistoryIndex)existingBatchById.set(batchIdentity,batch);
       if(typeof strategicPolicy?.recordExtractionImpactTx==='function'){
         const environmentalResult=strategicPolicy.recordExtractionImpactTx(ctx,{transactionId:batch.batchId,siteId:policySiteId||x.occurrenceKey,resourceId:resource,quantity:q,unit:batch.unit,batchId:batch.batchId,extractionId:record.extractionId});
         if(environmentalResult?.accepted===false&&environmentalResult.reason!=='ENVIRONMENTAL_RULES_UNAVAILABLE'){
@@ -2517,12 +2576,40 @@ function batchFromExtraction(x,record){
     }
     const warehouseCheck=boundary()?.validateWarehouse?.(warehouse,c);
     if(warehouseCheck&&!warehouseCheck.ok)return{accepted:false,countryId:c,extracted:0,blocked:[warehouseCheck],records:[]};
+    const finalExtractionSlice=cmd?.payload?.finalExtractionSlice===true;
+    const stageExtractionHistoryRows=(path,baseRows,appendedRows,maxRows)=>{
+      const base=Array.isArray(baseRows)?baseRows:[];
+      const additions=Array.isArray(appendedRows)?appendedRows:[];
+      const live=readOnlyStatePath(path);
+      if(Array.isArray(live)&&live.length===base.length){
+        if(finalExtractionSlice&&base.length+additions.length>maxRows){
+          // Compact once at day end, using committed rows to preserve full provenance.
+          const currentRows=ctx.stateTransaction.get(path);
+          ctx.stateTransaction.set(path,(Array.isArray(currentRows)?currentRows:[]).concat(additions).slice(-maxRows));
+          return;
+        }
+        // Child-path writes clone only the newly-created records.
+        for(let index=0;index<additions.length;index++)
+          ctx.stateTransaction.set(path+'.'+(base.length+index),additions[index]);
+        return;
+      }
+      // Compatibility fallback when the state changed outside this day-slice chain.
+      const currentRows=ctx.stateTransaction.get(path);
+      const merged=(Array.isArray(currentRows)?currentRows:[]).concat(additions);
+      if(merged.length||base.length)ctx.stateTransaction.set(path,merged.slice(-maxRows));
+    };
     ctx.stateTransaction.set('resource.mineStates',current);
     ctx.stateTransaction.set('resource.mineSiteControllers',mineSiteControllers);
     writeKeyedResourceRows('resource.mineOutputs',existingMineOutputs,mineOutputWrites);
     ctx.stateTransaction.set('resource.mineOutputTotals',mineOutputTotals);
-    ctx.stateTransaction.set('resource.mineProductionLedger',mineProductionLedger.slice(-MAX_MINE_HISTORY));
-    ctx.stateTransaction.set('resource.batches',existingBatches.slice(-MAX_LEDGER));
+    if(extractionHistoryIndex){
+      stageExtractionHistoryRows('resource.mineProductionLedger',extractionHistoryIndex.mineProductionLedger,mineProductionLedger,MAX_MINE_HISTORY);
+      stageExtractionHistoryRows('resource.batches',extractionHistoryIndex.batches,existingBatches,MAX_LEDGER);
+      stageExtractionHistoryRows('resource.extractionLedger',extractionHistoryIndex.extractionLedger,ledger,MAX_LEDGER);
+    }else{
+      ctx.stateTransaction.set('resource.mineProductionLedger',mineProductionLedger.slice(-MAX_MINE_HISTORY));
+      ctx.stateTransaction.set('resource.batches',existingBatches.slice(-MAX_LEDGER));
+    }
     writeKeyedResourceRows('resource.inventoryLots',existingInventoryLots,inventoryLotWrites);
     writeKeyedResourceRows('resource.minePaths',existingMinePaths,minePathWrites);
     ctx.stateTransaction.set('resource.warehouse',warehouse);
@@ -2536,7 +2623,8 @@ function batchFromExtraction(x,record){
     ctx.stateTransaction.set('resource.strategicReserve',strategicReserve);
     const tradeAvailability=computeTradeAvailability(inventory,strategicReserve.availableByResource);
     ctx.stateTransaction.set('resource.tradeAvailability',tradeAvailability);
-    ctx.stateTransaction.set('resource.extractionLedger',ledger.slice(-MAX_LEDGER));
+    if(!extractionHistoryIndex)
+      ctx.stateTransaction.set('resource.extractionLedger',ledger.slice(-MAX_LEDGER));
     for(const x of blocked)emit('OMEGA_RESOURCE_EXTRACTION_BLOCKED',c,{...x,simulationTurn:productionPeriodTurn},cmd.commandId);
     return{accepted:true,countryId:c,extracted:extracted.length,replayed:replayedRecords.length,
       blocked:blocked.length,records:[...extracted,...replayedRecords]};
@@ -2574,6 +2662,7 @@ function batchFromExtraction(x,record){
       productionPeriodTurn:periodTurn===null?undefined:periodTurn,
       productionPeriodId:periodId||undefined,
       extractionIndexCacheId:options?.extractionIndexCacheId||undefined,
+      finalExtractionSlice:options?.finalExtractionSlice===true,
       correlationId:'RESOURCE-EXTRACT-MANUAL-'+(periodId||periodTurn||turn())+'-'+canonical(c)};
     const strategicPolicy=g.Omega?.ResourceStrategicPolicyRuntime||g.OmegaResourceStrategicPolicyRuntime;
     if(strategicPolicy?.loadRules){const ready=await strategicPolicy.loadRules();if(ready?.status!=='READY')return{status:'BLOCKED',reason:'STRATEGIC_RESOURCE_POLICY_RULES_NOT_READY',detail:ready};}
@@ -2616,8 +2705,9 @@ function batchFromExtraction(x,record){
     const states=bucket.mineStates&&typeof bucket.mineStates==='object'?bucket.mineStates:{};
     const attempted=new Set(),retryableBlocked=new Set(),successfulOccurrences=new Set();
     const currentLedger=Array.isArray(bucket.mineProductionLedger)?bucket.mineProductionLedger:[];
-    for(const row of currentLedger){
-      if(!samePeriod(row)||(n(row?.quantity)||0)<=0)continue;
+    const currentPeriodIndex=getMineProductionPeriodIndex(currentLedger,productionPeriodId);
+    const currentPositiveLedgerRows=currentPeriodIndex.positiveRows;
+    for(const row of currentPositiveLedgerRows){
       const key=String(row.occurrenceKey||row.mineId||'').trim();
       if(key)successfulOccurrences.add(key);
     }
@@ -2629,8 +2719,19 @@ function batchFromExtraction(x,record){
       else if(String(row?.status||'').toUpperCase().startsWith('BLOCK')||row?.blockReason)retryableBlocked.add(String(key));
     }
     for(const [key,path] of Object.entries(paths)){
-      const scanned=Array.isArray(path?.stages)&&path.stages.some(stage=>
-        (stage?.productionPeriodId?String(stage.productionPeriodId)===productionPeriodId:(productionPeriodId==='GAME_DAY_'+t&&n(stage?.turn)===t))&&['EXTRACTION_SCAN','EXTRACTION_BLOCKED'].includes(String(stage?.stage||'')));
+      const stages=Array.isArray(path?.stages)?path.stages:[];
+      let scanned=false;
+      // Stages are appended in game-period order. Only inspect today's tail and
+      // stop as soon as the first prior-day stage is reached.
+      for(let stageIndex=stages.length-1;stageIndex>=0;stageIndex--){
+        const stage=stages[stageIndex];
+        const stagePeriodId=stage?.productionPeriodId?String(stage.productionPeriodId):
+          (n(stage?.turn)!==null?'GAME_DAY_'+n(stage.turn):'');
+        if(stagePeriodId!==productionPeriodId)break;
+        if(['EXTRACTION_SCAN','EXTRACTION_BLOCKED'].includes(String(stage?.stage||''))){
+          scanned=true;break;
+        }
+      }
       if(scanned){
         attempted.add(String(key));
         if(String(path?.status||'').toUpperCase()==='BLOCKED')retryableBlocked.add(String(key));
@@ -2642,14 +2743,20 @@ function batchFromExtraction(x,record){
         siteByOccurrence.set(String(key),String(controller.siteReferenceKey||siteKey));
     }
     const mineAssets=Array.isArray(bucket.mineAssets)?bucket.mineAssets:[];
-    const mineSiteIds=new Set(mineAssets.map(asset=>String(asset?.siteId||'').trim()).filter(Boolean));
-    const operationalMineSiteIds=new Set(mineAssets.filter(asset=>String(asset?.status||'').toUpperCase()==='OPERATIONAL')
-      .map(asset=>String(asset?.siteId||'').trim()).filter(Boolean));
+    const mineAssetStatusBySite=new Map();
+    for(const asset of mineAssets){
+      const siteId=String(asset?.siteId||'').trim();
+      if(!siteId)continue;
+      let status=mineAssetStatusBySite.get(siteId);
+      if(!status){status={operational:false,stopped:false};mineAssetStatusBySite.set(siteId,status);}
+      const assetStatus=String(asset?.status||'').toUpperCase();
+      if(assetStatus==='OPERATIONAL')status.operational=true;
+      if(/DECOMMISSIONED|DESTROYED|STOPPED/.test(assetStatus))status.stopped=true;
+    }
     // A site is paused only when none of its commissioned mine units remain operational.
-    // One paused/destroyed unit must not stop another operational unit at the same deposit.
-    const decommissionedSiteIds=new Set([...mineSiteIds].filter(siteId=>
-      !operationalMineSiteIds.has(siteId)&&mineAssets.some(asset=>String(asset?.siteId||'').trim()===siteId&&
-        /DECOMMISSIONED|DESTROYED|STOPPED/.test(String(asset?.status||'').toUpperCase()))));
+    const decommissionedSiteIds=new Set();
+    for(const [siteId,status] of mineAssetStatusBySite)
+      if(!status.operational&&status.stopped)decommissionedSiteIds.add(siteId);
     const candidates=Object.keys(states).filter(key=>{
       if(successfulOccurrences.has(String(key)))return false;
       if(attempted.has(String(key))&&!retryableBlocked.has(String(key)))return false;
@@ -2658,7 +2765,7 @@ function batchFromExtraction(x,record){
       if(!requestedSites)return true;
       return requestedSites.has(siteKey)||requestedSites.has(String(siteByOccurrence.get(String(key))||''));
     });
-    const currentSiteIds=new Set(currentLedger.filter(row=>samePeriod(row)&&(n(row?.quantity)||0)>0)
+    const currentSiteIds=new Set(currentPositiveLedgerRows
       .map(row=>String(row.siteReferenceKey||row.mineId||row.occurrenceKey||'')).filter(Boolean));
     const currentPositiveOutputs=Object.values(outputs).filter(row=>samePeriod(row)&&
       (n(row?.producedQuantity??row?.approvedQuantity??row?.quantity)||0)>0);
@@ -2683,7 +2790,8 @@ function batchFromExtraction(x,record){
     try{
       for(let offset=0;offset<candidates.length;offset+=sliceSize){
         const slice=candidates.slice(offset,offset+sliceSize);
-        const result=await extractCountry(c,slice,{productionPeriodTurn:t,productionPeriodId,extractionIndexCacheId});
+        const finalExtractionSlice=offset+sliceSize>=candidates.length;
+        const result=await extractCountry(c,slice,{productionPeriodTurn:t,productionPeriodId,extractionIndexCacheId,finalExtractionSlice});
         const payload=result?.result||result||{};
         sliceResults.push({result,payload,records:Array.isArray(payload.records)?payload.records:[],
           blocked:Array.isArray(payload.blocked)?payload.blocked.length:Math.max(0,n(payload.blocked)||0)});

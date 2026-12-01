@@ -160,20 +160,30 @@ const extractionHandlerEnd=endowmentRuntimeSource.indexOf('function publishCommi
 assert.ok(extractionHandlerStart>=0&&extractionHandlerEnd>extractionHandlerStart,
   'the authoritative extraction handler must remain discoverable for regression checks');
 const extractionHandlerSource=endowmentRuntimeSource.slice(extractionHandlerStart,extractionHandlerEnd);
-assert.match(extractionHandlerSource,/existingBatchById=extractionHistoryIndex\?new Map\(extractionHistoryIndex\.existingBatchById\):null/,
-  'each sliced extraction must take an isolated mutable copy of the prepared batch index');
+assert.match(extractionHandlerSource,/let existingBatchById=extractionHistoryIndex\?extractionHistoryIndex\.existingBatchById:null/);
+assert.match(extractionHandlerSource,/const sliceBatchById=new Map\(\)/,
+  'the shared daily batch index must not be cloned for every slice');
 assert.match(extractionHandlerSource,/existingBatchById=new Map\(\)/,
   'standalone extraction must retain its one-pass existing-batch identity index');
-assert.match(extractionHandlerSource,/const mineProductionLedgerSnapshot=extractionHistoryIndex\?extractionHistoryIndex\.mineProductionLedger\.slice\(\):ctx\.stateTransaction\.get\('resource\.mineProductionLedger'\)/,
-  'sliced extraction must avoid asking StateTransaction to deep-copy the growing mine history again');
-assert.match(extractionHandlerSource,/const extractionLedgerSnapshot=extractionHistoryIndex\?extractionHistoryIndex\.extractionLedger\.slice\(\):ctx\.stateTransaction\.get\('resource\.extractionLedger'\)/,
-  'sliced extraction must reuse the prepared extraction ledger snapshot');
-assert.match(extractionHandlerSource,/const existingBatchesSnapshot=extractionHistoryIndex\?extractionHistoryIndex\.batches\.slice\(\):ctx\.stateTransaction\.get\('resource\.batches'\)/,
-  'sliced extraction must reuse the prepared batch snapshot');
-assert.match(extractionHandlerSource,/existingBatchById\.get\(batchIdentity\)/,
-  'each produced batch must use the prebuilt identity index rather than rescanning history');
-assert.match(extractionHandlerSource,/existingBatches\.push\(batch\);\s*existingBatchById\.set\(batchIdentity,batch\)/,
-  'newly created batches must enter the same index so same-transaction collisions remain detectable');
+assert.match(extractionHandlerSource,/const mineProductionLedgerSnapshot=extractionHistoryIndex\?\[\]:ctx\.stateTransaction\.get\('resource\.mineProductionLedger'\)/,
+  'a slice must contain only new mine-production rows instead of copying the old ledger');
+assert.match(extractionHandlerSource,/const extractionLedgerSnapshot=extractionHistoryIndex\?\[\]:ctx\.stateTransaction\.get\('resource\.extractionLedger'\)/,
+  'a slice must carry only newly-created extraction ledger records');
+assert.match(extractionHandlerSource,/const existingBatchesSnapshot=extractionHistoryIndex\?\[\]:ctx\.stateTransaction\.get\('resource\.batches'\)/,
+  'a slice must stage only newly-created batches');
+assert.match(extractionHandlerSource,/sliceBatchById\.get\(batchIdentity\)\|\|existingBatchById\.get\(batchIdentity\)/,
+  'same-slice collision checks must use the shared identity index plus a local overlay');
+assert.match(extractionHandlerSource,/existingBatches\.push\(batch\);\s*sliceBatchById\.set\(batchIdentity,batch\);\s*if\(!extractionHistoryIndex\)existingBatchById\.set\(batchIdentity,batch\)/,
+  'all new IDs must remain collision-detectable during the slice and standalone calls');
+assert.ok(extractionHandlerSource.includes("ctx.stateTransaction.set(path+'.'+(base.length+index),additions[index]);"),
+  'new history rows must be appended through per-row StateTransaction child paths');
+assert.doesNotMatch(extractionHandlerSource,/extractionHistoryIndex\.(?:mineProductionLedger|batches|extractionLedger)\.slice\(\)/,
+  'a slice must not clone the full retained history arrays');
+assert.doesNotMatch(endowmentRuntimeSource,/while\(cache\.(?:mineProductionLedger|batches|extractionLedger)\.length>/,
+  'the transient country-day index must retain appended rows until its final transaction is committed');
+assert.match(extractionHandlerSource,/finalExtractionSlice&&base\.length\+additions\.length>maxRows/,
+  'retention caps must be enforced by a single end-of-day compaction when exceeded');
+assert.match(endowmentRuntimeSource,/const finalExtractionSlice=offset\+sliceSize>=candidates\.length/);
 assert.match(extractionHandlerSource,/const mineOutputWrites=new Map\(\)/,
   'mine-output updates must be staged as a small set of changed records rather than by copying the full history map');
 assert.match(extractionHandlerSource,/const touchedMinePathStageOffsets=new Map\(\)/,
@@ -1052,6 +1062,16 @@ const extractionHandlerSource=endowmentRuntimeSource.slice(extractionHandlerStar
 const stateTransactionSource=fs.readFileSync(new URL('../omega_ministry_state_transaction.js',import.meta.url),'utf8');
 assert.ok(stateTransactionSource.includes('return clone(this._readEffectivePath(path));'),
   'StateTransaction.get must keep its detached-copy contract');
+const appendProbeState={resource:{BGD:{mineProductionLedger:[{batchId:'BASE'}]}}};
+const appendProbe=globalThis.Omega.MinistryStateTransaction.create(
+  'resource','BGD',2,'TEST_RESOURCE_LEDGER_APPEND',appendProbeState);
+appendProbe.set('resource.mineProductionLedger.1',{batchId:'APPENDED'});
+assert.equal(appendProbeState.resource.BGD.mineProductionLedger.length,1,
+  'ledger append must not mutate live state before transaction commit');
+appendProbe.commit();
+assert.deepEqual(appendProbeState.resource.BGD.mineProductionLedger,
+  [{batchId:'BASE'},{batchId:'APPENDED'}],
+  'numeric child writes must append a new row and preserve old history');
 assert.equal(extractionHandlerSource.includes('clone(ctx.stateTransaction.get('),false,
   'extraction must not deep-clone snapshots a second time after StateTransaction.get');
 assert.equal(extractionHandlerSource.includes('Array.isArray(ctx.stateTransaction.get('),false,
@@ -1078,10 +1098,26 @@ assert.match(endowmentRuntimeSource,/warehouseId:batch\.warehouseId,turn:product
   'mine production ledger rows must preserve legacy turn fields and add period identity');
 assert.match(endowmentRuntimeSource,/const samePeriod=row=>row\?\.productionPeriodId/,
   'duplicate suppression must use period identity instead of treating every elapsed day as one current turn');
-assert.match(endowmentRuntimeSource,/extractCountry\(c,slice,\{productionPeriodTurn:t,productionPeriodId,extractionIndexCacheId\}\)/,
+assert.match(endowmentRuntimeSource,/extractCountry\(c,slice,\{productionPeriodTurn:t,productionPeriodId,extractionIndexCacheId,finalExtractionSlice\}\)/,
   'all slices in a country-day extraction must share one stable historical-index context');
 assert.match(endowmentRuntimeSource,/function createExtractionHistoryIndexCache/);
-assert.match(endowmentRuntimeSource,/function getExtractionHistoryIndexCache/);
+assert.match(endowmentRuntimeSource,/const mineProductionLedgerPeriodIndexCache=new WeakMap\(\)/);
+assert.match(endowmentRuntimeSource,/const batchIdentityIndexCache=new WeakMap\(\)/);
+assert.match(endowmentRuntimeSource,/const extractionRecordIdentityIndexCache=new WeakMap\(\)/);
+assert.match(endowmentRuntimeSource,/function getMineProductionPeriodIndex\(rows,periodId\)/);
+const historyIndexStart=endowmentRuntimeSource.indexOf('function createExtractionHistoryIndexCache');
+const historyIndexEnd=endowmentRuntimeSource.indexOf('function getExtractionHistoryIndexCache',historyIndexStart);
+const historyIndexSource=endowmentRuntimeSource.slice(historyIndexStart,historyIndexEnd);
+assert.doesNotMatch(historyIndexSource,/mineProductionLedger\.slice\(\)|batches\.slice\(\)|extractionLedger\.slice\(\)/,
+  'each day must reuse per-array indexes without copying all retained histories');
+const countryProductionStart=endowmentRuntimeSource.indexOf('async function startCountryProduction');
+const countryProductionEnd=endowmentRuntimeSource.indexOf('function countryResourceState',countryProductionStart);
+const countryProductionSource=endowmentRuntimeSource.slice(countryProductionStart,countryProductionEnd);
+assert.match(countryProductionSource,/getMineProductionPeriodIndex\(currentLedger,productionPeriodId\)/);
+assert.doesNotMatch(countryProductionSource,/for\(const row of currentLedger\)|currentLedger\.filter\(/,
+  'mine candidate selection must not rescan the complete retained production ledger');
+assert.match(countryProductionSource,/for\(let stageIndex=stages\.length-1;stageIndex>=0;stageIndex--\)/);
+assert.match(countryProductionSource,/const mineAssetStatusBySite=new Map\(\)/);
 assert.match(endowmentRuntimeSource,/rememberCommittedExtractionHistory\(payload\.extractionIndexCacheId/);
 assert.match(endowmentRuntimeSource,/if\(!extractionHistoryIndex\)\{/,
   'standalone extraction must retain its one-pass authoritative history-index fallback');

@@ -562,7 +562,9 @@ test('mine project rejects cross-country identity and player-only actions requir
   assert.match(uiSource, /selectedMinistryCountry\(\)/);
   assert.match(bindingSource, /MINEPLAY_BATCH_URL/);
   assert.match(endowmentSource, /OMEGA_RESOURCE_MINE_COMMISSIONED/);
-  assert.match(endowmentSource, /const operationalMineSiteIds=new Set/);
+  assert.match(endowmentSource, /const mineAssetStatusBySite=new Map\(\)/);
+  assert.match(endowmentSource, /for\(const \[siteId,status\] of mineAssetStatusBySite\)/,
+    'mine operating status must be indexed in one pass instead of nested per-site asset scans');
   assert.match(endowmentSource, /A site is paused only when none of its commissioned mine units remain operational/);
   assert.match(bindingSource, /resource_site_country_mineplay_batch_20261020_v1\.json/);
 });

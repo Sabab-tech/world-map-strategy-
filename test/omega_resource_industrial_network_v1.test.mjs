@@ -126,6 +126,15 @@ context.Omega.MinistryInteroperability={
 };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync('omega_resource_industrial_network_v1.js','utf8'),context,{filename:'omega_resource_industrial_network_v1.js'});
+const shipmentQueueRuntimeSource=fs.readFileSync('omega_resource_industrial_network_v1.js','utf8');
+const advanceShipmentsStart=shipmentQueueRuntimeSource.indexOf('function advanceShipments(c){');
+const advanceShipmentsEnd=shipmentQueueRuntimeSource.indexOf('function ',advanceShipmentsStart+20);
+const advanceShipmentsSource=shipmentQueueRuntimeSource.slice(advanceShipmentsStart,
+  advanceShipmentsEnd>advanceShipmentsStart?advanceShipmentsEnd:advanceShipmentsStart+20000);
+assert.match(advanceShipmentsSource,/const deliveryOrder=n\.shipments\.filter\(/,
+  'the delivery queue must exclude terminal shipment history before sorting');
+assert.doesNotMatch(advanceShipmentsSource,/\[\.\.\.n\.shipments\]\.sort\(/,
+  'delivered shipment history must not participate in the daily delivery-order sort');
 const N=context.Omega.ResourceIndustrialNetwork;
 // Player identity may arrive from the global country selector as ISO-2 (BD), while
 // logistics assets/state are keyed by ISO-3 (BGD). Resolve through the repository's
