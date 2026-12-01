@@ -4433,6 +4433,9 @@
         var selectedCountry = canonicalCountry(root.__omegaV2IndustryCountryId ||
           root.__omegaV2IndustryOptions?.countryId || '');
         if (sourceCountry && selectedCountry && sourceCountry !== selectedCountry) return;
+        if (eventName === 'OMEGA_SIMULATION_TURN_COMMITTED') {
+          updateFactoryInputCoverageSnapshotV1(event);
+        }
         scheduleIndustryRuntimeRefresh(root, eventName);
       };
       handler.__omegaIndustryRuntimeRefreshHandler = true;
@@ -5427,11 +5430,6 @@
       if (visuals && typeof visuals.ready === 'function') visuals.ready().then(function () { if (typeof visuals.refresh === 'function') visuals.refresh(root); }).catch(function () {});
     } catch (_) {}
     return { ok: true, model: model };
-  }
-
-  if (!g.__omegaFactoryInputCoverageListenerBound && typeof g.addEventListener === 'function') {
-    g.addEventListener('OMEGA_SIMULATION_TURN_COMMITTED', updateFactoryInputCoverageSnapshotV1);
-    g.__omegaFactoryInputCoverageListenerBound = true;
   }
 
   g.OmegaUIV2Industry = Object.freeze({

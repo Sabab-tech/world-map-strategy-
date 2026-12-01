@@ -259,11 +259,14 @@
     setText('[data-omega-game-status]', status);
     var manualBusy = manualCommandInFlight || !!(sim && sim.manualAdvanceInProgress);
     var countryReady = !!(sim && playerCountry(sim));
-    var clockButtons = g.document.querySelectorAll('[data-omega-action="toggle"], [data-omega-action="pause"], [data-omega-speed], .speed-btn');
-    var clockUnavailable = manualBusy || status === 'ERROR' || !countryReady;
+    var clockUnavailable = status === 'ERROR' || !countryReady;
+    var speedUnavailable = manualBusy || clockUnavailable;
+    var clockButtons = g.document.querySelectorAll('[data-omega-speed], .speed-btn');
     for (var c = 0; c < clockButtons.length; c++) {
-      clockButtons[c].disabled = clockUnavailable;
+      clockButtons[c].disabled = speedUnavailable;
     }
+    // The primary Play/Pause control must remain available during a manual batch:
+    // a long day can be interrupted after its current atomic turn has committed.
     if (toggle) toggle.disabled = clockUnavailable;
     if (pause) pause.disabled = clockUnavailable || !running;
     var turnBusy = !!(sim && (sim.stepInProgress || sim.frameInProgress));
@@ -994,7 +997,21 @@
       if (action === 'toggle') {
         var current = runtime();
         var running = isSimulationRunning(current);
-        setSpeed(running ? 0 : (lastKnownSpeed || 1), !running);
+        var manualBusy = !!(manualCommandInFlight || current && current.manualAdvanceInProgress);
+        if (manualBusy) {
+          // Do not start another clock while the current manual batch is settling.
+          // During active work, cancel the remaining days and pause after this day.
+          if (current && current.manualAdvanceInProgress) {
+            cancelManualAdvance();
+            setSpeed(0);
+          } else if (running) {
+            setSpeed(0);
+          } else {
+            updateHud();
+          }
+        } else {
+          setSpeed(running ? 0 : (lastKnownSpeed || 1), !running);
+        }
       } else if (action === 'pause') {
         setSpeed(0);
       } else if (action === 'step-day') {

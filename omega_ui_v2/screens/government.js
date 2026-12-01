@@ -324,6 +324,20 @@
     if (state && state.timer && typeof g.clearInterval === 'function') g.clearInterval(state.timer);
     root.__omegaV2RotationState = null;
   }
+  function registerGovernmentScreenCleanup(root, options) {
+    if (!root || !options || typeof options.onRegisterCleanup !== 'function' ||
+        root.__omegaV2GovernmentCleanupRegistered) return false;
+    root.__omegaV2GovernmentCleanupRegistered = true;
+    options.onRegisterCleanup(function () {
+      stopMinistryRotation(root);
+      // Invalidate any candidate lookup/appointment callback owned by this screen.
+      root.__omegaV2RecruitmentRequestId = (Number(root.__omegaV2RecruitmentRequestId) || 0) + 1;
+      root.__omegaV2MinisterCandidates = [];
+      root.__omegaV2SelectedMinisterCandidate = '';
+      root.__omegaV2GovernmentCleanupRegistered = false;
+    });
+    return true;
+  }
   function setMinistryRotationSlide(root, index) {
     var state = root && root.__omegaV2RotationState;
     if (!state || !state.rows.length) return false;
@@ -599,6 +613,7 @@
   function render(root, options) {
     options = options || {};
     if (!root) return { ok: false, code: 'GOVERNMENT_ROOT_REQUIRED' };
+    registerGovernmentScreenCleanup(root, options);
     stopMinistryRotation(root);
     var countryId = options.countryId || activeCountry();
     var countryKey = normalizeCountryId(countryId);

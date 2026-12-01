@@ -1830,3 +1830,32 @@ test('daily resource workload registration reuses stable domains and retains the
   assert.match(source,/publicationScope\.failed=true/,
     'failed daily work must not publish a partial turn');
 });
+
+
+test('daily stock-flow checkpoints reuse detached transaction snapshots without copying the same ledgers twice',()=>{
+  const source=readFileSync('omega_resource_economy_runtime_v2.js','utf8');
+  const captureStart=source.indexOf('function captureStockFlowPeriodHandler(cmd,ctx){');
+  const captureEnd=source.indexOf('  function writeOffInventoryHandler',captureStart);
+  assert.ok(captureStart>=0&&captureEnd>captureStart,'the canonical daily stock-flow checkpoint handler must exist');
+  const capture=source.slice(captureStart,captureEnd);
+  assert.match(capture,/existing=ctx\.stateTransaction\.get\('resource\.stockFlowPeriods'\)/,
+    'the opening checkpoint must read one detached period-ledger snapshot');
+  assert.match(capture,/periods=Array\.isArray\(existing\)\?existing:\[\]/,
+    'the already-detached snapshot must be reused directly');
+  assert.doesNotMatch(capture,/clone\(existing\)/,
+    'the daily period ledger must not be deep-cloned a second time');
+  assert.equal((capture.match(/get\('resource\.stockFlowPeriods'\)/g)||[]).length,1,
+    'the daily opening checkpoint must read the period ledger exactly once');
+
+  const invalidationStart=source.indexOf('function invalidateStockLossCoverage(ctx,source,turnNumber){');
+  const invalidationEnd=source.indexOf('  function appendStockLoss',invalidationStart);
+  const invalidation=source.slice(invalidationStart,invalidationEnd);
+  assert.match(invalidation,/periodSnapshot=ctx\.stateTransaction\.get\('resource\.stockFlowPeriods'\)/);
+  assert.doesNotMatch(invalidation,/clone\(ctx\.stateTransaction\.get/);
+
+  const fiscalStart=source.indexOf('function fiscalHandler(cmd,ctx){');
+  const fiscalEnd=source.indexOf('  function fiscalBatchHandler',fiscalStart);
+  const fiscal=source.slice(fiscalStart,fiscalEnd);
+  assert.equal((fiscal.match(/get\('finance\.resourceFiscalLedger'\)/g)||[]).length,1,
+    'fiscal posting must reuse one detached ledger snapshot rather than fetch and clone it again');
+});

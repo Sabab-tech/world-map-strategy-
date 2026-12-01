@@ -171,6 +171,23 @@ test("all 18 ministries have distinct local logos, and Education uses education-
 });
 
 
+test("Government screen carousel and recruitment work are disposed when the screen is left", () => {
+  const government = read("omega_ui_v2/screens/government.js");
+  assert.ok(government.includes("function registerGovernmentScreenCleanup(root, options)"),
+    "Government must expose a screen-owned cleanup registration");
+  assert.ok(government.includes("options.onRegisterCleanup(function () {"),
+    "Government cleanup must be attached to the UI host lifecycle");
+  assert.ok(government.includes("registerGovernmentScreenCleanup(root, options);"),
+    "each Government screen mount must register its cleanup");
+  const cleanupStart = government.indexOf("function registerGovernmentScreenCleanup(root, options)");
+  const cleanupEnd = government.indexOf("function setMinistryRotationSlide", cleanupStart);
+  const cleanup = government.slice(cleanupStart, cleanupEnd);
+  assert.ok(cleanup.includes("stopMinistryRotation(root);"),
+    "leaving Government must stop the auto-rotation interval");
+  assert.ok(cleanup.includes("__omegaV2RecruitmentRequestId"),
+    "late recruitment callbacks from a departed Government screen must be invalidated");
+});
+
 test("leaving Resource Ministry unloads its active country screen scope", () => {
   const app = read("omega_ui_v2/app.js");
   const screen = read("omega_ui_v2/screens/resource-ministry.js");
