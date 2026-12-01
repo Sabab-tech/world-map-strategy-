@@ -1113,7 +1113,7 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
       };
     });
     const resourceState = state.resource?.BGD || {};
-    const resourcePeriodId = 'RESOURCE:' + encodeURIComponent(session.sessionId) + ':BGD:' +
+    const resourcePeriodId = 'OMEGA_RESOURCE_DAY:' + encodeURIComponent(session.sessionId) + ':' +
       (firstCommittedTurn + day - 1);
     const periodLedger = (resourceState.mineProductionLedger || []).filter(row =>
       row?.productionPeriodId === resourcePeriodId);
