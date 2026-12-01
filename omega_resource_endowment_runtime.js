@@ -1928,18 +1928,15 @@ function batchFromExtraction(x,record){
           cache.firstPositiveProductionByOccurrence.set(occurrenceKey,ledgerRow);
         if(batchId)cache.committedProductionByOccurrence.set(occurrenceKey,ledgerRow);
         cache.mineProductionLedger.push(ledgerRow);
-        while(cache.mineProductionLedger.length>MAX_MINE_HISTORY)cache.mineProductionLedger.shift();
       }
       if(batchId&&batch&&!cache.existingBatchById.has(batchId)){
         cache.existingBatchById.set(batchId,batch);
         cache.batches.push(batch);
-        while(cache.batches.length>MAX_LEDGER)cache.batches.shift();
       }
       if(extractionId&&!cache.extractionRecordByIdAndOccurrence.has(extractionRecordKey)){
         const extractionRecord={...record,producedBatch:batch};
         cache.extractionRecordByIdAndOccurrence.set(extractionRecordKey,extractionRecord);
         cache.extractionLedger.push(extractionRecord);
-        while(cache.extractionLedger.length>MAX_LEDGER)cache.extractionLedger.shift();
       }
       extractionHistoryIndexRowsReused++;
     }
