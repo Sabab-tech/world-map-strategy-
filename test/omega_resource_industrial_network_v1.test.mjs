@@ -126,10 +126,10 @@ context.Omega.MinistryInteroperability={
 };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync('omega_resource_industrial_network_v1.js','utf8'),context,{filename:'omega_resource_industrial_network_v1.js'});
-const industrialRuntimeSource=fs.readFileSync('omega_resource_industrial_network_v1.js','utf8');
-const advanceShipmentsStart=industrialRuntimeSource.indexOf('function advanceShipments(c){');
-const advanceShipmentsEnd=industrialRuntimeSource.indexOf('function ',advanceShipmentsStart+20);
-const advanceShipmentsSource=industrialRuntimeSource.slice(advanceShipmentsStart,
+const shipmentQueueRuntimeSource=fs.readFileSync('omega_resource_industrial_network_v1.js','utf8');
+const advanceShipmentsStart=shipmentQueueRuntimeSource.indexOf('function advanceShipments(c){');
+const advanceShipmentsEnd=shipmentQueueRuntimeSource.indexOf('function ',advanceShipmentsStart+20);
+const advanceShipmentsSource=shipmentQueueRuntimeSource.slice(advanceShipmentsStart,
   advanceShipmentsEnd>advanceShipmentsStart?advanceShipmentsEnd:advanceShipmentsStart+20000);
 assert.match(advanceShipmentsSource,/const deliveryOrder=n\.shipments\.filter\(/,
   'the delivery queue must exclude terminal shipment history before sorting');
