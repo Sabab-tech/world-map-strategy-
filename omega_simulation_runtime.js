@@ -601,10 +601,10 @@
         this.accumulatorMs=projected;
         return 0;
       }
-      // Commit one day per frame; discard only additional complete due days.
-      // Preserve the partial-day remainder so higher speeds stay accurate over time.
-      if(dueDays>1)this.droppedScaledTimeMs+=(dueDays-1)*STEP_MS;
-      this.accumulatorMs=projected-(dueDays*STEP_MS);
+      // Commit at most one day per frame, but retain every additional complete
+      // day as clock debt. The next coordinator frames drain that debt one day
+      // at a time, keeping the loop responsive without silently losing game time.
+      this.accumulatorMs=projected-STEP_MS;
       return MAX_STEPS_PER_FRAME;
     }
 
