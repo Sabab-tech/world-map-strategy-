@@ -132,23 +132,29 @@ test('diagnostics identify the awaited turn participant while its promise is pen
   assert.equal(sim.diagnostics().activeTurnParticipant,null);
 });
 
-test('real-time frame drops excess elapsed time instead of running a multi-turn catch-up burst',async()=>{
+test('real-time frames retain elapsed game days and drain overdue work one day per frame',async()=>{
   const {sandbox,state,events}=makeSandbox();
   loadScript('omega_simulation_runtime.js',sandbox);
   sandbox.Omega.Simulation.configure({state,worldEngine:{setAuthoritativeState(){},processSimulationTick(){return {advanced:true};}}});
   const sim=sandbox.Omega.Simulation;
   sim.createSession({playerCountryId:'BANGLADESH'});
   sim.startSession({playerCountryId:'BANGLADESH'});
-  const frame=await sim.frame(15000*5);
-  assert.equal(frame.steps,1,'a single coordinator frame must commit at most one in-game day');
+
+  const first=await sim.frame(15000*5);
+  assert.equal(first.steps,1,'a single coordinator frame must commit at most one in-game day');
   assert.equal(sim.clock.turn,1);
-  assert.equal(sim.clock.accumulatorMs,0,'overdue days must not remain queued for a later burst');
-  assert.equal(sim.clock.droppedScaledTimeMs,15000*4,'discarded scaled time must be visible in diagnostics');
-  assert.equal(sim.diagnostics().clock.droppedScaledTimeMs,60000);
-  assert.equal(sim.diagnostics().timeDiscards.totalScaledMs,60000);
-  assert.equal(sim.diagnostics().timeDiscards.eventCount,1);
-  assert.equal(events.filter(event=>event.type==='OMEGA_SIMULATION_TIME_DROPPED').length,1,
-    'the dropped scaled time must be surfaced as a monitorable runtime event');
+  assert.equal(sim.clock.accumulatorMs,15000*4,'the four overdue days must remain queued as clock debt');
+  assert.equal(sim.clock.droppedScaledTimeMs,0,'complete elapsed game days must not be discarded');
+
+  for(let expectedTurn=2;expectedTurn<=5;expectedTurn++){
+    const next=await sim.frame(0);
+    assert.equal(next.steps,1,'each follow-up frame must drain no more than one overdue day');
+    assert.equal(sim.clock.turn,expectedTurn);
+    assert.equal(sim.clock.accumulatorMs,(5-expectedTurn)*15000);
+  }
+  assert.equal(sim.diagnostics().timeDiscards.totalScaledMs,0);
+  assert.equal(sim.diagnostics().timeDiscards.eventCount,0);
+  assert.equal(events.filter(event=>event.type==='OMEGA_SIMULATION_TIME_DROPPED').length,0);
 });
 
 test('faster game speed preserves fractional calendar-day progress after a capped frame', async () => {
