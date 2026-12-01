@@ -53,11 +53,11 @@ test('event queue and deduplication survive scheduler recreation',()=>{
  assert.equal(second.scheduler.diagnostics().pendingEvents,before);
  assert.ok(second.state.simulation.worldSimulationScheduler.pendingEvents.some(row=>row.eventId==='WAR-1'));
 });
-test('constrained Android devices use a smaller bounded scheduler budget',async()=>{
- const h=harness(197,null,'Android 9');h.state.simulation.turn=1;h.simulation.clock.turn=1;
+test('low-resource mobile profiles limit background country work to one active and one macro country per day',async()=>{
+ const h=harness(197,null,'Mobile');h.state.simulation.turn=1;h.simulation.clock.turn=1;
  const result=await h.participant.handler({}, {turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation});
  assert.equal(result.status,'COMPLETED');assert.equal(result.budget.profile,'CONSTRAINED');
- assert.ok(result.active.selected<=2);assert.ok(result.macro.selected<=4);
+ assert.equal(result.active.selected,1);assert.equal(result.macro.selected,1);
  assert.ok(h.yields()>=result.active.selected+result.macro.selected);
 });
 test('same turn commits are idempotent',async()=>{
@@ -114,6 +114,28 @@ test('concurrent callbacks for one turn share one execution and do not duplicate
  assert.equal(h.scheduler.diagnostics().inFlightTurn,null);
 });
 
+
+
+test('diagnostics expose the exact country handler while a turn participant is waiting',async()=>{
+ const h=harness(12);h.state.simulation.turn=1;h.simulation.clock.turn=1;
+ let release,notifyStarted;
+ const started=new Promise(resolve=>{notifyStarted=resolve;});
+ const gate=new Promise(resolve=>{release=resolve;});
+ h.scheduler.registerCountryHandler('test.waiting-player-handler',async()=>{notifyStarted();await gate;return'RELEASED';},
+  {tiers:['PLAYER'],priority:1});
+ const pending=h.participant.handler({},{turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation});
+ await started;
+ const active=h.scheduler.diagnostics().activeTask;
+ assert.equal(active.kind,'COUNTRY_HANDLER');
+ assert.equal(active.id,'test.waiting-player-handler');
+ assert.equal(active.countryId,'AA');
+ assert.equal(active.tier,'PLAYER');
+ assert.equal(active.turn,1);
+ assert.ok(active.elapsedMs>=0);
+ release();
+ await pending;
+ assert.equal(h.scheduler.diagnostics().activeTask,null);
+});
 
 test('world scheduler exposes per-country-handler duration and main-thread blocking',async()=>{
  const h=harness(12);
