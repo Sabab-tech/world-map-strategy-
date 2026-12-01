@@ -1101,7 +1101,23 @@ assert.match(endowmentRuntimeSource,/const samePeriod=row=>row\?\.productionPeri
 assert.match(endowmentRuntimeSource,/extractCountry\(c,slice,\{productionPeriodTurn:t,productionPeriodId,extractionIndexCacheId,finalExtractionSlice\}\)/,
   'all slices in a country-day extraction must share one stable historical-index context');
 assert.match(endowmentRuntimeSource,/function createExtractionHistoryIndexCache/);
-assert.match(endowmentRuntimeSource,/function getExtractionHistoryIndexCache/);
+assert.match(endowmentRuntimeSource,/const mineProductionLedgerPeriodIndexCache=new WeakMap\(\)/);
+assert.match(endowmentRuntimeSource,/const batchIdentityIndexCache=new WeakMap\(\)/);
+assert.match(endowmentRuntimeSource,/const extractionRecordIdentityIndexCache=new WeakMap\(\)/);
+assert.match(endowmentRuntimeSource,/function getMineProductionPeriodIndex\(rows,periodId\)/);
+const historyIndexStart=endowmentRuntimeSource.indexOf('function createExtractionHistoryIndexCache');
+const historyIndexEnd=endowmentRuntimeSource.indexOf('function getExtractionHistoryIndexCache',historyIndexStart);
+const historyIndexSource=endowmentRuntimeSource.slice(historyIndexStart,historyIndexEnd);
+assert.doesNotMatch(historyIndexSource,/mineProductionLedger\.slice\(\)|batches\.slice\(\)|extractionLedger\.slice\(\)/,
+  'each day must reuse per-array indexes without copying all retained histories');
+const countryProductionStart=endowmentRuntimeSource.indexOf('async function startCountryProduction');
+const countryProductionEnd=endowmentRuntimeSource.indexOf('function countryResourceState',countryProductionStart);
+const countryProductionSource=endowmentRuntimeSource.slice(countryProductionStart,countryProductionEnd);
+assert.match(countryProductionSource,/getMineProductionPeriodIndex\(currentLedger,productionPeriodId\)/);
+assert.doesNotMatch(countryProductionSource,/for\(const row of currentLedger\)|currentLedger\.filter\(/,
+  'mine candidate selection must not rescan the complete retained production ledger');
+assert.match(countryProductionSource,/for\(let stageIndex=stages\.length-1;stageIndex>=0;stageIndex--\)/);
+assert.match(countryProductionSource,/const mineAssetStatusBySite=new Map\(\)/);
 assert.match(endowmentRuntimeSource,/rememberCommittedExtractionHistory\(payload\.extractionIndexCacheId/);
 assert.match(endowmentRuntimeSource,/if\(!extractionHistoryIndex\)\{/,
   'standalone extraction must retain its one-pass authoritative history-index fallback');
