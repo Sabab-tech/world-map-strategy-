@@ -1125,7 +1125,8 @@
   function fiscalHandler(cmd,ctx){
     var p=cmd&&cmd.payload||{},r=clone(p.receipt||p),total=num(r.total);
     if(total===null||total<0)return{accepted:false,reason:'FISCAL_RECEIPT_INVALID'};
-    var existingLedger=Array.isArray(ctx.stateTransaction.get('finance.resourceFiscalLedger'))?clone(ctx.stateTransaction.get('finance.resourceFiscalLedger')):[];
+    var fiscalLedgerSnapshot=ctx.stateTransaction.get('finance.resourceFiscalLedger'),
+      existingLedger=Array.isArray(fiscalLedgerSnapshot)?fiscalLedgerSnapshot:[];
     var fiscalKey=fiscalReceiptKey(r);
     if(fiscalKey&&existingLedger.some(function(x){return fiscalReceiptKey(x)===fiscalKey;}))
       return{accepted:true,duplicate:true,total:0,receiptId:r.receiptId||null};
@@ -1290,7 +1291,8 @@
   }
 
   function recordDomesticSaleHandler(cmd,ctx){
-    var p=cmd&&cmd.payload||{},sale=clone(p.sale||p),rows=Array.isArray(ctx.stateTransaction.get('trade.domesticSales'))?clone(ctx.stateTransaction.get('trade.domesticSales')):[];
+    var p=cmd&&cmd.payload||{},sale=clone(p.sale||p),salesSnapshot=ctx.stateTransaction.get('trade.domesticSales'),
+      rows=Array.isArray(salesSnapshot)?salesSnapshot:[];
     var saleId=String(sale.saleId||'').trim();
     if(!saleId)return{accepted:false,reason:'DOMESTIC_SALE_ID_REQUIRED'};
     var existing=rows.find(function(row){return String(row&&row.sale&&row.sale.saleId||'')===saleId;});
@@ -1311,7 +1313,8 @@
     var p=cmd&&cmd.payload||{},a=num(p.amount),settlementId=String(p.settlementId||'').trim(),companyId=String(p.companyId||'').trim();
     if(a===null||a<0)return{accepted:false,reason:'TRADE_CLEAR_AMOUNT_INVALID'};
     if(!settlementId||!companyId)return{accepted:false,reason:'TRADE_CLEAR_SETTLEMENT_AND_COMPANY_REQUIRED'};
-    var l=Array.isArray(ctx.stateTransaction.get('finance.resourceSettlementClearing'))?clone(ctx.stateTransaction.get('finance.resourceSettlementClearing')):[];
+    var clearingSnapshot=ctx.stateTransaction.get('finance.resourceSettlementClearing'),
+      l=Array.isArray(clearingSnapshot)?clearingSnapshot:[];
     var prior=l.find(function(row){return String(row&&row.settlementId||'')===settlementId;});
     if(prior){
       if(Math.abs((num(prior.amount)||0)-a)>1e-9||String(prior.companyId||'')!==companyId)
@@ -2150,7 +2153,8 @@
     if(!validTypes.has(bType))return{accepted:false,reason:'BUYER_TYPE_UNSUPPORTED',buyerType:bType};
     var budget=o.budgetAvailable!=null?num(o.budgetAvailable):null;
     if(budget!==null&&budget<=0)return{accepted:false,reason:'BUYER_BUDGET_ZERO_CANNOT_BUY'};
-    var orders=Array.isArray(ctx.stateTransaction.get('trade.buyerOrders'))?clone(ctx.stateTransaction.get('trade.buyerOrders')):[];
+    var ordersSnapshot=ctx.stateTransaction.get('trade.buyerOrders'),
+      orders=Array.isArray(ordersSnapshot)?ordersSnapshot:[];
     var orderId=String(o.orderId||('BUY-'+turn()+'-'+c+'-'+tok(rid)+'-'+bType+'-'+(orders.length+1))).trim();
     var existing=orders.find(function(x){return String(x&&x.orderId||'')===orderId;});
     if(existing)return{accepted:true,duplicate:true,order:clone(existing)};
@@ -2178,7 +2182,8 @@
   function recordBuyerSettlementHandler(cmd,ctx){
     var p=cmd&&cmd.payload||{},rec=clone(p.settlement||p),sid=String(rec.settlementId||'').trim();
     if(!sid)return{accepted:false,reason:'BUYER_SETTLEMENT_ID_REQUIRED'};
-    var list=Array.isArray(ctx.stateTransaction.get('trade.buyerSettlements'))?clone(ctx.stateTransaction.get('trade.buyerSettlements')):[];
+    var settlementsSnapshot=ctx.stateTransaction.get('trade.buyerSettlements'),
+      list=Array.isArray(settlementsSnapshot)?settlementsSnapshot:[];
     if(list.some(function(x){return String(x&&x.settlementId||'')===sid;}))return{accepted:true,duplicate:true,settlementId:sid};
     list.push(rec);
     var maxRows=num(rules().runtime.maxLedgerEntries)||2048;
@@ -2423,8 +2428,8 @@
     }),countryId:c,turn:turn()};
   }
   function invalidateStockLossCoverage(ctx,source,turnNumber){
-    var periods=Array.isArray(ctx.stateTransaction.get('resource.stockFlowPeriods'))
-      ?clone(ctx.stateTransaction.get('resource.stockFlowPeriods')):[];
+    var periodSnapshot=ctx.stateTransaction.get('resource.stockFlowPeriods'),
+      periods=Array.isArray(periodSnapshot)?periodSnapshot:[];
     var periodId='GAME_TURN_'+String(turnNumber),period=periods.find(function(row){return String(row&&row.periodId||'')===periodId;});
     if(!period)return false;
     period.lossCoverageStatus='UNOBSERVED_SOURCE_COVERAGE_NOT_ATTESTED';
@@ -2441,8 +2446,8 @@
     return true;
   }
   function appendStockLoss(ctx,row){
-    var ledger=Array.isArray(ctx.stateTransaction.get('resource.stockLossLedger'))
-      ?clone(ctx.stateTransaction.get('resource.stockLossLedger')):[];
+    var ledgerSnapshot=ctx.stateTransaction.get('resource.stockLossLedger'),
+      ledger=Array.isArray(ledgerSnapshot)?ledgerSnapshot:[];
     var eventId=String(row&&row.eventId||'').trim();
     if(!eventId)return {accepted:false,reason:'STOCK_LOSS_EVENT_ID_REQUIRED'};
     var prior=ledger.find(function(item){return String(item&&item.eventId||'')===eventId;});
@@ -2466,7 +2471,9 @@
   function captureStockFlowPeriodHandler(cmd,ctx){
     var c=canonical(ctx.countryId),t=turn(),periodId='GAME_TURN_'+String(t),
       existing=ctx.stateTransaction.get('resource.stockFlowPeriods'),
-      periods=Array.isArray(existing)?clone(existing):[];
+      // get() already returns an isolated transaction snapshot. Re-cloning this
+      // growing ledger every day doubled the full historical traversal.
+      periods=Array.isArray(existing)?existing:[];
     if(!c)return{accepted:false,reason:'STOCK_FLOW_COUNTRY_REQUIRED'};
     var alreadyCaptured=periods.find(function(row){return String(row&&row.periodId||'')===periodId;});
     if(alreadyCaptured){
@@ -2800,13 +2807,13 @@
   }
   function attestStockLossCoverageHandler(cmd,ctx){
     var p=cmd&&cmd.payload||{},source=String(p.source||'').toUpperCase(),c=canonical(ctx.countryId),t=turn(),
-      periods=Array.isArray(ctx.stateTransaction.get('resource.stockFlowPeriods'))
-        ?clone(ctx.stateTransaction.get('resource.stockFlowPeriods')):[],
+      periodSnapshot=ctx.stateTransaction.get('resource.stockFlowPeriods'),
+      periods=Array.isArray(periodSnapshot)?periodSnapshot:[],
       periodId='GAME_TURN_'+String(t),period=periods.find(function(row){return String(row&&row.periodId||'')===periodId;});
     if(['STORAGE','TRANSPORT','PRODUCTION'].indexOf(source)<0)return{accepted:false,reason:'STOCK_LOSS_COVERAGE_SOURCE_INVALID'};
     if(!period)return{accepted:false,reason:'STOCK_FLOW_PERIOD_NOT_CAPTURED',periodId:periodId};
-    var errors=[],observed=0,lossLedger=Array.isArray(ctx.stateTransaction.get('resource.stockLossLedger'))
-      ?ctx.stateTransaction.get('resource.stockLossLedger'):[];
+    var errors=[],observed=0,lossLedgerSnapshot=ctx.stateTransaction.get('resource.stockLossLedger'),
+      lossLedger=Array.isArray(lossLedgerSnapshot)?lossLedgerSnapshot:[];
     if(source==='STORAGE'){
       var rows=Array.isArray(ctx.stateTransaction.get('resource.storageDeteriorationLedger'))
         ?ctx.stateTransaction.get('resource.storageDeteriorationLedger'):[];
@@ -2827,8 +2834,8 @@
       });
       observed=lossLedger.filter(function(row){return String(row.sourceType||'').toUpperCase()==='TRANSPORT'&&num(row.turn)===t;}).length;
     }else{
-      var inventoryLedger=Array.isArray(ctx.stateTransaction.get('resource.inventoryLedger'))
-        ?ctx.stateTransaction.get('resource.inventoryLedger'):[];
+      var inventoryLedgerSnapshot=ctx.stateTransaction.get('resource.inventoryLedger'),
+        inventoryLedger=Array.isArray(inventoryLedgerSnapshot)?inventoryLedgerSnapshot:[];
       var productionRows=inventoryLedger.filter(function(row){
         return ['PRODUCTION_TRANSACTION_COMMITTED','FACTORY_MULTI_INPUT_PROCESSING_COMMITTED']
           .includes(String(row.type||''))&&num(row.turn)===t;
