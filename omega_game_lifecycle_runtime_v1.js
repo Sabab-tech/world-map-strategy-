@@ -1001,9 +1001,14 @@
         if (manualBusy) {
           // Do not start another clock while the current manual batch is settling.
           // During active work, cancel the remaining days and pause after this day.
-          if (current && current.manualAdvanceInProgress) cancelManualAdvance();
-          if (running) setSpeed(0);
-          else updateHud();
+          if (current && current.manualAdvanceInProgress) {
+            cancelManualAdvance();
+            setSpeed(0);
+          } else if (running) {
+            setSpeed(0);
+          } else {
+            updateHud();
+          }
         } else {
           setSpeed(running ? 0 : (lastKnownSpeed || 1), !running);
         }
