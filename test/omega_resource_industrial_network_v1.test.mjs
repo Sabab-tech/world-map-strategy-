@@ -1870,3 +1870,12 @@ console.log('OMEGA RESOURCE INDUSTRIAL NETWORK V1 TEST PASSED');
     context.Game.state=priorState;
   }
 }
+
+const industrialNetworkSource = fs.readFileSync('omega_resource_industrial_network_v1.js', 'utf8');
+const siteResolverStart = industrialNetworkSource.indexOf('function resolveSiteForExtraction(');
+const siteResolverEnd = industrialNetworkSource.indexOf('function addFlowStage(', siteResolverStart);
+assert.ok(siteResolverStart >= 0 && siteResolverEnd > siteResolverStart,
+  'the canonical per-mine site resolver must remain present');
+const siteResolverSource = industrialNetworkSource.slice(siteResolverStart, siteResolverEnd);
+assert.equal(siteResolverSource.includes('masterSites().filter('), false,
+  'resolving one mine must use the cached siteId index, not rescan all countries for an unused country array');

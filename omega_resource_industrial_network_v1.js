@@ -1081,7 +1081,8 @@ function flowForShipment(c,shipmentId,mutate){
 }
 function resolveSiteForExtraction(cid,p,batch){
   const rs=resourceState(cid),occ=String(p.occurrenceKey||batch?.occurrenceKey||''),rid=tok(p.resourceId||batch?.resourceId||'');
-  const byCountry=masterSites().filter(x=>canonicalCountry(x?.countryId)===cid);
+  // masterSites() already maintains a canonical siteId index. Avoid filtering the
+  // entire world catalog here: the old byCountry array was never read by this resolver.
   let siteId=String(p.siteReferenceKey||batch?.siteReferenceKey||rs.mineStates?.[occ]?.siteReferenceKey||'').trim();
   if(!siteId&&occ){
     for(const [key,ctrl] of Object.entries(rs.mineSiteControllers||{})){

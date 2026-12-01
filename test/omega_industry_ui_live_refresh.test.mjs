@@ -92,9 +92,9 @@ test('Industry runtime listeners reject another country and are removed with scr
     assert.equal(rows.some(row => row.__omegaIndustryRuntimeRefreshHandler), false,
       'only the new screen-scoped listeners should be removed');
   }
-  const legacyCoverageHandlers = h.listeners.get('OMEGA_SIMULATION_TURN_COMMITTED') || [];
-  assert.equal(legacyCoverageHandlers.length, 1,
-    'the pre-existing factory coverage listener must remain registered');
+  const remainingTurnHandlers = h.listeners.get('OMEGA_SIMULATION_TURN_COMMITTED') || [];
+  assert.equal(remainingTurnHandlers.length, 0,
+    'the factory coverage listener must be removed with the Industry screen; no hidden UI work may remain');
   h.cleanup();
   assert.equal(h.removed.length, h.api.runtimeEventNames.length);
 });
@@ -106,5 +106,10 @@ test('Industry runtime updates do not route through navigation scheduling', () =
   assert.ok(source.includes('var result = render(root, options);'));
   assert.ok(source.includes('bindIndustryRuntimeEvents(root, options)'));
   assert.doesNotMatch(source.slice(source.indexOf('function scheduleIndustryRuntimeRefresh'), source.indexOf('function bindIndustryRuntimeEvents')), /scheduleRender\(/);
+  const eventBinder = source.slice(source.indexOf('function bindIndustryRuntimeEvents'), source.indexOf('function render(root, options)'));
+  assert.match(eventBinder, /eventName === 'OMEGA_SIMULATION_TURN_COMMITTED'[\s\S]*?updateFactoryInputCoverageSnapshotV1\(event\)/,
+    'derived factory coverage is calculated only by the active Industry screen');
+  assert.doesNotMatch(source, /g\.addEventListener\\('OMEGA_SIMULATION_TURN_COMMITTED', updateFactoryInputCoverageSnapshotV1\)/,
+    'the application must not keep an always-on Industry coverage listener');
   assert.equal(typeof h.api.scheduleRuntimeRefresh, 'function');
 });

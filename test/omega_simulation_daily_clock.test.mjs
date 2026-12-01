@@ -897,6 +897,57 @@ test('manual time HUD buttons step days, run selected days, pause/resume and exp
   assert.equal(sim.status, 'PAUSED', 'Pause must stop further automatic turns');
 });
 
+test('primary Play/Pause stays enabled during a manual batch and cancels after the current day', async () => {
+  const { win, sim } = createRuntime();
+  const toggle = {
+    textContent:'', title:'', disabled:false,
+    setAttribute(name, value) { this[name] = String(value); }
+  };
+  const nodes = new Map([['[data-omega-action="toggle"]', toggle]]);
+  const { documentListeners, lifecycle } = attachLifecycle(win, sim, nodes);
+  await lifecycle.restore();
+
+  let release, notifyStarted;
+  const gate = new Promise(resolve => { release = resolve; });
+  const started = new Promise(resolve => { notifyStarted = resolve; });
+  sim.registerTurnParticipant('test.manual-toggle-stop', async () => {
+    notifyStarted();
+    await gate;
+  });
+
+  assert.equal(lifecycle.advanceDays(3), true);
+  await started;
+  lifecycle.updateHud();
+  assert.equal(toggle.disabled, false,
+    'the primary Play/Pause button must remain usable while manual work is in progress');
+
+  const target = {
+    closest(selector) {
+      return selector.includes('[data-omega-action="toggle"]') ? this : null;
+    },
+    hasAttribute(name) { return name === 'data-omega-action'; },
+    getAttribute(name) { return name === 'data-omega-action' ? 'toggle' : null; }
+  };
+  const event = {
+    target, cancelable:true,
+    preventDefault() {}, stopImmediatePropagation() {}, stopPropagation() {}
+  };
+  for (const listener of documentListeners.get('click') || []) listener(event);
+  assert.equal(sim.status, 'PAUSED',
+    'the primary toggle must pause the simulation instead of being locked out');
+  assert.equal(sim.manualAdvanceInProgress, true,
+    'the in-flight atomic day is allowed to finish before cancellation');
+
+  release();
+  for (let attempt = 0; attempt < 200 && lifecycle.getDiagnostics().manualCommandInFlight; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 1));
+  }
+  assert.equal(lifecycle.getDiagnostics().manualCommandInFlight, false);
+  assert.equal(sim.clock.turn, 1, 'later days in the same batch must not run after the toggle pauses time');
+  assert.equal(sim.status, 'PAUSED');
+  assert.equal(sim.clock.paused, true);
+});
+
 test('backgrounding during a manual day batch cancels after the in-flight day and keeps time paused', async () => {
   const { win, sim } = createRuntime();
   const { documentListeners, lifecycle } = attachLifecycle(win, sim);
