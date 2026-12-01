@@ -3689,7 +3689,7 @@
   }
   var dailyWorkloadRegistrationScheduler=null,dailyWorkloadRegistrationEndowment=null,
     dailyWorkloadRegistrationIndustrial=null,dailyWorkloadResourcesReady=null,dailyWorkloadIndustrialReady=null;
-  function runDailyWorkloadPlan(countryId,endowment,industrial){
+  async function runDailyWorkloadPlan(countryId,endowment,industrial){
     var scheduler=g.Omega?.DailyWorkloadScheduler;
     if(!scheduler||typeof scheduler.registerDomain!=='function'||typeof scheduler.runPlan!=='function')return null;
     var cid=canonical(countryId),session=state()?.simulation?.session||{},
@@ -3737,7 +3737,33 @@
       dailyWorkloadResourcesReady=resourcesReady;
       dailyWorkloadIndustrialReady=industrialReady;
     }
-    return scheduler.runPlan({countryId:cid,sessionId,targetTurn});
+    var planInput={countryId:cid,sessionId,targetTurn};
+    var report=await scheduler.runPlan(planInput),catchUpPasses=1;
+    var maxCatchUpPasses=4;
+    function pendingKey(rows){
+      return(Array.isArray(rows)?rows:[]).map(function(row){
+        return String(row.id||'')+':'+String(row.lastProcessedTurn||0)+':'+String(row.pendingDays||0);
+      }).sort().join('|');
+    }
+    while(report?.status==='CATCHING_UP'&&catchUpPasses<maxCatchUpPasses){
+      var before=pendingKey(report.pending);
+      var next=await scheduler.runPlan(planInput);
+      catchUpPasses++;
+      if(next?.status==='CATCHING_UP'&&
+         (Number(next.processedSlices||0)<=0||pendingKey(next.pending)===before)){
+        report=Object.assign({},next,{status:'FAILED',reason:'DAILY_WORKLOAD_CATCH_UP_STALLED',
+          catchUpPasses:catchUpPasses});
+        break;
+      }
+      report=next;
+    }
+    if(report?.status==='CATCHING_UP'){
+      report=Object.assign({},report,{status:'FAILED',reason:'DAILY_WORKLOAD_CATCH_UP_PASS_LIMIT',
+        catchUpPasses:catchUpPasses});
+    }else if(report&&typeof report==='object'){
+      report=Object.assign({},report,{catchUpPasses:catchUpPasses});
+    }
+    return report;
   }
   function runTurnCore(cid){
     var perfEnabled=g.__OMEGA_RESOURCE_ECONOMY_PERF__===true;
@@ -3852,10 +3878,17 @@
           pending:workloadPlan.pending||[],processedSlices:workloadPlan.processedSlices
         },'resource-economy');
       }
+      if(workloadPlan&&String(workloadPlan.status||'').toUpperCase()!=='COMPLETED'){
+        var incompleteReason=workloadPlan.failure?.reason||workloadPlan.reason||'DAILY_WORKLOAD_NOT_RECONCILED';
+        publicationScope.failed=true;
+        throw new Error('DAILY_WORKLOAD_NOT_RECONCILED:'+incompleteReason);
+      }
       try{
         await measure('process-country-finalization',function(){return processCountryForTurn(cid,industrialResult);});
       }catch(error){
+        publicationScope.failed=true;
         emit('OMEGA_RESOURCE_ECONOMY_RUNTIME_HEALTH',cid,{status:'DEGRADED',reason:String(error&&error.message||error),turn:turn()},'resource-economy');
+        throw error;
       }
       // World market data may be read as a shared reference; state-changing trade,
       // inventory and production ticks are invoked only for the player country.
@@ -3875,8 +3908,8 @@
       return{status:'COMPLETED',turn:turn(),countryId:cid,extraction:extractionResult};
       }finally{
         try{
-          if(!publicationScope.economyPublished||!publicationScope.offersPublished||
-             !publicationScope.registrationEventsPublished){
+          if(!publicationScope.failed&&(!publicationScope.economyPublished||!publicationScope.offersPublished||
+             !publicationScope.registrationEventsPublished)){
             measure('turn-publication',function(){return publishTurnPublication(publicationScope);});
           }
         }catch(error){
