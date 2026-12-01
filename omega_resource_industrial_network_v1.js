@@ -2966,7 +2966,12 @@ function advanceShipments(c){
   dispatchResidualFactoryOutputs(cid);
   // Keep the persisted shipment ledger untouched while processing due mine receipts
   // before factory-bound deliveries. This preserves insertion order and shipment identity.
-  const deliveryOrder=[...n.shipments].sort((a,b)=>{
+  const deliveryOrder=n.shipments.filter(shipment=>{
+    const status=String(shipment?.status||'');
+    return status==='IN_TRANSIT'||status==='BLOCKED_ROUTE_BLOCKADE'||
+      status==='BLOCKED_LEDGER_MISMATCH'||status==='BLOCKED_BATCH_LEDGER_MISMATCH'||
+      status==='BLOCKED_FACTORY_MISSING';
+  }).sort((a,b)=>{
     const priority=shipment=>{
       const type=String(shipment?.shipmentType||'');
       return type==='MINE_TO_WAREHOUSE'?0:type==='RAW_TO_FACTORY'?1:2;
