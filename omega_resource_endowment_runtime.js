@@ -1966,12 +1966,14 @@ function batchFromExtraction(x,record){
     }
     const inventory=ctx.stateTransaction.get('resource.inventory')||{};
     const reserves=ctx.stateTransaction.get('resource.reserves')||{};
-    const extractionLedgerSnapshot=extractionHistoryIndex?extractionHistoryIndex.extractionLedger.slice():ctx.stateTransaction.get('resource.extractionLedger');
+    // Multi-slice runs keep their opening histories in the country-day index.
+    // Each transaction carries only rows newly produced by its current slice.
+    const extractionLedgerSnapshot=extractionHistoryIndex?[]:ctx.stateTransaction.get('resource.extractionLedger');
     const ledger=Array.isArray(extractionLedgerSnapshot)?extractionLedgerSnapshot:[];
-    const mineProductionLedgerSnapshot=extractionHistoryIndex?extractionHistoryIndex.mineProductionLedger.slice():ctx.stateTransaction.get('resource.mineProductionLedger');
+    const mineProductionLedgerSnapshot=extractionHistoryIndex?[]:ctx.stateTransaction.get('resource.mineProductionLedger');
     const mineProductionLedger=Array.isArray(mineProductionLedgerSnapshot)?mineProductionLedgerSnapshot:[];
     const mineOutputTotals=ctx.stateTransaction.get('resource.mineOutputTotals')||{};
-    const existingBatchesSnapshot=extractionHistoryIndex?extractionHistoryIndex.batches.slice():ctx.stateTransaction.get('resource.batches');
+    const existingBatchesSnapshot=extractionHistoryIndex?[]:ctx.stateTransaction.get('resource.batches');
     const existingBatches=Array.isArray(existingBatchesSnapshot)?existingBatchesSnapshot:[];
     // Read the large keyed maps without cloning them. Each extraction transaction
     // stages only the entries it actually changes, avoiding a full historical-map
@@ -2073,7 +2075,8 @@ function batchFromExtraction(x,record){
     // Standalone/manual extraction retains the authoritative one-pass fallback.
     let firstPositiveProductionByOccurrence=extractionHistoryIndex?.firstPositiveProductionByOccurrence;
     let committedProductionByOccurrence=extractionHistoryIndex?.committedProductionByOccurrence;
-    let existingBatchById=extractionHistoryIndex?new Map(extractionHistoryIndex.existingBatchById):null;
+    let existingBatchById=extractionHistoryIndex?extractionHistoryIndex.existingBatchById:null;
+    const sliceBatchById=new Map();
     let extractionRecordByIdAndOccurrence=extractionHistoryIndex?.extractionRecordByIdAndOccurrence;
     const extractionTurn=productionPeriodTurn;
     if(!extractionHistoryIndex){
@@ -2374,7 +2377,7 @@ function batchFromExtraction(x,record){
       if(batchCheck&&!batchCheck.ok)throw new Error(batchCheck.reason||'RESOURCE_COUNTRY_BOUNDARY_VIOLATION');
       if(!batch.batchId||batch.quantity<=0)throw new Error('EXTRACTION_BATCH_CREATION_FAILED');
       const batchIdentity=String(batch.batchId);
-      const conflictingBatch=existingBatchById.get(batchIdentity);
+      const conflictingBatch=sliceBatchById.get(batchIdentity)||existingBatchById.get(batchIdentity);
       if(conflictingBatch||Object.prototype.hasOwnProperty.call(existingInventoryLots,batch.batchId)||inventoryLotWrites.has(String(batch.batchId))){
         const reason='EXTRACTION_BATCH_ID_COLLISION';
         blocked.push({occurrenceKey:x.occurrenceKey,resourceId:resource,reason,batchId:batch.batchId});
@@ -2387,7 +2390,8 @@ function batchFromExtraction(x,record){
       reserves[resource]=n(result.reserveAfter.residualQuantity)||0;
       current[x.occurrenceKey]=clone(result.reserveAfter.toJSON?.()||result.reserveAfter);
       existingBatches.push(batch);
-      existingBatchById.set(batchIdentity,batch);
+      sliceBatchById.set(batchIdentity,batch);
+      if(!extractionHistoryIndex)existingBatchById.set(batchIdentity,batch);
       if(typeof strategicPolicy?.recordExtractionImpactTx==='function'){
         const environmentalResult=strategicPolicy.recordExtractionImpactTx(ctx,{transactionId:batch.batchId,siteId:policySiteId||x.occurrenceKey,resourceId:resource,quantity:q,unit:batch.unit,batchId:batch.batchId,extractionId:record.extractionId});
         if(environmentalResult?.accepted===false&&environmentalResult.reason!=='ENVIRONMENTAL_RULES_UNAVAILABLE'){
@@ -2517,12 +2521,40 @@ function batchFromExtraction(x,record){
     }
     const warehouseCheck=boundary()?.validateWarehouse?.(warehouse,c);
     if(warehouseCheck&&!warehouseCheck.ok)return{accepted:false,countryId:c,extracted:0,blocked:[warehouseCheck],records:[]};
+    const finalExtractionSlice=cmd?.payload?.finalExtractionSlice===true;
+    const stageExtractionHistoryRows=(path,baseRows,appendedRows,maxRows)=>{
+      const base=Array.isArray(baseRows)?baseRows:[];
+      const additions=Array.isArray(appendedRows)?appendedRows:[];
+      const live=readOnlyStatePath(path);
+      if(Array.isArray(live)&&live.length===base.length){
+        if(finalExtractionSlice&&base.length+additions.length>maxRows){
+          // Compact once at day end, using committed rows to preserve full provenance.
+          const currentRows=ctx.stateTransaction.get(path);
+          ctx.stateTransaction.set(path,(Array.isArray(currentRows)?currentRows:[]).concat(additions).slice(-maxRows));
+          return;
+        }
+        // Child-path writes clone only the newly-created records.
+        for(let index=0;index<additions.length;index++)
+          ctx.stateTransaction.set(path+'.'+(base.length+index),additions[index]);
+        return;
+      }
+      // Compatibility fallback when the state changed outside this day-slice chain.
+      const currentRows=ctx.stateTransaction.get(path);
+      const merged=(Array.isArray(currentRows)?currentRows:[]).concat(additions);
+      if(merged.length||base.length)ctx.stateTransaction.set(path,merged.slice(-maxRows));
+    };
     ctx.stateTransaction.set('resource.mineStates',current);
     ctx.stateTransaction.set('resource.mineSiteControllers',mineSiteControllers);
     writeKeyedResourceRows('resource.mineOutputs',existingMineOutputs,mineOutputWrites);
     ctx.stateTransaction.set('resource.mineOutputTotals',mineOutputTotals);
-    ctx.stateTransaction.set('resource.mineProductionLedger',mineProductionLedger.slice(-MAX_MINE_HISTORY));
-    ctx.stateTransaction.set('resource.batches',existingBatches.slice(-MAX_LEDGER));
+    if(extractionHistoryIndex){
+      stageExtractionHistoryRows('resource.mineProductionLedger',extractionHistoryIndex.mineProductionLedger,mineProductionLedger,MAX_MINE_HISTORY);
+      stageExtractionHistoryRows('resource.batches',extractionHistoryIndex.batches,existingBatches,MAX_LEDGER);
+      stageExtractionHistoryRows('resource.extractionLedger',extractionHistoryIndex.extractionLedger,ledger,MAX_LEDGER);
+    }else{
+      ctx.stateTransaction.set('resource.mineProductionLedger',mineProductionLedger.slice(-MAX_MINE_HISTORY));
+      ctx.stateTransaction.set('resource.batches',existingBatches.slice(-MAX_LEDGER));
+    }
     writeKeyedResourceRows('resource.inventoryLots',existingInventoryLots,inventoryLotWrites);
     writeKeyedResourceRows('resource.minePaths',existingMinePaths,minePathWrites);
     ctx.stateTransaction.set('resource.warehouse',warehouse);
@@ -2536,7 +2568,8 @@ function batchFromExtraction(x,record){
     ctx.stateTransaction.set('resource.strategicReserve',strategicReserve);
     const tradeAvailability=computeTradeAvailability(inventory,strategicReserve.availableByResource);
     ctx.stateTransaction.set('resource.tradeAvailability',tradeAvailability);
-    ctx.stateTransaction.set('resource.extractionLedger',ledger.slice(-MAX_LEDGER));
+    if(!extractionHistoryIndex)
+      ctx.stateTransaction.set('resource.extractionLedger',ledger.slice(-MAX_LEDGER));
     for(const x of blocked)emit('OMEGA_RESOURCE_EXTRACTION_BLOCKED',c,{...x,simulationTurn:productionPeriodTurn},cmd.commandId);
     return{accepted:true,countryId:c,extracted:extracted.length,replayed:replayedRecords.length,
       blocked:blocked.length,records:[...extracted,...replayedRecords]};
@@ -2574,6 +2607,7 @@ function batchFromExtraction(x,record){
       productionPeriodTurn:periodTurn===null?undefined:periodTurn,
       productionPeriodId:periodId||undefined,
       extractionIndexCacheId:options?.extractionIndexCacheId||undefined,
+      finalExtractionSlice:options?.finalExtractionSlice===true,
       correlationId:'RESOURCE-EXTRACT-MANUAL-'+(periodId||periodTurn||turn())+'-'+canonical(c)};
     const strategicPolicy=g.Omega?.ResourceStrategicPolicyRuntime||g.OmegaResourceStrategicPolicyRuntime;
     if(strategicPolicy?.loadRules){const ready=await strategicPolicy.loadRules();if(ready?.status!=='READY')return{status:'BLOCKED',reason:'STRATEGIC_RESOURCE_POLICY_RULES_NOT_READY',detail:ready};}
@@ -2683,7 +2717,8 @@ function batchFromExtraction(x,record){
     try{
       for(let offset=0;offset<candidates.length;offset+=sliceSize){
         const slice=candidates.slice(offset,offset+sliceSize);
-        const result=await extractCountry(c,slice,{productionPeriodTurn:t,productionPeriodId,extractionIndexCacheId});
+        const finalExtractionSlice=offset+sliceSize>=candidates.length;
+        const result=await extractCountry(c,slice,{productionPeriodTurn:t,productionPeriodId,extractionIndexCacheId,finalExtractionSlice});
         const payload=result?.result||result||{};
         sliceResults.push({result,payload,records:Array.isArray(payload.records)?payload.records:[],
           blocked:Array.isArray(payload.blocked)?payload.blocked.length:Math.max(0,n(payload.blocked)||0)});
