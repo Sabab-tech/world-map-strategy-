@@ -952,6 +952,7 @@ test('clock HUD shows queued next-day time and the exact active participant or f
   });
 
   sim.startSession({ playerCountryId: 'BGD' });
+  sim.clock.setSpeed(1);
   const pendingTurn = sim.frame(STEP_MS);
   await participantStarted;
   await sim.frame(450);
