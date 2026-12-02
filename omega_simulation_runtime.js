@@ -35,12 +35,21 @@
   // additions/removals invalidate the cache, while value changes remain live.
   const stableObjectKeyCache=new WeakMap();
   function stableObjectKeys(value){
-    const current=Object.keys(value).filter(key=>key!=='__proto__'&&key!=='constructor');
+    const rawKeys=Object.keys(value);
     const cached=stableObjectKeyCache.get(value);
-    if(cached&&cached.keySet.size===current.length&&current.every(key=>cached.keySet.has(key)))
-      return cached.keys;
+    if(cached&&cached.rawLength===rawKeys.length){
+      let same=true,sourceIndex=0;
+      for(const key of rawKeys){
+        if(key==='__proto__'||key==='constructor')continue;
+        if(cached.sourceKeys[sourceIndex++]!==key){same=false;break;}
+      }
+      if(same&&sourceIndex===cached.sourceKeys.length)return cached.keys;
+    }
+    const current=rawKeys.filter(key=>key!=='__proto__'&&key!=='constructor');
     const keys=current.slice().sort();
-    stableObjectKeyCache.set(value,{keys,keySet:new Set(current)});
+    // Object.keys preserves insertion order. Compare that shape directly on
+    // later visits instead of allocating a filtered array and probing a Set.
+    stableObjectKeyCache.set(value,{keys,sourceKeys:current,rawLength:rawKeys.length});
     return keys;
   }
 
@@ -90,33 +99,86 @@
   }
 
   function* stableJsonChunks(value,omitRootChecksum=false,isRoot=true){
-    if(value===null||value===undefined){yield 'null';return;}
-    if(value instanceof Date){yield JSON.stringify(value.toISOString());return;}
-    if(typeof value!=='object'){
-      const encoded=JSON.stringify(value);
-      yield encoded===undefined?'null':encoded;
-      return;
-    }
-    if(Array.isArray(value)){
-      yield '[';
-      for(let index=0;index<value.length;index++){
-        if(index)yield ',';
-        yield* stableJsonChunks(value[index],false,false);
+    // Walk the JSON tree with an explicit stack. The former recursive generator
+    // yielded once for every brace, key, colon and comma; pull() then spent most
+    // of its time advancing tiny iterator frames before it could emit a 256 KiB
+    // browser slice. This batches the same canonical JSON into bounded chunks.
+    const TARGET_CHUNK_CHARS=256*1024;
+    const stack=[{kind:'value',value,omitRootChecksum,isRoot}];
+    let output='',pendingText=null,pendingOffset=0;
+    while(stack.length||pendingText!==null){
+      if(pendingText!==null){
+        const remaining=pendingText.length-pendingOffset;
+        const available=TARGET_CHUNK_CHARS-output.length;
+        const take=Math.min(remaining,available);
+        output+=pendingText.slice(pendingOffset,pendingOffset+take);
+        pendingOffset+=take;
+        if(pendingOffset>=pendingText.length){pendingText=null;pendingOffset=0;}
+        if(output.length>=TARGET_CHUNK_CHARS){yield output;output='';}
+        continue;
       }
-      yield ']';
-      return;
+      const frame=stack[stack.length-1];
+      if(frame.kind==='text'){
+        stack.pop();
+        pendingText=frame.text;
+        continue;
+      }
+      if(frame.kind==='value'){
+        stack.pop();
+        const current=frame.value;
+        if(current===null||current===undefined){pendingText='null';continue;}
+        if(current instanceof Date){pendingText=JSON.stringify(current.toISOString());continue;}
+        if(typeof current!=='object'){
+          const encoded=JSON.stringify(current);
+          pendingText=encoded===undefined?'null':encoded;
+          continue;
+        }
+        if(Array.isArray(current)){
+          pendingText='[';
+          stack.push({kind:'array',value:current,index:0});
+          continue;
+        }
+        pendingText='{';
+        stack.push({
+          kind:'object',value:current,keys:stableObjectKeys(current),index:0,
+          wrote:false,omitChecksum:frame.isRoot&&frame.omitRootChecksum
+        });
+        continue;
+      }
+      if(frame.kind==='array'){
+        if(frame.index>=frame.value.length){
+          stack.pop();
+          pendingText=']';
+          continue;
+        }
+        const index=frame.index++;
+        stack.push({kind:'value',value:frame.value[index],omitRootChecksum:false,isRoot:false});
+        if(index>0)stack.push({kind:'text',text:','});
+        continue;
+      }
+      if(frame.kind==='object'){
+        let key=null,item;
+        while(frame.index<frame.keys.length){
+          const candidate=frame.keys[frame.index++];
+          if(frame.omitChecksum&&candidate==='checksum')continue;
+          item=frame.value[candidate];
+          if(typeof item==='function'||item===undefined)continue;
+          key=candidate;
+          break;
+        }
+        if(key===null){
+          stack.pop();
+          pendingText='}';
+          continue;
+        }
+        stack.push({kind:'value',value:item,omitRootChecksum:false,isRoot:false});
+        stack.push({kind:'text',text:':'});
+        stack.push({kind:'text',text:JSON.stringify(key)});
+        if(frame.wrote)stack.push({kind:'text',text:','});
+        frame.wrote=true;
+      }
     }
-    const keys=stableObjectKeys(value).filter(key=>!(isRoot&&omitRootChecksum&&key==='checksum')&&
-      typeof value[key]!=='function'&&value[key]!==undefined);
-    yield '{';
-    for(let index=0;index<keys.length;index++){
-      if(index)yield ',';
-      const key=keys[index];
-      yield JSON.stringify(key);
-      yield ':';
-      yield* stableJsonChunks(value[key],false,false);
-    }
-    yield '}';
+    if(output)yield output;
   }
 
   function updateChecksumHash(hash,text){
