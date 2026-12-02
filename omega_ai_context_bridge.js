@@ -50,20 +50,45 @@
     if(!registry||registry.__omegaQuestionAwareResolverV130)return false;
     const originalRegistry=typeof registry.resolveCountry==='function'?registry.resolveCountry.bind(registry):null;
     const originalBridge=typeof global.OmegaCountrySemanticBridge?.resolveCountry==='function'?global.OmegaCountrySemanticBridge.resolveCountry.bind(global.OmegaCountrySemanticBridge):null;
-    const resolveFromExport=(question)=>{
+    let countryExportIndex=null;
+    const buildCountryExportIndex=()=>{
+      if(countryExportIndex)return countryExportIndex;
       const exported=registry?.exportData?.();
       const rows=Array.isArray(exported?.countries)?exported.countries:[];
-      let best=null;
+      if(!rows.length)return null;
+      const byFirstTokenPrefix=new Map();
       for(const row of rows){
         const id=text(row?.id).toUpperCase();
-        const names=[...(Array.isArray(row?.names)?row.names:[]),row?.officialName].filter(Boolean).map(text);
         if(!id)continue;
+        const names=[...(Array.isArray(row?.names)?row.names:[]),row?.officialName].filter(Boolean).map(text);
         for(const name of names){
-          const score=countryNameScore(question,name);
-          if(score<=0)continue;
-          const candidate={id,type:'COUNTRY',confidence:score,surface:name,source:'OMEGA_COUNTRIES_JSON_ENTITY_DISCOVERY',raw:row};
-          if(!best||candidate.confidence>best.confidence||candidate.confidence===best.confidence&&candidate.surface.length>best.surface.length)best=candidate;
+          const normalized=norm(name),first=tokens(normalized)[0];
+          if(!first)continue;
+          const candidate={id,name,row};
+          for(let length=1;length<=first.length;length++){
+            const prefix=first.slice(0,length),bucket=byFirstTokenPrefix.get(prefix)||[];
+            bucket.push(candidate);
+            byFirstTokenPrefix.set(prefix,bucket);
+          }
         }
+      }
+      countryExportIndex=byFirstTokenPrefix;
+      return countryExportIndex;
+    };
+    const resolveFromExport=(question)=>{
+      const index=buildCountryExportIndex();
+      if(!index)return null;
+      const candidates=new Set();
+      for(const token of tokens(question)){
+        const bucket=index.get(token);
+        if(bucket)for(const candidate of bucket)candidates.add(candidate);
+      }
+      let best=null;
+      for(const item of candidates){
+        const score=countryNameScore(question,item.name);
+        if(score<=0)continue;
+        const candidate={id:item.id,type:'COUNTRY',confidence:score,surface:item.name,source:'OMEGA_COUNTRIES_JSON_ENTITY_DISCOVERY',raw:item.row};
+        if(!best||candidate.confidence>best.confidence||candidate.confidence===best.confidence&&candidate.surface.length>best.surface.length)best=candidate;
       }
       return best;
     };
