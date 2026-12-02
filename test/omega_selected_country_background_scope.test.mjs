@@ -77,23 +77,23 @@ test('resource economy and mine/action pipelines never call world-wide processin
 test('checkpointed industrial results survive catch-up and never invoke the legacy factory runner twice', () => {
   const economy = read('omega_resource_economy_runtime_v2.js');
   const workload = between(economy, 'async function runDailyWorkloadPlan', 'function runTurnCore');
-  assert.match(workload, /var domainResults=\\{resources:null,industrial:null\\}/);
-  assert.match(workload, /rememberDomainResults\\(report\\)/);
-  assert.match(workload, /rememberDomainResults\\(next\\)/);
-  assert.match(workload, /domainResults:domainResults/);
-  assert.match(workload, /industrialHandled:resourcesReady&&industrialReady/);
+  assert.ok(workload.includes('var domainResults={resources:null,industrial:null}'));
+  assert.ok(workload.includes('rememberDomainResults(report)'));
+  assert.ok(workload.includes('rememberDomainResults(next)'));
+  assert.ok(workload.includes('domainResults:domainResults'));
+  assert.ok(workload.includes('industrialHandled:resourcesReady&&industrialReady'));
 
   const summary = between(economy, 'function productionSummaryFromIndustrialResult', 'function finalizeCountryProcessing');
-  assert.match(summary, /result&&result\\.production&&typeof result\\.production==='object'/,
+  assert.ok(summary.includes("result&&result.production&&typeof result.production==='object'"),
     'the checkpointed runner must expose its nested factory records to finalization');
 
   const finalizer = between(economy, 'async function processCountryForTurn', 'var worldMineStatsCache');
-  assert.match(finalizer, /else if\\(industrialCheckpointed\\)/,
+  assert.ok(finalizer.includes('else if(industrialCheckpointed)'),
     'an enabled checkpointed industrial domain must suppress a second legacy factory pass');
-  assert.match(finalizer, /executeFactoriesCooperatively/);
+  assert.ok(finalizer.includes('executeFactoriesCooperatively'));
 
   const runTurnCore = between(economy, 'function runTurnCore(cid){', 'var resourceTurnPromises=');
-  assert.match(runTurnCore, /processCountryForTurn\\(cid,industrialResult,industrialCheckpointed\\)/);
+  assert.ok(runTurnCore.includes('processCountryForTurn(cid,industrialResult,industrialCheckpointed)'));
 });
 test('global market and trade background handlers do not write or tick every country', () => {
   const market = read('omega_global_market_system.js');
