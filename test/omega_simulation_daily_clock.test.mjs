@@ -671,6 +671,20 @@ test('restoring a previously RUNNING save preserves the world but keeps all auto
   assert.equal(sim.clock.turn, 2);
 });
 
+test('pressing Play reuses the startup checkpoint instead of queuing another full-world save', async () => {
+  const { win, sim } = createRuntime();
+  const { lifecycle } = attachLifecycle(win, sim);
+  await lifecycle.restore();
+
+  let saveCalls = 0;
+  const saveSlot = sim.saveSlot.bind(sim);
+  sim.saveSlot = (...args) => { saveCalls += 1; return saveSlot(...args); };
+
+  assert.equal(lifecycle.startAllBackgroundRuns(), true);
+  assert.equal(sim.status, 'RUNNING');
+  assert.equal(saveCalls, 0,
+    'restore already loaded or wrote the checkpoint, so Play must not start a duplicate snapshot');
+});
 test('lifecycle autosaves only after async sector work and catches pagehide without Back navigation', async () => {
   const { win, sim, gameState, storage } = createRuntime();
   attachLifecycle(win, sim);
