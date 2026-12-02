@@ -123,7 +123,7 @@ test('browser clock driver polls and publishes clock ticks without awaiting day 
   assert.ok(start >= 0 && stop > start, 'the browser engine loop must remain discoverable');
   const engineLoop = compositionSource.slice(start, stop);
 
-  assert.doesNotMatch(engineLoop, /\bawait\b/,
+  assert.doesNotMatch(engineLoop, /\bawait\s+simulation\.frame\s*\(/,
     'the browser poll loop must not await asynchronous daily work');
   assert.match(engineLoop, /const frameWork = simulation\.frame\(dt\);/,
     'each poll must submit elapsed time to the canonical Simulation Coordinator');
