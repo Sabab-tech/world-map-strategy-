@@ -155,9 +155,9 @@
                     console.warn("[OMEGA] OmegaMinistry.createRuntime not found.");
                 }
 
-                // The simulation clock advances in 15-second steps. One 500 ms paced
-                // coordinator check is sufficient for the supported 0.5x–8x speeds.
-                // The awaited loop never overlaps turns and the runtime caps catch-up at one day.
+                // The simulation clock advances in 15-second steps. The 500 ms driver
+                // continues polling while a day is asynchronously committing; the canonical
+                // coordinator buffers elapsed time and serializes day commits without overlap.
                 const SIMULATION_FRAME_INTERVAL_MS = 500;
                 let isPaused = document.hidden === true;
                 let loopTimerId = null;
@@ -201,13 +201,24 @@
                     }, Math.max(0, resolvedDelay));
                 }
 
-                async function engineLoop() {
+                function reportSimulationFailure(error) {
+                    try {
+                        window.__OMEGA_DIAG__.errors.push({
+                            msg: error?.message || String(error),
+                            type: "SIMULATION_RUNTIME"
+                        });
+                    } catch (_) {}
+                    try { window.__LOG_EVENT__("SIMULATION_STEP_FAILED"); } catch (_) {}
+                }
+
+                function engineLoop() {
                     if (isPaused || shutdownRequested || !simulationIsRunning() || loopInProgress) return;
                     loopInProgress = true;
                     try {
                         const now = performance.now();
-                        // Pass the full elapsed interval to the clock. The Simulation runtime
-                        // applies its one-day cap and records any dropped scaled time.
+                        // Measure each coordinator interval, not the duration of the
+                        // previous day commit. Overlapping frame calls only enqueue time;
+                        // SimulationCoordinator remains the sole serial turn executor.
                         const dt = Math.max(0, now - lastTime);
                         lastTime = now;
                         frameTick += 1;
@@ -217,7 +228,12 @@
 
                         const simulation = window.Omega?.Simulation;
                         if (simulation && typeof simulation.frame === "function") {
-                            await simulation.frame(dt);
+                            const frameWork = simulation.frame(dt);
+                            // Do not await the daily pipeline here. This lets the 500 ms
+                            // clock/UI heartbeat continue while an async participant or
+                            // save is pending. frame() buffers elapsed time while busy.
+                            Promise.resolve(frameWork).catch(reportSimulationFailure);
+
                             if (simulation.clock) {
                                 const dispatchUiClockTick = () => {
                                     window.dispatchEvent(new CustomEvent("OMEGA_SIMULATION_CLOCK_TICK", {
@@ -245,13 +261,7 @@
                             }, 200);
                         }
                     } catch (error) {
-                        try {
-                            window.__OMEGA_DIAG__.errors.push({
-                                msg: error?.message || String(error),
-                                type: "SIMULATION_RUNTIME"
-                            });
-                        } catch (_) {}
-                        try { window.__LOG_EVENT__("SIMULATION_STEP_FAILED"); } catch (_) {}
+                        reportSimulationFailure(error);
                     } finally {
                         loopInProgress = false;
                         if (simulationIsRunning()) scheduleEngineLoop(SIMULATION_FRAME_INTERVAL_MS);

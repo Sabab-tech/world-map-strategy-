@@ -22,10 +22,9 @@
   const SESSION_VERSION=1;
   const DAY_MS=86400000;
   const STEP_MS=15000;
-  // A rendered frame may commit at most one day. Excess elapsed time is discarded
-  // and measured instead of creating a burst of synchronous catch-up turns.
+  // A rendered frame commits at most one day. All additional elapsed time is
+  // retained as clock debt and drained on later frames without overlapping turns.
   const MAX_STEPS_PER_FRAME=1;
-  const MAX_PENDING_REAL_DELTA_MS=STEP_MS;
   const MAX_MANUAL_ADVANCE_TURNS=365;
   const MAX_PARTICIPANTS_PER_SLICE=4;
   const MAX_EVENT_HISTORY=2000;
@@ -1570,15 +1569,10 @@
         if(this.status!=='RUNNING'||this.clock.paused){
           this.pendingRealDeltaMs=0;
         }else{
-          const accumulated=this.pendingRealDeltaMs+delta;
-          const retained=Math.min(MAX_PENDING_REAL_DELTA_MS,accumulated);
-          this.pendingRealDeltaMs=retained;
-          const dropped=accumulated-retained;
-          if(dropped>0){
-            const scaledDropped=dropped*Math.max(0,finite(this.clock.speed,0));
-            this.clock.droppedScaledTimeMs+=scaledDropped;
-            this.recordDroppedScaledTime(scaledDropped,'IN_FLIGHT_FRAME_QUEUE_CAP');
-          }
+          // The clock driver keeps polling while an asynchronous day is committing.
+          // Preserve the full elapsed interval; the coordinator still serializes all
+          // day commits, then drains this debt one day per subsequent frame.
+          this.pendingRealDeltaMs+=delta;
         }
         return {steps:0,turn:this.clock.turn,status:this.status,busy:true};
       }
