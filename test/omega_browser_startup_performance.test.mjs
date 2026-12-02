@@ -87,6 +87,17 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
       locale: 'en-US'
     });
     page = await context.newPage();
+    let cdp = null;
+    let cpuProfile = null;
+    try {
+      cdp = await context.newCDPSession(page);
+      await cdp.send('Profiler.enable');
+      await cdp.send('Profiler.setSamplingInterval', {interval:1000});
+      await cdp.send('Profiler.start');
+    } catch (error) {
+      cdp = null;
+      consoleErrors.push('CDP_CPU_PROFILER_UNAVAILABLE:' + String(error?.message || error));
+    }
 
     await page.addInitScript(() => {
       const profile = window.__OMEGA_STARTUP_PROFILE__ = {
@@ -96,7 +107,8 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
         longAnimationFrames: [],
         resourceErrors: [],
         runtimeErrors: [],
-        rejections: []
+        rejections: [],
+        mapProgress: []
       };
       const mark = name => {
         if (profile.markers[name] == null) profile.markers[name] = performance.now();
@@ -126,6 +138,36 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
           at: performance.now()
         });
       });
+      const captureMapProgress = () => {
+        const overlay = document.getElementById('omega-map-load-overlay');
+        if (!overlay) return;
+        const row = {
+          at:Number(performance.now().toFixed(2)),
+          percentage:String(document.getElementById('omega-map-load-percent')?.textContent || ''),
+          state:String(overlay.getAttribute('data-state') || ''),
+          message:String(document.getElementById('omega-map-load-status')?.textContent || '')
+        };
+        const previous = profile.mapProgress[profile.mapProgress.length - 1];
+        if (!previous || previous.percentage !== row.percentage ||
+            previous.state !== row.state || previous.message !== row.message) {
+          profile.mapProgress.push(row);
+        }
+      };
+      const mapRootObserver = new MutationObserver(() => {
+        const overlay = document.getElementById('omega-map-load-overlay');
+        if (!overlay || overlay.__omegaStartupProfilerObserved) return;
+        overlay.__omegaStartupProfilerObserved = true;
+        const observer = new MutationObserver(captureMapProgress);
+        observer.observe(overlay, {
+          subtree:true, childList:true, characterData:true, attributes:true,
+          attributeFilter:['style','aria-valuenow','aria-busy','data-state','class']
+        });
+        captureMapProgress();
+      });
+      if (document.documentElement) {
+        mapRootObserver.observe(document.documentElement, {childList:true,subtree:true});
+      }
+      document.addEventListener('DOMContentLoaded', captureMapProgress, {once:true});
       try {
         const observer = new PerformanceObserver(list => {
           for (const entry of list.getEntries()) {
@@ -255,6 +297,46 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
       }
     }
 
+    if (cdp) {
+      try {
+        const stopped = await cdp.send('Profiler.stop');
+        const rawProfile = stopped?.profile || null;
+        if (rawProfile) {
+          const counts = new Map();
+          for (const sample of rawProfile.samples || []) counts.set(sample, (counts.get(sample) || 0) + 1);
+          const aggregates = new Map();
+          for (const node of rawProfile.nodes || []) {
+            const frame = node.callFrame || {};
+            const samples = counts.get(node.id) || Number(node.hitCount || 0);
+            if (!samples) continue;
+            const key = [frame.url || '', frame.lineNumber || 0, frame.columnNumber || 0,
+              frame.functionName || '(anonymous)'].join('|');
+            const row = aggregates.get(key) || {
+              url:String(frame.url || ''),
+              functionName:String(frame.functionName || '(anonymous)'),
+              lineNumber:Number(frame.lineNumber || 0),
+              columnNumber:Number(frame.columnNumber || 0),
+              samples:0
+            };
+            row.samples += samples;
+            aggregates.set(key, row);
+          }
+          const totalSampledMs = (rawProfile.timeDeltas || []).reduce((sum, value) => sum + value, 0) / 1000;
+          cpuProfile = {
+            sampleIntervalUs:1000,
+            sampleCount:(rawProfile.samples || []).length,
+            totalSampledCpuMs:Number(totalSampledMs.toFixed(2)),
+            topFunctions:[...aggregates.values()].sort((a,b)=>b.samples-a.samples).slice(0,40)
+              .map(row=>({...row,cpuSamplePercent:Number((row.samples/Math.max(1,(rawProfile.samples || []).length)*100).toFixed(2))}))
+          };
+        }
+      } catch (error) {
+        cpuProfile = {error:String(error?.message || error)};
+      }
+      await cdp.detach().catch(()=>{});
+      cdp = null;
+    }
+
     let report = {
       generatedAt: new Date().toISOString(),
       origin: host.origin,
@@ -264,6 +346,7 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
       bootState,
       mapResult,
       mapWaitError,
+      cpuProfile,
       requestFailures,
       badResponses,
       consoleErrors: consoleErrors.slice(0, 100),
@@ -346,15 +429,20 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
               longAnimationFrames: (profile.longAnimationFrames || []).length,
               resourceErrors: (profile.resourceErrors || []).length,
               runtimeErrors: (profile.runtimeErrors || []).length,
-              unhandledRejections: (profile.rejections || []).length
+              unhandledRejections: (profile.rejections || []).length,
+              mapProgressEvents:(profile.mapProgress || []).length
             },
             slowestScripts: slowest(scriptResources).slice(0, 25),
             slowestResources: slowest(resources).slice(0, 25),
+            keyStartupResources: resources.filter(row =>
+              /(?:^|\\/)(?:world|countries|population|economy|relations|ministers|relation_generation_engine|resources|resource_site_[^/]+)\\.json(?:[?#]|$)/i.test(row.name))
+              .sort((a,b)=>b.duration-a.duration).slice(0,80),
             longestMainThreadTasks: slowest(profile.longTasks || []).slice(0, 25),
             longestAnimationFrames: slowest(profile.longAnimationFrames || []).slice(0, 15),
             resourceErrors: (profile.resourceErrors || []).slice(0, 100),
             runtimeErrors: (profile.runtimeErrors || []).slice(0, 100),
             unhandledRejections: (profile.rejections || []).slice(0, 100),
+            mapProgressTrace:(profile.mapProgress || []).slice(0,100),
             bootTimeline: (window.__OMEGA_DIAG__?.boot?.timeline || []).slice(-100),
             bootErrors: (window.__OMEGA_DIAG__?.errors || []).slice(-100)
           };
