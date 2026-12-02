@@ -27,13 +27,17 @@ function addCityAlias(id,v){const n=N(v);if(!n||!id)return;const set=state.cityA
 function ingestCities(r){const a=rows(r);state.sourceCounts.cities=a.length;for(const x of a){const countryName=nameOf(x,x?.__sourceKey||'');let countryId=S(x?.countryId||x?.countryCode||x?.iso2||x?.iso3||'').toUpperCase();if(!countryId){const ids=state.countryAliases.get(N(countryName));countryId=ids instanceof Set&&ids.size===1?[...ids][0]:'';}const country=countryId?state.countries.get(countryId):null;if(!country)continue;const collected=[];const pushOne=(v,role='')=>{const c=cityObject(v,role);if(c)collected.push(c);};const push=(v,role='')=>{for(const z of A(v))pushOne(z,role);};pushOne(x.capital,'CAPITAL');push(x.economic,'ECONOMIC');push(x.military,'MILITARY');push(x.secret,'SECRET');push(x.cities,'CITY');const merged=state.cities.get(countryId)||new Map();for(const city of collected){const cityId=S(city.id||city.cityId||city.canonicalId)||canonicalCityId(countryId,city.name);const record={...city,id:cityId,canonicalId:cityId,countryId};const prior=merged.get(cityId);merged.set(cityId,prior?{...prior,...record,name:prior.name||record.name}:record);addCityAlias(cityId,city.name);addCityAlias(cityId,cityId);}state.cities.set(countryId,merged);country.cities=[...merged.values()].map(x=>({...x}));try{const u=g.OmegaUniversalEntityIdentityEngine||g.OmegaUnifiedIdentity;for(const city of merged.values())u?.registerCanonical?.('CITY',city.id,city,[city.name,city.id]);}catch(_){}}}
 function ingestRelations(r){const root=r?.RELATION_GENERATION_ENGINE?.srie_v2_asymmetrical_salience||r?.srie_v2_asymmetrical_salience||{};let count=0;for(const[k,v]of Object.entries(root)){if(!O(v))continue;const id=S(v.country_code||k).toUpperCase(),country=state.countries.get(id);if(country){country.sources=[...new Set([...(country.sources||[]),'relation_generation_engine.json'])];country.datasets['relation_generation_engine.json']=v;for(const alias of [v.country_name,k])if(S(alias))addCountryAlias(id,alias);count++;}}state.sourceCounts.relations=count;}
 function ingestRawDataset(r,source){if(r===undefined||r===null)return;state.datasets.set(source,r);state.sourceCounts[source]=1;}
-const sharedJsonState=g.__OMEGA_SHARED_JSON_ASSET_STATE__||(g.__OMEGA_SHARED_JSON_ASSET_STATE__={inflight:new Map(),values:new Map()});
+const sharedJsonState=g.__OMEGA_SHARED_JSON_ASSET_STATE__||(g.__OMEGA_SHARED_JSON_ASSET_STATE__={inflight:new Map(),values:new Map(),epochs:new Map()});
+sharedJsonState.inflight=sharedJsonState.inflight||new Map();
+sharedJsonState.values=sharedJsonState.values||new Map();
+sharedJsonState.epochs=sharedJsonState.epochs||new Map();
 function sharedJsonKey(path){try{return new URL(String(path),g.location?.href||'https://omega.local/').href;}catch(_){return String(path).replace(/^\.\//,'');}}
 async function loadSharedJsonAsset(path){
  const key=sharedJsonKey(path);
  if(sharedJsonState.values.has(key))return sharedJsonState.values.get(key);
  const active=sharedJsonState.inflight.get(key);
  if(active)return active;
+ const epoch=sharedJsonState.epochs.get(key)||0;
  const operation=(async()=>{const response=await fetch(path,{cache:'no-store'});if(!response.ok)throw Error(`${path}: HTTP ${response.status}`);return response.json();})();
  sharedJsonState.inflight.set(key,operation);
  try{
@@ -42,12 +46,19 @@ async function loadSharedJsonAsset(path){
   try{cacheable=/\/(?:countries|cities|resources|resources_2)\.json$/i.test(new URL(key).pathname);}catch(_){}
   // These canonical datasets are immutable during a browser session and are
   // consumed by both the identity bridge and resource gameplay loader. Keep
-  // one parsed object, not multiple 4+ MiB network/JSON copies.
-  if(cacheable)sharedJsonState.values.set(key,value);
+  // one parsed object, not multiple 4+ MiB network/JSON copies. A service-worker
+  // update bumps the epoch so an older in-flight response cannot repopulate it.
+  if(cacheable&&epoch===(sharedJsonState.epochs.get(key)||0))sharedJsonState.values.set(key,value);
   return value;
  }finally{if(sharedJsonState.inflight.get(key)===operation)sharedJsonState.inflight.delete(key);}
 }
-g.OmegaSharedJsonAssetLoader=g.OmegaSharedJsonAssetLoader||Object.freeze({load:loadSharedJsonAsset});
+function clearSharedJsonAsset(path){
+ const key=sharedJsonKey(path),hadValue=sharedJsonState.values.delete(key),hadRequest=sharedJsonState.inflight.has(key);
+ sharedJsonState.epochs.set(key,(sharedJsonState.epochs.get(key)||0)+1);
+ sharedJsonState.inflight.delete(key);
+ return hadValue||hadRequest;
+}
+g.OmegaSharedJsonAssetLoader=g.OmegaSharedJsonAssetLoader||Object.freeze({load:loadSharedJsonAsset,clear:clearSharedJsonAsset});
 async function loadJson(p,optional=false){try{if(isNode){const fs=await import('node:fs/promises');const base=S(process.env.OMEGA_ROOT||process.cwd());const text=await fs.readFile(`${base}/${p}`,'utf8');return JSON.parse(text);}const loader=g.OmegaSharedJsonAssetLoader;if(loader&&typeof loader.load==='function')return await loader.load(p);const r=await fetch(p,{cache:'no-store'});if(!r.ok){if(optional)return null;throw Error(`${p}: HTTP ${r.status}`);}return await r.json();}catch(e){if(optional)return null;throw e;}}
 async function init(){if(state.promise)return state.promise;state.promise=(async()=>{state.ready=false;state.error=null;try{const files=[['countries.json',false],['cities.json',false],['resources.json',false],['resources_2.json',true],['resource_ontology.json',true],['relation_generation_engine.json',true],['economy.json',true],['population.json',true]];const loaded=await Promise.all(files.map(([p,o])=>loadJson(p,o)));state.datasets.clear();state.countries.clear();state.countryAliases.clear();state.countryAliasFirstTokenIndex.clear();state.cities.clear();state.cityAliases.clear();state.cityAliasFirstTokenIndex.clear();state.sourceCounts={};for(let i=0;i<files.length;i++)if(loaded[i]!==null&&loaded[i]!==undefined)state.datasets.set(files[i][0],loaded[i]);ingestCountries(loaded[0]);if(loaded[5])ingestRelations(loaded[5]);ingestCities(loaded[1]);for(let i=2;i<files.length;i++)if(i!==5)ingestRawDataset(loaded[i],files[i][0]);state.loadedAt=Date.now();state.ready=true;installRuntimeBridges();return true;}catch(e){state.error=String(e);state.ready=false;console.error('[OMEGA Canonical Identity]',e);return false;}})();return state.promise;}
 function rankMatches(text,map,contextCountryId=null,firstTokenIndex=null){
