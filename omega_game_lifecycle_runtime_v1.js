@@ -795,8 +795,10 @@
       if (sim.clock.speed !== speed) sim.clock.setSpeed(speed);
       backgroundRunsEnabled = true;
       setSaveStatus('GAME RUNNING · AUTOSAVE ON');
+      // restoreOnReady() has already loaded or written the session checkpoint.
+      // Re-serializing the full world just because Play was pressed queues a
+      // duplicate save behind that checkpoint and can stall the next day.
       if (restoreFailed) { restoreFailed = false; saveNow({ force: true }); }
-      else saveNow({ force: true });
       updateHud();
       return true;
     } catch (error) {
