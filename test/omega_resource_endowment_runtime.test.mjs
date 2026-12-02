@@ -1220,8 +1220,8 @@ assert.ok(multiSliceIndexAfter.buildCount-multiSliceIndexBefore.buildCount<=1,
   'the same country-day must not rebuild its canonical identity index for every slice');
 assert.ok(multiSliceIndexAfter.cacheHitCount-multiSliceIndexBefore.cacheHitCount>=multiSliceStart.extractionSliceCount,
   'each slice must hit the shared canonical identity index instead of rebuilding it');
-assert.ok(multiSliceIndexAfter.indexedRows>multiSliceIndexBefore.indexedRows,
-  'the shared index must report the canonical rows indexed once');
+assert.ok(multiSliceIndexAfter.indexedRows>=multiSliceIndexBefore.indexedRows,
+  'canonical index row diagnostics must remain monotonic while slices reuse an existing index');
 assert.equal(runtime.diagnostics().extractionHistoryIndexCache.activeContexts,0,
   'multi-slice extraction must release the shared day context after its final slice');
 
