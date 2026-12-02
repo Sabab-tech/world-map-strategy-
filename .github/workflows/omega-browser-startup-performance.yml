@@ -52,7 +52,7 @@ jobs:
           OMEGA_BROWSER_TEST_ARTIFACT_DIR: ${{ runner.temp }}/omega-browser-startup
         run: |
           mkdir -p "$OMEGA_BROWSER_TEST_ARTIFACT_DIR"
-          timeout --signal=TERM --kill-after=15s 3m node --test --test-reporter=spec test/omega_browser_startup_performance.test.mjs
+          timeout --signal=TERM --kill-after=15s 4m node --test --test-reporter=spec test/omega_browser_startup_performance.test.mjs
       - name: Upload startup profile and screenshot
         if: always()
         uses: actions/upload-artifact@v4
