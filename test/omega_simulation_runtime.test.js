@@ -232,7 +232,7 @@ test('save and load restores the canonical session without creating a second sta
   assert.equal(sandbox.Omega.GameSession.diagnostics().lastLoadIntegrity,'VERIFIED');
 });
 
-test('slow in-flight frame caps accumulated catch-up work instead of freezing the UI',async()=>{
+test('slow in-flight frames retain all elapsed time and drain it one day at a time',async()=>{
   const {sandbox,state}=makeSandbox();
   loadScript('omega_simulation_runtime.js',sandbox);
   let engineSteps=0,releaseFirstTurn,notifyTurnStarted;
@@ -256,18 +256,28 @@ test('slow in-flight frame caps accumulated catch-up work instead of freezing th
   await turnStarted;
   for(let i=0;i<50;i++){
     const pending=sandbox.Omega.Simulation.frame(15000);
-    assert.equal((await pending).busy,true,'overlapping frames should only queue bounded time');
+    assert.equal((await pending).busy,true,'overlapping frames must enqueue time without starting another turn');
   }
   releaseFirstTurn();
   await activeFrame;
-  assert.equal(sandbox.Omega.Simulation.clock.droppedScaledTimeMs, 49 * 15000,
-    'overlapping frame time beyond the one-day pending cap must be visible in diagnostics');
-  const resumed=await sandbox.Omega.Simulation.frame(0);
-  assert.equal(resumed.steps,1,'bounded pending time should allow at most one catch-up day at normal speed');
-  assert.equal(sandbox.Omega.Simulation.clock.turn,2);
+  assert.equal(sandbox.Omega.Simulation.pendingRealDeltaMs,50*15000,
+    'all fifty in-flight poll intervals must remain queued');
+  assert.equal(sandbox.Omega.Simulation.clock.droppedScaledTimeMs,0,
+    'elapsed time must never be discarded because a day is still committing');
+
+  for(let expectedTurn=2;expectedTurn<=51;expectedTurn++){
+    const resumed=await sandbox.Omega.Simulation.frame(0);
+    assert.equal(resumed.steps,1,'each follow-up frame must commit only one overdue day');
+    assert.equal(sandbox.Omega.Simulation.clock.turn,expectedTurn);
+    assert.equal(sandbox.Omega.Simulation.clock.accumulatorMs,(51-expectedTurn)*15000);
+  }
+  assert.equal(sandbox.Omega.Simulation.pendingRealDeltaMs,0);
+  assert.equal(sandbox.Omega.Simulation.clock.droppedScaledTimeMs,0);
+  assert.equal(engineSteps,51,'the initial day and all fifty queued days must commit exactly once');
+
   const idle=await sandbox.Omega.Simulation.frame(0);
-  assert.equal(idle.steps,0,'consumed frame backlog must not replay on later frames');
-  assert.equal(sandbox.Omega.Simulation.clock.turn,2);
+  assert.equal(idle.steps,0,'the consumed frame backlog must not replay on later frames');
+  assert.equal(sandbox.Omega.Simulation.clock.turn,51);
 });
 
 console.log('OMEGA SIMULATION AUTHORITY TESTS: PASS');
