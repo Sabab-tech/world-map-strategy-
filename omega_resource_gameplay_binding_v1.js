@@ -756,15 +756,24 @@ async function init(){
  mount();
  try{
   const urls=['resources.json','resources_2.json','resource_type_extensions_v1.json',CATALOG_URL,MASTER_URL,EXPANSION_URL,MINEPLAY_BATCH_URL,MINEPLAY_EXTRA_BATCH_URL,MINEPLAY_CRITICAL_BATCH_URL,...LEGACY_GAMEPLAY_URLS];
+  const sharedJsonLoader=g.OmegaSharedJsonAssetLoader;
   const fetched=await Promise.all(urls.map(async url=>{
-   try{const response=await fetch(url,{cache:'no-store'});return response.ok?{url,response}:null;}
-   catch(_){return null;}
+   try{
+    if(sharedJsonLoader&&typeof sharedJsonLoader.load==='function')
+     return {url,data:await sharedJsonLoader.load(url)};
+    const response=await fetch(url,{cache:'no-store'});
+    return response.ok?{url,response}:null;
+   }catch(_){return null;}
   }));
-  // Download in parallel, but parse one JSON asset at a time and yield between files.
+  // Reuse parsed canonical datasets from the country identity bridge. Other
+  // site shards are still parsed one at a time with a UI yield between files.
   const sources=[];
   for(let index=0;index<fetched.length;index++){
    const entry=fetched[index];
-   if(entry){try{sources.push({url:entry.url,data:await entry.response.json()});}catch(_){}}
+   if(entry){
+    if(Object.prototype.hasOwnProperty.call(entry,'data'))sources.push({url:entry.url,data:entry.data});
+    else{try{sources.push({url:entry.url,data:await entry.response.json()});}catch(_){}}
+   }
    await yieldResourceWorkToUi();
   }
   const getData=url=>sources.find(x=>x.url===url)?.data||null;
@@ -909,6 +918,16 @@ async function init(){
   try{if(typeof g.dispatchEvent==='function'&&typeof g.CustomEvent==='function')g.dispatchEvent(new g.CustomEvent('OMEGA_RESOURCE_SITE_BINDING_READY',{detail:{version:VERSION,siteCount:sites.length,countryCount:new Set(sites.map(s=>s.countryId)).size,sourceFiles:sources.map(x=>x.url)}}));}catch(_){}
  }catch(e){setStatus('Resource site data could not be loaded · '+(humanize(e?.message)||'an unexpected loading error')+'.');g.OmegaIndividualResourceSiteBindingError=String(e?.message||e);g.__OMEGA_RESOURCE_SITE_BINDING_INIT__=false;}
 }
-g.addEventListener?.('OMEGA_READY',()=>void init());
-g.addEventListener?.('load',()=>setTimeout(()=>{if(!g.__OMEGA_RESOURCE_SITE_BINDING_INIT__)void init();else scheduleMarkerRender();},500));
+let resourceBindingInitScheduled=false;
+function scheduleResourceBindingInitialization(){
+ if(resourceBindingInitScheduled||g.__OMEGA_RESOURCE_SITE_BINDING_INIT__)return;
+ resourceBindingInitScheduled=true;
+ const start=()=>{resourceBindingInitScheduled=false;if(!g.__OMEGA_RESOURCE_SITE_BINDING_INIT__)void init();};
+ // Resource-site JSON is not needed to paint the initial world UI. Begin its
+ // large downloads and parsing during idle time, with a bounded fallback.
+ if(typeof g.requestIdleCallback==='function')g.requestIdleCallback(start,{timeout:1800});
+ else setTimeout(start,900);
+}
+g.addEventListener?.('OMEGA_READY',scheduleResourceBindingInitialization);
+g.addEventListener?.('load',()=>setTimeout(()=>{if(!g.__OMEGA_RESOURCE_SITE_BINDING_INIT__)scheduleResourceBindingInitialization();else scheduleMarkerRender();},500));
 })(typeof window!=='undefined'?window:globalThis);
