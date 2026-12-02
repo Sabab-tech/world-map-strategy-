@@ -225,6 +225,66 @@
     }
     return index;
   }
+  const canonicalSiteExtractionIndexCache=new WeakMap();
+  let canonicalSiteExtractionIndexBuildCount=0,canonicalSiteExtractionIndexHitCount=0,
+    canonicalSiteExtractionIndexIndexedRows=0;
+  function normalizeProfileDuplicateSiteName(value){
+    const ignored=new Set(['site','mine','field','quarry','facility','deposit','orebody','area','zone','complex','project']);
+    return [...new Set(String(value||'').normalize('NFKC').toLowerCase().replace(/[^a-z0-9]+/g,' ')
+      .trim().split(/\s+/).filter(x=>x.length>1&&!ignored.has(x)))].sort().join(' ');
+  }
+  function normalizeExtractionPhysicalSiteName(value){
+    return String(value||'').toLowerCase().normalize('NFKC').replace(/[^a-z0-9]+/g,' ')
+      .trim().split(/\s+/).filter(token=>!['mine','deposit','site','operation','operations','facility','complex'].includes(token)).join(' ');
+  }
+  function getCanonicalSiteExtractionIndex(countryId,rows){
+    const source=Array.isArray(rows)?rows:[];
+    let index=canonicalSiteExtractionIndexCache.get(source);
+    if(index){canonicalSiteExtractionIndexHitCount++;return index;}
+    const cid=canonical(countryId),byOccurrenceKey=new Map(),positionByOccurrenceKey=new Map(),
+      occurrenceKeys=new Set(),canonicalSignatures=new Set(),canonicalSiteResourceKeys=new Set(),
+      canonicalDirectSiteResourceKeys=new Set(),canonicalDepositKeys=new Set(),
+      authoritativeStreams=[],authoritativeByPhysicalSiteResource=new Map();
+    for(let position=0;position<source.length;position++){
+      const row=source[position]||{},occurrenceKey=String(row.occurrenceKey||'');
+      if(occurrenceKey&&!byOccurrenceKey.has(occurrenceKey)){
+        byOccurrenceKey.set(occurrenceKey,row);
+        positionByOccurrenceKey.set(occurrenceKey,position);
+        occurrenceKeys.add(occurrenceKey);
+      }
+      canonicalSignatures.add([
+        cid,String(row.resourceId||'').toLowerCase(),
+        String(row.depositName||row.rawDeposit?.name||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'')
+      ].join('|'));
+      const normalizedName=normalizeExtractionPhysicalSiteName(row.depositName||row.rawDeposit?.name||'');
+      const siteResourceKey=[canonical(row.countryId||row.rawDeposit?.countryCode||cid),tok(row.resourceId),normalizedName].join('|');
+      if(normalizedName)canonicalSiteResourceKeys.add(siteResourceKey);
+      const raw=row.rawDeposit||{},direct=String(raw.siteId||raw.siteReferenceKey||raw.resourceSiteId||'').trim().toUpperCase();
+      if(direct)canonicalDirectSiteResourceKeys.add([canonical(row.countryId||cid),tok(row.resourceId),'ID:'+direct].join('|'));
+      const depositKey=String(row.depositKey||'').trim();
+      if(depositKey)canonicalDepositKeys.add(depositKey);
+      if(row.siteReferenceKey&&row.resourceId){
+        const stream={
+          siteReferenceKey:String(row.siteReferenceKey),resourceId:rid(row.resourceId),
+          occurrenceKey,depositName:String(row.depositName||row.rawDeposit?.siteName||row.rawDeposit?.name||''),
+          directSiteIds:[row.rawDeposit?.siteId,row.rawDeposit?.siteReferenceKey,row.rawDeposit?.resourceSiteId].filter(Boolean).map(String)
+        };
+        authoritativeStreams.push(stream);
+        const duplicateName=normalizeProfileDuplicateSiteName(stream.depositName);
+        if(duplicateName){
+          const key=stream.siteReferenceKey+'\\u0000'+stream.resourceId+'\\u0000'+duplicateName;
+          if(!authoritativeByPhysicalSiteResource.has(key))authoritativeByPhysicalSiteResource.set(key,stream);
+        }
+      }
+    }
+    index={rows:source,byOccurrenceKey,positionByOccurrenceKey,occurrenceKeys,canonicalSignatures,
+      canonicalSiteResourceKeys,canonicalDirectSiteResourceKeys,canonicalDepositKeys,
+      authoritativeStreams,authoritativeByPhysicalSiteResource};
+    canonicalSiteExtractionIndexCache.set(source,index);
+    canonicalSiteExtractionIndexBuildCount++;
+    canonicalSiteExtractionIndexIndexedRows+=source.length;
+    return index;
+  }
   function requestedSiteReferenceRows(rows,requestedKeys){
     if(!Array.isArray(rows)||!requestedKeys?.size)return[];
     let index=siteReferenceRowIndexCache.get(rows);
@@ -1295,20 +1355,30 @@
     return resolved;
   }
 
-  function occurrenceRows(c){
+  function occurrenceRows(c,requestedOccurrenceKeys=null){
     const reg=g.__OmegaResourceIdentityRegistry;const e=engine();const rr=g.__OmegaResourceReserveRegistry;if(!reg||!e||!rr)return[];
     const wanted=canonical(c),siteReferences=mineSiteReferenceRows(wanted);
+    const requestedKeys=requestedOccurrenceKeys instanceof Set?requestedOccurrenceKeys:
+      (Array.isArray(requestedOccurrenceKeys)?new Set(requestedOccurrenceKeys.map(String)):null);
     const reserveStates=rr.reserveStates||null,cached=countryIndexCacheGet(occurrenceRowsCache,wanted);
     if(cached&&cached.registry===reg&&cached.engine===e&&cached.reserveRegistry===rr&&
        cached.reserveStates===reserveStates&&cached.reserveSize===(reserveStates?.size??null)&&
        cached.siteReferences===siteReferences){
       occurrenceRowsCacheHitCount++;
-      for(const row of cached.rows){
-        const key=String(row?.occurrenceKey||'');
+      const refresh=row=>{
+        if(!row)return;
+        const key=String(row.occurrenceKey||'');
         row.reserveState=rr.getReserveState?.(key)||row.reserveState;
         row.capacity=rr.getCapacityForOccurrence?.(key)||row.capacity;
         row.lifecycle=rr.lifecycles?.get?.(key)||row.lifecycle;
         row.accessibility=rr.accessibilityStates?.get?.(key)||row.accessibility;
+      };
+      if(requestedKeys&&requestedKeys.size){
+        const byOccurrenceKey=cached.byOccurrenceKey instanceof Map?cached.byOccurrenceKey:
+          new Map(cached.rows.map(row=>[String(row?.occurrenceKey||''),row]));
+        for(const key of requestedKeys)refresh(byOccurrenceKey.get(String(key)));
+      }else{
+        for(const row of cached.rows)refresh(row);
       }
       return cached.rows;
     }
@@ -1498,9 +1568,14 @@
       g.__OmegaCanonicalSiteExecutionBridgeError=String(error?.message||error);
     }
     occurrenceRowsCacheBuildCount++;
+    const byOccurrenceKey=new Map();
+    for(const row of out){
+      const key=String(row?.occurrenceKey||'');
+      if(key&&!byOccurrenceKey.has(key))byOccurrenceKey.set(key,row);
+    }
     countryIndexCacheSet(occurrenceRowsCache,wanted,{
       registry:reg,engine:e,reserveRegistry:rr,reserveStates,
-      reserveSize:reserveStates?.size??null,siteReferences,rows:out
+      reserveSize:reserveStates?.size??null,siteReferences,rows:out,byOccurrenceKey
     });
     return out;
   }
@@ -1667,26 +1742,11 @@ function batchFromExtraction(x,record){
     // Registry-backed deposit occurrences are the production authority. A profile-derived
     // site that resolves to the same canonical site/resource must not create a second mine
     // or extract the same physical deposit again under SITE_OCC while it already runs as OCC.
-    const normalizePhysicalSiteName=value=>{
-      const ignored=new Set(['site','mine','field','quarry','facility','deposit','orebody','area','zone','complex','project']);
-      return [...new Set(String(value||'').normalize('NFKC').toLowerCase().replace(/[^a-z0-9]+/g,' ')
-        .trim().split(/\s+/).filter(x=>x.length>1&&!ignored.has(x)))].sort().join(' ');
-    };
     const authoritativeRows=Array.isArray(authoritativeOccurrences)?authoritativeOccurrences:occurrenceRows(cid);
-    if(requestedOccurrenceKeys.size){
-      const authoritativeKeys=new Set(authoritativeRows.map(row=>String(row?.occurrenceKey||'')));
-      if([...requestedOccurrenceKeys].every(key=>authoritativeKeys.has(key)))return[];
-    }
-    const authoritativeStreams=authoritativeRows.filter(x=>x.siteReferenceKey&&x.resourceId)
-      .map(x=>({siteReferenceKey:String(x.siteReferenceKey),resourceId:rid(x.resourceId),occurrenceKey:String(x.occurrenceKey||''),
-        depositName:String(x.depositName||x.rawDeposit?.siteName||x.rawDeposit?.name||''),
-        directSiteIds:[x.rawDeposit?.siteId,x.rawDeposit?.siteReferenceKey,x.rawDeposit?.resourceSiteId].filter(Boolean).map(String)}));
-    const authoritativeByPhysicalSiteResource=new Map();
-    for(const row of authoritativeStreams){
-      const normalizedName=normalizePhysicalSiteName(row.depositName);if(!normalizedName)continue;
-      const key=row.siteReferenceKey+'\\u0000'+row.resourceId+'\\u0000'+normalizedName;
-      if(!authoritativeByPhysicalSiteResource.has(key))authoritativeByPhysicalSiteResource.set(key,row);
-    }
+    const authoritativeIndex=existing?.canonicalSiteExtractionIndex||getCanonicalSiteExtractionIndex(cid,authoritativeRows);
+    if(requestedOccurrenceKeys.size&&[...requestedOccurrenceKeys].every(key=>authoritativeIndex.occurrenceKeys.has(key)))return[];
+    const authoritativeStreams=authoritativeIndex.authoritativeStreams;
+    const authoritativeByPhysicalSiteResource=authoritativeIndex.authoritativeByPhysicalSiteResource;
     const suppressedProfileDuplicates=[];
     const add=(asset,index,explicitResource=null,assetType='MINE_SITE')=>{
       const siteName=String(asset?.siteName||asset?.name||asset?.mineName||asset?.depositName||asset||'').trim();if(!siteName)return;
@@ -1703,7 +1763,7 @@ function batchFromExtraction(x,record){
         // run. A profile site can share a fuzzy canonical reference with a broader deposit
         // (for example, a mineral province) and still need its own simulated extraction path.
         const requestedExplicitly=requestedOccurrenceKeys.has(occurrenceKey);
-        const normalizedSiteName=normalizePhysicalSiteName(siteName);
+        const normalizedSiteName=normalizeProfileDuplicateSiteName(siteName);
         const authoritativeDuplicate=assetType==='MINE_SITE'&&!requestedExplicitly&&normalizedSiteName
           ?authoritativeByPhysicalSiteResource.get(siteKey+'\\u0000'+resolvedResource+'\\u0000'+normalizedSiteName)||null:null;
         if(authoritativeDuplicate){
@@ -1763,12 +1823,20 @@ function batchFromExtraction(x,record){
         const siteId=String(mine.siteReferenceKey||mine.siteId||mine.sourceSiteId||'').trim();
         if(siteId)requestedSiteReferenceKeys.add(siteId);
       }
-      const controllers=state()?.resource?.[cid]?.mineSiteControllers||{};
-      for(const [controllerKey,controller] of Object.entries(controllers)){
-        const linked=Array.isArray(controller?.linkedOccurrenceKeys)?controller.linkedOccurrenceKeys:[];
-        if(linked.some(key=>requestedOccurrenceKeys.has(String(key)))){
-          const siteId=String(controller?.siteReferenceKey||controllerKey||'').trim();
+      const siteIdByOccurrence=existing?.siteIdByOccurrence;
+      if(siteIdByOccurrence instanceof Map){
+        for(const key of requestedOccurrenceKeys){
+          const siteId=String(siteIdByOccurrence.get(key)||'').trim();
           if(siteId)requestedSiteReferenceKeys.add(siteId);
+        }
+      }else{
+        const controllers=state()?.resource?.[cid]?.mineSiteControllers||{};
+        for(const [controllerKey,controller] of Object.entries(controllers)){
+          const linked=Array.isArray(controller?.linkedOccurrenceKeys)?controller.linkedOccurrenceKeys:[];
+          if(linked.some(key=>requestedOccurrenceKeys.has(String(key)))){
+            const siteId=String(controller?.siteReferenceKey||controllerKey||'').trim();
+            if(siteId)requestedSiteReferenceKeys.add(siteId);
+          }
         }
       }
     }
@@ -1937,6 +2005,25 @@ function batchFromExtraction(x,record){
     const mineProductionPeriodIndex=getMineProductionPeriodIndex(mineProductionLedger,periodId);
     const existingBatchById=getBatchIdentityIndex(batches);
     const extractionRecordByIdAndOccurrence=getExtractionRecordIdentityIndex(extractionLedger);
+    const canonicalRows=occurrenceRows(c);
+    const canonicalSiteExtractionIndex=getCanonicalSiteExtractionIndex(c,canonicalRows);
+    const mineSiteControllers=resourceState?.mineSiteControllers&&typeof resourceState.mineSiteControllers==='object'
+      ?resourceState.mineSiteControllers:{};
+    const controllerKeyBySiteId=new Map(),siteIdByOccurrence=new Map();
+    for(const [controllerKey,controller] of Object.entries(mineSiteControllers)){
+      const siteId=String(controller?.siteReferenceKey||controllerKey||'').trim();
+      if(siteId&&!controllerKeyBySiteId.has(siteId))controllerKeyBySiteId.set(siteId,controllerKey);
+      for(const occurrenceKey of Array.isArray(controller?.linkedOccurrenceKeys)?controller.linkedOccurrenceKeys:[]){
+        const key=String(occurrenceKey||'');
+        if(key&&siteId&&!siteIdByOccurrence.has(key))siteIdByOccurrence.set(key,siteId);
+      }
+    }
+    const mineIndexByOccurrence=new Map();
+    const countryMines=Array.isArray(resourceState?.mines)?resourceState.mines:[];
+    for(let index=0;index<countryMines.length;index++){
+      const key=String(countryMines[index]?.occurrenceKey||'');
+      if(key&&!mineIndexByOccurrence.has(key))mineIndexByOccurrence.set(key,index);
+    }
     // These are the live country arrays. Numeric child-path writes append in place;
     // retention compaction replaces an array only on the final slice, after which
     // this transient context is immediately released.
@@ -1944,7 +2031,8 @@ function batchFromExtraction(x,record){
       mineProductionLedger,batches,extractionLedger,mineProductionPeriodIndex,
       firstPositiveProductionByOccurrence:mineProductionPeriodIndex.firstPositiveProductionByOccurrence,
       committedProductionByOccurrence:mineProductionPeriodIndex.committedProductionByOccurrence,
-      existingBatchById,extractionRecordByIdAndOccurrence});
+      existingBatchById,extractionRecordByIdAndOccurrence,canonicalRows,canonicalSiteExtractionIndex,
+      mineSiteControllers,controllerKeyBySiteId,siteIdByOccurrence,mineIndexByOccurrence});
     extractionHistoryIndexCacheBuildCount++;
     while(extractionHistoryIndexCaches.size>8)
       extractionHistoryIndexCaches.delete(extractionHistoryIndexCaches.keys().next().value);
@@ -2076,56 +2164,62 @@ function batchFromExtraction(x,record){
     };
     
     const persistedMineStates=current;
-    const canonicalRows=occurrenceRows(c);
-    const siteRows=siteExecutionRows(c,{mineStates:persistedMineStates,requestedOccurrenceKeys:Array.isArray(cmd?.payload?.occurrenceKeys)?cmd.payload.occurrenceKeys.map(String):[]});
-    // Canonical site metadata is shared reference data; avoid scanning every
-    // country's complete site catalog during each selected-country extraction pass.
+    const explicitOccurrenceKeys=new Set(Array.isArray(cmd?.payload?.occurrenceKeys)?cmd.payload.occurrenceKeys.map(String):[]);
+    const canonicalRows=occurrenceRows(c,explicitOccurrenceKeys.size?explicitOccurrenceKeys:null);
+    let canonicalSiteExtractionIndex=extractionHistoryIndex?.canonicalSiteExtractionIndex;
+    if(!canonicalSiteExtractionIndex||extractionHistoryIndex?.canonicalRows!==canonicalRows){
+      canonicalSiteExtractionIndex=getCanonicalSiteExtractionIndex(c,canonicalRows);
+      if(extractionHistoryIndex){
+        extractionHistoryIndex.canonicalRows=canonicalRows;
+        extractionHistoryIndex.canonicalSiteExtractionIndex=canonicalSiteExtractionIndex;
+      }
+    }
+    const siteRows=siteExecutionRows(c,{
+      mineStates:persistedMineStates,requestedOccurrenceKeys:[...explicitOccurrenceKeys],
+      siteIdByOccurrence:extractionHistoryIndex?.siteIdByOccurrence,
+      canonicalSiteExtractionIndex
+    },canonicalRows);
+    const canonicalOccurrenceKeys=canonicalSiteExtractionIndex.occurrenceKeys;
     const signature=row=>[
-      canonical(c),
-      String(row?.resourceId||'').toLowerCase(),
+      canonical(c),String(row?.resourceId||'').toLowerCase(),
       String(row?.depositName||row?.rawDeposit?.name||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'')
     ].join('|');
-    const canonicalSignatures=new Set(canonicalRows.map(signature));
-    // Avoid double extraction only for strong physical identity matches. A fuzzy
-    // mapping can associate a large region (for example, an ore range) with a more
-    // specific deposit; canonical site ID alone is not enough to merge those assets.
-    const normalizePhysicalSiteName=value=>String(value||'').toLowerCase().normalize('NFKC')
-      .replace(/[^a-z0-9]+/g,' ').trim().split(/\s+/)
-      .filter(token=>!['mine','deposit','site','operation','operations','facility','complex'].includes(token)).join(' ');
     const siteResourceSignature=row=>[
       canonical(row?.countryId||row?.rawDeposit?.countryCode||c),
-      tok(row?.resourceId),
-      normalizePhysicalSiteName(row?.depositName||row?.rawDeposit?.name||'')
+      tok(row?.resourceId),normalizeExtractionPhysicalSiteName(row?.depositName||row?.rawDeposit?.name||'')
     ].join('|');
-    const canonicalSiteResourceKeys=new Set(canonicalRows.map(siteResourceSignature).filter(key=>key.split('|').at(-1)));
-    const canonicalDirectSiteResourceKeys=new Set(canonicalRows.map(row=>{
-      const raw=row?.rawDeposit||{},direct=String(raw.siteId||raw.siteReferenceKey||raw.resourceSiteId||'').trim().toUpperCase();
-      return direct?[canonical(row?.countryId||c),tok(row?.resourceId),'ID:'+direct].join('|'):null;
-    }).filter(Boolean));
-    const canonicalDepositKeys=new Set(canonicalRows.map(row=>String(row?.depositKey||'').trim()).filter(Boolean));
     const siteDirectResourceSignature=row=>{
       const direct=String(row?.siteReferenceKey||row?.siteId||row?.rawDeposit?.siteId||'').trim().toUpperCase();
       return direct?[canonical(row?.countryId||c),tok(row?.resourceId),'ID:'+direct].join('|'):'';
     };
-    const canonicalOccurrenceKeys=new Set(canonicalRows.map(row=>String(row?.occurrenceKey||'')));
-    const explicitOccurrenceKeys=new Set(Array.isArray(cmd?.payload?.occurrenceKeys)?cmd.payload.occurrenceKeys.map(String):[]);
     const rowSeen=new Set(),rows=[];
-    for(const row of [...canonicalRows,...siteRows]){
+    let candidateRows;
+    if(explicitOccurrenceKeys.size){
+      const selectedCanonicalRows=[...explicitOccurrenceKeys]
+        .map(key=>canonicalSiteExtractionIndex.byOccurrenceKey.get(key))
+        .filter(Boolean)
+        .sort((a,b)=>canonicalSiteExtractionIndex.positionByOccurrenceKey.get(String(a.occurrenceKey))-
+          canonicalSiteExtractionIndex.positionByOccurrenceKey.get(String(b.occurrenceKey)));
+      candidateRows=selectedCanonicalRows.concat(siteRows);
+    }else{
+      candidateRows=canonicalRows.concat(siteRows);
+    }
+    for(const row of candidateRows){
       const key=String(row?.occurrenceKey||'');
       if(!key||rowSeen.has(key))continue;
       const isCanonicalOccurrence=canonicalOccurrenceKeys.has(key);
       const isExplicitDedicatedGameplaySite=explicitOccurrenceKeys.has(key);
       const duplicatesStructuredDeposit=row?.assetType==='MINE_SITE'&&(
-        canonicalSignatures.has(signature(row))||
-        canonicalSiteResourceKeys.has(siteResourceSignature(row))||
-        canonicalDirectSiteResourceKeys.has(siteDirectResourceSignature(row))||
-        (row?.linkedDepositId&&canonicalDepositKeys.has(String(row.linkedDepositId).trim()))
+        canonicalSiteExtractionIndex.canonicalSignatures.has(signature(row))||
+        canonicalSiteExtractionIndex.canonicalSiteResourceKeys.has(siteResourceSignature(row))||
+        canonicalSiteExtractionIndex.canonicalDirectSiteResourceKeys.has(siteDirectResourceSignature(row))||
+        (row?.linkedDepositId&&canonicalSiteExtractionIndex.canonicalDepositKeys.has(String(row.linkedDepositId).trim()))
       );
       if(!isCanonicalOccurrence&&row?.assetType==='MINE_SITE'&&!isExplicitDedicatedGameplaySite&&duplicatesStructuredDeposit)continue;
       rowSeen.add(key);rows.push(row);
     }
-    const selected=Array.isArray(cmd?.payload?.occurrenceKeys)&&cmd.payload.occurrenceKeys.length
-      ?rows.filter(x=>cmd.payload.occurrenceKeys.includes(x.occurrenceKey)):rows;
+    const selected=explicitOccurrenceKeys.size
+      ?rows.filter(x=>explicitOccurrenceKeys.has(String(x?.occurrenceKey||''))):rows;
     // A multi-slice country-day extraction reuses its opening history indexes.
     // Standalone/manual extraction retains the authoritative one-pass fallback.
     let firstPositiveProductionByOccurrence=extractionHistoryIndex?.firstPositiveProductionByOccurrence;
@@ -2159,7 +2253,7 @@ function batchFromExtraction(x,record){
     const replayedRecords=[];
     const blocked=[];
     const pendingFiscalRecords=[];
-    const mineSiteControllers=ctx.stateTransaction.get('resource.mineSiteControllers')||{};
+    const mineSiteControllers=extractionHistoryIndex?.mineSiteControllers||readOnlyStatePath('resource.mineSiteControllers')||{};
     const mines=ctx.stateTransaction.get('resource.mines')||[];
     // Capacity and demand are both expressed as rates per day, while extraction
     // commits one simulation-step quantity. Keep production and consumption on
@@ -2179,8 +2273,10 @@ function batchFromExtraction(x,record){
       if(domestic!==null||foreign!==null)demandTargetByResource[rr]=Math.max(0,((domestic||0)+(foreign||0))*turnDays);
     }
     let remainingDemandByResource={...demandTargetByResource};
-    const controllerKeyBySiteId=new Map(Object.entries(mineSiteControllers).map(([key,controller])=>
-      [String(controller?.siteReferenceKey||key),key]));
+    const controllerKeyBySiteId=extractionHistoryIndex?.controllerKeyBySiteId instanceof Map
+      ?extractionHistoryIndex.controllerKeyBySiteId
+      :new Map(Object.entries(mineSiteControllers).map(([key,controller])=>
+        [String(controller?.siteReferenceKey||key),key]));
     const allSiteKeys=explicitOccurrenceKeys.size
       ?[...new Set([...explicitOccurrenceKeys].map(key=>{
         const mine=persistedMineStates[key]||{};
@@ -2498,7 +2594,9 @@ function batchFromExtraction(x,record){
         batchId:batch.batchId,purity:batch.purity,grade:batch.grade,quality:batch.quality,qualityState:clone(batch.qualityState),
         unit:batch.unit,warehouseId:batch.warehouseId,outputCumulative:mineOutputTotals[x.occurrenceKey].cumulativeQuantity
       });
-      const mineIndex=mines.findIndex(m=>String(m.occurrenceKey)===String(x.occurrenceKey));
+      const cachedMineIndex=extractionHistoryIndex?.mineIndexByOccurrence?.get(String(x.occurrenceKey));
+      const mineIndex=Number.isInteger(cachedMineIndex)&&String(mines[cachedMineIndex]?.occurrenceKey)===String(x.occurrenceKey)
+        ?cachedMineIndex:mines.findIndex(m=>String(m.occurrenceKey)===String(x.occurrenceKey));
       if(mineIndex>=0){
         const updatedMine={...mines[mineIndex],
           reserveState:clone(result.reserveAfter.toJSON?.()||result.reserveAfter),operationalStatus:result.reserveAfter.operationalStatus,
@@ -2599,7 +2697,6 @@ function batchFromExtraction(x,record){
       if(merged.length||base.length)ctx.stateTransaction.set(path,merged.slice(-maxRows));
     };
     ctx.stateTransaction.set('resource.mineStates',current);
-    ctx.stateTransaction.set('resource.mineSiteControllers',mineSiteControllers);
     writeKeyedResourceRows('resource.mineOutputs',existingMineOutputs,mineOutputWrites);
     ctx.stateTransaction.set('resource.mineOutputTotals',mineOutputTotals);
     if(extractionHistoryIndex){
@@ -3841,7 +3938,7 @@ function batchFromExtraction(x,record){
     canonicalSiteCandidates('');
     const canonicalSiteReferenceCount=[...canonicalSitesByCountry.values()].reduce((sum,rows)=>sum+rows.length,0);
     const globalCanonicalSiteCount=canonicalSiteReferenceCount||mineSiteReferenceCount||modeledSiteReferenceCount;
-    let profileDerivedExecutableAssetCount=0,profileDerivedActiveAssetCount=0,profileDerivedBlockedAssetCount=0;for(const c of countries()){const rs=state()?.resource?.[c]||{};const outs=rs.mineOutputs&&typeof rs.mineOutputs==='object'?Object.values(rs.mineOutputs):[];const simOuts=outs.filter(x=>x?.simulationGenerated===true);profileDerivedExecutableAssetCount+=simOuts.length;profileDerivedActiveAssetCount+=simOuts.filter(x=>x?.status==='APPROVED'||x?.status==='PARTIALLY_APPROVED').length;profileDerivedBlockedAssetCount+=simOuts.filter(x=>String(x?.status||'').startsWith('BLOCKED')).length;} return{version:VERSION,unifiedAssetSchemaVersion:g.GSRSK_Part04?.UNIFIED_ASSET_SCHEMA_VERSION||'UNKNOWN',engineReady:!!e?.isReady,dataAuthority:'RESOURCE_JSON + PER_SITE_SIMULATION_RESERVE_DATA',dataLoad:clone(e?.getDataLoadReport?.()||e?.dataLoadReport||null),identityRegistryReady:!!g.__OmegaResourceIdentityRegistry,reserveRegistryReady:!!r,countryCount:countries().length,mineCount:mines.length,structuredMineCount,executableAssetCount,fieldAssetCount,mineSiteReferenceCount:globalCanonicalSiteCount,mineSiteControllerCount:globalCanonicalSiteCount,lastBootstrap:clone(g.__omegaResourceEndowmentLastBootstrap||null),materializedMineSiteReferenceCount:mineSiteReferenceCount,materializedMineSiteControllerCount:mineSiteControllerCount,modeledMineSiteReferenceCount:modeledSiteReferenceCount,compiledReserveStates:r?.reserveStates?.size||0,batchCount,warehouseCount,latestMineOutputs,inventoryLotCount,minePathCount,profileDerivedExecutableAssetCount,profileDerivedActiveAssetCount,profileDerivedBlockedAssetCount,siteReferenceRowIndex:{buildCount:siteReferenceRowIndexBuildCount,cacheHitCount:siteReferenceRowIndexHitCount,indexedReferenceCount:siteReferenceRowIndexIndexedCount,lookupCount:siteReferenceRowIndexLookupCount,selectedReferenceCount:siteReferenceRowIndexSelectedCount},resourceWorkCountryIndex:{buildCount:resourceWorkCountryIndexBuildCount,countryCount:resourceWorkCountryIndexCountries.size},countryRowCaches:{maxEntries:MAX_COUNTRY_INDEX_CACHE_ENTRIES,occurrenceRows:{buildCount:occurrenceRowsCacheBuildCount,cacheHitCount:occurrenceRowsCacheHitCount,evictionCount:occurrenceRowsCacheEvictionCount,entryCount:occurrenceRowsCache.size},siteExecutionRows:{buildCount:siteExecutionRowsCacheBuildCount,cacheHitCount:siteExecutionRowsCacheHitCount,evictionCount:siteExecutionRowsCacheEvictionCount,entryCount:siteExecutionRowsCache.size}},siteReferenceSourceIndex:{canonicalCatalogBuildCount:canonicalSiteIndexBuildCount,canonicalIndexedCountryCount:canonicalSitesByCountry.size,knowledgeReferenceBuildCount:knowledgeReferenceCountryIndexBuildCount,knowledgeReferenceIndexedRowCount:knowledgeReferenceCountryIndexRowCount},extractionHistoryIndexCache:{buildCount:extractionHistoryIndexCacheBuildCount,hitCount:extractionHistoryIndexCacheHitCount,indexedRows:extractionHistoryIndexRowsIndexed,reusedRows:extractionHistoryIndexRowsReused,activeContexts:extractionHistoryIndexCaches.size},fullEffortPolicy:'MODEL_DRIVEN'};
+    let profileDerivedExecutableAssetCount=0,profileDerivedActiveAssetCount=0,profileDerivedBlockedAssetCount=0;for(const c of countries()){const rs=state()?.resource?.[c]||{};const outs=rs.mineOutputs&&typeof rs.mineOutputs==='object'?Object.values(rs.mineOutputs):[];const simOuts=outs.filter(x=>x?.simulationGenerated===true);profileDerivedExecutableAssetCount+=simOuts.length;profileDerivedActiveAssetCount+=simOuts.filter(x=>x?.status==='APPROVED'||x?.status==='PARTIALLY_APPROVED').length;profileDerivedBlockedAssetCount+=simOuts.filter(x=>String(x?.status||'').startsWith('BLOCKED')).length;} return{version:VERSION,unifiedAssetSchemaVersion:g.GSRSK_Part04?.UNIFIED_ASSET_SCHEMA_VERSION||'UNKNOWN',engineReady:!!e?.isReady,dataAuthority:'RESOURCE_JSON + PER_SITE_SIMULATION_RESERVE_DATA',dataLoad:clone(e?.getDataLoadReport?.()||e?.dataLoadReport||null),identityRegistryReady:!!g.__OmegaResourceIdentityRegistry,reserveRegistryReady:!!r,countryCount:countries().length,mineCount:mines.length,structuredMineCount,executableAssetCount,fieldAssetCount,mineSiteReferenceCount:globalCanonicalSiteCount,mineSiteControllerCount:globalCanonicalSiteCount,lastBootstrap:clone(g.__omegaResourceEndowmentLastBootstrap||null),materializedMineSiteReferenceCount:mineSiteReferenceCount,materializedMineSiteControllerCount:mineSiteControllerCount,modeledMineSiteReferenceCount:modeledSiteReferenceCount,compiledReserveStates:r?.reserveStates?.size||0,batchCount,warehouseCount,latestMineOutputs,inventoryLotCount,minePathCount,profileDerivedExecutableAssetCount,profileDerivedActiveAssetCount,profileDerivedBlockedAssetCount,siteReferenceRowIndex:{buildCount:siteReferenceRowIndexBuildCount,cacheHitCount:siteReferenceRowIndexHitCount,indexedReferenceCount:siteReferenceRowIndexIndexedCount,lookupCount:siteReferenceRowIndexLookupCount,selectedReferenceCount:siteReferenceRowIndexSelectedCount},resourceWorkCountryIndex:{buildCount:resourceWorkCountryIndexBuildCount,countryCount:resourceWorkCountryIndexCountries.size},countryRowCaches:{maxEntries:MAX_COUNTRY_INDEX_CACHE_ENTRIES,occurrenceRows:{buildCount:occurrenceRowsCacheBuildCount,cacheHitCount:occurrenceRowsCacheHitCount,evictionCount:occurrenceRowsCacheEvictionCount,entryCount:occurrenceRowsCache.size},siteExecutionRows:{buildCount:siteExecutionRowsCacheBuildCount,cacheHitCount:siteExecutionRowsCacheHitCount,evictionCount:siteExecutionRowsCacheEvictionCount,entryCount:siteExecutionRowsCache.size}},siteReferenceSourceIndex:{canonicalCatalogBuildCount:canonicalSiteIndexBuildCount,canonicalIndexedCountryCount:canonicalSitesByCountry.size,knowledgeReferenceBuildCount:knowledgeReferenceCountryIndexBuildCount,knowledgeReferenceIndexedRowCount:knowledgeReferenceCountryIndexRowCount},extractionHistoryIndexCache:{buildCount:extractionHistoryIndexCacheBuildCount,hitCount:extractionHistoryIndexCacheHitCount,indexedRows:extractionHistoryIndexRowsIndexed,reusedRows:extractionHistoryIndexRowsReused,activeContexts:extractionHistoryIndexCaches.size},canonicalSiteExtractionIndex:{buildCount:canonicalSiteExtractionIndexBuildCount,cacheHitCount:canonicalSiteExtractionIndexHitCount,indexedRows:canonicalSiteExtractionIndexIndexedRows},fullEffortPolicy:'MODEL_DRIVEN'};
   }
   function init(){
     install();
