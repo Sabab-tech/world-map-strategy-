@@ -307,12 +307,18 @@
                 //     presentation.triggerTransition({ ministryId: "economy" });
                 // }
 
-                // [FIX P2] Safe Dispatch
-                setTimeout(() => {
+                // Initialize core before image/asset loading completes.
+                // Publish OMEGA_READY after deferred script listeners have registered.
+                const announceReady = () => setTimeout(() => {
                     window.__OMEGA_DIAG__.state = "RUNNING";
                     window.dispatchEvent(new CustomEvent("OMEGA_READY", { detail: window.Omega.App }));
                     window.__LOG_EVENT__("SYSTEM_LIVE_ENTERPRISE");
                 }, 500);
+                if (document.readyState === "loading") {
+                    document.addEventListener("DOMContentLoaded", announceReady, { once:true });
+                } else {
+                    announceReady();
+                }
 
                 // [FIX P1/P2] Universal Cleanup & Shutdown
                 const shutdown = () => {
@@ -337,6 +343,6 @@
             }
         };
 
-        // [FIX P1] Boot only when window and all assets are ready
-        window.addEventListener("load", initOmega);
+        // Boot after core dependencies; ministry bundles load only on route entry.
+        initOmega();
     })();

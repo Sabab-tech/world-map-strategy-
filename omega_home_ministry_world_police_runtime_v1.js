@@ -54,9 +54,4 @@
   }
   var api = Object.freeze({ VERSION: VERSION, init: init, retry: init, dataUrl: dataUrl, diagnostics: function () { return Object.assign({}, report); } });
   g.OmegaHomePoliceBaselineRuntime = api;
-  if (g.document) {
-    var start = function () { init(); };
-    if (g.document.readyState === 'loading') g.document.addEventListener('DOMContentLoaded', start, { once: true });
-    else Promise.resolve().then(start);
-  }
 })(typeof window !== 'undefined' ? window : globalThis);

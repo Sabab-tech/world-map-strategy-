@@ -60,9 +60,4 @@
     diagnostics: function () { return Object.assign({}, report); }
   });
   g.OmegaHomePoliceCapabilityRuntime = api;
-  if (g.document) {
-    var start = function () { init(); };
-    if (g.document.readyState === 'loading') g.document.addEventListener('DOMContentLoaded', start, { once: true });
-    else Promise.resolve().then(start);
-  }
 })(typeof window !== 'undefined' ? window : globalThis);

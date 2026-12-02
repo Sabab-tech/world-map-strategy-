@@ -765,8 +765,4 @@
     return initPromise;
   }
   g.OmegaBattlefieldCommand = api;
-  if (g.document) {
-    if (g.document.readyState === 'loading') g.document.addEventListener('DOMContentLoaded', function () { init(); }, { once: true });
-    else Promise.resolve().then(function () { init(); });
-  }
 })(typeof window !== 'undefined' ? window : globalThis);

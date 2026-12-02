@@ -408,8 +408,7 @@
   }
   function init() {
     register();
-    loadMaterialRules();
-    return diagnostics();
+    return loadMaterialRules().then(function () { return diagnostics(); });
   }
   function diagnostics() {
     var mesh = interop();
@@ -428,14 +427,4 @@
     diagnostics: diagnostics, getRequirements: getRequirements
   });
   g.OmegaHomePoliceTrainingMaterialsRuntime = api;
-  if (g.addEventListener) {
-    ['OMEGA_MINISTRY_INTEROPERABILITY_READY','OMEGA_MINISTRY_RUNTIME_READY','OMEGA_HOME_POLICE_BASELINE_READY'].forEach(function (type) {
-      g.addEventListener(type, function () { if (!handlerRegistered) register(); loadMaterialRules(); });
-    });
-  }
-  if (g.document) {
-    var start = function () { init(); };
-    if (g.document.readyState === 'loading') g.document.addEventListener('DOMContentLoaded', start, { once: true });
-    else Promise.resolve().then(start);
-  } else init();
 })(typeof window !== 'undefined' ? window : globalThis);

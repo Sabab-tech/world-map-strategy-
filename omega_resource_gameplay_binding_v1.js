@@ -919,18 +919,16 @@ async function init(){
   attachMapRefreshHooks();scheduleMarkerRender();setTimeout(()=>scheduleMarkerRender(),1000);setTimeout(()=>scheduleMarkerRender(),3000);
   setStatus('Resource site data loaded.');
   try{if(typeof g.dispatchEvent==='function'&&typeof g.CustomEvent==='function')g.dispatchEvent(new g.CustomEvent('OMEGA_RESOURCE_SITE_BINDING_READY',{detail:{version:VERSION,siteCount:sites.length,countryCount:new Set(sites.map(s=>s.countryId)).size,sourceFiles:sources.map(x=>x.url)}}));}catch(_){}
- }catch(e){setStatus('Resource site data could not be loaded · '+(humanize(e?.message)||'an unexpected loading error')+'.');g.OmegaIndividualResourceSiteBindingError=String(e?.message||e);g.__OMEGA_RESOURCE_SITE_BINDING_INIT__=false;}
+  return g.Omega?.IndividualResourceSiteBinding?.diagnostics?.()||{status:'READY',siteCount:sites.length};
+ }catch(e){
+  setStatus('Resource site data could not be loaded · '+(humanize(e?.message)||'an unexpected loading error')+'.');
+  g.OmegaIndividualResourceSiteBindingError=String(e?.message||e);
+  g.__OMEGA_RESOURCE_SITE_BINDING_INIT__=false;
+  return {status:'FAILED',reason:String(e?.message||e)};
+ }
 }
-let resourceBindingInitScheduled=false;
-function scheduleResourceBindingInitialization(){
- if(resourceBindingInitScheduled||g.__OMEGA_RESOURCE_SITE_BINDING_INIT__)return;
- resourceBindingInitScheduled=true;
- const start=()=>{resourceBindingInitScheduled=false;if(!g.__OMEGA_RESOURCE_SITE_BINDING_INIT__)void init();};
- // Resource-site JSON is not needed to paint the initial world UI. Begin its
- // large downloads and parsing during idle time, with a bounded fallback.
- if(typeof g.requestIdleCallback==='function')g.requestIdleCallback(start,{timeout:600});
- else setTimeout(start,0);
-}
-g.addEventListener?.('OMEGA_READY',scheduleResourceBindingInitialization);
-g.addEventListener?.('load',()=>setTimeout(()=>{if(!g.__OMEGA_RESOURCE_SITE_BINDING_INIT__)scheduleResourceBindingInitialization();else scheduleMarkerRender();},500));
+g.OmegaResourceGameplayBindingV1=Object.freeze({
+ version:VERSION,init:function(){return init();},
+ diagnostics:function(){return g.Omega?.IndividualResourceSiteBinding?.diagnostics?.()||{status:'NOT_READY'};}
+});
 })(typeof window!=='undefined'?window:globalThis);
