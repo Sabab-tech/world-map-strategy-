@@ -1043,7 +1043,9 @@ assert.match(endowmentRuntimeSource,/listMineSiteReferenceCountryIds\?\.\(\)/,'w
 assert.doesNotMatch(endowmentRuntimeSource,/listMineSiteReferences\?\.\(\)/,'work-country discovery must never clone and enumerate every site-reference row');
 assert.match(endowmentRuntimeSource,/function resourceExtractionSourceCountryIndex\(\)/,'profile and deposit work-country keys must be indexed once per source snapshot');
 assert.doesNotMatch(endowmentRuntimeSource,/const gameplaySiteIds=new Set\(Object\.values\(canonicalSiteCatalogMap/);
-assert.match(endowmentRuntimeSource,/const canonicalDepositKeys=new Set/);
+assert.ok(endowmentRuntimeSource.includes('canonicalDepositKeys=new Set()')&&
+  endowmentRuntimeSource.includes('canonicalSiteExtractionIndex.canonicalDepositKeys'),
+  'canonical deposit identities must be indexed once and reused by each extraction slice');
 assert.doesNotMatch(endowmentRuntimeSource,/Object\.values\(canonicalSiteCatalogMap\|\|\{\}\)/,
   'country hydration, per-turn scheduling and diagnostics must not enumerate the full canonical catalog repeatedly');
 assert.match(endowmentRuntimeSource,/const catalogSites=canonicalSiteCandidates\(wanted\);/,
@@ -1078,6 +1080,20 @@ assert.equal(extractionHandlerSource.includes('Array.isArray(ctx.stateTransactio
   'large ledger arrays must be read once and reused rather than cloning the same history twice');
 assert.equal(extractionHandlerSource.includes('const existingResourceState='),false,
   'extraction must not deep-copy the complete country resource bucket when that snapshot is unused');
+assert.ok(endowmentRuntimeSource.includes('function getCanonicalSiteExtractionIndex(countryId,rows)'),
+  'authoritative site identity must be indexed once for each country-day row snapshot');
+assert.ok(extractionHandlerSource.includes('occurrenceRows(c,explicitOccurrenceKeys.size?explicitOccurrenceKeys:null)'),
+  'each small extraction slice must refresh only its selected occurrence states');
+assert.ok(extractionHandlerSource.includes('candidateRows=selectedCanonicalRows.concat(siteRows)'),
+  'each slice must build its working set from requested occurrences rather than scanning every country mine');
+assert.ok(extractionHandlerSource.includes('extractionHistoryIndex.canonicalTotalWindowCapacityByResource'),
+  'selected-site demand shares must retain the full-country canonical capacity denominator');
+assert.ok(extractionHandlerSource.includes("extractionHistoryIndex?.mineSiteControllers||readOnlyStatePath('resource.mineSiteControllers')"),
+  'the controller registry must be read-only and reused from the day context');
+assert.equal(extractionHandlerSource.includes("ctx.stateTransaction.set('resource.mineSiteControllers'"),false,
+  'unchanged controller state must not be recommitted for every extraction slice');
+assert.ok(extractionHandlerSource.includes('mineIndexByOccurrence?.get(String(x.occurrenceKey))'),
+  'mine row positions must be resolved once per day rather than with a full array search for every extracted site');
 assert.ok(extractionHandlerSource.includes('const persistedMineStates=current;'),
   'site inspection must reuse the already-detached mine-state snapshot instead of reading the full mine state twice');
 assert.ok(extractionHandlerSource.includes("const consumption=ctx.stateTransaction.get('resource.consumption')"),
@@ -1180,6 +1196,34 @@ assert.equal(oneTapLedgerAfter.length,oneTapLedgerBefore.length,
   'a repeat one-tap action must not create a second successful row for already-produced occurrences');
 assert.equal(oneTapLedgerAfter.reduce((sum,row)=>sum+Number(row.quantity||0),0),successfulQuantityBefore,
   'a repeat one-tap action must not duplicate successful production quantities');
+
+// Force more sites than one desktop slice can contain. All slices in this country-day
+// must share the canonical identity index and controller reverse lookup.
+const multiSliceSiteIds=[];
+for(let index=0;index<9;index++){
+  const site=structuredClone(oneTapSite);
+  site.siteId='SITE_TEST_MULTI_SLICE_LIMESTONE_'+String(index+1).padStart(2,'0');
+  site.siteName='Multi Slice Limestone Quarry '+(index+1);
+  site.location.coordinates={lat:24.3+index*0.001,lng:90.36+index*0.001};
+  const registration=runtime.registerCanonicalSiteSimulationRecord(site);
+  assert.equal(registration.status,'REGISTERED',JSON.stringify(registration));
+  multiSliceSiteIds.push(site.siteId);
+}
+const multiSliceHydration=await runtime.hydrateCountry('BGD');
+assert.equal(multiSliceHydration.status,'APPLIED',JSON.stringify(multiSliceHydration));
+const multiSliceIndexBefore=runtime.diagnostics().canonicalSiteExtractionIndex;
+const multiSliceStart=await runtime.startCountryProduction('BGD',multiSliceSiteIds,{skipHydrationIfReady:true});
+const multiSliceIndexAfter=runtime.diagnostics().canonicalSiteExtractionIndex;
+assert.ok(multiSliceStart.extractionSliceCount>=2,
+  'the regression fixture must exercise more than one extraction slice: '+JSON.stringify(multiSliceStart));
+assert.ok(multiSliceIndexAfter.buildCount-multiSliceIndexBefore.buildCount<=1,
+  'the same country-day must not rebuild its canonical identity index for every slice');
+assert.ok(multiSliceIndexAfter.cacheHitCount-multiSliceIndexBefore.cacheHitCount>=multiSliceStart.extractionSliceCount,
+  'each slice must hit the shared canonical identity index instead of rebuilding it');
+assert.ok(multiSliceIndexAfter.indexedRows>=multiSliceIndexBefore.indexedRows,
+  'canonical index row diagnostics must remain monotonic while slices reuse an existing index');
+assert.equal(runtime.diagnostics().extractionHistoryIndexCache.activeContexts,0,
+  'multi-slice extraction must release the shared day context after its final slice');
 
 // Selected-occurrence fallback must index the country reference array once, then
 // resolve only the requested site ID on every subsequent slice. This prevents a
