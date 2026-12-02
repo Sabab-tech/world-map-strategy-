@@ -3345,8 +3345,6 @@
     if(lastProcessed>targetTurn)
       return{status:'FAILED',reason:'INDUSTRIAL_PHASE_CHECKPOINT_AHEAD_OF_CLOCK',lastProcessedTurn:lastProcessed,targetTurn};
     var pendingDays=targetTurn-lastProcessed;
-    if(pendingDays>365)
-      return{status:'FAILED',reason:'INDUSTRIAL_CATCH_UP_WINDOW_EXCEEDED',pendingElapsedDays:pendingDays,maximumCatchUpDays:365};
     var periodResults=[],lastPeriodResult=null;
     for(var periodTurn=lastProcessed+1;periodTurn<=targetTurn;periodTurn++){
       var periodId=industrialPhasePeriodIdentity(sessionId,periodTurn);
@@ -3401,6 +3399,9 @@
       checkpoint=committed.checkpoint;
       periodResults.push(reconciliation);
       lastPeriodResult=runResult;
+      // Long historical production recovery remains unlimited by calendar age;
+      // yield after each four committed periods to keep the UI and controls responsive.
+      if(pendingDays>1&&(periodTurn-lastProcessed)%4===0)await yieldFactoryRuntimeToUi();
     }
     return{status:'COMPLETED',countryId:cid,turn:targetTurn,
       processedPeriods:periodResults.length,

@@ -375,8 +375,8 @@ test('index, finance, bank and offline shell use the daily lifecycle assets', ()
     'the diagnostics button must show the active daily workload scheduler');
   assert.match(lifecycle, /activeSlice/,
     'the visible clock progress label must show which daily workload is still running');
-  assert.doesNotMatch(resourceEconomy, /pendingDays>365\b/,
-    'resource checkpoints must not reject long-running saves by calendar age');
+  assert.doesNotMatch(resourceEconomy, /pendingDays>365\b|RESOURCE_CATCH_UP_WINDOW_EXCEEDED|INDUSTRIAL_CATCH_UP_WINDOW_EXCEEDED/,
+    'resource and industrial checkpoints must not reject long-running saves by calendar age');
   assert.doesNotMatch(resourceEconomy, /maxCatchUpPasses=4/,
     'daily workload catch-up must not stop after four fixed passes');
   assert.match(index, /omega_manual_time_controls_v1\.css/);
