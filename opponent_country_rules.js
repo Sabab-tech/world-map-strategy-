@@ -1080,6 +1080,7 @@ if(g.navigator?.serviceWorker?.addEventListener){
       return !!filename&&changedUrl.pathname.endsWith('/'+filename);
     });
     if(!entry)return;
+    try{g.OmegaSharedJsonAssetLoader?.clear?.(message.url||changedUrl.href);}catch(_){}
     const key=entry[0],released=RT.gw.release(key);
     if(!released)return;
     RT.idr.rebuild();RT.cap.rebuild();RT.actors.rebuild();
