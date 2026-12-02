@@ -1349,7 +1349,7 @@
           const startedAt=monotonicNow();
           try{
             if(worldEngine?.setAuthoritativeState)worldEngine.setAuthoritativeState(this.world.state);
-            if(worldEngine?.processSimulationTick)worldResult=worldEngine.processSimulationTick(stepDurationMs,turn);
+            if(worldEngine?.processSimulationTick)worldResult=await worldEngine.processSimulationTick(stepDurationMs,turn);
           }catch(error){
             this.recordDomainDuration('world-ecosystem',startedAt,monotonicNow(),{turn,status:'FAILED'});
             throw error;
