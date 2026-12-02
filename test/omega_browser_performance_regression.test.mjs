@@ -352,7 +352,8 @@ test('simulation coordinator throttles asynchronous work and pauses cleanly in t
     'the paced driver must submit work without awaiting a potentially long daily transaction');
   assert.match(root, /Promise\.resolve\(frameWork\)\.catch\(reportSimulationFailure\)/,
     'asynchronous turn failures must be reported without blocking the clock heartbeat');
-  assert.doesNotMatch(root, /await simulation\.frame\(dt\)/,');
+  assert.doesNotMatch(root, /await simulation\.frame\(dt\)/,
+    'the 500 ms heartbeat must not wait for the asynchronous daily transaction');
   assert.match(root, /scheduleEngineLoop\(SIMULATION_FRAME_INTERVAL_MS\)/);
   assert.match(root, /loopInProgress/);
   assert.match(root, /document\.hidden === true/);
