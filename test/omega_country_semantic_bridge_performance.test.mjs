@@ -73,6 +73,9 @@ test('country identity lookup keeps all 197 countries and avoids repeated alias-
     'countries.json must be fetched once for the canonical 197-country registry');
 
   const source = readText('omega_country_semantic_bridge.js');
+  const opponentRules = readText('opponent_country_rules.js');
+  assert.match(opponentRules, /OmegaSharedJsonAssetLoader/,
+    'the opponent country dataset gateway must reuse parsed canonical resources too');
   assert.match(source, /countryAliasFirstTokenIndex/,
     'country matching must use a token-to-alias candidate index');
   assert.match(source, /rankMatches\(q,state\.countryAliases,null,state\.countryAliasFirstTokenIndex\)/);
