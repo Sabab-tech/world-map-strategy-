@@ -76,7 +76,10 @@ test('resource-site downloads share canonical JSON objects and begin during brow
   const identity = read('omega_country_semantic_bridge.js');
   const html = read('index.html');
   assert.match(identity, /OmegaSharedJsonAssetLoader/);
-  assert.match(binding, /sharedJsonLoader&&typeof sharedJsonLoader\.load==='function'/);
+  assert.match(binding, /sharedCanonicalResourceUrl&&sharedJsonLoader&&typeof sharedJsonLoader\.load==='function'/,
+    'only the canonical shared resources datasets may use parsed-object single-flight');
+  assert.match(binding, /entry\.response\.json\(\)/,
+    'other resource-site catalogs must retain sequential JSON parsing after fetch');
   assert.match(binding, /requestIdleCallback\(start,\{timeout:600\}\)/);
   assert.match(binding, /setTimeout\(start,0\)/);
   assert.ok(html.indexOf('omega_country_semantic_bridge.js') < html.indexOf('omega_resource_gameplay_binding_v1.js'),
