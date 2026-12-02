@@ -1043,7 +1043,9 @@ assert.match(endowmentRuntimeSource,/listMineSiteReferenceCountryIds\?\.\(\)/,'w
 assert.doesNotMatch(endowmentRuntimeSource,/listMineSiteReferences\?\.\(\)/,'work-country discovery must never clone and enumerate every site-reference row');
 assert.match(endowmentRuntimeSource,/function resourceExtractionSourceCountryIndex\(\)/,'profile and deposit work-country keys must be indexed once per source snapshot');
 assert.doesNotMatch(endowmentRuntimeSource,/const gameplaySiteIds=new Set\(Object\.values\(canonicalSiteCatalogMap/);
-assert.match(endowmentRuntimeSource,/const canonicalDepositKeys=new Set/);
+assert.ok(endowmentRuntimeSource.includes('canonicalDepositKeys=new Set()')&&
+  endowmentRuntimeSource.includes('canonicalSiteExtractionIndex.canonicalDepositKeys'),
+  'canonical deposit identities must be indexed once and reused by each extraction slice');
 assert.doesNotMatch(endowmentRuntimeSource,/Object\.values\(canonicalSiteCatalogMap\|\|\{\}\)/,
   'country hydration, per-turn scheduling and diagnostics must not enumerate the full canonical catalog repeatedly');
 assert.match(endowmentRuntimeSource,/const catalogSites=canonicalSiteCandidates\(wanted\);/,
