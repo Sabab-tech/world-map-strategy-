@@ -844,7 +844,14 @@
         (result && result.cancelled ? 'CANCELLED' : (result && result.status === 'ERROR' ? 'ERROR' : 'COMPLETE'));
       setText('[data-omega-manual-progress]', progress + ' · ' + (result && result.steps || 0) + '/' + count + ' DAYS');
       updateHud();
-      return saveNow({ force: true });
+      // The committed-turn finalizer is the normal durable checkpoint owner.
+      // Avoid serializing and persisting the same completed day a second time.
+      // A final forced write is still required when the last day was deferred by
+      // the running-session save throttle or newer mutations remain unpersisted.
+      var committedTurn = Math.max(0, Math.floor(number(sim.clock && sim.clock.turn) || 0));
+      var checkpointAlreadyCurrent = lastSavedTurn >= committedTurn &&
+        mutationRevision <= persistedRevision && !pendingExitFlush && !saveInFlightPromise;
+      return checkpointAlreadyCurrent ? Promise.resolve(true) : saveNow({ force: true });
     }).catch(function (error) {
       setSaveStatus('MANUAL ADVANCE FAILED · ' + String(error && error.message || error).slice(0, 42));
       setText('[data-omega-manual-progress]', 'FAILED · INSPECT DIAGNOSTICS');
