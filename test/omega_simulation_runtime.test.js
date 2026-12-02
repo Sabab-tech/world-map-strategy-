@@ -523,7 +523,7 @@ test('large IndexedDB save slots retain gzip as Blob without base64 expansion',a
   assert.equal(Object.keys(state.worldEcosystem.countryProfiles).length,197,
     'streamed save/load must preserve every canonical country profile');
   assert.equal(state.worldEcosystem.countryProfiles.BGD.countryName,
-    canonicalCountries.find(row=>String(row.code).toUpperCase()==='BGD').name);
+    canonicalCountries.find(row=>String(row.iso3).toUpperCase()==='BGD').name);
   assert.equal(runtime.world.state,state,
     'Blob-backed IndexedDB restore must preserve the authoritative Game.state root');
 });
