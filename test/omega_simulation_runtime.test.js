@@ -57,7 +57,8 @@ test('canonical simulation authority owns the clock and ordered turn pipeline',a
 
   const worldEngine={
     setAuthoritativeState(root){assert.equal(root,state);},
-    processSimulationTick(_dt,turn){
+    async processSimulationTick(_dt,turn){
+      await Promise.resolve();
       worldSteps+=1;
       assert.equal(turn,worldSteps);
       return {tick:turn,advanced:true};
