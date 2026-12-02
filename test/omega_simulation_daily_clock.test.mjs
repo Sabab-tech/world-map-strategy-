@@ -84,7 +84,7 @@ function createRuntime() {
   return { win, sim, gameState, storage, dispatched, worldTicks };
 }
 
-function attachLifecycle(win, sim, nodes = new Map()) {
+function attachLifecycle(win, sim, nodes = new Map(), DateCtor = Date) {
   const documentListeners = new Map();
   win.document = {
     readyState: 'interactive',
@@ -101,7 +101,7 @@ function attachLifecycle(win, sim, nodes = new Map()) {
   const lifecycleSource = fs.readFileSync(path.join(root, 'omega_game_lifecycle_runtime_v1.js'), 'utf8');
   const lifecycleContext = vm.createContext({
     window: win, globalThis: win, console, setTimeout, clearTimeout,
-    Date, JSON, Number, String, Math, Promise, Map, Object, Array, Error, Intl
+    Date: DateCtor, JSON, Number, String, Math, Promise, Map, Object, Array, Error, Intl
   });
   vm.runInContext(lifecycleSource, lifecycleContext, { filename: 'omega_game_lifecycle_runtime_v1.js' });
   return { documentListeners, lifecycle: win.Omega.GameLifecycle, nodes };
@@ -685,10 +685,37 @@ test('pressing Play reuses the startup checkpoint instead of queuing another ful
   assert.equal(saveCalls, 0,
     'restore already loaded or wrote the checkpoint, so Play must not start a duplicate snapshot');
 });
+test('a recent boot checkpoint avoids a full save at the first day boundary but pagehide flushes it', async () => {
+  let controlledNow = Date.now();
+  class ControlledDate extends Date { static now() { return controlledNow; } }
+  const { win, sim, storage } = createRuntime();
+  const { lifecycle } = attachLifecycle(win, sim, new Map(), ControlledDate);
+  await lifecycle.restore();
+
+  let saveCalls = 0;
+  const saveSlot = sim.saveSlot.bind(sim);
+  sim.saveSlot = (...args) => { saveCalls += 1; return saveSlot(...args); };
+
+  assert.equal(lifecycle.startAllBackgroundRuns(), true);
+  await sim.frame(STEP_MS);
+  assert.equal(sim.clock.turn, 1);
+  assert.equal(saveCalls, 0,
+    'a recent startup checkpoint must not trigger another full-world save at the first day boundary');
+
+  win.dispatchEvent(new win.CustomEvent('pagehide'));
+  assert.equal(saveCalls, 1, 'an explicit exit flush must still persist the completed day');
+  const saved = JSON.parse(storage.get('omega.game.save.default'));
+  assert.equal(saved.clock.turn, 1);
+});
 test('lifecycle autosaves only after async sector work and catches pagehide without Back navigation', async () => {
+  let controlledNow = Date.now();
+  class ControlledDate extends Date { static now() { return controlledNow; } }
   const { win, sim, gameState, storage } = createRuntime();
-  attachLifecycle(win, sim);
+  attachLifecycle(win, sim, new Map(), ControlledDate);
   await win.Omega.GameLifecycle.restore();
+  // Make the boot checkpoint old enough that this completed day is due for a
+  // periodic snapshot; the finalizer must include asynchronous sector changes.
+  controlledNow += 61000;
   assert.equal(win.Omega.GameLifecycle.startAllBackgroundRuns(), true,
     'the existing lifecycle save test must explicitly resume after the new safe boot pause');
 
