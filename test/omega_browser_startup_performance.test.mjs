@@ -435,7 +435,7 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
             slowestScripts: slowest(scriptResources).slice(0, 25),
             slowestResources: slowest(resources).slice(0, 25),
             keyStartupResources: resources.filter(row =>
-              /(?:^|\\/)(?:world|countries|population|economy|relations|ministers|relation_generation_engine|resources|resource_site_[^/]+)\\.json(?:[?#]|$)/i.test(row.name))
+              /(?:^|\/)(?:world|countries|population|economy|relations|ministers|relation_generation_engine|resources|resource_site_[^/]+)\.json(?:[?#]|$)/i.test(row.name))
               .sort((a,b)=>b.duration-a.duration).slice(0,80),
             longestMainThreadTasks: slowest(profile.longTasks || []).slice(0, 25),
             longestAnimationFrames: slowest(profile.longAnimationFrames || []).slice(0, 15),
