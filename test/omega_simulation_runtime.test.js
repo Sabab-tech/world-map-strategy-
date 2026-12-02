@@ -477,6 +477,16 @@ test('large IndexedDB save slots retain gzip as Blob without base64 expansion',a
   loadScript('omega_simulation_runtime.js',sandbox);
   const runtime=sandbox.Omega.Simulation;
   const audit=('OMEGA-IDB-BLOB-SAVE-বাংলা-😀-').repeat(12000);
+  const canonicalCountries=JSON.parse(await fs.readFile(new URL('../countries.json',import.meta.url),'utf8'));
+  assert.equal(canonicalCountries.length,197,'the game must retain the complete canonical 197-country roster');
+  const countryProfiles=Object.fromEntries(canonicalCountries.map(row=>[String(row.code).toUpperCase(),{
+    countryId:String(row.code).toUpperCase(),countryName:row.name,
+    evidence:Array.from({length:24},(_,index)=>({
+      period:index,summary:(String(row.name)+'|CANONICAL-COUNTRY-STATE|').repeat(6)
+    }))
+  }]));
+  assert.equal(Object.keys(countryProfiles).length,197);
+  state.worldEcosystem={countryProfiles};
   state.resource={BGD:{inventory:{coal:50},batches:[],auditLog:audit}};
 
   const result=await runtime.saveSlot('indexeddb-blob-save');
@@ -487,7 +497,7 @@ test('large IndexedDB save slots retain gzip as Blob without base64 expansion',a
     'the IndexedDB gzip Blob must remain smaller than the canonical snapshot');
   assert.ok(result.snapshotMs>=0,'snapshot construction time must be reported');
   assert.ok(result.serializationMs>=0,'incremental serialization time must be reported');
-  assert.ok(result.serializationYields>0,'large saves must yield between bounded serialization slices');
+  assert.ok(result.serializationYields>=2,'large 197-country saves must serialize in multiple bounded slices');
   assert.ok(result.compressionMs>=0,'compression time must be reported');
   assert.ok(result.persistenceMs>=0,'IndexedDB write time must be reported');
 
@@ -502,6 +512,10 @@ test('large IndexedDB save slots retain gzip as Blob without base64 expansion',a
   assert.equal(restored.lastLoadIntegrity,'VERIFIED');
   assert.equal(state.resource.BGD.inventory.coal,50);
   assert.equal(state.resource.BGD.auditLog,audit);
+  assert.equal(Object.keys(state.worldEcosystem.countryProfiles).length,197,
+    'streamed save/load must preserve every canonical country profile');
+  assert.equal(state.worldEcosystem.countryProfiles.BGD.countryName,
+    canonicalCountries.find(row=>String(row.code).toUpperCase()==='BGD').name);
   assert.equal(runtime.world.state,state,
     'Blob-backed IndexedDB restore must preserve the authoritative Game.state root');
 });
@@ -615,14 +629,20 @@ test('canonical save key ordering is cached and invalidated when object shape ch
   const runtime=fs.readFileSync(new URL('../omega_simulation_runtime.js',import.meta.url),'utf8');
   assert.match(runtime,/const stableObjectKeyCache=new WeakMap\(\)/,
     'canonical key ordering must be cached by object identity without retaining dead world objects');
-  assert.match(runtime,/cached\.keySet\.size===current\.length&&current\.every\(key=>cached\.keySet\.has\(key\)\)/,
-    'the cached order must be reused only when the exact enumerable key set is unchanged');
+  assert.match(runtime,/cached\.rawLength===rawKeys\.length/,
+    'the cached order must first verify the current enumerable key count');
+  assert.match(runtime,/cached\.sourceKeys\[sourceIndex\+\+\]!==key/,
+    'the cached order must be reused only when the exact insertion-order key shape is unchanged');
   assert.match(runtime,/const keys=current\.slice\(\)\.sort\(\)/,
     'a changed object shape must rebuild its canonical sorted key order');
   assert.match(runtime,/stableObjectKeys\(value\)/,
     'nested snapshot objects must use the cached canonical key order');
   assert.match(runtime,/stableObjectKeys\(snapshot\|\|\{\}\)/,
     'the save root must use the same canonical key-order cache');
+  assert.match(runtime,/const stack=\[\{kind:'value',value,omitRootChecksum,isRoot\}\]/,
+    'canonical JSON must use iterative traversal rather than recursive generator frames');
+  assert.doesNotMatch(runtime,/yield\* stableJsonChunks\(value\[/,
+    'array children must not recurse through one generator frame per value');
 });
 
 test('turn autosave uses the canonical IndexedDB slot and retains legacy recovery',()=>{
