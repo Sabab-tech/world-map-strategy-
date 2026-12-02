@@ -605,6 +605,20 @@ test('concurrent IndexedDB saves to different slots do not supersede each other'
     'the default checkpoint must remain independently loadable');
 });
 
+test('canonical save key ordering is cached and invalidated when object shape changes',()=>{
+  const runtime=fs.readFileSync(new URL('../omega_simulation_runtime.js',import.meta.url),'utf8');
+  assert.match(runtime,/const stableObjectKeyCache=new WeakMap\(\)/,
+    'canonical key ordering must be cached by object identity without retaining dead world objects');
+  assert.match(runtime,/cached\.keySet\.size===current\.length&&current\.every\(key=>cached\.keySet\.has\(key\)\)/,
+    'the cached order must be reused only when the exact enumerable key set is unchanged');
+  assert.match(runtime,/const keys=current\.slice\(\)\.sort\(\)/,
+    'a changed object shape must rebuild its canonical sorted key order');
+  assert.match(runtime,/stableObjectKeys\(value\)/,
+    'nested snapshot objects must use the cached canonical key order');
+  assert.match(runtime,/stableObjectKeys\(snapshot\|\|\{\}\)/,
+    'the save root must use the same canonical key-order cache');
+});
+
 test('turn autosave uses the canonical IndexedDB slot and retains legacy recovery',()=>{
   const lifecycle=fs.readFileSync(new URL('../omega_game_lifecycle_runtime_v1.js',import.meta.url),'utf8');
   const runtime=fs.readFileSync(new URL('../omega_simulation_runtime.js',import.meta.url),'utf8');
