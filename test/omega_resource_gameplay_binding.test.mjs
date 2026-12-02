@@ -33,7 +33,8 @@ for(const site of master.sites){
  assert.ok(catalogIds.has(site.siteId),site.siteId+' maps to canonical catalog');
 }
 assert.ok(master.sites.every(s=>catalogIds.has(s.siteId)),'master rows must map to individual canonical sites');
-assert.match(index,/omega_resource_gameplay_binding_v1\.js/,'playable shell must load site binding');
+assert.doesNotMatch(index,/src=["']omega_resource_gameplay_binding_v1\.js["']/,'Resource site binding is not fetched during shell startup');
+assert.match(read('omega_ministry_runtime_loader_v1.js'),/omega_resource_gameplay_binding_v1\.js/,'Resource route owns site binding activation');
 assert.match(binding,/OMEGA_RESOURCE_SITE_SELECTED/,'site selection event must be emitted');
 assert.match(binding,/planExtraction/,'site selection UI must call industrial extraction planner');
 assert.match(binding,/executeSitePipeline/,'site UI must invoke the unified extraction-to-factory runtime pipeline');
@@ -245,7 +246,8 @@ test('runtime retains all global sites and bounds visible markers by scope', asy
   vm.createContext(context);
   context.Game.Map.resourceState.selectedResources = vm.runInContext("new Set(['all'])",context);
   vm.runInContext(binding,context,{filename:'omega_resource_gameplay_binding_v1.js',timeout:3000});
-  events.get('OMEGA_READY')();
+  assert.ok(context.OmegaResourceGameplayBindingV1?.init);
+  await context.OmegaResourceGameplayBindingV1.init();
   await new Promise(resolve => setImmediate(resolve));
   await new Promise(resolve => setImmediate(resolve));
 
