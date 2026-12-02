@@ -452,7 +452,7 @@ test('index, finance, bank and offline shell use the daily lifecycle assets', ()
     'startup must restore from the same canonical save slot');
   assert.match(lifecycle, /STATE_SAVE_DEBOUNCE_MS = 1200/);
   assert.match(lifecycle, /STATE_SAVE_MAX_WAIT_MS = 8000/);
-  assert.match(lifecycle, /TURN_SAVE_INTERVAL_MS = 10000/);
+  assert.match(lifecycle, /TURN_SAVE_INTERVAL_MS = 30000/);
   assert.match(lifecycle, /storage\.persist\(\)/,
     'the browser should be asked to protect the local save from automatic eviction');
   assert.doesNotMatch(lifecycle, /function writeIndexedSave\(/,
