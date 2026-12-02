@@ -62,12 +62,15 @@ test('large legacy expansion downloads have bounded concurrency and preserve all
   assert.match(source, /legacyGameplayExpansionRows\.length===115/);
 });
 
-test('background initialization is deferred from the immediate boot path', () => {
-  const init = section('function init(){', 'function registerCanonicalSiteSimulationRecord');
-  assert.match(init, /if\(engine\(\)\?\.isReady\)void scheduleResourceInitialization\(\)/);
-  const ready = section('function onReady(){', 'function publishBootstrapStatus');
-  assert.match(ready, /scheduleResourceInitialization\(\)/);
-  assert.match(ready, /scheduleResourceSupplementalData\(\)/);
+test('Resource Endowment data work starts only after Resource Ministry activation',()=>{
+  const init=section('function init(){','function registerCanonicalSiteSimulationRecord');
+  assert.match(init,/OMEGA_RESOURCE_MINISTRY_ACTIVATED/);
+  assert.doesNotMatch(init,/addEventListener\?\.\('OMEGA_READY'/);
+  assert.doesNotMatch(init,/if\(engine\(\)\?\.isReady\)void scheduleResourceInitialization\(\)/);
+  const ready=section('function onReady(){','function publishBootstrapStatus');
+  assert.match(ready,/if\(!resourceRuntimeActivated\)return/);
+  assert.match(ready,/scheduleResourceInitialization\(\)/);
+  assert.match(ready,/scheduleResourceSupplementalData\(\)/);
 });
 
 
