@@ -950,11 +950,10 @@ test('clock HUD shows queued next-day time and the exact active participant or f
     await finalizerGate;
   });
 
-  sim.startSession({ playerCountryId: 'BGD' });
-  sim.clock.setSpeed(1);
-  const pendingTurn = sim.frame(STEP_MS);
+  const pendingTurn = sim.advance(1);
   await participantStarted;
-  await sim.frame(450);
+  sim.frameInProgress = true;
+  sim.pendingRealDeltaMs = 450;
   win.dispatchEvent(new win.CustomEvent('OMEGA_SIMULATION_CLOCK_TICK'));
 
   assert.equal(progressFill.style.width, '3%',
@@ -965,7 +964,7 @@ test('clock HUD shows queued next-day time and the exact active participant or f
 
   releaseParticipant();
   await finalizerStarted;
-  await sim.frame(500);
+  sim.pendingRealDeltaMs = 950;
   win.dispatchEvent(new win.CustomEvent('OMEGA_SIMULATION_CLOCK_TICK'));
 
   assert.equal(progressFill.style.width, '6%',
@@ -976,6 +975,8 @@ test('clock HUD shows queued next-day time and the exact active participant or f
 
   releaseFinalizer();
   await pendingTurn;
+  sim.frameInProgress = false;
+  sim.pendingRealDeltaMs = 0;
   assert.equal(sim.activeTurnFinalizer, null);
 });
 
