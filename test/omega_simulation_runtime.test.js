@@ -655,6 +655,32 @@ test('manual day batches use the full pipeline and restore the paused session st
   assert.equal(sim.manualAdvanceInProgress,false);
 });
 
+test('manual day advancement has no 365-day ceiling and rejects unsafe day counts',async()=>{
+  const {sandbox,state}=makeSandbox();
+  loadScript('omega_simulation_runtime.js',sandbox);
+  let participantTurns=0;
+  sandbox.Omega.Simulation.configure({state,worldEngine:{setAuthoritativeState(){},processSimulationTick(){return {advanced:true};}}});
+  const sim=sandbox.Omega.Simulation;
+  sim.createSession({playerCountryId:'BANGLADESH'});
+  sim.registerTurnParticipant('test.long-horizon-observer',async()=>{participantTurns+=1;});
+  sim.pauseSession();
+
+  const result=await sim.advance(400,{yieldEvery:4});
+  assert.equal(result.status,'PAUSED');
+  assert.equal(result.steps,400);
+  assert.equal(result.plannedTurns,400);
+  assert.equal(result.limited,false,'long manual runs must not be silently truncated');
+  assert.equal(sim.clock.turn,400);
+  assert.equal(participantTurns,400,'each day must execute the canonical participant exactly once');
+  assert.equal(state.simulation.date,new Date(Date.UTC(2015,0,1)+400*86400000).toISOString());
+  assert.equal(sim.manualAdvanceInProgress,false);
+
+  const invalid=await sim.advance(Number.MAX_SAFE_INTEGER+1);
+  assert.equal(invalid.status,'INVALID');
+  assert.equal(invalid.reason,'SIMULATION_ADVANCE_TURNS_OUT_OF_RANGE');
+  assert.equal(sim.clock.turn,400,'an invalid batch must never mutate the committed clock');
+});
+
 test('manual day batches can be cancelled after the current authoritative day commits',async()=>{
   const {sandbox,state}=makeSandbox();
   loadScript('omega_simulation_runtime.js',sandbox);

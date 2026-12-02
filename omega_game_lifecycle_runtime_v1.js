@@ -289,16 +289,26 @@
     var percent = Math.floor((elapsed / realTimeStepMs) * 100);
     var status = String(sim && sim.status || 'READY').toUpperCase();
     var running = status === 'RUNNING' && !(clock && clock.paused);
+    var workloadApi = g.Omega && g.Omega.DailyWorkloadScheduler;
+    var workloadSnapshot = workloadApi && typeof workloadApi.diagnostics === 'function'
+      ? workloadApi.diagnostics() : null;
+    var activeSlice = workloadSnapshot && workloadSnapshot.activeSlice || null;
+    var activeWorkId = activeSlice ? String(activeSlice.id || activeSlice.label || 'DAILY').toUpperCase() : '';
+    var activeWorkSeconds = activeSlice ? Math.max(0, number(activeSlice.elapsedMs) || 0) / 1000 : 0;
     var bar = g.document.querySelector('[data-omega-clock-progress]');
     var fill = g.document.querySelector('[data-omega-clock-progress-fill]');
     var label = g.document.querySelector('[data-omega-clock-progress-label]');
     if (fill && fill.style) fill.style.width = percent + '%';
     if (bar && typeof bar.setAttribute === 'function') {
       bar.setAttribute('aria-valuenow', String(percent));
-      bar.setAttribute('aria-label', 'Progress toward next game day: ' + percent + '%');
+      bar.setAttribute('aria-label', activeSlice
+        ? 'Daily workload ' + activeWorkId + ' active for ' + activeWorkSeconds.toFixed(1) + ' seconds; next day progress ' + percent + '%'
+        : 'Progress toward next game day: ' + percent + '%');
     }
     if (label) {
-      var phase = status === 'ERROR' ? 'CLOCK ERROR' : running ? 'NEXT DAY' : 'DAY PROGRESS';
+      var phase = status === 'ERROR' ? 'CLOCK ERROR' : activeSlice
+        ? 'WORK ' + activeWorkId + ' · ' + activeWorkSeconds.toFixed(1) + 's'
+        : running ? 'NEXT DAY' : 'DAY PROGRESS';
       label.textContent = phase + ' · ' + percent + '%';
     }
   }
@@ -765,7 +775,14 @@
 
   function beginManualAdvance(turns) {
     var sim = runtime();
-    var count = Math.max(1, Math.min(365, Math.floor(number(turns) || 1)));
+    var requestedDays = number(turns);
+    var count = requestedDays === null ? NaN : Math.floor(requestedDays);
+    if (!Number.isSafeInteger(count) || count < 1) {
+      setSaveStatus('ENTER A WHOLE NUMBER OF DAYS · 1 TO MAX SAFE INTEGER');
+      setText('[data-omega-manual-progress]', 'INVALID DAY COUNT');
+      updateHud();
+      return false;
+    }
     if (!sim || typeof sim.advance !== 'function' || manualCommandInFlight) return false;
     if (String(sim.status || '').toUpperCase() === 'ERROR') {
       setSaveStatus('GAME ERROR · FIX FAILED SYSTEM BEFORE TESTING');
@@ -788,10 +805,12 @@
     setText('[data-omega-manual-progress]', 'RUNNING · 0/' + count + ' DAYS');
     updateHud();
     Promise.resolve(sim.advance(count, { yieldEvery: 1 })).then(function (result) {
-      if (result && result.status === 'ERROR') setSaveStatus('TIME TEST FAILED · INSPECT DIAGNOSTICS');
+      if (result && result.status === 'INVALID') setSaveStatus('INVALID DAY COUNT · USE A SAFE WHOLE NUMBER');
+      else if (result && result.status === 'ERROR') setSaveStatus('TIME TEST FAILED · INSPECT DIAGNOSTICS');
       else if (result && result.cancelled) setSaveStatus('MANUAL ADVANCE CANCELLED · ' + result.steps + ' DAYS COMMITTED');
       else setSaveStatus('MANUAL ADVANCE COMPLETE · ' + (result && result.steps || 0) + ' DAYS');
-      var progress = result && result.cancelled ? 'CANCELLED' : (result && result.status === 'ERROR' ? 'ERROR' : 'COMPLETE');
+      var progress = result && result.status === 'INVALID' ? 'INVALID' :
+        (result && result.cancelled ? 'CANCELLED' : (result && result.status === 'ERROR' ? 'ERROR' : 'COMPLETE'));
       setText('[data-omega-manual-progress]', progress + ' · ' + (result && result.steps || 0) + '/' + count + ' DAYS');
       updateHud();
       return saveNow({ force: true });
@@ -824,6 +843,8 @@
         simulation: typeof sim.diagnostics === 'function' ? sim.diagnostics() : null,
         scheduler: g.Omega && g.Omega.WorldSimulationScheduler && typeof g.Omega.WorldSimulationScheduler.diagnostics === 'function'
           ? g.Omega.WorldSimulationScheduler.diagnostics() : null,
+        dailyWorkload: g.Omega && g.Omega.DailyWorkloadScheduler && typeof g.Omega.DailyWorkloadScheduler.diagnostics === 'function'
+          ? g.Omega.DailyWorkloadScheduler.diagnostics() : null,
         lifecycle: {
           saveStatus: saveStatus, savePending: !!saveInFlightPromise || !!saveQueued,
           savedTurn: lastSavedTurn, savedStorage: lastSavedStorage, restoreFinished: restoreFinished,

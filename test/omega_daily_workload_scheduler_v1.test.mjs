@@ -69,6 +69,43 @@ test('catch-up automatically divides backlog into bounded reconciled period slic
   assert.equal(h.progress.resources,4);
   assert.equal(h.progress.industrial,4);
 });
+
+test('daily workload catch-up continues beyond four scheduler passes and beyond 365 days',async()=>{
+  const h=harness();h.setTurn(400);
+  const input={countryId:'BGD',sessionId:'SESSION-1',targetTurn:400,maxSlices:8,budgetMs:10000};
+  let report=await h.api.runPlan(input),passes=1;
+  while(report.status==='CATCHING_UP'&&passes<256){
+    report=await h.api.runPlan(input);
+    passes++;
+  }
+  assert.equal(report.status,'COMPLETED',JSON.stringify(report));
+  assert.ok(passes>4,'the backlog must not stop at the former four-pass ceiling');
+  assert.equal(h.progress.resources,400);
+  assert.equal(h.progress.industrial,400);
+  assert.equal(report.pending.length,0);
+});
+
+test('diagnostics identify the exact active daily slice while its task is pending',async()=>{
+  const h=harness();h.setTurn(1);
+  let release,notifyStarted;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const started=new Promise(resolve=>{notifyStarted=resolve;});
+  h.api.registerDomain({id:'resources',label:'Mining',pageId:'resource-ministry',priority:10,
+    getProgress(){return{lastProcessedTurn:0};},
+    async runSlice(ctx){notifyStarted();await gate;h.progress.resources=ctx.periodTurn;return{status:'COMPLETED'};}});
+  const running=h.api.runPlan({countryId:'BGD',sessionId:'SESSION-1',targetTurn:1,maxSlices:8,budgetMs:10000});
+  await started;
+  const diagnostics=h.api.diagnostics();
+  assert.equal(diagnostics.processing,true);
+  assert.equal(diagnostics.activeSlice.id,'resources');
+  assert.equal(diagnostics.activeSlice.periodTurn,1);
+  assert.ok(diagnostics.activeSlice.elapsedMs>=0);
+  release();
+  const result=await running;
+  assert.equal(result.status,'COMPLETED');
+  assert.equal(h.api.diagnostics().activeSlice,null);
+  assert.equal(h.api.diagnostics().lastSlice.status,'COMPLETED');
+});
 test('a failed prerequisite stops downstream work without advancing it',async()=>{
   const h=harness();h.setTurn(2);h.fail(true);
   const failed=await h.api.runPlan({countryId:'BGD',sessionId:'SESSION-1',targetTurn:2,maxSlices:8,budgetMs:10000});
