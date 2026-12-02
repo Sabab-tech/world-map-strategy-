@@ -63,6 +63,14 @@ test('country identity lookup keeps all 197 countries and avoids repeated alias-
   const resolved = bridge.resolveCountry('What is the capital of Germany?');
   assert.equal(resolved?.id, String(germany.code).toUpperCase());
 
+  for (const row of countries) {
+    const expected = String(row.code).toUpperCase();
+    assert.equal(bridge.resolveCountry(row.name)?.id, expected,
+      'canonical country name must retain its identity: ' + row.name);
+    assert.equal(bridge.resolveCountry(row.code)?.id, expected,
+      'canonical country code must retain its identity: ' + row.code);
+  }
+
   const resourcesFromBridge = bridge.getDataset('resources.json');
   const resourcesFromConsumer = await sandbox.OmegaSharedJsonAssetLoader.load('./resources.json');
   assert.strictEqual(resourcesFromConsumer, resourcesFromBridge,
