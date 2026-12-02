@@ -775,8 +775,7 @@
 
   function beginManualAdvance(turns) {
     var sim = runtime();
-    var requestedDays = number(turns);
-    var count = requestedDays === null ? NaN : Math.floor(requestedDays);
+    var count = number(turns);
     if (!Number.isSafeInteger(count) || count < 1) {
       setSaveStatus('ENTER A WHOLE NUMBER OF DAYS · 1 TO MAX SAFE INTEGER');
       setText('[data-omega-manual-progress]', 'INVALID DAY COUNT');

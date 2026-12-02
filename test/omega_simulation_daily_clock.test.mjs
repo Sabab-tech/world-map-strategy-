@@ -1516,6 +1516,7 @@ test('visible Run Days button advances an arbitrary safe day count through the c
     ['[data-omega-manual-progress]', progressNode]
   ]);
   const { documentListeners, lifecycle } = attachLifecycle(win, sim, nodes);
+  await lifecycle.restore();
   const click = (documentListeners.get('click') || [])[0];
   assert.equal(typeof click, 'function', 'the lifecycle must register the delegated clock-button handler');
 

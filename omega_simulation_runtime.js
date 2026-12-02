@@ -1601,8 +1601,8 @@
     }
 
     async advance(turns=1,options={}){
-      const requestedTurns=Math.max(0,Math.floor(finite(turns,0)));
-      if(!Number.isSafeInteger(requestedTurns))
+      const requestedTurns=Number(turns);
+      if(!Number.isSafeInteger(requestedTurns)||requestedTurns<0)
         return {turn:this.clock.turn,steps:0,last:null,status:'INVALID',
           reason:'SIMULATION_ADVANCE_TURNS_OUT_OF_RANGE',requestedTurns};
       // There is no calendar-day horizon. Long runs are processed one authoritative
