@@ -925,8 +925,8 @@ function scheduleResourceBindingInitialization(){
  const start=()=>{resourceBindingInitScheduled=false;if(!g.__OMEGA_RESOURCE_SITE_BINDING_INIT__)void init();};
  // Resource-site JSON is not needed to paint the initial world UI. Begin its
  // large downloads and parsing during idle time, with a bounded fallback.
- if(typeof g.requestIdleCallback==='function')g.requestIdleCallback(start,{timeout:1800});
- else setTimeout(start,900);
+ if(typeof g.requestIdleCallback==='function')g.requestIdleCallback(start,{timeout:600});
+ else setTimeout(start,0);
 }
 g.addEventListener?.('OMEGA_READY',scheduleResourceBindingInitialization);
 g.addEventListener?.('load',()=>setTimeout(()=>{if(!g.__OMEGA_RESOURCE_SITE_BINDING_INIT__)scheduleResourceBindingInitialization();else scheduleMarkerRender();},500));
