@@ -3778,9 +3778,17 @@
     var perfProfile=perfEnabled?{turn:turn(),countryId:cid,phases:[]}:null;
     if(perfEnabled)g.__OMEGA_RESOURCE_ECONOMY_LAST_TURN_PROFILE=perfProfile;
     function measure(label,work){
-      if(!perfEnabled&&!telemetryEnabled)return work();
       var started=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
+      var previousStage=g.__OMEGA_RESOURCE_ECONOMY_ACTIVE_STAGE__||null;
+      var activeStage={label:label,turn:turn(),countryId:cid,startedAt:started};
+      g.__OMEGA_RESOURCE_ECONOMY_ACTIVE_STAGE__=activeStage;
+      function clearStage(){
+        if(g.__OMEGA_RESOURCE_ECONOMY_ACTIVE_STAGE__===activeStage)
+          g.__OMEGA_RESOURCE_ECONOMY_ACTIVE_STAGE__=previousStage;
+      }
       function finish(status,error){
+        clearStage();
+        if(!perfEnabled&&!telemetryEnabled)return;
         var ended=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
         var row={label:label,status:status,durationMs:Number((ended-started).toFixed(2))};
         if(error)row.error=String(error&&error.message||error);
