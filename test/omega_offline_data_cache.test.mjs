@@ -8,6 +8,7 @@ const source=readFileSync(new URL('../omega-offline-map-sw.js',import.meta.url),
 function createCacheHarness(){
   const listeners=new Map(),cacheStores=new Map(),networkRequests=[];
   let offline=false,deleted=false,serverError=false,stalled=false,payload={revision:1};
+  let missingShellAsset=null,skipWaitingCalled=false;
   let clockNow=Date.now();
   class TestDate extends Date{static now(){return clockNow;}}
   const appUrl='https://omega.test/game/omega-offline-map-sw.js';
@@ -28,11 +29,13 @@ function createCacheHarness(){
     location:{href:appUrl,origin},
     clients:{async claim(){}},
     addEventListener(type,handler){listeners.set(type,handler);},
-    async skipWaiting(){}
+    async skipWaiting(){skipWaitingCalled=true;}
   };
   async function fetchImpl(input,options={}){
     const href=typeof input==='string'?input:input.url;
     const url=new URL(href,appUrl);networkRequests.push({url:url.href,cache:options.cache||null});
+    if(missingShellAsset&&url.pathname.endsWith('/'+missingShellAsset))
+      return new Response('missing shell asset',{status:503});
     if(url.pathname.endsWith('/resource-large.json')){
       if(offline)throw new Error('NETWORK_OFFLINE');
       return new Response('asset',{status:200,headers:{'Content-Type':'application/json','Content-Length':String(12*1024*1024+1)}});
@@ -75,6 +78,12 @@ function createCacheHarness(){
     setServerError(value){serverError=value;},
     setStalled(value){stalled=value;},
     setPayload(value){payload=value;},
+    setMissingShellAsset(value){missingShellAsset=value;},
+    didSkipWaiting(){return skipWaitingCalled;},
+    async seedPreviousShell(){
+      const previous=await caches.open('omega-offline-atlas-shell-v165');
+      await previous.put('https://omega.test/game/previous-working-shell.js',new Response('previous shell'));
+    },
     advanceTime(ms){clockNow+=ms;}
   };
 }
@@ -89,6 +98,26 @@ test('offline install precaches the shell but not the large resource registry sh
   assert.ok(!requested.some(path=>path.endsWith('/resource_site_master_registry_v1.json')));
   assert.ok(!requested.some(path=>/resource_site_logistics_routes_v1_part_\d+\.json$/.test(path)));
   assert.ok(!requested.some(path=>path.endsWith('/resource_site_country_expansion_v1.json')));
+});
+
+test('a failed HTML fetch prevents activation and preserves the previous working shell',async()=>{
+  const h=createCacheHarness();
+  await h.seedPreviousShell();
+  h.setMissingShellAsset('index.html');
+  await assert.rejects(h.install(),/OMEGA_APP_SHELL_HTML_UNAVAILABLE/);
+  assert.equal(h.didSkipWaiting(),false,'an unavailable app entry point must never activate');
+  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v165'),
+    'the previous working shell must remain available after a failed update');
+});
+
+test('a missing HTML-referenced boot script prevents activation and preserves the previous shell',async()=>{
+  const h=createCacheHarness();
+  await h.seedPreviousShell();
+  h.setMissingShellAsset('boot.js');
+  await assert.rejects(h.install(),/OMEGA_APP_SHELL_INCOMPLETE:boot\.js/);
+  assert.equal(h.didSkipWaiting(),false,'an incomplete boot shell must not replace the active worker');
+  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v165'),
+    'a transient script fetch failure must not retire the previous shell');
 });
 
 test('cached shell scripts do not trigger another background network request on every page load',async()=>{

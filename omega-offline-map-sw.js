@@ -3,7 +3,7 @@
  */
 "use strict";
 // Bump this shell namespace for every deployed app-shell release so installed clients refresh cached scripts and styles.
-const CACHE_NAME = "omega-offline-atlas-shell-v165";
+const CACHE_NAME = "omega-offline-atlas-shell-v166";
 const DATA_CACHE_NAME = "omega-country-data-v1";
 const DATA_CACHE_MAX_ENTRIES = 48;
 const DATA_CACHE_MAX_BYTES = 48 * 1024 * 1024;
@@ -433,14 +433,20 @@ self.addEventListener("install", event => {
       }
     }
     const assets = new Set(CORE_ASSETS.filter(isShellAsset).map(asset => new URL(asset, APP_BASE).href));
+    const requiredHtmlAssets = new Set([INDEX_URL]);
     const htmlResponse = await fetchAndCache(cache, INDEX_URL);
-    if (htmlResponse && htmlResponse.ok) {
-      await cache.put(APP_BASE.href, htmlResponse.clone());
-      const html = await htmlResponse.text();
-      const refs = /(?:src|href)\s*=\s*["']([^"']+)["']/gi;
-      let match;
-      while ((match = refs.exec(html)) !== null) {
-        if (isLocalAppUrl(match[1])) assets.add(new URL(match[1], INDEX_URL).href);
+    if (!htmlResponse || !htmlResponse.ok) {
+      throw new Error("OMEGA_APP_SHELL_HTML_UNAVAILABLE:" + (htmlResponse ? htmlResponse.status : "NETWORK"));
+    }
+    await cache.put(APP_BASE.href, htmlResponse.clone());
+    const html = await htmlResponse.text();
+    const refs = /(?:src|href)\s*=\s*["']([^"']+)["']/gi;
+    let match;
+    while ((match = refs.exec(html)) !== null) {
+      if (isLocalAppUrl(match[1])) {
+        const assetUrl = new URL(match[1], INDEX_URL).href;
+        assets.add(assetUrl);
+        requiredHtmlAssets.add(assetUrl);
       }
     }
     // Icons are small static assets. Large country/resource datasets remain on-demand.
@@ -479,9 +485,20 @@ self.addEventListener("install", event => {
       }
     });
     await Promise.all(workers.map(worker => worker.catch(() => null)));
-    // Do not activate an incomplete shell: the previous installed version stays
-    // available until every Factory Input / Private Company bootstrap dependency
-    // has a verified cached response.
+    // Do not activate an incomplete shell: preserve the currently working app
+    // until the new HTML and every same-origin script/style/font it references
+    // are verified in the new cache. Optional CORE_ASSETS may still be absent.
+    const missingHtmlAssets = [];
+    for (const url of requiredHtmlAssets) {
+      if (!await cache.match(url)) {
+        const path = new URL(url).pathname.slice(APP_BASE.pathname.length);
+        missingHtmlAssets.push(path || "index.html");
+      }
+    }
+    if (missingHtmlAssets.length) {
+      throw new Error("OMEGA_APP_SHELL_INCOMPLETE:" + missingHtmlAssets.join(","));
+    }
+    // Factory/private-company bootstrap dependencies remain a separate hard gate.
     const missingFactoryAssets = [];
     for (const asset of REQUIRED_FACTORY_INPUT_ASSETS) {
       const url = new URL(asset, APP_BASE).href;
