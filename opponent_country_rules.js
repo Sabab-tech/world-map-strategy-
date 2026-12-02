@@ -90,6 +90,7 @@ class Gateway{
   constructor(o={}){
     this.base=String(o.basePath||'').replace(/\/$/,'');
     this.fetch=o.fetchImpl||g.fetch?.bind(g)||null;
+    this.useSharedJsonLoader=!o.fetchImpl&&(!this.base||this.base==='.');
     this.c=new Map;this.p=new Map;this.inflight=new Map;this.epochs=new Map;
     this.tr=o.trace||null;this.maxOptionalDatasets=4;
   }
@@ -129,9 +130,16 @@ class Gateway{
       if(!this.fetch)throw Error('DATASET_FETCH_UNAVAILABLE:'+k);
       const epoch=this.epochs.get(k)||0;
       task=(async()=>{
-        const r=await this.fetch((this.base?this.base+'/':'')+d[0],{cache:'no-store'});
-        if(!r||!r.ok)throw Error('DATASET_FETCH_FAILED:'+k);
-        const value=await r.json();
+        const path=(this.base?this.base+'/':'')+d[0];
+        const shared=g.OmegaSharedJsonAssetLoader;
+        let value;
+        if(this.useSharedJsonLoader&&shared&&typeof shared.load==='function'){
+          value=await shared.load(path);
+        }else{
+          const r=await this.fetch(path,{cache:'no-store'});
+          if(!r||!r.ok)throw Error('DATASET_FETCH_FAILED:'+k);
+          value=await r.json();
+        }
         if(this.inflight.get(k)!==task||(this.epochs.get(k)||0)!==epoch)return false;
         this._store(k,value);
         return true;
@@ -1072,6 +1080,7 @@ if(g.navigator?.serviceWorker?.addEventListener){
       return !!filename&&changedUrl.pathname.endsWith('/'+filename);
     });
     if(!entry)return;
+    try{g.OmegaSharedJsonAssetLoader?.clear?.(entry[1][0]);}catch(_){}
     const key=entry[0],released=RT.gw.release(key);
     if(!released)return;
     RT.idr.rebuild();RT.cap.rebuild();RT.actors.rebuild();

@@ -12,25 +12,87 @@ const N=v=>S(v).normalize('NFKC').replace(/[?!,.:;'\"“”‘’(){}[\]<>—–
 const O=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const A=v=>Array.isArray(v)?v:[];
 const isNode=typeof process!=='undefined'&&!!process?.versions?.node&&typeof window==='undefined';
-const state={ready:false,error:null,loadedAt:null,promise:null,countries:new Map(),countryAliases:new Map(),cities:new Map(),cityAliases:new Map(),datasets:new Map(),sourceCounts:{}};
+const state={ready:false,error:null,loadedAt:null,promise:null,countries:new Map(),countryAliases:new Map(),countryAliasFirstTokenIndex:new Map(),cities:new Map(),cityAliases:new Map(),cityAliasFirstTokenIndex:new Map(),datasets:new Map(),sourceCounts:{}};
 const dfsState={ready:false,error:null,knowledge:null,meta:[],registry:new Map(),capabilities:new Map(),entityIndex:new Map(),fieldIndex:new Map(),promise:null,context:{}};
 function rows(r){if(Array.isArray(r))return r;if(Array.isArray(r?.countries))return r.countries;if(Array.isArray(r?.data))return r.data;if(O(r))return Object.entries(r).map(([k,v])=>O(v)?({...v,__sourceKey:k}):({id:k,name:v,__sourceKey:k}));return[];}
 function idOf(x,key=''){const i=O(x?.identity)?x.identity:(x||{});return S(i.iso2||i.countryCode||i.country_code||i.code||i.id||i.canonicalId||key).toUpperCase();}
 function nameOf(x,key=''){const i=O(x?.identity)?x.identity:(x||{});return S(i.name||i.countryName||i.country_name||i.shortName||i.displayName||i.officialName||x?.name||key);}
-function addCountryAlias(id,v){const n=N(v),canonical=S(id).toUpperCase();if(!n||!canonical)return;const set=state.countryAliases.get(n)||new Set();set.add(canonical);state.countryAliases.set(n,set);}
+function indexAliasByFirstToken(index,normalized){const first=normalized.split(' ')[0];if(!first)return;const bucket=index.get(first)||new Set();bucket.add(normalized);index.set(first,bucket);}
+function addCountryAlias(id,v){const n=N(v),canonical=S(id).toUpperCase();if(!n||!canonical)return;const set=state.countryAliases.get(n)||new Set();set.add(canonical);state.countryAliases.set(n,set);indexAliasByFirstToken(state.countryAliasFirstTokenIndex,n);}
 function registerCountry(x,key='',source='countries.json',allowCreate=true){if(!O(x))return null;const id=idOf(x,key),name=nameOf(x,key);if(!id||!name)return null;if(!allowCreate&&!state.countries.has(id))return null;const old=state.countries.get(id)||{id,names:[],officialName:'',sources:[],cities:[],raw:null,datasets:Object.create(null)};const aliases=[...A(x.aliases),...A(x.alias_names),...A(x.altNames),...A(x.alternateNames)];old.names=[...new Set([...old.names,name,S(x.officialName),S(x.shortName),S(x.displayName),S(x.nativeName),...aliases].filter(Boolean))];if(S(x.officialName))old.officialName=S(x.officialName);old.sources=[...new Set([...old.sources,source].filter(Boolean))];old.raw=old.raw||x;if(source)old.datasets[source]=x;state.countries.set(id,old);for(const n of old.names)addCountryAlias(id,n);for(const k of ['iso2','iso3','isoCode','countryCode','country_code','code','id','canonicalId'])if(S(x?.[k]))addCountryAlias(id,x[k]);return old;}
 function ingestCountries(r){const a=rows(r);state.sourceCounts.countries=a.length;for(const x of a){const row=registerCountry(x,x?.__sourceKey||'','countries.json',true);if(row){try{const u=g.OmegaUniversalEntityIdentityEngine||g.OmegaUnifiedIdentity;u?.registerCanonical?.('COUNTRY',row.id,row.raw,row.names);}catch(_){}}}}
 function cityObject(v,role=''){if(!O(v)||!S(v.name))return null;const city={...v,name:S(v.name),role:S(v.role||role||v.type||'').toUpperCase()};city.countryId=S(v.countryId||v.countryCode||v.iso2||v.iso3||'').toUpperCase();return city;}
 function canonicalCityId(countryId,name){return`${S(countryId).toUpperCase()}:${N(name).replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'')}`;}
-function addCityAlias(id,v){const n=N(v);if(!n||!id)return;const set=state.cityAliases.get(n)||new Set();set.add(id);state.cityAliases.set(n,set);}
+function addCityAlias(id,v){const n=N(v);if(!n||!id)return;const set=state.cityAliases.get(n)||new Set();set.add(id);state.cityAliases.set(n,set);indexAliasByFirstToken(state.cityAliasFirstTokenIndex,n);}
 function ingestCities(r){const a=rows(r);state.sourceCounts.cities=a.length;for(const x of a){const countryName=nameOf(x,x?.__sourceKey||'');let countryId=S(x?.countryId||x?.countryCode||x?.iso2||x?.iso3||'').toUpperCase();if(!countryId){const ids=state.countryAliases.get(N(countryName));countryId=ids instanceof Set&&ids.size===1?[...ids][0]:'';}const country=countryId?state.countries.get(countryId):null;if(!country)continue;const collected=[];const pushOne=(v,role='')=>{const c=cityObject(v,role);if(c)collected.push(c);};const push=(v,role='')=>{for(const z of A(v))pushOne(z,role);};pushOne(x.capital,'CAPITAL');push(x.economic,'ECONOMIC');push(x.military,'MILITARY');push(x.secret,'SECRET');push(x.cities,'CITY');const merged=state.cities.get(countryId)||new Map();for(const city of collected){const cityId=S(city.id||city.cityId||city.canonicalId)||canonicalCityId(countryId,city.name);const record={...city,id:cityId,canonicalId:cityId,countryId};const prior=merged.get(cityId);merged.set(cityId,prior?{...prior,...record,name:prior.name||record.name}:record);addCityAlias(cityId,city.name);addCityAlias(cityId,cityId);}state.cities.set(countryId,merged);country.cities=[...merged.values()].map(x=>({...x}));try{const u=g.OmegaUniversalEntityIdentityEngine||g.OmegaUnifiedIdentity;for(const city of merged.values())u?.registerCanonical?.('CITY',city.id,city,[city.name,city.id]);}catch(_){}}}
 function ingestRelations(r){const root=r?.RELATION_GENERATION_ENGINE?.srie_v2_asymmetrical_salience||r?.srie_v2_asymmetrical_salience||{};let count=0;for(const[k,v]of Object.entries(root)){if(!O(v))continue;const id=S(v.country_code||k).toUpperCase(),country=state.countries.get(id);if(country){country.sources=[...new Set([...(country.sources||[]),'relation_generation_engine.json'])];country.datasets['relation_generation_engine.json']=v;for(const alias of [v.country_name,k])if(S(alias))addCountryAlias(id,alias);count++;}}state.sourceCounts.relations=count;}
 function ingestRawDataset(r,source){if(r===undefined||r===null)return;state.datasets.set(source,r);state.sourceCounts[source]=1;}
-async function loadJson(p,optional=false){try{if(isNode){const fs=await import('node:fs/promises');const base=S(process.env.OMEGA_ROOT||process.cwd());const text=await fs.readFile(`${base}/${p}`,'utf8');return JSON.parse(text);}const r=await fetch(p,{cache:'no-store'});if(!r.ok){if(optional)return null;throw Error(`${p}: HTTP ${r.status}`);}return await r.json();}catch(e){if(optional)return null;throw e;}}
-async function init(){if(state.promise)return state.promise;state.promise=(async()=>{state.ready=false;state.error=null;try{const files=[['countries.json',false],['cities.json',false],['resources.json',false],['resources_2.json',true],['resource_ontology.json',true],['relation_generation_engine.json',true],['economy.json',true],['population.json',true]];const loaded=await Promise.all(files.map(([p,o])=>loadJson(p,o)));state.datasets.clear();state.countries.clear();state.countryAliases.clear();state.cities.clear();state.cityAliases.clear();state.sourceCounts={};for(let i=0;i<files.length;i++)if(loaded[i]!==null&&loaded[i]!==undefined)state.datasets.set(files[i][0],loaded[i]);ingestCountries(loaded[0]);if(loaded[5])ingestRelations(loaded[5]);ingestCities(loaded[1]);for(let i=2;i<files.length;i++)if(i!==5)ingestRawDataset(loaded[i],files[i][0]);state.loadedAt=Date.now();state.ready=true;installRuntimeBridges();return true;}catch(e){state.error=String(e);state.ready=false;console.error('[OMEGA Canonical Identity]',e);return false;}})();return state.promise;}
-function rankMatches(text,map,contextCountryId=null){const q=N(text);if(!q)return[];const hits=[];for(const[alias,ids]of map.entries()){if(!alias||alias.length<2)continue;const exact=q===alias,boundary=(` ${q} `).includes(` ${alias} `)||q.startsWith(alias+' ')||q.endsWith(' '+alias);if(!exact&&!boundary)continue;for(const id of ids instanceof Set?[...ids]:[ids]){const sameContext=contextCountryId&&S(id).split(':')[0]===S(contextCountryId).toUpperCase();const base=exact?1:Math.min(.995,.76+alias.length/Math.max(100,q.length*2));hits.push({id,alias,score:Math.min(1,base+(sameContext?.004:0))});}}hits.sort((a,b)=>b.score-a.score||b.alias.length-a.alias.length||String(a.id).localeCompare(String(b.id)));return hits;}
-function resolveCountry(q){const hits=rankMatches(q,state.countryAliases);if(!hits.length)return null;const best=hits[0],sameAlias=hits.filter(x=>x.alias===best.alias),uniqueIds=[...new Set(sameAlias.map(x=>x.id))];if(uniqueIds.length>1)return{id:null,type:'COUNTRY',confidence:best.score,surface:best.alias,source:'AMBIGUOUS_COUNTRY_IDENTITY',candidates:sameAlias.map(x=>({id:x.id,surface:x.alias,confidence:x.score})),raw:null};const id=S(best.id).toUpperCase();return{id,type:'COUNTRY',confidence:best.score,surface:best.alias,source:'OMEGA_CANONICAL_COUNTRY_REGISTRY',raw:state.countries.get(id)||null};}
-function resolveCity(q,contextCountryId=null){const hits=rankMatches(q,state.cityAliases,contextCountryId);if(!hits.length)return null;const best=hits[0],second=hits[1];if(second&&best.alias===second.alias&&best.id!==second.id&&best.score===second.score)return{id:null,type:'CITY',confidence:best.score,surface:best.alias,source:'AMBIGUOUS_CITY_IDENTITY',candidates:hits.filter(x=>x.alias===best.alias).map(x=>({id:x.id,confidence:x.score})),raw:null};const[countryId]=S(best.id).split(':');return{id:best.id,type:'CITY',confidence:best.score,surface:best.alias,countryId,source:'OMEGA_CANONICAL_CITY_REGISTRY',raw:state.cities.get(countryId)?.get(best.id)||null};}
+const sharedJsonState=g.__OMEGA_SHARED_JSON_ASSET_STATE__||(g.__OMEGA_SHARED_JSON_ASSET_STATE__={inflight:new Map(),values:new Map(),epochs:new Map()});
+sharedJsonState.inflight=sharedJsonState.inflight||new Map();
+sharedJsonState.values=sharedJsonState.values||new Map();
+sharedJsonState.epochs=sharedJsonState.epochs||new Map();
+function sharedJsonKey(path){try{return new URL(String(path),g.location?.href||'https://omega.local/').href;}catch(_){return String(path).replace(/^\.\//,'');}}
+async function loadSharedJsonAsset(path){
+ const key=sharedJsonKey(path);
+ if(sharedJsonState.values.has(key))return sharedJsonState.values.get(key);
+ const active=sharedJsonState.inflight.get(key);
+ if(active)return active;
+ const epoch=sharedJsonState.epochs.get(key)||0;
+ const operation=(async()=>{const response=await fetch(path,{cache:'no-store'});if(!response.ok)throw Error(`${path}: HTTP ${response.status}`);return response.json();})();
+ sharedJsonState.inflight.set(key,operation);
+ try{
+  const value=await operation;
+  let cacheable=false;
+  try{cacheable=/\/(?:countries|cities|resources|resources_2)\.json$/i.test(new URL(key).pathname);}catch(_){}
+  // These canonical datasets are immutable during a browser session and are
+  // consumed by both the identity bridge and resource gameplay loader. Keep
+  // one parsed object, not multiple 4+ MiB network/JSON copies. A service-worker
+  // update bumps the epoch so an older in-flight response cannot repopulate it.
+  if(cacheable&&epoch===(sharedJsonState.epochs.get(key)||0))sharedJsonState.values.set(key,value);
+  return value;
+ }finally{if(sharedJsonState.inflight.get(key)===operation)sharedJsonState.inflight.delete(key);}
+}
+function clearSharedJsonAsset(path){
+ const key=sharedJsonKey(path),hadValue=sharedJsonState.values.delete(key),hadRequest=sharedJsonState.inflight.has(key);
+ sharedJsonState.epochs.set(key,(sharedJsonState.epochs.get(key)||0)+1);
+ sharedJsonState.inflight.delete(key);
+ return hadValue||hadRequest;
+}
+g.OmegaSharedJsonAssetLoader=g.OmegaSharedJsonAssetLoader||Object.freeze({load:loadSharedJsonAsset,clear:clearSharedJsonAsset});
+async function loadJson(p,optional=false){try{if(isNode){const fs=await import('node:fs/promises');const base=S(process.env.OMEGA_ROOT||process.cwd());const text=await fs.readFile(`${base}/${p}`,'utf8');return JSON.parse(text);}const loader=g.OmegaSharedJsonAssetLoader;if(loader&&typeof loader.load==='function')return await loader.load(p);const r=await fetch(p,{cache:'no-store'});if(!r.ok){if(optional)return null;throw Error(`${p}: HTTP ${r.status}`);}return await r.json();}catch(e){if(optional)return null;throw e;}}
+async function init(){if(state.promise)return state.promise;state.promise=(async()=>{state.ready=false;state.error=null;try{const files=[['countries.json',false],['cities.json',false],['resources.json',false],['resources_2.json',true],['resource_ontology.json',true],['relation_generation_engine.json',true],['economy.json',true],['population.json',true]];const loaded=await Promise.all(files.map(([p,o])=>loadJson(p,o)));state.datasets.clear();state.countries.clear();state.countryAliases.clear();state.countryAliasFirstTokenIndex.clear();state.cities.clear();state.cityAliases.clear();state.cityAliasFirstTokenIndex.clear();state.sourceCounts={};for(let i=0;i<files.length;i++)if(loaded[i]!==null&&loaded[i]!==undefined)state.datasets.set(files[i][0],loaded[i]);ingestCountries(loaded[0]);if(loaded[5])ingestRelations(loaded[5]);ingestCities(loaded[1]);for(let i=2;i<files.length;i++)if(i!==5)ingestRawDataset(loaded[i],files[i][0]);state.loadedAt=Date.now();state.ready=true;installRuntimeBridges();return true;}catch(e){state.error=String(e);state.ready=false;console.error('[OMEGA Canonical Identity]',e);return false;}})();return state.promise;}
+function rankMatches(text,map,contextCountryId=null,firstTokenIndex=null){
+ const q=N(text);if(!q)return[];
+ const hits=[];
+ const exactIds=map.get(q);
+ if(exactIds){
+  for(const id of exactIds instanceof Set?exactIds:[exactIds])hits.push({id,alias:q,score:1});
+  hits.sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+  return hits;
+ }
+ // A query only needs aliases whose first token occurs in it. Avoid walking
+ // every country/city alias and sorting the full roster on every resolution.
+ const candidates=new Set();
+ if(firstTokenIndex)for(const token of q.split(' ')){
+  const aliases=firstTokenIndex.get(token);
+  if(aliases)for(const alias of aliases)candidates.add(alias);
+ }
+ for(const alias of candidates){
+  if(!alias||alias.length<2)continue;
+  const boundary=(` ${q} `).includes(` ${alias} `)||q.startsWith(alias+' ')||q.endsWith(' '+alias);
+  if(!boundary)continue;
+  const ids=map.get(alias);
+  for(const id of ids instanceof Set?ids:[ids]){
+   const sameContext=contextCountryId&&S(id).split(':')[0]===S(contextCountryId).toUpperCase();
+   const base=Math.min(.995,.76+alias.length/Math.max(100,q.length*2));
+   hits.push({id,alias,score:Math.min(1,base+(sameContext?.004:0))});
+  }
+ }
+ hits.sort((a,b)=>b.score-a.score||b.alias.length-a.alias.length||String(a.id).localeCompare(String(b.id)));
+ return hits;
+}
+function resolveCountry(q){const hits=rankMatches(q,state.countryAliases,null,state.countryAliasFirstTokenIndex);if(!hits.length)return null;const best=hits[0],sameAlias=hits.filter(x=>x.alias===best.alias),uniqueIds=[...new Set(sameAlias.map(x=>x.id))];if(uniqueIds.length>1)return{id:null,type:'COUNTRY',confidence:best.score,surface:best.alias,source:'AMBIGUOUS_COUNTRY_IDENTITY',candidates:sameAlias.map(x=>({id:x.id,surface:x.alias,confidence:x.score})),raw:null};const id=S(best.id).toUpperCase();return{id,type:'COUNTRY',confidence:best.score,surface:best.alias,source:'OMEGA_CANONICAL_COUNTRY_REGISTRY',raw:state.countries.get(id)||null};}
+function resolveCity(q,contextCountryId=null){const hits=rankMatches(q,state.cityAliases,contextCountryId,state.cityAliasFirstTokenIndex);if(!hits.length)return null;const best=hits[0],second=hits[1];if(second&&best.alias===second.alias&&best.id!==second.id&&best.score===second.score)return{id:null,type:'CITY',confidence:best.score,surface:best.alias,source:'AMBIGUOUS_CITY_IDENTITY',candidates:hits.filter(x=>x.alias===best.alias).map(x=>({id:x.id,confidence:x.score})),raw:null};const[countryId]=S(best.id).split(':');return{id:best.id,type:'CITY',confidence:best.score,surface:best.alias,countryId,source:'OMEGA_CANONICAL_CITY_REGISTRY',raw:state.cities.get(countryId)?.get(best.id)||null};}
 function resolve(q){const country=resolveCountry(q),city=resolveCity(q,country?.id||null);if(city?.id&&(!country?.id||city.confidence>country.confidence))return city;return country;}
 function allCities(countryId){return[...(state.cities.get(S(countryId).toUpperCase())?.values()||[])].map(x=>({...x}));}
 function exportData(){return{countries:[...state.countries.values()].map(c=>({...c,cities:allCities(c.id)})),cities:[...state.cities.values()].flatMap(m=>[...m.values()].map(x=>({...x}))),datasets:[...state.datasets.keys()],sourceCounts:{...state.sourceCounts},authority:'OMEGA_CANONICAL_COUNTRY_REGISTRY'};}

@@ -39,7 +39,7 @@ test('research and lossless enrichment runs sequentially as a retryable suppleme
 
 test('startup schedules one core initialization during idle time and supplemental work later', () => {
   const scheduler = section('function scheduleResourceInitialization()', 'let supplementalResourceDataPromise');
-  assert.match(scheduler, /requestIdleCallback\(start,\{timeout:1800\}\)/);
+  assert.match(scheduler, /requestIdleCallback\(start,\{timeout:600\}\)/);
   assert.match(scheduler, /scheduleResourceTask\(start,650\)/);
   const supplemental = section('function scheduleResourceSupplementalData()', 'async function initialize(options={})');
   assert.match(supplemental, /requestIdleCallback\(start,\{timeout:5000\}\)/);
@@ -68,4 +68,17 @@ test('background initialization is deferred from the immediate boot path', () =>
   const ready = section('function onReady(){', 'function publishBootstrapStatus');
   assert.match(ready, /scheduleResourceInitialization\(\)/);
   assert.match(ready, /scheduleResourceSupplementalData\(\)/);
+});
+
+
+test('resource-site downloads share canonical JSON objects and begin during browser idle time', () => {
+  const binding = read('omega_resource_gameplay_binding_v1.js');
+  const identity = read('omega_country_semantic_bridge.js');
+  const html = read('index.html');
+  assert.match(identity, /OmegaSharedJsonAssetLoader/);
+  assert.match(binding, /sharedJsonLoader&&typeof sharedJsonLoader\.load==='function'/);
+  assert.match(binding, /requestIdleCallback\(start,\{timeout:600\}\)/);
+  assert.match(binding, /setTimeout\(start,0\)/);
+  assert.ok(html.indexOf('omega_country_semantic_bridge.js') < html.indexOf('omega_resource_gameplay_binding_v1.js'),
+    'the shared dataset loader must be installed before the resource-site consumer');
 });
