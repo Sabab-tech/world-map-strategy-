@@ -3345,8 +3345,6 @@
     if(lastProcessed>targetTurn)
       return{status:'FAILED',reason:'INDUSTRIAL_PHASE_CHECKPOINT_AHEAD_OF_CLOCK',lastProcessedTurn:lastProcessed,targetTurn};
     var pendingDays=targetTurn-lastProcessed;
-    if(pendingDays>365)
-      return{status:'FAILED',reason:'INDUSTRIAL_CATCH_UP_WINDOW_EXCEEDED',pendingElapsedDays:pendingDays,maximumCatchUpDays:365};
     var periodResults=[],lastPeriodResult=null;
     for(var periodTurn=lastProcessed+1;periodTurn<=targetTurn;periodTurn++){
       var periodId=industrialPhasePeriodIdentity(sessionId,periodTurn);
@@ -3401,6 +3399,9 @@
       checkpoint=committed.checkpoint;
       periodResults.push(reconciliation);
       lastPeriodResult=runResult;
+      // Long historical production recovery remains unlimited by calendar age;
+      // yield after each four committed periods to keep the UI and controls responsive.
+      if(pendingDays>1&&(periodTurn-lastProcessed)%4===0)await yieldFactoryRuntimeToUi();
     }
     return{status:'COMPLETED',countryId:cid,turn:targetTurn,
       processedPeriods:periodResults.length,
@@ -3594,8 +3595,6 @@
     if(lastProcessed>targetTurn)
       return{status:'FAILED',reason:'RESOURCE_PHASE_CHECKPOINT_AHEAD_OF_CLOCK',lastProcessedTurn:lastProcessed,targetTurn};
     var pendingDays=targetTurn-lastProcessed;
-    if(pendingDays>365)
-      return{status:'FAILED',reason:'RESOURCE_CATCH_UP_WINDOW_EXCEEDED',pendingElapsedDays:pendingDays,maximumCatchUpDays:365};
     var periodResults=[],lastPeriodResult=null;
     for(var periodTurn=lastProcessed+1;periodTurn<=targetTurn;periodTurn++){
       var periodId=resourcePhasePeriodIdentity(sessionId,periodTurn);
@@ -3651,6 +3650,9 @@
       checkpoint=committed.checkpoint;
       periodResults.push(reconciliation);
       lastPeriodResult=extraction;
+      // Large legacy-save recovery remains unlimited by calendar age, while yielding
+      // periodically so the browser can paint controls and process user input.
+      if(pendingDays>1&&(periodTurn-lastProcessed)%4===0)await yieldFactoryRuntimeToUi();
     }
     return{status:'COMPLETED',countryId:cid,turn:targetTurn,
       processedPeriods:periodResults.length,pendingElapsedDays:Math.max(0,targetTurn-Number(checkpoint.lastProcessedTurn||0)),
@@ -3746,13 +3748,12 @@
     }
     var planInput={countryId:cid,sessionId,targetTurn};
     var report=await scheduler.runPlan(planInput),catchUpPasses=1;
-    var maxCatchUpPasses=4;
     function pendingKey(rows){
       return(Array.isArray(rows)?rows:[]).map(function(row){
         return String(row.id||'')+':'+String(row.lastProcessedTurn||0)+':'+String(row.pendingDays||0);
       }).sort().join('|');
     }
-    while(report?.status==='CATCHING_UP'&&catchUpPasses<maxCatchUpPasses){
+    while(report?.status==='CATCHING_UP'){
       var before=pendingKey(report.pending);
       var next=await scheduler.runPlan(planInput);
       catchUpPasses++;
@@ -3764,10 +3765,7 @@
       }
       report=next;
     }
-    if(report?.status==='CATCHING_UP'){
-      report=Object.assign({},report,{status:'FAILED',reason:'DAILY_WORKLOAD_CATCH_UP_PASS_LIMIT',
-        catchUpPasses:catchUpPasses});
-    }else if(report&&typeof report==='object'){
+    if(report&&typeof report==='object'){
       report=Object.assign({},report,{catchUpPasses:catchUpPasses});
     }
     return report;

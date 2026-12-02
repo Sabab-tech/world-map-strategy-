@@ -1821,10 +1821,22 @@ test('daily resource workload registration reuses stable domains and retains the
     'reused resource callbacks must use the active scheduler context country');
   assert.match(plan,/runCheckpointedIndustrialProduction\(context\?\.countryId\|\|cid,industrial/,
     'reused industrial callbacks must use the active scheduler context country');
-  assert.match(plan,/maxCatchUpPasses=4/);
-  assert.match(plan,/DAILY_WORKLOAD_CATCH_UP_STALLED/);
-  assert.match(plan,/DAILY_WORKLOAD_CATCH_UP_PASS_LIMIT/);
-  assert.match(plan,/while\(report\?\.status==='CATCHING_UP'/);
+  assert.doesNotMatch(plan,/maxCatchUpPasses=4/,
+    'catch-up must not impose a fixed number of passes');
+  assert.match(plan,/DAILY_WORKLOAD_CATCH_UP_STALLED/,
+    'a catch-up that makes no checkpoint progress must fail safely');
+  const industrialStart=source.indexOf('async function runCheckpointedIndustrialProduction(');
+  const industrialEnd=source.indexOf('function reconcileResourceProductionPeriod(',industrialStart);
+  assert.ok(industrialStart>=0&&industrialEnd>industrialStart,
+    'the checkpointed industrial recovery function must exist');
+  const industrial=source.slice(industrialStart,industrialEnd);
+  assert.doesNotMatch(industrial,/pendingDays>365|INDUSTRIAL_CATCH_UP_WINDOW_EXCEEDED/,
+    'industrial recovery must not stop after 365 historical days');
+  assert.match(industrial,/yieldFactoryRuntimeToUi\(\)/,
+    'long industrial recovery must yield between committed day slices');
+  assert.doesNotMatch(plan,/DAILY_WORKLOAD_CATCH_UP_PASS_LIMIT/);
+  assert.match(plan,/while\(report\?\.status==='CATCHING_UP'/,
+    'catch-up must continue until every registered domain is reconciled or a no-progress failure is proven');
   assert.match(source,/workloadPlan&&String\(workloadPlan\.status\|\|''\)\.toUpperCase\(\)!=='COMPLETED'/,
     'incomplete checkpoints must fail the turn rather than advance the next day');
   assert.match(source,/publicationScope\.failed=true/,

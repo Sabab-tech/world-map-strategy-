@@ -11,11 +11,13 @@
     MOBILE_BUDGET_MS:9000,
     DESKTOP_BUDGET_MS:16000,
     MAX_DOMAINS:32,
-    MAX_METRIC_ROWS:32
+    MAX_METRIC_ROWS:32,
+    SLICE_STALL_WARNING_MS:15000
   });
   const domains=new Map();
   let sequence=0,inFlightKey=null,inFlightPromise=null;
   let registeredDomainCache=null,disabledDomainCache=null;
+  let activeSlice=null,lastSlice=null;
   let totalSlices=0,totalFailures=0,totalYields=0,lastPlan=null;
   const num=(v,f=0)=>{const n=Number(v);return Number.isFinite(n)?n:f;};
   const canonical=v=>String(v||'').trim().toUpperCase();
@@ -146,6 +148,8 @@
       if(!selectedEntry)break;
       const entry=selectedEntry,periodTurn=selectedTurn;
       const runStarted=now();
+      activeSlice={id:entry.id,label:entry.label,pageId:entry.pageId,countryId,sessionId,
+        targetTurn,periodTurn,startedAt:runStarted};
       let value;
       try{
         value=await entry.runSlice({...ctx,periodTurn,day:periodTurn+1,
@@ -154,8 +158,13 @@
       }catch(error){value={status:'FAILED',reason:String(error?.message||error)};}
       const endedAt=now();
       const durationMs=Math.max(0,endedAt-runStarted);
+      const sliceStatus=String(value?.status||'UNKNOWN').toUpperCase();
+      lastSlice={id:entry.id,label:entry.label,pageId:entry.pageId,countryId,sessionId,
+        targetTurn,periodTurn,status:sliceStatus,reason:value?.reason||null,
+        durationMs:Number(durationMs.toFixed(2))};
+      activeSlice=null;
       const browserMetrics=recordDomainSpan(entry.id,runStarted,endedAt,
-        {targetTurn,periodTurn,countryId,status:String(value?.status||'UNKNOWN')});
+        {targetTurn,periodTurn,countryId,status:sliceStatus});
       const timingFields={
         mainThreadBlockingMs:Number.isFinite(browserMetrics?.mainThreadBlockingMs)?browserMetrics.mainThreadBlockingMs:null,
         longTaskCount:Number.isFinite(browserMetrics?.longTaskCount)?browserMetrics.longTaskCount:null,
@@ -163,7 +172,7 @@
         longAnimationFrameCount:Number.isFinite(browserMetrics?.longAnimationFrameCount)?browserMetrics.longAnimationFrameCount:null
       };
       const nextProgress=refresh(entry);
-      const status=String(value?.status||'UNKNOWN').toUpperCase();
+      const status=sliceStatus;
       if(status==='FAILED'||status==='BLOCKED'||status==='WAITING'||status==='NOT_AVAILABLE'){
         failure={domainId:entry.id,periodTurn,reason:value?.reason||status,result:value||null};
         totalFailures++;store.counters.failures=num(store.counters.failures)+1;
@@ -232,7 +241,13 @@
   }
   function diagnostics(){
     const root=state(),store=root?ensureStore(root):null;
+    const activeElapsedMs=activeSlice?Math.max(0,now()-activeSlice.startedAt):0;
     return{version:VERSION,limits:LIMITS,processing:!!inFlightPromise,
+      activeSlice:activeSlice?{id:activeSlice.id,label:activeSlice.label,pageId:activeSlice.pageId,
+        countryId:activeSlice.countryId,sessionId:activeSlice.sessionId,targetTurn:activeSlice.targetTurn,
+        periodTurn:activeSlice.periodTurn,elapsedMs:Number(activeElapsedMs.toFixed(2)),
+        stallWarning:activeElapsedMs>=LIMITS.SLICE_STALL_WARNING_MS}:null,
+      lastSlice:lastSlice?{...lastSlice}:null,
       registeredDomains:[...domains.values()].map(row=>({id:row.id,label:row.label,pageId:row.pageId,
         priority:row.priority,dependencies:row.dependencies,enabled:row.enabled,disabledReason:row.disabledReason})),
       domainCount:domains.size,totalSlices,totalFailures,totalYields,lastPlan:lastPlan?{
@@ -247,7 +262,7 @@
   const API=Object.freeze({VERSION,LIMITS,registerDomain,runPlan,diagnostics,
     dispose(){
       domains.clear();registeredDomainCache=null;disabledDomainCache=null;
-      inFlightKey=null;inFlightPromise=null;return true;
+      activeSlice=null;lastSlice=null;inFlightKey=null;inFlightPromise=null;return true;
     }});
   g.Omega=g.Omega||{};g.Omega.DailyWorkloadScheduler=API;g.OmegaDailyWorkloadScheduler=API;
 })(typeof window!=='undefined'?window:globalThis);

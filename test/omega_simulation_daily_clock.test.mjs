@@ -365,7 +365,20 @@ test('index, finance, bank and offline shell use the daily lifecycle assets', ()
   assert.match(index, /data-omega-action="advance-days"/);
   assert.match(index, /data-omega-action="cancel-advance"/);
   assert.match(index, /data-omega-action="diagnostics"/);
-  assert.match(index, /max="365"[^>]*data-omega-days/);
+  assert.doesNotMatch(index, /max="365"[^>]*data-omega-days/,
+    'the Run Days input must not impose a 365-day ceiling');
+  assert.doesNotMatch(core, /MAX_MANUAL_ADVANCE_TURNS=365/,
+    'the canonical clock must not truncate long manual day batches');
+  assert.match(lifecycle, /Number\.isSafeInteger\(count\)/,
+    'the UI must accept only whole day counts that remain exactly representable');
+  assert.match(lifecycle, /DailyWorkloadScheduler\.diagnostics\(\)/,
+    'the diagnostics button must show the active daily workload scheduler');
+  assert.match(lifecycle, /activeSlice/,
+    'the visible clock progress label must show which daily workload is still running');
+  assert.doesNotMatch(resourceEconomy, /pendingDays>365\b|RESOURCE_CATCH_UP_WINDOW_EXCEEDED|INDUSTRIAL_CATCH_UP_WINDOW_EXCEEDED/,
+    'resource and industrial checkpoints must not reject long-running saves by calendar age');
+  assert.doesNotMatch(resourceEconomy, /maxCatchUpPasses=4/,
+    'daily workload catch-up must not stop after four fixed passes');
   assert.match(index, /omega_manual_time_controls_v1\.css/);
   const manualTimeCss = fs.readFileSync(path.join(root, 'omega_manual_time_controls_v1.css'), 'utf8');
   assert.match(manualTimeCss, /#omega-global-time-hud \{[\s\S]{0,80}position: fixed !important;/);
@@ -1486,4 +1499,44 @@ test('Country IOS resolves only the domain records required by the selected chap
   assert.equal(reads.identity, 1, 'Overview still resolves the canonical country identity');
   assert.equal(reads.economyRecord, 1);
   assert.equal(reads.populationRecord, 1);
+});
+
+
+test('visible Run Days button advances an arbitrary safe day count through the canonical clock', async () => {
+  const { win, sim } = createRuntime();
+  const daysInput = { value: '400' };
+  const progressNode = { textContent: '' };
+  const button = {
+    hasAttribute(name) { return name === 'data-omega-action'; },
+    getAttribute(name) { return name === 'data-omega-action' ? 'advance-days' : null; },
+    closest() { return this; }
+  };
+  const nodes = new Map([
+    ['[data-omega-days]', daysInput],
+    ['[data-omega-manual-progress]', progressNode]
+  ]);
+  const { documentListeners, lifecycle } = attachLifecycle(win, sim, nodes);
+  await lifecycle.restore();
+  const click = (documentListeners.get('click') || [])[0];
+  assert.equal(typeof click, 'function', 'the lifecycle must register the delegated clock-button handler');
+
+  let stopped = false;
+  click({
+    target: button,
+    cancelable: true,
+    preventDefault() {},
+    stopImmediatePropagation() { stopped = true; },
+    stopPropagation() {}
+  });
+  assert.equal(stopped, true, 'the canonical clock handler must own the button event');
+  assert.equal(sim.manualAdvanceInProgress, true, 'the button must start the requested day batch');
+
+  for (let attempt = 0; attempt < 3000 &&
+       (sim.manualAdvanceInProgress || lifecycle.getDiagnostics().manualCommandInFlight); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+  assert.equal(sim.clock.turn, 400, 'the visible button must commit every requested day');
+  assert.equal(sim.status, 'PAUSED', 'manual day advancement must restore the paused clock state');
+  assert.match(progressNode.textContent, /COMPLETE · 400\/400 DAYS/);
+  assert.equal(lifecycle.getDiagnostics().manualCommandInFlight, false);
 });

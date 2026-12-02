@@ -25,7 +25,6 @@
   // A rendered frame commits at most one day. All additional elapsed time is
   // retained as clock debt and drained on later frames without overlapping turns.
   const MAX_STEPS_PER_FRAME=1;
-  const MAX_MANUAL_ADVANCE_TURNS=365;
   const MAX_PARTICIPANTS_PER_SLICE=4;
   const MAX_EVENT_HISTORY=2000;
   const MAX_COMMAND_HISTORY=2000;
@@ -1602,8 +1601,13 @@
     }
 
     async advance(turns=1,options={}){
-      const requestedTurns=Math.max(0,Math.floor(finite(turns,0)));
-      const count=Math.min(MAX_MANUAL_ADVANCE_TURNS,requestedTurns);
+      const requestedTurns=Number(turns);
+      if(!Number.isSafeInteger(requestedTurns)||requestedTurns<0)
+        return {turn:this.clock.turn,steps:0,last:null,status:'INVALID',
+          reason:'SIMULATION_ADVANCE_TURNS_OUT_OF_RANGE',requestedTurns};
+      // There is no calendar-day horizon. Long runs are processed one authoritative
+      // day at a time and yield through the browser scheduler between batches.
+      const count=requestedTurns;
       if(this.status==='ERROR')return {turn:this.clock.turn,steps:0,last:null,status:'ERROR',reason:'SIMULATION_IN_ERROR'};
       if(this.frameInProgress||this.stepInProgress||this.manualAdvanceInProgress)
         return {turn:this.clock.turn,steps:0,last:null,status:this.status,busy:true,reason:'SIMULATION_TURN_BUSY'};

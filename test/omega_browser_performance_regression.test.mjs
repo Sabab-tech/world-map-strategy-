@@ -295,14 +295,16 @@ test('production shell fully disconnects legacy UI scripts and caches the isolat
 
 test('slow simulation frames and data-heavy ministry panels bound repeated UI work', () => {
   const simulation = read('omega_simulation_runtime.js');
-  assert.match(simulation, /MAX_PENDING_REAL_DELTA_MS\s*=\s*STEP_MS/);
-  assert.match(simulation, /const accumulated=this\.pendingRealDeltaMs\+delta/);
-  assert.match(simulation, /const retained=Math\.min\(MAX_PENDING_REAL_DELTA_MS,accumulated\)/);
-  assert.match(simulation, /const scaledDropped=dropped\*Math\.max/);
-  assert.match(simulation, /this\.clock\.droppedScaledTimeMs\+=scaledDropped/);
-  assert.match(simulation, /recordDroppedScaledTime\(scaledDropped,'IN_FLIGHT_FRAME_QUEUE_CAP'\)/);
+  assert.doesNotMatch(simulation, /MAX_PENDING_REAL_DELTA_MS|IN_FLIGHT_FRAME_QUEUE_CAP/,
+    'in-flight frame backlog must not be silently truncated');
+  assert.match(simulation, /this\.pendingRealDeltaMs\+=delta/,
+    'every elapsed interval must be retained while a day is committing');
+  assert.match(simulation, /const combinedDelta=delta\+this\.pendingRealDeltaMs/,
+    'the complete pending interval must be passed into the canonical clock');
+  assert.match(simulation, /recordDroppedScaledTime\(newlyDropped,'CLOCK_MAX_STEPS_PER_FRAME'\)/,
+    'only the explicit clock step budget may be reported as dropped scaled time');
   assert.match(simulation, /this\.pendingRealDeltaMs=0;/,
-    'pausing during an in-flight frame must discard its queued wall-clock time');
+    'pending time is cleared only when consumed or explicitly discarded by Pause');
 
   const overview = read('omega_country_overview_ministry_ui_v1.js');
   assert.match(overview, /function scheduleOverviewRender\(\)/);
@@ -345,8 +347,13 @@ test('simulation coordinator throttles asynchronous work and pauses cleanly in t
     'the coordinator must not discard elapsed time before the Simulation clock can measure it');
   assert.match(root, /const dt = Math\.max\(0, now - lastTime\);/,
     'the full elapsed interval must reach Simulation.frame for bounded catch-up and dropped-time telemetry');
-  assert.match(root, /async function engineLoop\(\)/);
-  assert.match(root, /await simulation\.frame\(dt\)/);
+  assert.match(root, /function engineLoop\(\)/);
+  assert.match(root, /const frameWork = simulation\.frame\(dt\)/,
+    'the paced driver must submit work without awaiting a potentially long daily transaction');
+  assert.match(root, /Promise\.resolve\(frameWork\)\.catch\(reportSimulationFailure\)/,
+    'asynchronous turn failures must be reported without blocking the clock heartbeat');
+  assert.doesNotMatch(root, /await simulation\.frame\(dt\)/,
+    'the 500 ms heartbeat must not wait for the asynchronous daily transaction');
   assert.match(root, /scheduleEngineLoop\(SIMULATION_FRAME_INTERVAL_MS\)/);
   assert.match(root, /loopInProgress/);
   assert.match(root, /document\.hidden === true/);
