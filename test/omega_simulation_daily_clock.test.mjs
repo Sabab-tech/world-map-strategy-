@@ -1610,3 +1610,27 @@ test('visible Run Days button advances an arbitrary safe day count through the c
   assert.match(progressNode.textContent, /COMPLETE · 400\/400 DAYS/);
   assert.equal(lifecycle.getDiagnostics().manualCommandInFlight, false);
 });
+
+
+test('manual day advance does not reload or duplicate-save an already committed day', async () => {
+  const { win, sim } = createRuntime();
+  const { lifecycle } = attachLifecycle(win, sim);
+  await lifecycle.restore();
+
+  let saveCalls = 0;
+  let loadCalls = 0;
+  const saveSlot = sim.saveSlot.bind(sim);
+  const loadSlot = sim.loadSlot.bind(sim);
+  sim.saveSlot = (...args) => { saveCalls += 1; return saveSlot(...args); };
+  sim.loadSlot = (...args) => { loadCalls += 1; return loadSlot(...args); };
+
+  assert.equal(lifecycle.advanceDays(1), true);
+  for (let attempt = 0; attempt < 300 && lifecycle.getDiagnostics().manualCommandInFlight; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+
+  assert.equal(sim.clock.turn, 1, 'the requested day must commit');
+  assert.equal(saveCalls, 1, 'the committed-turn finalizer must perform the only durable save');
+  assert.equal(loadCalls, 0, 'day advancement must never reload the just-saved game state');
+  assert.equal(lifecycle.getDiagnostics().savedTurn, 1);
+});
