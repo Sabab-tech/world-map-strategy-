@@ -9,7 +9,9 @@
   var DAY_MS = 86400000;
   var STATE_SAVE_DEBOUNCE_MS = 1200;
   var STATE_SAVE_MAX_WAIT_MS = 8000;
-  var TURN_SAVE_INTERVAL_MS = 10000;
+  // At 1x, a day is 15 seconds. Avoid holding every next turn for a full-world save.
+  // Pause, visibility and exit handlers still request an immediate durable flush.
+  var TURN_SAVE_INTERVAL_MS = 30000;
   var lastSavedTurn = -1;
   var lastSavedAt = 0;
   var stateSaveTimer = null;
