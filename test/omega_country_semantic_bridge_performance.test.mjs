@@ -72,6 +72,14 @@ test('country identity lookup keeps all 197 countries and avoids repeated alias-
   assert.equal(fetchCounts.get('countries.json'), 1,
     'countries.json must be fetched once for the canonical 197-country registry');
 
+  files['resources.json'] = { authority: 'UPDATED_CANONICAL_RESOURCES', records: [] };
+  assert.equal(sandbox.OmegaSharedJsonAssetLoader.clear('resources.json'), true,
+    'service-worker data updates must invalidate shared parsed objects');
+  const refreshedResources = await sandbox.OmegaSharedJsonAssetLoader.load('resources.json');
+  assert.equal(refreshedResources.authority, 'UPDATED_CANONICAL_RESOURCES');
+  assert.equal(fetchCounts.get('resources.json'), 2,
+    'an explicit data update must permit exactly one fresh resource fetch');
+
   const source = readText('omega_country_semantic_bridge.js');
   const opponentRules = readText('opponent_country_rules.js');
   assert.match(opponentRules, /OmegaSharedJsonAssetLoader/,
