@@ -54,6 +54,7 @@ on:
       - 'resource_industrial_catalog_v1.json'
       - 'test/omega_resource_industrial_network_v1.test.mjs'
       - 'test/omega_simulation_runtime.test.js'
+      - 'test/omega_continuous_game_loop.test.mjs'
       - 'omega-offline-map-sw.js'
       - 'server.js'
       - 'omega_country_runtime_data_v1.js'
