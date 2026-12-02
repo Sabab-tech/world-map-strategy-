@@ -3246,14 +3246,7 @@ function batchFromExtraction(x,record){
     g.__omegaResourceExtractionPromise=shared;
     return shared;
   }
-  let resourceRuntimeActivated=false;
-  function activateResourceRuntime(){
-    if(resourceRuntimeActivated)return;
-    resourceRuntimeActivated=true;
-    onReady();
-  }
   function onReady(){
-    if(!resourceRuntimeActivated)return;
     void scheduleResourceInitialization().then(function(initialized){
       if(initialized?.status==='READY')void scheduleResourceSupplementalData();
       const binding=g.Omega?.IndividualResourceSiteBinding||g.OmegaIndividualResourceSiteBinding;
@@ -3964,12 +3957,11 @@ function batchFromExtraction(x,record){
   }
   function init(){
     install();
-    g.addEventListener?.('OMEGA_RESOURCE_MINISTRY_ACTIVATED',activateResourceRuntime);
+    if(engine()?.isReady)void scheduleResourceInitialization();
+    g.addEventListener?.('OMEGA_READY',onReady);
     g.addEventListener?.('RESOURCE_STATE_UPDATED',onReady);
     g.addEventListener?.('OMEGA_GAME_SESSION_STARTED',onReady);
-    g.addEventListener?.('OMEGA_RESOURCE_SITE_BINDING_READY',function(){
-      if(resourceRuntimeActivated)onSiteBindingReady();
-    });
+    g.addEventListener?.('OMEGA_RESOURCE_SITE_BINDING_READY',onSiteBindingReady);
     g.addEventListener?.('OMEGA_RESOURCE_MINE_COMMISSIONED',onMineCommissioned);
     return diagnostics();
   }
