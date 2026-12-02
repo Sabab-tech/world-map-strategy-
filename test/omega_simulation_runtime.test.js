@@ -477,10 +477,18 @@ test('large IndexedDB save slots retain gzip as Blob without base64 expansion',a
   loadScript('omega_simulation_runtime.js',sandbox);
   const runtime=sandbox.Omega.Simulation;
   const audit=('OMEGA-IDB-BLOB-SAVE-বাংলা-😀-').repeat(12000);
-  const canonicalCountries=JSON.parse(await fs.readFile(new URL('../countries.json',import.meta.url),'utf8'));
-  assert.equal(canonicalCountries.length,197,'the game must retain the complete canonical 197-country roster');
-  const countryProfiles=Object.fromEntries(canonicalCountries.map(row=>[String(row.code).toUpperCase(),{
-    countryId:String(row.code).toUpperCase(),countryName:row.name,
+  const geographicCountries=JSON.parse(await fs.readFile(new URL('../countries.json',import.meta.url),'utf8'));
+  const resourceCountryContext=JSON.parse(await fs.readFile(new URL('../resource_country_resource_context_index.json',import.meta.url),'utf8'));
+  assert.equal(resourceCountryContext.countryCount,197,'the core game roster must remain exactly 197 countries');
+  const geographicByIso3=new Map(geographicCountries.map(row=>[String(row.iso3).toUpperCase(),row]));
+  const canonicalCountries=Object.keys(resourceCountryContext.countries).map(iso3=>{
+    const row=geographicByIso3.get(iso3);
+    assert.ok(row,'every core-country identity must resolve to its existing geography: '+iso3);
+    return row;
+  });
+  assert.equal(canonicalCountries.length,197);
+  const countryProfiles=Object.fromEntries(canonicalCountries.map(row=>[String(row.iso3).toUpperCase(),{
+    countryId:String(row.iso3).toUpperCase(),countryName:row.name,
     evidence:Array.from({length:24},(_,index)=>({
       period:index,summary:(String(row.name)+'|CANONICAL-COUNTRY-STATE|').repeat(6)
     }))
