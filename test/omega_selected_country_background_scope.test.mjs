@@ -74,6 +74,27 @@ test('resource economy and mine/action pipelines never call world-wide processin
   assert.doesNotMatch(policyTurn, /for\s*\(const c of countryIds\(\)\)/);
 });
 
+test('checkpointed industrial results survive catch-up and never invoke the legacy factory runner twice', () => {
+  const economy = read('omega_resource_economy_runtime_v2.js');
+  const workload = between(economy, 'async function runDailyWorkloadPlan', 'function runTurnCore');
+  assert.match(workload, /var domainResults=\\{resources:null,industrial:null\\}/);
+  assert.match(workload, /rememberDomainResults\\(report\\)/);
+  assert.match(workload, /rememberDomainResults\\(next\\)/);
+  assert.match(workload, /domainResults:domainResults/);
+  assert.match(workload, /industrialHandled:resourcesReady&&industrialReady/);
+
+  const summary = between(economy, 'function productionSummaryFromIndustrialResult', 'function finalizeCountryProcessing');
+  assert.match(summary, /result&&result\\.production&&typeof result\\.production==='object'/,
+    'the checkpointed runner must expose its nested factory records to finalization');
+
+  const finalizer = between(economy, 'async function processCountryForTurn', 'var worldMineStatsCache');
+  assert.match(finalizer, /else if\\(industrialCheckpointed\\)/,
+    'an enabled checkpointed industrial domain must suppress a second legacy factory pass');
+  assert.match(finalizer, /executeFactoriesCooperatively/);
+
+  const runTurnCore = between(economy, 'function runTurnCore(cid){', 'var resourceTurnPromises=');
+  assert.match(runTurnCore, /processCountryForTurn\\(cid,industrialResult,industrialCheckpointed\\)/);
+});
 test('global market and trade background handlers do not write or tick every country', () => {
   const market = read('omega_global_market_system.js');
   const marketTurn = between(market, 'function onTurn(){', 'function diagnostics(){');
