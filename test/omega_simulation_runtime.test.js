@@ -477,8 +477,8 @@ test('large IndexedDB save slots retain gzip as Blob without base64 expansion',a
   loadScript('omega_simulation_runtime.js',sandbox);
   const runtime=sandbox.Omega.Simulation;
   const audit=('OMEGA-IDB-BLOB-SAVE-বাংলা-😀-').repeat(12000);
-  const geographicCountries=JSON.parse(await fs.readFile(new URL('../countries.json',import.meta.url),'utf8'));
-  const resourceCountryContext=JSON.parse(await fs.readFile(new URL('../resource_country_resource_context_index.json',import.meta.url),'utf8'));
+  const geographicCountries=JSON.parse(await fs.promises.readFile(new URL('../countries.json',import.meta.url),'utf8'));
+  const resourceCountryContext=JSON.parse(await fs.promises.readFile(new URL('../resource_country_resource_context_index.json',import.meta.url),'utf8'));
   assert.equal(resourceCountryContext.countryCount,197,'the core game roster must remain exactly 197 countries');
   const geographicByIso3=new Map(geographicCountries.map(row=>[String(row.iso3).toUpperCase(),row]));
   const canonicalCountries=Object.keys(resourceCountryContext.countries).map(iso3=>{
