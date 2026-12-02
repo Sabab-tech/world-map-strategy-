@@ -759,8 +759,11 @@ async function init(){
   const sharedJsonLoader=g.OmegaSharedJsonAssetLoader;
   const fetched=await Promise.all(urls.map(async url=>{
    try{
-    if(sharedJsonLoader&&typeof sharedJsonLoader.load==='function')
+    const sharedCanonicalResourceUrl=/^(?:\.\/)?(?:resources|resources_2)\.json$/i.test(String(url));
+    if(sharedCanonicalResourceUrl&&sharedJsonLoader&&typeof sharedJsonLoader.load==='function')
      return {url,data:await sharedJsonLoader.load(url)};
+    // Keep the remaining large catalog/site shards as Response objects. Their
+    // JSON parsing stays sequential below, with an explicit UI yield per file.
     const response=await fetch(url,{cache:'no-store'});
     return response.ok?{url,response}:null;
    }catch(_){return null;}
