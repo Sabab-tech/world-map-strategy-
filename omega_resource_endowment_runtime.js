@@ -1743,7 +1743,7 @@ function batchFromExtraction(x,record){
     // site that resolves to the same canonical site/resource must not create a second mine
     // or extract the same physical deposit again under SITE_OCC while it already runs as OCC.
     const authoritativeRows=Array.isArray(authoritativeOccurrences)?authoritativeOccurrences:occurrenceRows(cid);
-    const authoritativeIndex=existing?.canonicalSiteExtractionIndex||getCanonicalSiteExtractionIndex(cid,authoritativeRows);
+    const authoritativeIndex=getCanonicalSiteExtractionIndex(cid,authoritativeRows);
     if(requestedOccurrenceKeys.size&&[...requestedOccurrenceKeys].every(key=>authoritativeIndex.occurrenceKeys.has(key)))return[];
     const authoritativeStreams=authoritativeIndex.authoritativeStreams;
     const authoritativeByPhysicalSiteResource=authoritativeIndex.authoritativeByPhysicalSiteResource;
