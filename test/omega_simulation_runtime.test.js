@@ -471,7 +471,8 @@ test('large IndexedDB save slots retain gzip as Blob without base64 expansion',a
     CompressionStream:globalThis.CompressionStream,
     DecompressionStream:globalThis.DecompressionStream,
     btoa:globalThis.btoa,
-    atob:globalThis.atob
+    atob:globalThis.atob,
+    setTimeout:(callback,delay)=>setTimeout(callback,delay)
   });
   loadScript('omega_simulation_runtime.js',sandbox);
   const runtime=sandbox.Omega.Simulation;
@@ -484,6 +485,11 @@ test('large IndexedDB save slots retain gzip as Blob without base64 expansion',a
   assert.equal(result.compression,'GZIP_BLOB');
   assert.ok(result.storedBytes<result.originalBytes,
     'the IndexedDB gzip Blob must remain smaller than the canonical snapshot');
+  assert.ok(result.snapshotMs>=0,'snapshot construction time must be reported');
+  assert.ok(result.serializationMs>=0,'incremental serialization time must be reported');
+  assert.ok(result.serializationYields>0,'large saves must yield between bounded serialization slices');
+  assert.ok(result.compressionMs>=0,'compression time must be reported');
+  assert.ok(result.persistenceMs>=0,'IndexedDB write time must be reported');
 
   const stored=records.get(result.key);
   assert.ok(stored instanceof globalThis.Blob,

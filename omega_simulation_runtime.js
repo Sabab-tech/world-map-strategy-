@@ -161,27 +161,58 @@
     if(typeof global.ReadableStream!=='function'||typeof global.TextEncoder!=='function')return null;
     const iterator=saveSnapshotJsonChunks(snapshot);
     const encoder=new global.TextEncoder();
-    let originalBytes=0;
+    const TARGET_CHUNK_CHARS=256*1024;
+    let originalBytes=0,serializationMs=0,yieldCount=0;
+    let pendingChunk='',pendingOffset=0,iteratorDone=false;
+    function yieldToBrowser(){
+      if(global.scheduler&&typeof global.scheduler.yield==='function'){
+        try{return global.scheduler.yield();}catch(_){}
+      }
+      if(typeof global.setTimeout==='function')
+        return new Promise(resolve=>global.setTimeout(resolve,0));
+      return Promise.resolve();
+    }
     const stream=new global.ReadableStream({
-      pull(controller){
+      async pull(controller){
+        const sliceStartedAt=monotonicNow();
         try{
           let text='';
-          while(text.length<65536){
-            const next=iterator.next();
-            if(next.done){
-              if(text){
-                const bytes=encoder.encode(text);originalBytes+=bytes.byteLength;controller.enqueue(bytes);
-              }
-              controller.close();return;
+          while(text.length<TARGET_CHUNK_CHARS&&!iteratorDone){
+            if(pendingOffset<pendingChunk.length){
+              const available=TARGET_CHUNK_CHARS-text.length;
+              const end=Math.min(pendingChunk.length,pendingOffset+available);
+              text+=pendingChunk.slice(pendingOffset,end);
+              pendingOffset=end;
+              if(pendingOffset>=pendingChunk.length){pendingChunk='';pendingOffset=0;}
+              continue;
             }
-            text+=next.value;
+            const next=iterator.next();
+            if(next.done){iteratorDone=true;break;}
+            pendingChunk=String(next.value);
+            pendingOffset=0;
           }
-          const bytes=encoder.encode(text);originalBytes+=bytes.byteLength;controller.enqueue(bytes);
+          serializationMs+=Math.max(0,monotonicNow()-sliceStartedAt);
+          if(text){
+            // Yield a browser task between bounded serialization slices. Merely
+            // enqueueing 64 KB chunks does not yield the main thread: compression
+            // can immediately pull the next chunk in the same task turn.
+            yieldCount+=1;
+            await yieldToBrowser();
+            const bytes=encoder.encode(text);
+            originalBytes+=bytes.byteLength;
+            controller.enqueue(bytes);
+          }
+          if(iteratorDone&&pendingOffset>=pendingChunk.length)controller.close();
         }catch(error){controller.error(error);}
       },
       cancel(){try{iterator.return?.();}catch(_){}}
     });
-    return{stream,get originalBytes(){return originalBytes;}};
+    return{
+      stream,
+      get originalBytes(){return originalBytes;},
+      get serializationMs(){return serializationMs;},
+      get yieldCount(){return yieldCount;}
+    };
   }
 
   function serializeSaveSnapshot(snapshot){
@@ -355,14 +386,19 @@
         // materialized the complete canonical JSON string, then copied it into
         // a Blob before compression; a 197-country world could exhaust the
         // Chromium renderer before IndexedDB was even reached.
+        const compressionStartedAt=monotonicNow();
         const compressedStream=source.stream.pipeThrough(new global.CompressionStream('gzip'));
         const compressedBlob=await new global.Response(compressedStream).blob();
+        const compressionMs=Math.max(0,monotonicNow()-compressionStartedAt);
         const value=new global.Blob([SAVE_COMPRESSION_PREFIX,compressedBlob],{
           type:'application/x-omega-simulation-save'
         });
         return{
           value,compression:'GZIP_BLOB',
-          originalBytes:source.originalBytes,storedBytes:value.size
+          originalBytes:source.originalBytes,storedBytes:value.size,
+          serializationMs:source.serializationMs,
+          serializationYields:source.yieldCount,
+          compressionMs
         };
       }catch(error){
         // Preserve compatibility if a browser exposes stream APIs but cannot
@@ -1953,7 +1989,9 @@
         if(previousSave&&options.synchronousLocalStorage!==true)await previousSave;
         // Volatile diagnostics are omitted. Canonical JSON and its checksum
         // are emitted together as a stream, avoiding a full-size JSON duplicate.
+        const snapshotStartedAt=monotonicNow();
         const snapshot=createSaveSnapshot(this,{includeDiagnostics:false},true);
+        const snapshotMs=Math.max(0,monotonicNow()-snapshotStartedAt);
       // Keep the checksum over the canonical plain JSON snapshot, but store a
       // gzip envelope when the browser supports both compression directions.
       // Large 197-country saves can exceed localStorage/IndexedDB quotas.
@@ -1963,15 +2001,21 @@
         if(sequence!==this.saveSlotSequences.get(key))
           return {ok:true,skipped:true,storage:'SUPERSEDED',turn:this.clock.turn,
             compression:stored.compression,storedBytes:stored.storedBytes};
+        const persistenceStartedAt=monotonicNow();
         const result = {
           ok:true,key,turn:this.clock.turn,
           compression:stored.compression,
           originalBytes:stored.originalBytes,
-          storedBytes:stored.storedBytes
+          storedBytes:stored.storedBytes,
+          snapshotMs,
+          serializationMs:Number.isFinite(stored.serializationMs)?stored.serializationMs:null,
+          serializationYields:Number.isFinite(stored.serializationYields)?stored.serializationYields:0,
+          compressionMs:Number.isFinite(stored.compressionMs)?stored.compressionMs:null
         };
         if(global.indexedDB&&typeof global.indexedDB.open==='function'){
           return indexedDbSaveRequest(global.indexedDB,'put',key,stored.value).then(() => ({
-            ...result,storage:'INDEXEDDB'
+            ...result,storage:'INDEXEDDB',
+            persistenceMs:Math.max(0,monotonicNow()-persistenceStartedAt)
           })).catch(async indexedDbError => {
             try{
               if(typeof global.localStorage==='undefined')throw new Error('SAVE_STORAGE_UNAVAILABLE');
@@ -1991,7 +2035,8 @@
                 }
               }
               global.localStorage.setItem(key,fallbackValue);
-              return {...result,compression:fallbackCompression,storedBytes:fallbackBytes,storage:'LOCAL_STORAGE_FALLBACK'};
+              return {...result,compression:fallbackCompression,storedBytes:fallbackBytes,storage:'LOCAL_STORAGE_FALLBACK',
+                persistenceMs:Math.max(0,monotonicNow()-persistenceStartedAt)};
             }catch(localStorageError){
               throw new Error('LOCAL_STORAGE_AND_INDEXEDDB_SAVE_FAILED:'+String(localStorageError&&localStorageError.message||localStorageError)+'; INDEXEDDB:'+String(indexedDbError&&indexedDbError.message||indexedDbError)+'; COMPRESSION:'+stored.compression+'; STORED_BYTES:'+stored.storedBytes);
             }
@@ -2001,7 +2046,8 @@
         // This stays synchronous for the legacy no-compression path, preserving
         // the previous pagehide/visibility flush contract on older webviews.
         global.localStorage.setItem(key,stored.value);
-        return {...result,storage:'LOCAL_STORAGE_FALLBACK'};
+        return {...result,storage:'LOCAL_STORAGE_FALLBACK',
+          persistenceMs:Math.max(0,monotonicNow()-persistenceStartedAt)};
       };
       const stored=encodeStoredSnapshot(snapshot,options);
       if(stored&&typeof stored.then==='function')
