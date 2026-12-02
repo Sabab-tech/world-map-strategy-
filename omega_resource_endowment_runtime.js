@@ -2007,6 +2007,16 @@ function batchFromExtraction(x,record){
     const extractionRecordByIdAndOccurrence=getExtractionRecordIdentityIndex(extractionLedger);
     const canonicalRows=occurrenceRows(c);
     const canonicalSiteExtractionIndex=getCanonicalSiteExtractionIndex(c,canonicalRows);
+    const canonicalTotalWindowCapacityByResource={};
+    const canonicalWindowHours=simulationWindowHours();
+    for(const row of canonicalRows){
+      let capacityWindow=0;
+      try{capacityWindow=n(row?.capacity?.computeWindowCapacity?.(canonicalWindowHours)?.windowCapacity)||0;}
+      catch(_){capacityWindow=(n(row?.capacity?.activeRate)||n(row?.capacity?.nominalRate)||0)*canonicalWindowHours/DAY_HOURS;}
+      const resourceId=rid(row?.resourceId);
+      if(resourceId)canonicalTotalWindowCapacityByResource[resourceId]=
+        (canonicalTotalWindowCapacityByResource[resourceId]||0)+Math.max(0,capacityWindow);
+    }
     const mineSiteControllers=resourceState?.mineSiteControllers&&typeof resourceState.mineSiteControllers==='object'
       ?resourceState.mineSiteControllers:{};
     const controllerKeyBySiteId=new Map(),siteIdByOccurrence=new Map();
@@ -2032,6 +2042,7 @@ function batchFromExtraction(x,record){
       firstPositiveProductionByOccurrence:mineProductionPeriodIndex.firstPositiveProductionByOccurrence,
       committedProductionByOccurrence:mineProductionPeriodIndex.committedProductionByOccurrence,
       existingBatchById,extractionRecordByIdAndOccurrence,canonicalRows,canonicalSiteExtractionIndex,
+      canonicalTotalWindowCapacityByResource,
       mineSiteControllers,controllerKeyBySiteId,siteIdByOccurrence,mineIndexByOccurrence});
     extractionHistoryIndexCacheBuildCount++;
     while(extractionHistoryIndexCaches.size>8)
@@ -2262,13 +2273,17 @@ function batchFromExtraction(x,record){
     const consumption=ctx.stateTransaction.get('resource.consumption')||{};
     const exportDemand=ctx.stateTransaction.get('resource.exportDemand')||ctx.stateTransaction.get('trade.exportDemand')||{};
     const valueForResource=(obj,resourceId)=>{if(!obj||typeof obj!=='object')return null;if(Object.prototype.hasOwnProperty.call(obj,resourceId))return n(obj[resourceId]);const wanted=tok(resourceId);for(const k of Object.keys(obj))if(tok(k)===wanted)return n(obj[k]);return null;};
-    const demandTargetByResource={},windowCapacityByOccurrence={},totalWindowByResource={};
-    // Demand shares use the country's full occurrence set even when a UI action
-    // processes selected sites in small batches.
+    const demandTargetByResource={},windowCapacityByOccurrence={},
+      totalWindowByResource=extractionHistoryIndex
+        ?{...(extractionHistoryIndex.canonicalTotalWindowCapacityByResource||{})}:{};
+    // Canonical mine capacity is aggregated once when the country-day context opens.
+    // Only this slice's selected profile-derived rows need to be added here.
     for(const row of rows){
       let capWindow=0;try{capWindow=n(row?.capacity?.computeWindowCapacity?.(windowHours)?.windowCapacity)||0;}catch(_){capWindow=(n(row?.capacity?.activeRate)||n(row?.capacity?.nominalRate)||0)*turnDays;}
       windowCapacityByOccurrence[row.occurrenceKey]=Math.max(0,capWindow);
-      const rr=rid(row?.resourceId);totalWindowByResource[rr]=(totalWindowByResource[rr]||0)+Math.max(0,capWindow);
+      const rr=rid(row?.resourceId);
+      if(!extractionHistoryIndex||!canonicalOccurrenceKeys.has(String(row?.occurrenceKey||'')))
+        totalWindowByResource[rr]=(totalWindowByResource[rr]||0)+Math.max(0,capWindow);
       const domestic=valueForResource(consumption,rr),foreign=valueForResource(exportDemand,rr);
       if(domestic!==null||foreign!==null)demandTargetByResource[rr]=Math.max(0,((domestic||0)+(foreign||0))*turnDays);
     }

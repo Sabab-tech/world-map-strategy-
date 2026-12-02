@@ -1084,6 +1084,8 @@ assert.ok(extractionHandlerSource.includes('occurrenceRows(c,explicitOccurrenceK
   'each small extraction slice must refresh only its selected occurrence states');
 assert.ok(extractionHandlerSource.includes('candidateRows=selectedCanonicalRows.concat(siteRows)'),
   'each slice must build its working set from requested occurrences rather than scanning every country mine');
+assert.ok(extractionHandlerSource.includes('extractionHistoryIndex.canonicalTotalWindowCapacityByResource'),
+  'selected-site demand shares must retain the full-country canonical capacity denominator');
 assert.ok(extractionHandlerSource.includes("extractionHistoryIndex?.mineSiteControllers||readOnlyStatePath('resource.mineSiteControllers')"),
   'the controller registry must be read-only and reused from the day context');
 assert.equal(extractionHandlerSource.includes("ctx.stateTransaction.set('resource.mineSiteControllers'"),false,
