@@ -29,6 +29,21 @@
   const MAX_EVENT_HISTORY=2000;
   const MAX_COMMAND_HISTORY=2000;
 
+  // Object shapes in the authoritative world are mostly stable between turns.
+  // Cache their canonical key order so every autosave does not sort every
+  // nested object again. Validate the exact enumerable key set on each visit;
+  // additions/removals invalidate the cache, while value changes remain live.
+  const stableObjectKeyCache=new WeakMap();
+  function stableObjectKeys(value){
+    const current=Object.keys(value).filter(key=>key!=='__proto__'&&key!=='constructor');
+    const cached=stableObjectKeyCache.get(value);
+    if(cached&&cached.keySet.size===current.length&&current.every(key=>cached.keySet.has(key)))
+      return cached.keys;
+    const keys=current.slice().sort();
+    stableObjectKeyCache.set(value,{keys,keySet:new Set(current)});
+    return keys;
+  }
+
   const PHASES=Object.freeze([
     'INPUT',
     'VALIDATE',
@@ -63,8 +78,8 @@
     if(value instanceof Date)return JSON.stringify(value.toISOString());
     if(typeof value!=='object')return JSON.stringify(value);
     if(Array.isArray(value))return '['+value.map(item=>stableStringify(item)).join(',')+']';
-    return '{'+Object.keys(value).filter(key=>key!=='__proto__'&&key!=='constructor'&&
-      !(omitRootChecksum&&key==='checksum')&&typeof value[key]!=='function'&&value[key]!==undefined).sort()
+    return '{'+stableObjectKeys(value).filter(key=>!(omitRootChecksum&&key==='checksum')&&
+      typeof value[key]!=='function'&&value[key]!==undefined)
       .map(key=>JSON.stringify(key)+':'+stableStringify(value[key])).join(',')+'}';
   }
 
@@ -91,8 +106,8 @@
       yield ']';
       return;
     }
-    const keys=Object.keys(value).filter(key=>key!=='__proto__'&&key!=='constructor'&&
-      !(isRoot&&omitRootChecksum&&key==='checksum')&&typeof value[key]!=='function'&&value[key]!==undefined).sort();
+    const keys=stableObjectKeys(value).filter(key=>!(isRoot&&omitRootChecksum&&key==='checksum')&&
+      typeof value[key]!=='function'&&value[key]!==undefined);
     yield '{';
     for(let index=0;index<keys.length;index++){
       if(index)yield ',';
@@ -126,8 +141,8 @@
       yield chunk;
     };
     yield* emit('{');
-    const keys=Object.keys(snapshot||{}).filter(key=>key!=='__proto__'&&key!=='constructor'&&
-      key!=='checksum'&&typeof snapshot[key]!=='function'&&snapshot[key]!==undefined).sort();
+    const keys=stableObjectKeys(snapshot||{}).filter(key=>key!=='checksum'&&
+      typeof snapshot[key]!=='function'&&snapshot[key]!==undefined);
     for(let index=0;index<keys.length;index++){
       if(index)yield* emit(',');
       const key=keys[index];
