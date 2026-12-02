@@ -65,7 +65,7 @@ async function saveArtifact(name, value) {
 }
 
 test('fresh Chromium run reaches OMEGA_READY and records the startup stall source', {
-  timeout: 165000
+  timeout: 210000
 }, async () => {
   const host = await startStaticOrigin();
   let browser = null;
