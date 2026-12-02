@@ -67,8 +67,14 @@ test('country identity lookup keeps all 197 countries and avoids repeated alias-
   const resourcesFromConsumer = await sandbox.OmegaSharedJsonAssetLoader.load('./resources.json');
   assert.strictEqual(resourcesFromConsumer, resourcesFromBridge,
     'the resource consumer must receive the same parsed canonical resource object');
+
+  sandbox.addEventListener = () => {};
+  vm.runInNewContext(readText('opponent_country_rules.js'), sandbox, {
+    filename: 'opponent_country_rules.js'
+  });
+  await sandbox.Omega.OpponentCountryRules.loadDataset('resources', { copy: false });
   assert.equal(fetchCounts.get('resources.json'), 1,
-    'resources.json must be fetched and parsed once per page session');
+    'the opponent country gateway must reuse the shared resource object without another fetch');
   assert.equal(fetchCounts.get('countries.json'), 1,
     'countries.json must be fetched once for the canonical 197-country registry');
 
