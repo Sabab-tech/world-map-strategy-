@@ -3,7 +3,7 @@
  */
 "use strict";
 // Bump this shell namespace for every deployed app-shell release so installed clients refresh cached scripts and styles.
-const CACHE_NAME = "omega-offline-atlas-shell-v166";
+const CACHE_NAME = "omega-offline-atlas-shell-v167";
 const DATA_CACHE_NAME = "omega-country-data-v1";
 const DATA_CACHE_MAX_ENTRIES = 48;
 const DATA_CACHE_MAX_BYTES = 48 * 1024 * 1024;
@@ -30,8 +30,7 @@ const REQUIRED_FACTORY_INPUT_ASSETS = [
   "./omega_resource_national_demand_runtime_v1.js",
   "./omega_resource_industrial_network_v1.js",
   "./omega_resource_startup_baseline_v1.js",
-  "./omega_country_inventory_runtime_v1.js",
-  "./omega_resource_gameplay_binding_v1.js"
+  "./omega_country_inventory_runtime_v1.js"
 ];
 const CORE_ASSETS = [
   "./", "./index.html", "./omega_android_compat_v1.js", "./world.json", "./leaflet.js", "./leaflet.css",
@@ -49,12 +48,7 @@ const CORE_ASSETS = [
   "./economy_global_profiles_v1.json", "./resource_country_resource_context_index.json", "./resource_economy_rules.json", "./country_primary_resource_opening_baseline_v1.json",       "./finance_runtime_rules_v1.json",
   "./finance_sector_registry_v1.json",
   "./omega_macro_stability_runtime_v1.js", 
-  "./economy_raw_financial_data_v2.json", "./finance_macro_stability_rules_v1.json",
-  "./omega_home_ministry_engine_v1.js", "./omega_home_ministry_training_materials_runtime_v1.js", "./omega_home_ministry_ui_v1.js",
-  "./omega_home_ministry_budget_ui_v2.js", "./omega_home_ministry_world_police_runtime_v1.js",
-  "./omega_home_ministry_police_operations_ui_v1.js", "./omega_home_ministry_police_capability_runtime_v1.js",
-  "./omega_home_ministry_police_capability_recommendations_v1.json", "./omega_home_ministry_police_capability_material_requirements_v1.json", "./omega_home_ministry_country_police_baseline_v1.json",
-  "./omega_battlefield_command_runtime_v1.js", "./military_command_catalog_v1.json", "./resource_industrial_catalog_v1.json",
+  "./economy_raw_financial_data_v2.json", "./finance_macro_stability_rules_v1.json", "./resource_industrial_catalog_v1.json",
   "./omega_factory_visual_catalog_v1.js", "./omega_country_factory_starting_baseline_v1.js", "./country_factory_starting_baseline_v1.json", "./omega_private_enterprise_registry_v1.js", "./country_private_factory_starting_baseline_v1.json", "./omega_private_enterprise_lifecycle_v1.js", "./omega_private_company_capital_runtime_v1.js", "./omega_private_international_investment_runtime_v1.js", "./omega_government_international_investment_runtime_v1.js", "./omega_government_international_investment_ui_v1.js", "./omega_autonomous_private_investment_decision_engine_v1.js", "./omega_autonomous_private_investment_rules_v1.json", "./omega_global_market_system.js", "./omega_global_trade_system.js", "./omega_bilateral_trade_agreement_system_v1.js", "./omega_phase6_national_population_capacity_runtime_v1.js", "./omega_resource_part04_identity_runtime.js", "./omega_resource_research_runtime_v1.js", "./omega_autonomous_national_trade_decision_engine_v1.js", "./omega_autonomous_national_trade_decision_rules_v1.json",
   "./omega_global_commercial_baseline_v1.json",
   "./omega_global_commercial_baseline_v1_part_01.json",
@@ -103,7 +97,7 @@ const CORE_ASSETS = [
   "./assets/omega-industrial-icons-v1/logistics/mine-site.svg",
   "./assets/omega-industrial-icons-v1/logistics/warehouse-node.svg", 
   "./omega_resource_quantity_normalization_v1.js", "./resource_site_quantity_completion_v1.json", "./resource_type_extensions_v1.json",
-  "./omega_resource_endowment_runtime.js", "./omega_resource_gameplay_binding_v1.js",
+  "./omega_resource_endowment_runtime.js",
   "./omega_resource_mine_management_v1.js", "./resource_site_country_mineplay_batch_20261020_v1.json", "./resource_site_country_mineplay_batch_20261024_v1.json", "./resource_site_country_mineplay_critical_batch_20261024_v1.json",
   "./resource_site_canonical_catalog_v1.json", "./resource_site_master_registry_v1.json",
   "./resource_site_country_expansion_v1.json",
@@ -166,6 +160,19 @@ const CORE_ASSETS = [
 // Route renderers stay in the offline precache, but are not referenced by index.html.
 // The UI module loader evaluates each renderer only when its route is first opened.
 const LAZY_SCREEN_ASSETS = [
+  "./omega_home_ministry_engine_v1.js",
+  "./omega_home_ministry_world_police_runtime_v1.js",
+  "./omega_home_ministry_police_capability_runtime_v1.js",
+  "./omega_home_ministry_training_materials_runtime_v1.js",
+  "./omega_home_ministry_ui_v1.js",
+  "./omega_home_ministry_police_operations_ui_v1.js",
+  "./omega_home_ministry_budget_ui_v2.js",
+  "./omega_home_ministry_police_capability_recommendations_v1.json",
+  "./omega_home_ministry_police_capability_material_requirements_v1.json",
+  "./omega_home_ministry_country_police_baseline_v1.json",
+  "./omega_battlefield_command_runtime_v1.js",
+  "./military_command_catalog_v1.json",
+  "./omega_resource_gameplay_binding_v1.js",
   "./omega_ui_v2/screens/government.js",
   "./omega_ui_v2/screens/ministry-detail.js",
   "./omega_ui_v2/screens/economy.js",
