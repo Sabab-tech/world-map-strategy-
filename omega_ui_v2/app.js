@@ -699,19 +699,21 @@
       return callback();
     }
     queueAfterPaint(root, state, generation, function () {
-      var loader = g.OmegaUIV2ModuleLoader;
-      // Keep the established synchronous transition path for legacy hosts and
-      // already-loaded screen modules. Only a missing route module makes this
-      // navigation asynchronous.
-      if (!loader || typeof loader.loadForContext !== 'function' ||
-          (typeof loader.isLoadedForContext === 'function' && loader.isLoadedForContext(state))) {
-        try {
-          return completeProgress(runCurrentDestination());
-        } catch (error) {
-          return failProgress(error);
+      var runtimeLoader = g.OmegaMinistryRuntimeLoader;
+      var screenLoader = g.OmegaUIV2ModuleLoader;
+      function loadPresentationAndRender() {
+        if (!screenLoader || typeof screenLoader.loadForContext !== 'function' ||
+            (typeof screenLoader.isLoadedForContext === 'function' && screenLoader.isLoadedForContext(state))) {
+          try { return completeProgress(runCurrentDestination()); }
+          catch (error) { return failProgress(error); }
         }
+        return screenLoader.loadForContext(state).then(runCurrentDestination).then(completeProgress, failProgress);
       }
-      return loader.loadForContext(state).then(runCurrentDestination).then(completeProgress, failProgress);
+      if (runtimeLoader && typeof runtimeLoader.loadForContext === 'function' &&
+          !(typeof runtimeLoader.isLoadedForContext === 'function' && runtimeLoader.isLoadedForContext(state))) {
+        return runtimeLoader.loadForContext(state).then(loadPresentationAndRender, failProgress);
+      }
+      return loadPresentationAndRender();
     });
     return true;
   }
