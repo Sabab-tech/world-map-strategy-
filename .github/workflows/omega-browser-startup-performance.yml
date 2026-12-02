@@ -1,0 +1,63 @@
+name: OMEGA Browser Startup Performance
+concurrency:
+  group: omega-browser-startup-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/omega-browser-startup-performance.yml'
+      - 'index.html'
+      - '*.js'
+      - '*.css'
+      - '*.json'
+      - 'omega_ui_v2/**'
+      - 'assets/**'
+      - 'test/omega_browser_startup_performance.test.mjs'
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/omega-browser-startup-performance.yml'
+      - 'index.html'
+      - '*.js'
+      - '*.css'
+      - '*.json'
+      - 'omega_ui_v2/**'
+      - 'assets/**'
+      - 'test/omega_browser_startup_performance.test.mjs'
+
+permissions:
+  contents: read
+
+jobs:
+  chromium-startup-profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install isolated Chromium runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/omega-browser-deps" --no-save --package-lock=false --ignore-scripts playwright@1.65.0
+          "$RUNNER_TEMP/omega-browser-deps/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Run real browser startup and stall profiler
+        env:
+          NODE_PATH: ${{ runner.temp }}/omega-browser-deps/node_modules
+          OMEGA_BROWSER_TEST_ARTIFACT_DIR: ${{ runner.temp }}/omega-browser-startup
+        run: |
+          mkdir -p "$OMEGA_BROWSER_TEST_ARTIFACT_DIR"
+          timeout --signal=TERM --kill-after=15s 3m node --test --test-reporter=spec test/omega_browser_startup_performance.test.mjs
+      - name: Upload startup profile and screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: omega-browser-startup-profile
+          path: ${{ runner.temp }}/omega-browser-startup/**
+          if-no-files-found: warn
+          retention-days: 14
