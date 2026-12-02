@@ -91,7 +91,7 @@ test('diagnostics identify the exact active daily slice while its task is pendin
   const gate=new Promise(resolve=>{release=resolve;});
   const started=new Promise(resolve=>{notifyStarted=resolve;});
   h.api.registerDomain({id:'resources',label:'Mining',pageId:'resource-ministry',priority:10,
-    getProgress(){return{lastProcessedTurn:0};},
+    getProgress(){return{lastProcessedTurn:h.progress.resources};},
     async runSlice(ctx){notifyStarted();await gate;h.progress.resources=ctx.periodTurn;return{status:'COMPLETED'};}});
   const running=h.api.runPlan({countryId:'BGD',sessionId:'SESSION-1',targetTurn:1,maxSlices:8,budgetMs:10000});
   await started;
