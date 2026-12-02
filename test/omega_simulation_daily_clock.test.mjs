@@ -921,7 +921,6 @@ test('manual time HUD buttons step days, run selected days, pause/resume and exp
 test('clock HUD shows queued next-day time and the exact active participant or finalizer', async () => {
   const { win, sim } = createRuntime();
   const { lifecycle } = attachLifecycle(win, sim);
-  await lifecycle.restore();
 
   const progressAttributes = {};
   const progressBar = { setAttribute(name, value) { progressAttributes[name] = String(value); } };
