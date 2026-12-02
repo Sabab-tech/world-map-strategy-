@@ -11,6 +11,7 @@ const ROOT = process.cwd();
 const ARTIFACT_DIR = process.env.OMEGA_BROWSER_TEST_ARTIFACT_DIR ||
   path.join(ROOT, '.omega-browser-startup-artifacts');
 const BOOT_TIMEOUT_MS = 120000;
+const MAP_READY_TIMEOUT_MS = 60000;
 
 function contentType(file) {
   const ext = path.extname(file).toLowerCase();
@@ -131,7 +132,14 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
             profile.longTasks.push({
               startTime: Number(entry.startTime.toFixed(2)),
               duration: Number(entry.duration.toFixed(2)),
-              name: String(entry.name || '')
+              name: String(entry.name || ''),
+              attribution: Array.from(entry.attribution || []).slice(0, 8).map(row => ({
+                name: String(row.name || ''),
+                containerType: String(row.containerType || ''),
+                containerName: String(row.containerName || ''),
+                containerId: String(row.containerId || ''),
+                containerSrc: String(row.containerSrc || '')
+              }))
             });
           }
         });
@@ -143,7 +151,17 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
             profile.longAnimationFrames.push({
               startTime: Number(entry.startTime.toFixed(2)),
               duration: Number(entry.duration.toFixed(2)),
-              blockingDuration: Number(entry.blockingDuration || 0)
+              blockingDuration: Number(entry.blockingDuration || 0),
+              scripts: Array.from(entry.scripts || []).slice(0, 20).map(script => ({
+                invoker: String(script.invoker || ''),
+                invokerType: String(script.invokerType || ''),
+                sourceURL: String(script.sourceURL || ''),
+                sourceFunctionName: String(script.sourceFunctionName || ''),
+                duration: Number(script.duration || 0),
+                executionStart: Number(script.executionStart || 0),
+                forcedStyleAndLayoutDuration: Number(script.forcedStyleAndLayoutDuration || 0),
+                pauseDuration: Number(script.pauseDuration || 0)
+              }))
             });
           }
         });
@@ -209,6 +227,34 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
       }
     }
 
+    let mapResult = null;
+    let mapWaitError = null;
+    if (bootState === 'RUNNING' && page && !page.isClosed()) {
+      try {
+        mapResult = await page.waitForFunction(() => {
+          const game = window.Game;
+          const overlay = document.getElementById('omega-map-load-overlay');
+          const overlayState = String(overlay?.getAttribute('data-state') || '').toLowerCase();
+          const snapshot = {
+            progress: Number(game?.Map?.__omegaMapLoadingProgress || 0),
+            message: String(document.getElementById('omega-map-load-status')?.textContent || ''),
+            overlayState,
+            featureCount: Array.isArray(game?.Map?.countryGeoJSON?.features)
+              ? game.Map.countryGeoJSON.features.length : 0
+          };
+          if (game?.__omegaGeoJSONRenderComplete === true && game.geojsonLayer) {
+            return { status:'READY', completedAt:performance.now(), ...snapshot };
+          }
+          if (overlayState === 'error') {
+            return { status:'FAILED', completedAt:performance.now(), ...snapshot };
+          }
+          return false;
+        }, null, { timeout: MAP_READY_TIMEOUT_MS }).then(handle => handle.jsonValue());
+      } catch (error) {
+        mapWaitError = String(error?.message || error);
+      }
+    }
+
     let report = {
       generatedAt: new Date().toISOString(),
       origin: host.origin,
@@ -216,6 +262,8 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
       navigationError,
       bootWaitError,
       bootState,
+      mapResult,
+      mapWaitError,
       requestFailures,
       badResponses,
       consoleErrors: consoleErrors.slice(0, 100),
@@ -226,7 +274,7 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
 
     if (page && !page.isClosed()) {
       try {
-        report.profile = await page.evaluate(() => {
+        report.profile = await page.evaluate(mapResult => {
           const profile = window.__OMEGA_STARTUP_PROFILE__ || {};
           const navigation = performance.getEntriesByType('navigation')[0];
           const resources = performance.getEntriesByType('resource').map(entry => ({
@@ -246,6 +294,30 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
             deviceMemoryGb: navigator.deviceMemory || null,
             readyState: document.readyState,
             markers: profile.markers || {},
+            map: {
+              geometryReady: window.Game?.__omegaGeoJSONRenderComplete === true,
+              featureCount: Array.isArray(window.Game?.Map?.countryGeoJSON?.features)
+                ? window.Game.Map.countryGeoJSON.features.length : 0,
+              renderErrors: (window.Game?.__omegaGeoJSONRenderErrors || []).slice(0, 25),
+              renderPaused: window.Game?.__omegaGeoJSONRenderPaused === true,
+              overlay: (function () {
+                const el = document.getElementById('omega-map-load-overlay');
+                return el ? {
+                  state: el.getAttribute('data-state'),
+                  ariaBusy: el.getAttribute('aria-busy'),
+                  hidden: el.classList.contains('is-hidden'),
+                  progress: document.getElementById('omega-map-load-percent')?.textContent || null,
+                  message: document.getElementById('omega-map-load-status')?.textContent || null
+                } : null;
+              })(),
+              dataLoader: {
+                assetsLoadComplete: window.Game?.DataLoader?.__assetsLoadComplete === true,
+                assetsLoadingProgress: Number(window.Game?.DataLoader?.__assetsLoadingProgress || 0),
+                assetsLoadingMessage: String(window.Game?.DataLoader?.__assetsLoadingMessage || ''),
+                assetsLoadResult: window.Game?.DataLoader?.__assetsLoadResult || null,
+                worldLoadPending: !!window.Game?.DataLoader?.__worldLoadPromise
+              }
+            },
             intervals: {
               htmlToDomContentLoadedMs: profile.markers?.domContentLoaded ?? null,
               domContentLoadedToLoadMs:
@@ -254,7 +326,11 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
               loadToOmegaReadyMs:
                 profile.markers?.omegaReady != null && profile.markers?.load != null
                   ? Number((profile.markers.omegaReady - profile.markers.load).toFixed(2)) : null,
-              htmlToOmegaReadyMs: profile.markers?.omegaReady ?? null
+              htmlToOmegaReadyMs: profile.markers?.omegaReady ?? null,
+              loadToMapGeometryReadyMs:
+                mapResult?.completedAt != null && profile.markers?.load != null
+                  ? Number((mapResult.completedAt - profile.markers.load).toFixed(2)) : null,
+              htmlToMapGeometryReadyMs: mapResult?.completedAt ?? null
             },
             navigation: navigation ? {
               responseStart: Number(navigation.responseStart.toFixed(2)),
@@ -282,7 +358,7 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
             bootTimeline: (window.__OMEGA_DIAG__?.boot?.timeline || []).slice(-100),
             bootErrors: (window.__OMEGA_DIAG__?.errors || []).slice(-100)
           };
-        });
+        }, mapResult);
       } catch (error) {
         report.profileReadError = String(error?.message || error);
       }
@@ -306,6 +382,9 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
     assert.equal(bootState, 'RUNNING',
       'The game did not reach OMEGA_READY within ' + BOOT_TIMEOUT_MS +
       'ms. Inspect omega-browser-startup-report.json for the last boot marker, slow assets and long tasks.');
+    assert.equal(mapResult?.status, 'READY',
+      'The map geometry did not finish rendering within ' + MAP_READY_TIMEOUT_MS +
+      'ms after OMEGA_READY. Inspect the map loader state, render errors and long-frame attribution.');
     assert.ok((report.profile?.counts?.scriptResources || 0) > 0,
       'The browser did not load any local runtime scripts.');
     assert.equal(report.profile?.bootErrors?.length || 0, 0,
