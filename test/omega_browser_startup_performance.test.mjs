@@ -202,7 +202,7 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
         bootState = await page.waitForFunction(() => {
           const state = String(window.__OMEGA_DIAG__?.state || '').toUpperCase();
           return state === 'RUNNING' || state === 'FAILED';
-        }, { timeout: BOOT_TIMEOUT_MS }).then(handle => handle.evaluate(() =>
+        }, null, { timeout: BOOT_TIMEOUT_MS }).then(handle => handle.evaluate(() =>
           String(window.__OMEGA_DIAG__?.state || 'UNKNOWN')));
       } catch (error) {
         bootWaitError = String(error?.message || error);
