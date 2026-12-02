@@ -1,0 +1,317 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { test } from 'node:test';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const ROOT = process.cwd();
+const ARTIFACT_DIR = process.env.OMEGA_BROWSER_TEST_ARTIFACT_DIR ||
+  path.join(ROOT, '.omega-browser-startup-artifacts');
+const BOOT_TIMEOUT_MS = 120000;
+
+function contentType(file) {
+  const ext = path.extname(file).toLowerCase();
+  return ({
+    '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
+    '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
+    '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
+    '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf',
+    '.ico': 'image/x-icon', '.wasm': 'application/wasm'
+  })[ext] || 'application/octet-stream';
+}
+
+async function startStaticOrigin() {
+  const server = createServer(async (request, response) => {
+    try {
+      const pathname = decodeURIComponent(new URL(request.url || '/', 'http://127.0.0.1').pathname);
+      const requested = pathname === '/' ? '/index.html' : pathname;
+      const absolute = path.resolve(ROOT, '.' + requested);
+      if (absolute !== ROOT && !absolute.startsWith(ROOT + path.sep)) {
+        response.writeHead(403).end('Forbidden');
+        return;
+      }
+      const bytes = await readFile(absolute);
+      response.writeHead(200, {
+        'content-type': contentType(absolute),
+        'content-length': String(bytes.byteLength),
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff'
+      });
+      response.end(bytes);
+    } catch (error) {
+      response.writeHead(error?.code === 'ENOENT' ? 404 : 500, {
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'no-store'
+      });
+      response.end(error?.code === 'ENOENT' ? 'Not found' : String(error?.message || error));
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return { server, origin: 'http://127.0.0.1:' + server.address().port };
+}
+
+async function saveArtifact(name, value) {
+  await mkdir(ARTIFACT_DIR, { recursive: true });
+  await writeFile(path.join(ARTIFACT_DIR, name),
+    JSON.stringify(value, null, 2) + '\n');
+}
+
+test('fresh Chromium run reaches OMEGA_READY and records the startup stall source', {
+  timeout: 165000
+}, async () => {
+  const host = await startStaticOrigin();
+  let browser = null;
+  let page = null;
+  const requestFailures = [];
+  const badResponses = [];
+  const consoleErrors = [];
+  const pageErrors = [];
+  const externalRequests = [];
+
+  try {
+    browser = await chromium.launch({
+      headless: true,
+      args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-background-networking']
+    });
+    const context = await browser.newContext({
+      serviceWorkers: 'block',
+      viewport: { width: 1440, height: 1000 },
+      locale: 'en-US'
+    });
+    page = await context.newPage();
+
+    await page.addInitScript(() => {
+      const profile = window.__OMEGA_STARTUP_PROFILE__ = {
+        startedAt: performance.now(),
+        markers: {},
+        longTasks: [],
+        longAnimationFrames: [],
+        resourceErrors: [],
+        runtimeErrors: [],
+        rejections: []
+      };
+      const mark = name => {
+        if (profile.markers[name] == null) profile.markers[name] = performance.now();
+      };
+      document.addEventListener('DOMContentLoaded', () => mark('domContentLoaded'), { once: true });
+      window.addEventListener('load', () => mark('load'), { once: true });
+      window.addEventListener('OMEGA_READY', () => mark('omegaReady'), { once: true });
+      window.addEventListener('error', event => {
+        if (event && event.target && event.target !== window) {
+          profile.resourceErrors.push({
+            tag: event.target.tagName || null,
+            url: event.target.src || event.target.href || null,
+            at: performance.now()
+          });
+          return;
+        }
+        profile.runtimeErrors.push({
+          message: String(event?.message || 'UNKNOWN_RUNTIME_ERROR'),
+          filename: String(event?.filename || ''),
+          line: Number(event?.lineno || 0),
+          at: performance.now()
+        });
+      }, true);
+      window.addEventListener('unhandledrejection', event => {
+        profile.rejections.push({
+          reason: String(event?.reason?.stack || event?.reason?.message || event?.reason || 'UNKNOWN_REJECTION'),
+          at: performance.now()
+        });
+      });
+      try {
+        const observer = new PerformanceObserver(list => {
+          for (const entry of list.getEntries()) {
+            profile.longTasks.push({
+              startTime: Number(entry.startTime.toFixed(2)),
+              duration: Number(entry.duration.toFixed(2)),
+              name: String(entry.name || '')
+            });
+          }
+        });
+        observer.observe({ type: 'longtask', buffered: true });
+      } catch (_) {}
+      try {
+        const observer = new PerformanceObserver(list => {
+          for (const entry of list.getEntries()) {
+            profile.longAnimationFrames.push({
+              startTime: Number(entry.startTime.toFixed(2)),
+              duration: Number(entry.duration.toFixed(2)),
+              blockingDuration: Number(entry.blockingDuration || 0)
+            });
+          }
+        });
+        observer.observe({ type: 'long-animation-frame', buffered: true });
+      } catch (_) {}
+    });
+
+    page.on('requestfailed', request => {
+      requestFailures.push({
+        url: request.url(),
+        method: request.method(),
+        error: request.failure()?.errorText || 'REQUEST_FAILED'
+      });
+    });
+    page.on('response', response => {
+      if (response.status() >= 400) {
+        badResponses.push({
+          url: response.url(),
+          status: response.status(),
+          statusText: response.statusText()
+        });
+      }
+    });
+    page.on('console', message => {
+      if (message.type() === 'error') consoleErrors.push(message.text().slice(0, 1200));
+    });
+    page.on('pageerror', error => pageErrors.push(String(error?.stack || error).slice(0, 3000)));
+    page.on('crash', () => pageErrors.push('CHROMIUM_PAGE_CRASHED'));
+
+    // Keep this run focused on the local browser app shell. Record any remote
+    // dependency, then block it so an unrelated third-party outage cannot hide
+    // the local boot result.
+    await page.route('**/*', async route => {
+      const url = route.request().url();
+      if (url.startsWith(host.origin + '/') || url === host.origin) {
+        await route.continue();
+        return;
+      }
+      externalRequests.push(url);
+      await route.abort('blockedbyclient');
+    });
+
+    let navigationError = null;
+    try {
+      // 'commit' returns as soon as HTML arrives. Waiting for load here would
+      // conceal the very deferred-script stall this test is meant to measure.
+      await page.goto(host.origin + '/', { waitUntil: 'commit', timeout: 30000 });
+    } catch (error) {
+      navigationError = String(error?.message || error);
+    }
+
+    let bootState = null;
+    let bootWaitError = null;
+    if (!navigationError) {
+      try {
+        bootState = await page.waitForFunction(() => {
+          const state = String(window.__OMEGA_DIAG__?.state || '').toUpperCase();
+          return state === 'RUNNING' || state === 'FAILED';
+        }, null, { timeout: BOOT_TIMEOUT_MS }).then(handle => handle.evaluate(() =>
+          String(window.__OMEGA_DIAG__?.state || 'UNKNOWN')));
+      } catch (error) {
+        bootWaitError = String(error?.message || error);
+      }
+    }
+
+    let report = {
+      generatedAt: new Date().toISOString(),
+      origin: host.origin,
+      browser: 'Chromium',
+      navigationError,
+      bootWaitError,
+      bootState,
+      requestFailures,
+      badResponses,
+      consoleErrors: consoleErrors.slice(0, 100),
+      pageErrors: pageErrors.slice(0, 100),
+      externalRequests: [...new Set(externalRequests)].slice(0, 100),
+      profile: null
+    };
+
+    if (page && !page.isClosed()) {
+      try {
+        report.profile = await page.evaluate(() => {
+          const profile = window.__OMEGA_STARTUP_PROFILE__ || {};
+          const navigation = performance.getEntriesByType('navigation')[0];
+          const resources = performance.getEntriesByType('resource').map(entry => ({
+            name: entry.name,
+            initiatorType: entry.initiatorType,
+            startTime: Number(entry.startTime.toFixed(2)),
+            duration: Number(entry.duration.toFixed(2)),
+            transferSize: Number(entry.transferSize || 0),
+            decodedBodySize: Number(entry.decodedBodySize || 0)
+          }));
+          const slowest = rows => rows.slice().sort((a, b) => b.duration - a.duration);
+          const scriptResources = resources.filter(row =>
+            row.initiatorType === 'script' || /\.m?js(?:[?#]|$)/i.test(row.name));
+          return {
+            userAgent: navigator.userAgent,
+            hardwareConcurrency: navigator.hardwareConcurrency || null,
+            deviceMemoryGb: navigator.deviceMemory || null,
+            readyState: document.readyState,
+            markers: profile.markers || {},
+            intervals: {
+              htmlToDomContentLoadedMs: profile.markers?.domContentLoaded ?? null,
+              domContentLoadedToLoadMs:
+                profile.markers?.load != null && profile.markers?.domContentLoaded != null
+                  ? Number((profile.markers.load - profile.markers.domContentLoaded).toFixed(2)) : null,
+              loadToOmegaReadyMs:
+                profile.markers?.omegaReady != null && profile.markers?.load != null
+                  ? Number((profile.markers.omegaReady - profile.markers.load).toFixed(2)) : null,
+              htmlToOmegaReadyMs: profile.markers?.omegaReady ?? null
+            },
+            navigation: navigation ? {
+              responseStart: Number(navigation.responseStart.toFixed(2)),
+              domInteractive: Number(navigation.domInteractive.toFixed(2)),
+              domContentLoadedEventEnd: Number(navigation.domContentLoadedEventEnd.toFixed(2)),
+              loadEventEnd: Number(navigation.loadEventEnd.toFixed(2)),
+              transferSize: Number(navigation.transferSize || 0)
+            } : null,
+            counts: {
+              scriptResources: scriptResources.length,
+              allResources: resources.length,
+              longTasks: (profile.longTasks || []).length,
+              longAnimationFrames: (profile.longAnimationFrames || []).length,
+              resourceErrors: (profile.resourceErrors || []).length,
+              runtimeErrors: (profile.runtimeErrors || []).length,
+              unhandledRejections: (profile.rejections || []).length
+            },
+            slowestScripts: slowest(scriptResources).slice(0, 25),
+            slowestResources: slowest(resources).slice(0, 25),
+            longestMainThreadTasks: slowest(profile.longTasks || []).slice(0, 25),
+            longestAnimationFrames: slowest(profile.longAnimationFrames || []).slice(0, 15),
+            resourceErrors: (profile.resourceErrors || []).slice(0, 100),
+            runtimeErrors: (profile.runtimeErrors || []).slice(0, 100),
+            unhandledRejections: (profile.rejections || []).slice(0, 100),
+            bootTimeline: (window.__OMEGA_DIAG__?.boot?.timeline || []).slice(-100),
+            bootErrors: (window.__OMEGA_DIAG__?.errors || []).slice(-100)
+          };
+        });
+      } catch (error) {
+        report.profileReadError = String(error?.message || error);
+      }
+      try {
+        await mkdir(ARTIFACT_DIR, { recursive: true });
+        await page.screenshot({
+          path: path.join(ARTIFACT_DIR, 'omega-browser-startup.png'),
+          fullPage: false,
+          timeout: 10000
+        });
+      } catch (error) {
+        report.screenshotError = String(error?.message || error);
+      }
+    }
+
+    await saveArtifact('omega-browser-startup-report.json', report);
+    console.log('[OMEGA_BROWSER_STARTUP_PROFILE]' + JSON.stringify(report));
+
+    assert.equal(navigationError, null,
+      'Chromium could not commit the local app HTML: ' + String(navigationError));
+    assert.equal(bootState, 'RUNNING',
+      'The game did not reach OMEGA_READY within ' + BOOT_TIMEOUT_MS +
+      'ms. Inspect omega-browser-startup-report.json for the last boot marker, slow assets and long tasks.');
+    assert.ok((report.profile?.counts?.scriptResources || 0) > 0,
+      'The browser did not load any local runtime scripts.');
+    assert.equal(report.profile?.bootErrors?.length || 0, 0,
+      'The application recorded a boot error. Inspect the startup report.');
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    await new Promise(resolve => host.server.close(resolve));
+  }
+});
