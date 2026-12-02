@@ -997,6 +997,7 @@
       this.turnParticipantSequence=0;
       this.lastTurnParticipantResults=[];
       this.activeTurnParticipant=null;
+      this.activeTurnFinalizer=null;
       // Bounded, process-local diagnostics do not enter the durable simulation snapshot.
       this.participantTimings=new Map();
       this.phaseTimings=new Map();
@@ -1144,6 +1145,7 @@
       for(const entry of rows){
         if(this.turnFinalizers.get(entry.id)!==entry)continue;
         const finalizerStartedAt=monotonicNow();
+        this.activeTurnFinalizer={id:entry.id,turn:context.turn,priority:entry.priority,startedAt:finalizerStartedAt};
         try{
           const value=await entry.handler.call(global,context);
           results.push({id:entry.id,turn:context.turn,status:'COMPLETED',result:value===undefined?null:clone(value)});
@@ -1159,6 +1161,8 @@
           session.failedFinalizer=entry.id;
           this.world.setSession(session);
           try{console.error('[OMEGA TURN FINALIZER]',failure);}catch(_){}
+        }finally{
+          this.activeTurnFinalizer=null;
         }
         const finalizerEndedAt=monotonicNow();
         this.recordFinalizerDuration(entry.id,finalizerEndedAt-finalizerStartedAt,
@@ -2050,6 +2054,11 @@
           id:this.activeTurnParticipant.id,turn:this.activeTurnParticipant.turn,
           priority:this.activeTurnParticipant.priority,
           elapsedMs:Number(Math.max(0,monotonicNow()-this.activeTurnParticipant.startedAt).toFixed(2))
+        }:null,
+        activeTurnFinalizer:this.activeTurnFinalizer?{
+          id:this.activeTurnFinalizer.id,turn:this.activeTurnFinalizer.turn,
+          priority:this.activeTurnFinalizer.priority,
+          elapsedMs:Number(Math.max(0,monotonicNow()-this.activeTurnFinalizer.startedAt).toFixed(2))
         }:null,
         lastError:this.lastError,
         lastLoadIntegrity:this.lastLoadIntegrity,

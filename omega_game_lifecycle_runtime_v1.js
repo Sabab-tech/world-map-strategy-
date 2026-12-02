@@ -285,7 +285,11 @@
     // accumulatorMs is accumulated real-time, not the in-game day duration.
     // The authoritative Simulation Clock commits one day per 15-second real-time interval.
     var realTimeStepMs = 15000;
-    var elapsed = Math.max(0, Math.min(realTimeStepMs, number(clock && clock.accumulatorMs) || 0));
+    // While a day is committing, frame() queues elapsed wall time separately.
+    // Include that queued time so the next-day bar does not appear frozen at 0-3%.
+    var queuedDelta = sim && sim.frameInProgress ? (number(sim.pendingRealDeltaMs) || 0) : 0;
+    var elapsed = Math.max(0, Math.min(realTimeStepMs,
+      (number(clock && clock.accumulatorMs) || 0) + queuedDelta));
     var percent = Math.floor((elapsed / realTimeStepMs) * 100);
     var status = String(sim && sim.status || 'READY').toUpperCase();
     var running = status === 'RUNNING' && !(clock && clock.paused);
@@ -293,21 +297,49 @@
     var workloadSnapshot = workloadApi && typeof workloadApi.diagnostics === 'function'
       ? workloadApi.diagnostics() : null;
     var activeSlice = workloadSnapshot && workloadSnapshot.activeSlice || null;
-    var activeWorkId = activeSlice ? String(activeSlice.id || activeSlice.label || 'DAILY').toUpperCase() : '';
-    var activeWorkSeconds = activeSlice ? Math.max(0, number(activeSlice.elapsedMs) || 0) / 1000 : 0;
+    var activeParticipant = sim && sim.activeTurnParticipant || null;
+    var activeFinalizer = sim && sim.activeTurnFinalizer || null;
+    var resourceStage = g.__OMEGA_RESOURCE_ECONOMY_ACTIVE_STAGE__ || null;
+    var now = g.performance && typeof g.performance.now === 'function' ? g.performance.now() : Date.now();
+    var activeWorkKind = '';
+    var activeWorkId = '';
+    var activeWorkSeconds = 0;
+    if (activeSlice) {
+      activeWorkKind = 'WORK';
+      activeWorkId = String(activeSlice.id || activeSlice.label || 'DAILY').toUpperCase();
+      activeWorkSeconds = Math.max(0, number(activeSlice.elapsedMs) || 0) / 1000;
+    } else if (resourceStage) {
+      activeWorkKind = 'WORK';
+      activeWorkId = String(resourceStage.label || 'RESOURCE ECONOMY').toUpperCase();
+      activeWorkSeconds = Math.max(0, now - (number(resourceStage.startedAt) || now)) / 1000;
+    } else if (activeParticipant) {
+      activeWorkKind = 'TURN';
+      activeWorkId = String(activeParticipant.id || 'PARTICIPANT').toUpperCase();
+      activeWorkSeconds = Math.max(0, now - (number(activeParticipant.startedAt) || now)) / 1000;
+    } else if (activeFinalizer) {
+      activeWorkKind = 'FINALIZER';
+      activeWorkId = String(activeFinalizer.id || 'SAVE').toUpperCase();
+      activeWorkSeconds = Math.max(0, now - (number(activeFinalizer.startedAt) || now)) / 1000;
+    } else if (sim && sim.stepInProgress) {
+      activeWorkKind = 'COMMIT';
+      activeWorkId = 'DAY';
+    }
     var bar = g.document.querySelector('[data-omega-clock-progress]');
     var fill = g.document.querySelector('[data-omega-clock-progress-fill]');
     var label = g.document.querySelector('[data-omega-clock-progress-label]');
     if (fill && fill.style) fill.style.width = percent + '%';
     if (bar && typeof bar.setAttribute === 'function') {
       bar.setAttribute('aria-valuenow', String(percent));
-      bar.setAttribute('aria-label', activeSlice
-        ? 'Daily workload ' + activeWorkId + ' active for ' + activeWorkSeconds.toFixed(1) + ' seconds; next day progress ' + percent + '%'
+      bar.setAttribute('aria-label', activeWorkKind
+        ? activeWorkKind + ' ' + activeWorkId + (activeWorkSeconds > 0
+          ? ' active for ' + activeWorkSeconds.toFixed(1) + ' seconds' : ' active') +
+          '; next day progress ' + percent + '%'
         : 'Progress toward next game day: ' + percent + '%');
     }
     if (label) {
-      var phase = status === 'ERROR' ? 'CLOCK ERROR' : activeSlice
-        ? 'WORK ' + activeWorkId + ' · ' + activeWorkSeconds.toFixed(1) + 's'
+      var phase = status === 'ERROR' ? 'CLOCK ERROR' : activeWorkKind
+        ? activeWorkKind + (activeWorkId ? ' ' + activeWorkId : '') +
+          (activeWorkSeconds > 0 ? ' · ' + activeWorkSeconds.toFixed(1) + 's' : '')
         : running ? 'NEXT DAY' : 'DAY PROGRESS';
       label.textContent = phase + ' · ' + percent + '%';
     }

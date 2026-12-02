@@ -375,6 +375,14 @@ test('index, finance, bank and offline shell use the daily lifecycle assets', ()
     'the diagnostics button must show the active daily workload scheduler');
   assert.match(lifecycle, /activeSlice/,
     'the visible clock progress label must show which daily workload is still running');
+  assert.match(lifecycle, /pendingRealDeltaMs/,
+    'queued elapsed time must remain visible while an asynchronous day commit is in progress');
+  assert.match(lifecycle, /activeTurnParticipant/,
+    'the clock HUD must identify the participant currently holding the day commit');
+  assert.match(lifecycle, /activeTurnFinalizer/,
+    'the clock HUD must identify a pending autosave or other turn finalizer');
+  assert.match(lifecycle, /__OMEGA_RESOURCE_ECONOMY_ACTIVE_STAGE__/,
+    'the clock HUD must expose the exact active resource-economy stage');
   assert.doesNotMatch(resourceEconomy, /pendingDays>365\b|RESOURCE_CATCH_UP_WINDOW_EXCEEDED|INDUSTRIAL_CATCH_UP_WINDOW_EXCEEDED/,
     'resource and industrial checkpoints must not reject long-running saves by calendar age');
   assert.doesNotMatch(resourceEconomy, /maxCatchUpPasses=4/,
@@ -908,6 +916,68 @@ test('manual time HUD buttons step days, run selected days, pause/resume and exp
 
   dispatchAction('pause');
   assert.equal(sim.status, 'PAUSED', 'Pause must stop further automatic turns');
+});
+
+test('clock HUD shows queued next-day time and the exact active participant or finalizer', async () => {
+  const { win, sim } = createRuntime();
+  const { lifecycle } = attachLifecycle(win, sim);
+
+  const progressAttributes = {};
+  const progressBar = { setAttribute(name, value) { progressAttributes[name] = String(value); } };
+  const progressFill = { style: {} };
+  const progressLabel = { textContent: '' };
+  const nativeQuerySelector = win.document.querySelector;
+  win.document.querySelector = (selector) => {
+    if (selector === '[data-omega-clock-progress]') return progressBar;
+    if (selector === '[data-omega-clock-progress-fill]') return progressFill;
+    if (selector === '[data-omega-clock-progress-label]') return progressLabel;
+    return nativeQuerySelector(selector);
+  };
+
+  let releaseParticipant, notifyParticipant;
+  const participantGate = new Promise(resolve => { releaseParticipant = resolve; });
+  const participantStarted = new Promise(resolve => { notifyParticipant = resolve; });
+  let releaseFinalizer, notifyFinalizer;
+  const finalizerGate = new Promise(resolve => { releaseFinalizer = resolve; });
+  const finalizerStarted = new Promise(resolve => { notifyFinalizer = resolve; });
+
+  sim.registerTurnParticipant('test.held-async-day-work', async () => {
+    notifyParticipant();
+    await participantGate;
+  });
+  sim.registerTurnFinalizer('test.held-turn-finalizer', async () => {
+    notifyFinalizer();
+    await finalizerGate;
+  });
+
+  const pendingTurn = sim.advance(1);
+  await participantStarted;
+  sim.frameInProgress = true;
+  sim.pendingRealDeltaMs = 450;
+  win.dispatchEvent(new win.CustomEvent('OMEGA_SIMULATION_CLOCK_TICK'));
+
+  assert.equal(progressFill.style.width, '3%',
+    'queued frame time must be included while the current day is committing');
+  assert.match(progressLabel.textContent, /TURN TEST\.HELD-ASYNC-DAY-WORK/,
+    'the HUD must identify the active turn participant instead of showing a misleading NEXT DAY label');
+  assert.match(progressAttributes['aria-label'], /next day progress 3%/);
+
+  releaseParticipant();
+  await finalizerStarted;
+  sim.pendingRealDeltaMs = 950;
+  win.dispatchEvent(new win.CustomEvent('OMEGA_SIMULATION_CLOCK_TICK'));
+
+  assert.equal(progressFill.style.width, '6%',
+    'queued time must continue accumulating while the finalizer is pending');
+  assert.match(progressLabel.textContent, /FINALIZER TEST\.HELD-TURN-FINALIZER/,
+    'the HUD must identify a blocked autosave or other turn finalizer');
+  assert.equal(sim.diagnostics().activeTurnFinalizer.id, 'test.held-turn-finalizer');
+
+  releaseFinalizer();
+  await pendingTurn;
+  sim.frameInProgress = false;
+  sim.pendingRealDeltaMs = 0;
+  assert.equal(sim.activeTurnFinalizer, null);
 });
 
 test('primary Play/Pause stays enabled during a manual batch and cancels after the current day', async () => {
