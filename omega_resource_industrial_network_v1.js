@@ -7306,11 +7306,20 @@ function api(){
 }
 g.Omega=g.Omega||{};g.Omega.ResourceIndustrialNetwork=api();g.OmegaResourceIndustrialNetwork=g.Omega.ResourceIndustrialNetwork;
 
+let resourceMinistryActivated=false;
 function boot(){
-  loadCatalog().then(()=>{emit('OMEGA_RESOURCE_INDUSTRIAL_NETWORK_READY','GLOBAL',{version:VERSION,catalogResourceRules:Object.keys(rules()).length,factoryRules:Object.keys(processRules()).length})}).catch(()=>{});
   if(typeof g.addEventListener==='function'){
+    g.addEventListener('OMEGA_RESOURCE_MINISTRY_ACTIVATED',()=>{
+      if(resourceMinistryActivated)return;
+      resourceMinistryActivated=true;
+      loadCatalog().then(()=>emit('OMEGA_RESOURCE_INDUSTRIAL_NETWORK_READY','GLOBAL',{
+        version:VERSION,catalogResourceRules:Object.keys(rules()).length,factoryRules:Object.keys(processRules()).length
+      })).catch(()=>{});
+      const cid=playerSimulationCountryId();
+      if(cid)void loadSiteLogisticsRoutes(cid);
+    });
     g.addEventListener('OMEGA_SIMULATION_TURN_COMMITTED',()=>{
-      // Resource Economy owns the global turn order. This engine is its logistics/factory stage.
+      if(!resourceMinistryActivated)return;
       if(g.Omega?.ResourceEconomy?.runTurn)return;
       const countryId=playerSimulationCountryId();
       if(!countryId)return;
@@ -7325,8 +7334,12 @@ function boot(){
     g.addEventListener('OMEGA_RESOURCE_DOMESTIC_SALE_SETTLED',onDomesticSaleSettled);
     g.addEventListener('OMEGA_RESOURCE_FISCAL_RECEIPT_POSTED',onExtractionFiscalPosted);
     g.addEventListener('OMEGA_RESOURCE_TRADE_RECONCILED',onTreasurySettlement);
-    g.addEventListener('OMEGA_READY',()=>{loadCatalog();const cid=playerSimulationCountryId();if(cid)void loadSiteLogisticsRoutes(cid);});
-    g.addEventListener('OMEGA_GAME_SESSION_STARTED',()=>{loadCatalog();const cid=playerSimulationCountryId();if(cid)void loadSiteLogisticsRoutes(cid);});
+    g.addEventListener('OMEGA_GAME_SESSION_STARTED',()=>{
+      if(!resourceMinistryActivated)return;
+      loadCatalog();
+      const cid=playerSimulationCountryId();
+      if(cid)void loadSiteLogisticsRoutes(cid);
+    });
   }
 }
 boot();
