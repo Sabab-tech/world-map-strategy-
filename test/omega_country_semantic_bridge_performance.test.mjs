@@ -72,7 +72,7 @@ test('country identity lookup keeps all 197 countries and avoids repeated alias-
   vm.runInNewContext(readText('opponent_country_rules.js'), sandbox, {
     filename: 'opponent_country_rules.js'
   });
-  await sandbox.Omega.OpponentCountryRules.loadDataset('resources', { copy: false });
+  await sandbox.Omega.OpponentCountryRules.instance.gw.load('resources', { copy: false });
   assert.equal(fetchCounts.get('resources.json'), 1,
     'the opponent country gateway must reuse the shared resource object without another fetch');
   assert.equal(fetchCounts.get('countries.json'), 1,
