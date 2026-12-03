@@ -47,13 +47,19 @@ test('startup schedules one core initialization during idle time and supplementa
   assert.match(scheduler, /initialize\(\{coreOnly:true\}\)/);
 });
 
-test('site binding uses core data while production and turn extraction retain full readiness checks', () => {
+test('automatic daily extraction uses core readiness and leaves supplemental enrichment off the turn path', () => {
   const startProduction = section('async function startCountryProduction', 'function extractAll()');
-  assert.match(startProduction, /const initialized=await initialize\(\)/);
+  assert.match(startProduction, /initialize\(\{coreOnly:options\.coreOnly===true\}\)/);
   const turnExtraction = section('function extractAll()', 'function onReady()');
-  assert.match(turnExtraction, /const initialized=await initialize\(\)/);
+  assert.match(turnExtraction, /const initialized=await initialize\(\)/,
+    'manual extract-all retains its full readiness contract');
   const bindingBootstrap = section('function onSiteBindingReady()', 'function diagnostics()');
   assert.match(bindingBootstrap, /initialize\(\{coreOnly:true\}\)/);
+  const economy = read('omega_resource_economy_runtime_v2.js');
+  const dailyExtraction = economy.slice(economy.indexOf('async function runCheckpointedResourceExtraction'),
+    economy.indexOf('function seedDailyWorkloadCheckpointBaselines'));
+  assert.match(dailyExtraction, /endowment\.initialize\(\{coreOnly:true\}\)/);
+  assert.match(dailyExtraction, /skipHydrationIfReady:true,coreOnly:true/);
 });
 
 test('large legacy expansion downloads have bounded concurrency and preserve all six pack checks', () => {
