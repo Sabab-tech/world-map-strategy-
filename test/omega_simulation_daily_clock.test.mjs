@@ -707,6 +707,44 @@ test('a recent boot checkpoint avoids a full save at the first day boundary but 
   const saved = JSON.parse(storage.get('omega.game.save.default'));
   assert.equal(saved.clock.turn, 1);
 });
+test('periodic autosave does not hold a completed day while storage is pending', async () => {
+  let controlledNow = Date.now();
+  class ControlledDate extends Date { static now() { return controlledNow; } }
+  const { win, sim } = createRuntime();
+  const { lifecycle } = attachLifecycle(win, sim, new Map(), ControlledDate);
+  await lifecycle.restore();
+
+  let releaseSave;
+  let saveStarted = false;
+  let saveOptions = null;
+  const delayedSave = new Promise(resolve => {
+    releaseSave = () => resolve({ ok:true, turn:sim.clock.turn, storage:'TEST_STORAGE' });
+  });
+  sim.saveSlot = (_slot, options) => {
+    saveStarted = true;
+    saveOptions = options;
+    return delayedSave;
+  };
+
+  controlledNow += 61000;
+  assert.equal(lifecycle.startAllBackgroundRuns(), true);
+  const frame = sim.frame(STEP_MS);
+  const outcome = await Promise.race([
+    frame.then(() => 'COMPLETED'),
+    new Promise(resolve => setTimeout(() => resolve('BLOCKED_BY_SAVE'), 100))
+  ]);
+
+  // Always release fake storage so a failing assertion cannot strand the test.
+  releaseSave();
+  await frame;
+  assert.equal(outcome, 'COMPLETED',
+    'routine periodic persistence must not be awaited by the day finalizer');
+  assert.equal(sim.clock.turn, 1);
+  assert.equal(saveStarted, true);
+  assert.equal(saveOptions.detachedSnapshot, true,
+    'periodic lifecycle saves must request an immutable detached snapshot');
+});
+
 test('lifecycle autosaves only after async sector work and catches pagehide without Back navigation', async () => {
   let controlledNow = Date.now();
   class ControlledDate extends Date { static now() { return controlledNow; } }
