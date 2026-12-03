@@ -1655,10 +1655,10 @@
       return this.diagnostics();
     }
 
-    ensureSessionPlayerCountry(){
+    ensureSessionPlayerCountry(fallbackCountryId){
       const session=this.world.state.simulation?.session||{};
       const existingCountry=String(session.playerCountryId||'').trim().toUpperCase();
-      const resolvedCountry=existingCountry||String(this.getPlayerCountryId()||'').trim().toUpperCase();
+      const resolvedCountry=existingCountry||String(fallbackCountryId||this.getPlayerCountryId()||'').trim().toUpperCase();
       if(!resolvedCountry)throw new Error('PLAYER_COUNTRY_REQUIRED');
       if(existingCountry!==resolvedCountry){
         // Older saves may keep the selected country on the world root while the
