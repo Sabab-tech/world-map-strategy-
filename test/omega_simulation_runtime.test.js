@@ -668,7 +668,7 @@ test('turn autosave uses the canonical IndexedDB slot and retains legacy recover
     'the streaming serializer must emit canonical JSON in bounded chunks');
   assert.match(runtime,/hash=updateChecksumHash\(hash,chunk\)/,
     'the persisted checksum must be calculated from the exact chunks written');
-  assert.match(runtime,/if\(this\.saveStepBarriers\.size\)\{\s*await Promise\.all\(Array\.from\(this\.saveStepBarriers\)\);/,
+  assert.match(runtime,/while\(this\.saveStepBarriers\.size\)\{\s*await Promise\.all\(Array\.from\(this\.saveStepBarriers\)\);/,
     'the next game turn must wait only until an in-flight snapshot is safely captured');
   assert.match(runtime,/detachedSnapshot\)\{[\s\S]*?createSaveSnapshot\(this,\{includeDiagnostics:false\},false\)[\s\S]*?releaseStepSnapshotBarrier\(\)/,
     'periodic saves must detach an immutable snapshot before allowing the next day');
