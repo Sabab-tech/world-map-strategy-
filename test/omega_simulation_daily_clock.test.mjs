@@ -756,9 +756,11 @@ test('a Day 1 background save never snapshots a partially-running Day 2', async 
   let notifyDayOneSaveStarted;
   const dayOneSaveStarted = new Promise(resolve => { notifyDayOneSaveStarted = resolve; });
   let saveCalls = 0;
+  const savedTurns = [];
   sim.saveSlot = () => {
     saveCalls += 1;
     const savedTurn = sim.clock.turn;
+    savedTurns.push(savedTurn);
     if (saveCalls === 1) {
       notifyDayOneSaveStarted();
       return new Promise(resolve => {
@@ -792,11 +794,19 @@ test('a Day 1 background save never snapshots a partially-running Day 2', async 
 
   assert.equal(saveCalls, 1,
     'completing Day 1 persistence during Day 2 must not launch a snapshot from partial Day 2 state');
+  assert.deepEqual(savedTurns, [1],
+    'the only snapshot so far must still be the completed Day 1 checkpoint');
+
+  // Request an explicit exit flush while Day 2 is held. The lifecycle must defer
+  // it until the current day has committed, then persist Day 2 as a complete turn.
+  win.dispatchEvent(new win.CustomEvent('pagehide'));
   releaseDayTwo();
   await dayTwo;
   assert.equal(sim.clock.turn, 2);
-  assert.equal(saveCalls, 1,
-    'the completed Day 2 remains coalesced for the next scheduled checkpoint instead of duplicating Day 1 save');
+  assert.equal(saveCalls, 2,
+    'the explicit flush should produce one additional save only after Day 2 commits');
+  assert.deepEqual(savedTurns, [1, 2],
+    'no saved snapshot may contain the partially-running Day 2 state');
 });
 
 test('lifecycle autosaves only after async sector work and catches pagehide without Back navigation', async () => {
