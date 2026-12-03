@@ -1091,6 +1091,9 @@
       this.status='READY';
       this.stepInProgress=false;
       this.saveBarrier=null;
+      // Step gating is separate from write ordering: detached checkpoints only
+      // hold the clock until their immutable snapshot has been captured.
+      this.saveStepBarriers=new Set();
       // Save supersession is slot-scoped: a write to `default` must never
       // invalidate an independent named-slot checkpoint (or vice versa).
       this.saveSlotSequences=new Map();
@@ -1798,10 +1801,11 @@
     }
 
     async step(){
-      // A durable streaming save reads the authoritative root over multiple
-      // chunks. Hold the next turn until the save has reached IndexedDB.
-      if(this.saveBarrier){
-        await this.saveBarrier;
+      // Non-detached saves keep the next turn behind their full write. Periodic
+      // lifecycle checkpoints release the clock as soon as their immutable clone
+      // has been captured, not when compression or IndexedDB eventually finishes.
+      while(this.saveStepBarriers.size){
+        await Promise.all(Array.from(this.saveStepBarriers));
         // A frame may have queued this step before the app was backgrounded.
         // Recheck after the wait so a visibility/pagehide pause cannot be
         // undone by a step that resumes after its save barrier releases.
@@ -2039,21 +2043,43 @@
       let releaseSave;
       const currentSave=new Promise(resolve=>{releaseSave=resolve;});
       this.saveBarrier=currentSave;
+      let releaseStepSnapshot;
+      const stepSnapshotBarrier=new Promise(resolve=>{releaseStepSnapshot=resolve;});
+      this.saveStepBarriers.add(stepSnapshotBarrier);
+      let stepSnapshotReleased=false;
+      const releaseStepSnapshotBarrier=()=>{
+        if(stepSnapshotReleased)return;
+        stepSnapshotReleased=true;
+        releaseStepSnapshot();
+        this.saveStepBarriers.delete(stepSnapshotBarrier);
+      };
       let released=false;
       const releaseCurrentSave=()=>{
         if(released)return;
         released=true;
         releaseSave();
+        releaseStepSnapshotBarrier();
         if(this.saveBarrier===currentSave)this.saveBarrier=null;
       };
       try{
-        // Exit flushes must not be queued behind an earlier compression promise.
+        const detachedSnapshot=options.detachedSnapshot===true;
+        let snapshot=null,snapshotMs=0;
+        // Capture a committed-turn snapshot synchronously before waiting on
+        // previous disk writes. Later turns cannot mutate this detached clone.
+        if(detachedSnapshot){
+          const snapshotStartedAt=monotonicNow();
+          snapshot=createSaveSnapshot(this,{includeDiagnostics:false},false);
+          snapshotMs=Math.max(0,monotonicNow()-snapshotStartedAt);
+          releaseStepSnapshotBarrier();
+        }
+        // Preserve canonical write ordering. Non-detached requests intentionally
+        // keep the old full barrier and snapshot after previous writes complete.
         if(previousSave&&options.synchronousLocalStorage!==true)await previousSave;
-        // Volatile diagnostics are omitted. Canonical JSON and its checksum
-        // are emitted together as a stream, avoiding a full-size JSON duplicate.
-        const snapshotStartedAt=monotonicNow();
-        const snapshot=createSaveSnapshot(this,{includeDiagnostics:false},true);
-        const snapshotMs=Math.max(0,monotonicNow()-snapshotStartedAt);
+        if(!detachedSnapshot){
+          const snapshotStartedAt=monotonicNow();
+          snapshot=createSaveSnapshot(this,{includeDiagnostics:false},true);
+          snapshotMs=Math.max(0,monotonicNow()-snapshotStartedAt);
+        }
       // Keep the checksum over the canonical plain JSON snapshot, but store a
       // gzip envelope when the browser supports both compression directions.
       // Large 197-country saves can exceed localStorage/IndexedDB quotas.

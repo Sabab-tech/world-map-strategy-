@@ -707,6 +707,74 @@ test('a recent boot checkpoint avoids a full save at the first day boundary but 
   const saved = JSON.parse(storage.get('omega.game.save.default'));
   assert.equal(saved.clock.turn, 1);
 });
+test('periodic save persistence does not hold the Day 1 to Day 2 clock transition', async () => {
+  let controlledNow = Date.now();
+  class ControlledDate extends Date { static now() { return controlledNow; } }
+  const { win, sim, storage } = createRuntime();
+  const { lifecycle } = attachLifecycle(win, sim, new Map(), ControlledDate);
+  await lifecycle.restore();
+  controlledNow += 61000;
+
+  let releasePersistence;
+  let detachedSaveStarted = false;
+  let releaseDelayedSave;
+  const persistenceGate = new Promise(resolve => { releasePersistence = resolve; });
+  const delayedPersistence = new Promise(resolve => { releaseDelayedSave = resolve; });
+  const originalSaveSlot = sim.saveSlot.bind(sim);
+  let defaultLoadCallsAfterBoot = 0;
+  const originalLoadSlot = sim.loadSlot.bind(sim);
+  sim.loadSlot = async (...args) => {
+    if (String(args[0] || 'default') === 'default') defaultLoadCallsAfterBoot += 1;
+    return originalLoadSlot(...args);
+  };
+  sim.saveSlot = async (slot, options = {}) => {
+    const result = await originalSaveSlot(slot, options);
+    if (String(slot || 'default') === 'default' && options.detachedSnapshot === true) {
+      detachedSaveStarted = true;
+      await persistenceGate;
+      releaseDelayedSave();
+    }
+    return result;
+  };
+
+  assert.equal(lifecycle.startAllBackgroundRuns(), true);
+  const dayOne = await sim.frame(STEP_MS);
+  assert.equal(dayOne.steps, 1);
+  assert.equal(sim.clock.turn, 1);
+  assert.equal(detachedSaveStarted, true,
+    'the completed first day must start a detached periodic checkpoint');
+  const storedDayOne = JSON.parse(storage.get('omega.game.save.default'));
+  assert.equal(storedDayOne.clock.turn, 1,
+    'the detached checkpoint must contain the immutable Day 1 snapshot');
+
+  // Leave the storage promise unresolved. Day 2 must commit without reloading the
+  // slot or waiting for Day 1 compression/persistence to report completion.
+  const dayTwo = await sim.frame(STEP_MS);
+  assert.equal(dayTwo.steps, 1);
+  assert.equal(sim.clock.turn, 2);
+  assert.equal(defaultLoadCallsAfterBoot, 0,
+    'continuous day transitions must not reload the save slot');
+  assert.equal(JSON.parse(storage.get('omega.game.save.default')).clock.turn, 1,
+    'the delayed Day 1 save must not be mutated by Day 2');
+
+  releasePersistence();
+  await delayedPersistence;
+  win.dispatchEvent(new win.CustomEvent('pagehide'));
+  let flushedDiagnostics = lifecycle.getDiagnostics();
+  for (let attempt = 0; attempt < 100 &&
+      (flushedDiagnostics.savePending || flushedDiagnostics.savedTurn < 2); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    flushedDiagnostics = lifecycle.getDiagnostics();
+  }
+  assert.equal(flushedDiagnostics.savedTurn, 2,
+    'the explicit exit flush must finish at the latest completed day');
+  assert.equal(flushedDiagnostics.savePending, false,
+    'the explicit exit flush must confirm durable completion');
+  const flushed = JSON.parse(storage.get('omega.game.save.default'));
+  assert.equal(flushed.clock.turn, 2,
+    'an explicit page-exit flush must still persist the latest completed day');
+});
+
 test('lifecycle autosaves only after async sector work and catches pagehide without Back navigation', async () => {
   let controlledNow = Date.now();
   class ControlledDate extends Date { static now() { return controlledNow; } }

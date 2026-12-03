@@ -166,6 +166,12 @@ const frac=s=>h32(s)/4294967296;
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,Number(v)||0));
 
 let catalog=null, catalogPromise=null;
+const factoryInputPerformance={
+  requisitionPasses:0,shipmentRowsIndexed:0,requestRowsIndexed:0,
+  availabilityIndexesBuilt:0,batchRowsIndexed:0,siteFlowRowsIndexed:0,
+  availabilityLookups:0,availabilityCacheHits:0,availabilityCacheMisses:0
+};
+function performanceDiagnostics(){return{...factoryInputPerformance};}
 let masterSiteCache=null,masterSiteCacheSources=null,masterSiteIndex=new Map();
 let siteLogisticsManifest=null,siteLogisticsManifestPromise=null;
 let siteLogisticsActiveCountry=null,siteLogisticsRouteMap=new Map(),siteLogisticsCountryLoadPromise=null;
@@ -4971,7 +4977,10 @@ function batchBelongsToBoundFactorySite(rs,batch,sourceSiteId,flowSiteByBatchId,
 }
 function createFactoryInputAvailabilityIndex(countryId){
   const rs=resourceState(countryId),batchesByResource=new Map(),flowSiteByBatchId=new Map();
-  for(const batch of Array.isArray(rs.batches)?rs.batches:[]){
+  const batchRows=Array.isArray(rs.batches)?rs.batches:[];
+  factoryInputPerformance.availabilityIndexesBuilt++;
+  factoryInputPerformance.batchRowsIndexed+=batchRows.length;
+  for(const batch of batchRows){
     const resourceId=tok(batch?.resourceId||batch?.materialIdentity);
     if(!resourceId)continue;
     let rows=batchesByResource.get(resourceId);
@@ -4982,6 +4991,7 @@ function createFactoryInputAvailabilityIndex(countryId){
   for(const rows of batchesByResource.values())
     rows.sort((a,b)=>(num(a?.createdTurn)||0)-(num(b?.createdTurn)||0));
   const siteRows=Array.isArray(rs.industrialNetwork?.siteFlowLedger)?rs.industrialNetwork.siteFlowLedger:[];
+  factoryInputPerformance.siteFlowRowsIndexed+=siteRows.length;
   for(const row of siteRows){
     if(row?.batchId&&row?.siteId)flowSiteByBatchId.set(String(row.batchId),String(row.siteId));
   }
@@ -5027,11 +5037,16 @@ function allocateFactoryInputProportionally(rows,availableQuantity){
 function factoryInputWarehouseAvailability(countryId,resourceId,recipe,asset=null,availabilityIndex=null){
   const cid=canonicalCountry(countryId),rid=tok(resourceId),rs=availabilityIndex?.resourceState||resourceState(cid);
   if(!rid)return 0;
+  factoryInputPerformance.availabilityLookups++;
   const targetUnit=recipe?.inputUnit||asset?.inputUnit||
     cat()?.factoryCatalogPolicy?.unitNormalization?.targetUnit||'';
   const boundSiteId=String(asset?.sourceSiteId||asset?.siteId||'').trim();
   const cacheKey=JSON.stringify([rid,boundSiteId,targetUnit]);
-  if(availabilityIndex?.availabilityCache?.has(cacheKey))return availabilityIndex.availabilityCache.get(cacheKey);
+  if(availabilityIndex?.availabilityCache?.has(cacheKey)){
+    factoryInputPerformance.availabilityCacheHits++;
+    return availabilityIndex.availabilityCache.get(cacheKey);
+  }
+  factoryInputPerformance.availabilityCacheMisses++;
   const inventoryKey=quantityObjectKey(rs.inventory||{},rid);
   let countryRemaining=inventoryKey===null?0:Math.max(0,num(rs.inventory[inventoryKey])||0);
   if(countryRemaining<=1e-9){
@@ -5084,11 +5099,15 @@ function factoryInputWarehouseAvailability(countryId,resourceId,recipe,asset=nul
 
 function planFactoryInputRequests(countryId,plans){
   const cid=canonicalCountry(countryId),network=netState(cid),groups=new Map();
+  factoryInputPerformance.requisitionPasses++;
   network.factoryInputRequests=Array.isArray(network.factoryInputRequests)?network.factoryInputRequests:[];
+  factoryInputPerformance.requestRowsIndexed+=network.factoryInputRequests.length;
   // Index in-transit factory inputs once for this requisition pass. Filtering the
   // full shipment history separately for every factory/resource pair scales badly.
   const inboundByFactoryResource=new Map();
-  for(const shipment of Array.isArray(network.shipments)?network.shipments:[]){
+  const shipmentRows=Array.isArray(network.shipments)?network.shipments:[];
+  factoryInputPerformance.shipmentRowsIndexed+=shipmentRows.length;
+  for(const shipment of shipmentRows){
     if(String(shipment?.shipmentType||'')!=='FACTORY_INPUT'||
        !['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(shipment?.status||'')))continue;
     const factoryId=String(shipment?.factoryId||''),resourceId=tok(shipment?.resourceId);
@@ -7351,7 +7370,7 @@ function evaluateTransportCoverage(countryId){
   };
 }
 function api(){
-  return Object.freeze({VERSION,loadCatalog,runCountryTurn,reconcileProductionPeriod,markProductionPeriodRecovery,loadSiteLogisticsRoutes,getTransportFleet,setTransportFleet,previewSiteTransport,planExtraction,planShipment,dispatchShipment,dispatchFactoryInputShipment,advanceShipments,quoteMineProject,startMineProject,startFactoryProject,startInfrastructureProject,startPadmaCorridorProject,advanceProjects,startTechnologyProject,executeFactoryCycle,executeSitePipeline,diagnostics,gameplayPipelineDiagnostics,factoryCatalogDiagnostics,factoryProductionRequirements,registerStartingFactoryAssets,factoryProductionStatus,decommissionFactory,decommissionMine,setMineOperatingStatus,quoteMineDemolition,destroyMineAssets,startFactoryProductionCycle,transferFactoryInputsFromWarehouse,processPendingFactoryInputs,allocateFactoryInputProportionally,factoryUtilityDiagnostics,factoryConstructionMaterialQuote,reconcileFactoryEmployment,normalizeInfrastructure,candidateFactories,recipeFor,resourceMethod,buildRoute,getTerminalBuyerRoutes,getByProductLifecycle,processByProductLifecycle,reserveBatchesForCommitment,releaseBatchReservation,evaluateTransportCoverage});
+  return Object.freeze({VERSION,loadCatalog,runCountryTurn,reconcileProductionPeriod,markProductionPeriodRecovery,performanceDiagnostics,loadSiteLogisticsRoutes,getTransportFleet,setTransportFleet,previewSiteTransport,planExtraction,planShipment,dispatchShipment,dispatchFactoryInputShipment,advanceShipments,quoteMineProject,startMineProject,startFactoryProject,startInfrastructureProject,startPadmaCorridorProject,advanceProjects,startTechnologyProject,executeFactoryCycle,executeSitePipeline,diagnostics,gameplayPipelineDiagnostics,factoryCatalogDiagnostics,factoryProductionRequirements,registerStartingFactoryAssets,factoryProductionStatus,decommissionFactory,decommissionMine,setMineOperatingStatus,quoteMineDemolition,destroyMineAssets,startFactoryProductionCycle,transferFactoryInputsFromWarehouse,processPendingFactoryInputs,allocateFactoryInputProportionally,factoryUtilityDiagnostics,factoryConstructionMaterialQuote,reconcileFactoryEmployment,normalizeInfrastructure,candidateFactories,recipeFor,resourceMethod,buildRoute,getTerminalBuyerRoutes,getByProductLifecycle,processByProductLifecycle,reserveBatchesForCommitment,releaseBatchReservation,evaluateTransportCoverage});
 }
 g.Omega=g.Omega||{};g.Omega.ResourceIndustrialNetwork=api();g.OmegaResourceIndustrialNetwork=g.Omega.ResourceIndustrialNetwork;
 

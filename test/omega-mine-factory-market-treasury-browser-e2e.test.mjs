@@ -975,6 +975,10 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
       const originBatchId = setup.originBatchId;
       const resource = g.Game.state.resource[seller];
       const simulation = g.Omega.Simulation;
+      const endowment = g.OmegaResourceEndowmentRuntime || g.Omega?.ResourceEndowmentRuntime;
+      const industrial = g.Omega?.ResourceIndustrialNetwork || g.OmegaResourceIndustrialNetwork;
+      if (!endowment?.scanDiagnostics || !industrial?.performanceDiagnostics)
+        fail('PERFORMANCE_DIAGNOSTICS_API_UNAVAILABLE');
       // Phase timers expose the slow player-country subsystem without changing
       // production logic or removing the Resource Economy turn runner.
       g.__OMEGA_RESOURCE_ECONOMY_PERF__ = true;
@@ -1245,6 +1249,23 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           listenerRows: legacyListenerRows.filter(row => /omega_global_market_system\.js/i.test(String(row.registrationScript || ''))),
           participantIds: [...participantHandlers.keys()].map(entry => entry.id)
         });
+      const transitionAccounting = { saveCalls: 0, loadCalls: 0, lastSaveResult: null };
+      const originalSimulationSaveSlot = simulation.saveSlot.bind(simulation);
+      const originalSimulationLoadSlot = simulation.loadSlot.bind(simulation);
+      simulation.saveSlot = async function (slot, options) {
+        transitionAccounting.saveCalls++;
+        const result = await originalSimulationSaveSlot(slot, options);
+        transitionAccounting.lastSaveResult = result ? {
+          turn: result.turn ?? null, snapshotMs: result.snapshotMs ?? null,
+          serializationMs: result.serializationMs ?? null, compressionMs: result.compressionMs ?? null,
+          persistenceMs: result.persistenceMs ?? null, serializationYields: result.serializationYields ?? null
+        } : null;
+        return result;
+      };
+      simulation.loadSlot = async function (...args) {
+        transitionAccounting.loadCalls++;
+        return originalSimulationLoadSlot(...args);
+      };
       mark('FACTORY_PRODUCTION_WAIT_BEGIN', {
         seller, originBatchId, participantIds: [...participantHandlers.keys()].map(entry => entry.id),
         deferredGlobalMarketParticipantIds: [...globalMarketParticipantIds],
@@ -1252,7 +1273,13 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
       });
       try {
       for (let offset = 1; offset <= 64; offset++) {
-        mark('SIMULATION_TURN_START', { offset, turn: Number(g.Game.state.simulation?.turn || 0) + 1 });
+        const transitionStartedAt = g.performance.now();
+        const turnBefore = Number(g.Game.state.simulation?.turn ?? simulation.clock?.turn ?? 0);
+        const saveCallsBefore = transitionAccounting.saveCalls;
+        const loadCallsBefore = transitionAccounting.loadCalls;
+        const resourceScansBefore = endowment.scanDiagnostics?.() || null;
+        const industrialWorkBefore = industrial.performanceDiagnostics?.() || null;
+        mark('SIMULATION_TURN_START', { offset, turn: turnBefore + 1 });
         const turnResult = await Promise.race([
           g.__omegaMineMarketTreasuryAdvanceTurns(1),
           new Promise((resolve, reject) => g.setTimeout(() => reject(new Error(
@@ -1260,8 +1287,24 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
             ':PARTICIPANTS=' + JSON.stringify([...participantHandlers.keys()].map(entry => entry.id))
           )), 150000))
         ]);
-        mark('SIMULATION_TURN_COMPLETE', { offset, turn: Number(g.Game.state.simulation?.turn || simulation.turn || offset), status: turnResult?.status || null });
+        const transitionMs = Number((g.performance.now() - transitionStartedAt).toFixed(2));
+        mark('SIMULATION_TURN_COMPLETE', { offset, turn: Number(g.Game.state.simulation?.turn || simulation.turn || offset), status: turnResult?.status || null, transitionMs });
         const turn = Number(g.Game.state.simulation?.turn ?? simulation.turn ?? offset);
+        const resourceScansAfter = endowment.scanDiagnostics?.() || null;
+        const industrialWorkAfter = industrial.performanceDiagnostics?.() || null;
+        const resourceScanDelta = resourceScansBefore && resourceScansAfter ? {
+          countryIndexBuilds: resourceScansAfter.resourceWorkCountryIndex.buildCount - resourceScansBefore.resourceWorkCountryIndex.buildCount,
+          siteReferenceIndexBuilds: resourceScansAfter.siteReferenceRowIndex.buildCount - resourceScansBefore.siteReferenceRowIndex.buildCount,
+          occurrenceIndexBuilds: resourceScansAfter.countryRowCaches.occurrenceRows.buildCount - resourceScansBefore.countryRowCaches.occurrenceRows.buildCount,
+          siteExecutionIndexBuilds: resourceScansAfter.countryRowCaches.siteExecutionRows.buildCount - resourceScansBefore.countryRowCaches.siteExecutionRows.buildCount,
+          canonicalCatalogIndexBuilds: resourceScansAfter.siteReferenceSourceIndex.canonicalCatalogBuildCount - resourceScansBefore.siteReferenceSourceIndex.canonicalCatalogBuildCount,
+          knowledgeReferenceIndexBuilds: resourceScansAfter.siteReferenceSourceIndex.knowledgeReferenceBuildCount - resourceScansBefore.siteReferenceSourceIndex.knowledgeReferenceBuildCount
+        } : null;
+        const industrialWorkDelta = industrialWorkBefore && industrialWorkAfter ? Object.fromEntries(
+          Object.keys(industrialWorkAfter).map(key => [key, Number(industrialWorkAfter[key] || 0) - Number(industrialWorkBefore[key] || 0)])
+        ) : null;
+        const saveCallsDuringTransition = transitionAccounting.saveCalls - saveCallsBefore;
+        const loadCallsDuringTransition = transitionAccounting.loadCalls - loadCallsBefore;
         const map = batchMap();
         const candidates = (resource.batches || []).filter(row =>
           finishedStages.has(String(row?.stage || '').toUpperCase()) &&
@@ -1349,6 +1392,15 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
         } : null;
         const snapshot = {
           turn, simulationStatus: turnResult?.status || null,
+          performance: {
+            transitionMs, saveCallsDuringTransition, loadCallsDuringTransition,
+            saveMetrics: transitionAccounting.lastSaveResult,
+            resourceScanDelta, industrialWorkDelta,
+            resourceEconomyParticipant: (g.__omegaMineMarketTreasuryParticipantTrace || [])
+              .filter(row => row.turn === turn && row.id === 'omega.resource-economy.player-country')
+              .map(row => ({ status: row.status, durationMs: row.durationMs ?? null })),
+            simulationTurnTotalMs: simulation.lastTurnPerformance?.totalDurationMs ?? null
+          },
           flowStatus: flow?.status || null,
           flowStages: (flow?.stages || []).map(row => String(row.stage) + ':' + String(row.status)),
           shipmentStages: relatedShipments.map(row => String(row.shipmentType) + ':' + String(row.status)),
@@ -1370,6 +1422,30 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           receiptId: receipt?.receiptId || null, finishedBatchId: chosen?.batchId || null,
           factoryDiagnostics
         };
+        if (offset === 2) {
+          const staticIndexRebuilds = resourceScanDelta && Object.entries(resourceScanDelta)
+            .filter(([, value]) => value > 0);
+          if (turn !== turnBefore + 1)
+            fail('DAY_1_TO_DAY_2_TURN_DID_NOT_ADVANCE_EXACTLY_ONCE', { turnBefore, turn, transitionMs });
+          if (transitionMs >= 10000)
+            fail('DAY_1_TO_DAY_2_TRANSITION_EXCEEDED_10_SECONDS', { transitionMs, resourceScanDelta, industrialWorkDelta,
+              participantTrace: (g.__omegaMineMarketTreasuryParticipantTrace || []).filter(row => row.turn === turn) });
+          if (loadCallsDuringTransition !== 0)
+            fail('DAY_1_TO_DAY_2_RELOADED_SAVE_SLOT', { loadCallsDuringTransition, transitionMs });
+          if (saveCallsDuringTransition !== 0)
+            fail('DAY_1_TO_DAY_2_STARTED_DUPLICATE_FULL_SAVE', { saveCallsDuringTransition, transitionMs });
+          if (staticIndexRebuilds?.length)
+            fail('DAY_1_TO_DAY_2_REBUILT_STATIC_RESOURCE_SITE_INDEXES', { staticIndexRebuilds, resourceScanDelta });
+          if (industrialWorkDelta && industrialWorkDelta.availabilityIndexesBuilt !== industrialWorkDelta.requisitionPasses)
+            fail('FACTORY_REQUISITION_INDEX_NOT_BUILT_ONCE_PER_PASS', { industrialWorkDelta });
+          if (industrialWorkDelta && industrialWorkDelta.availabilityLookups !==
+              industrialWorkDelta.availabilityCacheHits + industrialWorkDelta.availabilityCacheMisses)
+            fail('FACTORY_WAREHOUSE_AVAILABILITY_CACHE_METRICS_MISMATCH', { industrialWorkDelta });
+          const economyParticipant = (g.__omegaMineMarketTreasuryParticipantTrace || [])
+            .find(row => row.turn === turn && row.id === 'omega.resource-economy.player-country');
+          if (!economyParticipant || economyParticipant.status !== 'COMPLETED')
+            fail('DAY_1_TO_DAY_2_RESOURCE_ECONOMY_PARTICIPANT_NOT_MEASURED', { economyParticipant, transitionMs });
+        }
         snapshots.push(snapshot);
         g.__omegaMineMarketTreasuryTurnSnapshots = snapshots.slice(-24);
         mark('PIPELINE_TURN_SNAPSHOT', {
