@@ -31,7 +31,7 @@ const sharedJsonState=g.__OMEGA_SHARED_JSON_ASSET_STATE__||(g.__OMEGA_SHARED_JSO
 sharedJsonState.inflight=sharedJsonState.inflight||new Map();
 sharedJsonState.values=sharedJsonState.values||new Map();
 sharedJsonState.epochs=sharedJsonState.epochs||new Map();
-function sharedJsonKey(path){try{return new URL(String(path),g.location?.href||'https://omega.local/').href;}catch(_){return String(path).replace(/^\.\//,'');}}
+function sharedJsonKey(path){try{const url=new URL(String(path),g.location?.href||'https://omega.local/');if(/\/(?:countries|cities|resources|resources_2|resource_site_reserve_simulation_v1)\.json$/i.test(url.pathname)){url.search='';url.hash='';}return url.href;}catch(_){return String(path).replace(/^\.\//,'');}}
 async function loadSharedJsonAsset(path){
  const key=sharedJsonKey(path);
  if(sharedJsonState.values.has(key))return sharedJsonState.values.get(key);
@@ -43,7 +43,7 @@ async function loadSharedJsonAsset(path){
  try{
   const value=await operation;
   let cacheable=false;
-  try{cacheable=/\/(?:countries|cities|resources|resources_2)\.json$/i.test(new URL(key).pathname);}catch(_){}
+  try{cacheable=/\/(?:countries|cities|resources|resources_2|resource_site_reserve_simulation_v1)\.json$/i.test(new URL(key).pathname);}catch(_){}
   // These canonical datasets are immutable during a browser session and are
   // consumed by both the identity bridge and resource gameplay loader. Keep
   // one parsed object, not multiple 4+ MiB network/JSON copies. A service-worker
