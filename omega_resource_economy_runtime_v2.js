@@ -3068,8 +3068,11 @@
   }
 
   function productionSummaryFromIndustrialResult(cid,result){
+    // Checkpointed industrial work wraps the industrial runtime result in `production`.
+    var industrialResult=result&&result.production&&typeof result.production==='object'
+      ?result.production:result;
     var economy=bucket(cid,'economy')||{},assets=Array.isArray(economy.productionAssets)?economy.productionAssets:[],
-      factory=result&&result.factory||{},completed=Array.isArray(factory.completed)?factory.completed:[],
+      factory=industrialResult&&industrialResult.factory||{},completed=Array.isArray(factory.completed)?factory.completed:[],
       executed=completed.filter(function(row){return row&&row.status==='COMPLETED';}).map(function(row){
         var asset=assets.find(function(item){return String(item.id||item.assetId||item.factoryId||item.projectId)===String(row.factoryId||'');})||{};
         return{transactionId:row.transactionId||null,facilityId:row.factoryId,factoryId:row.factoryId,
@@ -3154,8 +3157,14 @@
     var cid=canonical(c),prod=industrialResult?productionSummaryFromIndustrialResult(cid,industrialResult):executeFactories(cid);
     return finalizeCountryProcessing(cid,prod);
   }
-  async function processCountryForTurn(c,industrialResult){
-    var cid=canonical(c),prod=industrialResult?productionSummaryFromIndustrialResult(cid,industrialResult):await executeFactoriesCooperatively(cid);
+  async function processCountryForTurn(c,industrialResult,industrialCheckpointed){
+    var cid=canonical(c),prod;
+    if(industrialResult)prod=productionSummaryFromIndustrialResult(cid,industrialResult);
+    else if(industrialCheckpointed){
+      // A missing slice result means the checkpointed domain already handled this turn.
+      // Never run the legacy factory executor as a second industrial pass.
+      prod=productionSummaryFromIndustrialResult(cid,{factory:{completed:[],blocked:[]}});
+    }else prod=await executeFactoriesCooperatively(cid);
     return finalizeCountryProcessing(cid,prod);
   }
   var worldMineStatsCache=null,worldMineStatsByCountry=Object.create(null),
@@ -3552,7 +3561,7 @@
     if(!endowment)return{status:'NOT_AVAILABLE',reason:'COUNTRY_SCOPED_EXTRACTION_UNAVAILABLE'};
     if(typeof endowment.initialize==='function'){
       var initialized;
-      try{initialized=await endowment.initialize();}
+      try{initialized=await endowment.initialize({coreOnly:true});}
       catch(error){return{status:'FAILED',reason:String(error&&error.message||error)};}
       if(initialized&&['FAILED','WAITING_DEPENDENCIES'].includes(String(initialized.status||'').toUpperCase()))
         return{status:'FAILED',reason:initialized.reason||'RESOURCE_ENDOWMENT_NOT_READY',detail:initialized};
@@ -3567,7 +3576,7 @@
     // outside the active session/country checkpoint.
     if(!simulation){
       if(typeof endowment.startCountryProduction==='function')
-        return endowment.startCountryProduction(cid,null,{skipHydrationIfReady:true});
+        return endowment.startCountryProduction(cid,null,{skipHydrationIfReady:true,coreOnly:true});
       if(typeof endowment.extractCountry==='function')return endowment.extractCountry(cid);
       return{status:'NOT_AVAILABLE',reason:'COUNTRY_SCOPED_EXTRACTION_UNAVAILABLE'};
     }
@@ -3611,7 +3620,7 @@
       try{
         if(typeof endowment.startCountryProduction==='function'){
           extraction=await endowment.startCountryProduction(cid,null,{
-            skipHydrationIfReady:true,productionPeriodTurn:periodTurn,productionPeriodId:periodId
+            skipHydrationIfReady:true,coreOnly:true,productionPeriodTurn:periodTurn,productionPeriodId:periodId
           });
         }else if(typeof endowment.extractCountry==='function'){
           extraction=await endowment.extractCountry(cid,null,{
@@ -3747,26 +3756,37 @@
       dailyWorkloadIndustrialReady=industrialReady;
     }
     var planInput={countryId:cid,sessionId,targetTurn};
-    var report=await scheduler.runPlan(planInput),catchUpPasses=1;
+    var domainResults={resources:null,industrial:null},report=null,catchUpPasses=0;
+    function rememberDomainResults(plan){
+      var rows=Array.isArray(plan?.results)?plan.results:[];
+      for(var i=0;i<rows.length;i++){
+        var row=rows[i]||{},id=String(row.id||'');
+        if(id==='resources'||id==='industrial')domainResults[id]=row.result||null;
+      }
+    }
     function pendingKey(rows){
       return(Array.isArray(rows)?rows:[]).map(function(row){
         return String(row.id||'')+':'+String(row.lastProcessedTurn||0)+':'+String(row.pendingDays||0);
       }).sort().join('|');
     }
+    report=await scheduler.runPlan(planInput);
+    catchUpPasses++;
+    rememberDomainResults(report);
     while(report?.status==='CATCHING_UP'){
       var before=pendingKey(report.pending);
       var next=await scheduler.runPlan(planInput);
       catchUpPasses++;
+      rememberDomainResults(next);
       if(next?.status==='CATCHING_UP'&&
          (Number(next.processedSlices||0)<=0||pendingKey(next.pending)===before)){
-        report=Object.assign({},next,{status:'FAILED',reason:'DAILY_WORKLOAD_CATCH_UP_STALLED',
-          catchUpPasses:catchUpPasses});
+        report=Object.assign({},next,{status:'FAILED',reason:'DAILY_WORKLOAD_CATCH_UP_STALLED'});
         break;
       }
       report=next;
     }
     if(report&&typeof report==='object'){
-      report=Object.assign({},report,{catchUpPasses:catchUpPasses});
+      report=Object.assign({},report,{catchUpPasses:catchUpPasses,domainResults:domainResults,
+        industrialHandled:resourcesReady&&industrialReady});
     }
     return report;
   }
@@ -3841,7 +3861,7 @@
       var endowment=g.OmegaResourceEndowmentRuntime||g.Omega&&g.Omega.ResourceEndowmentRuntime;
       var industrialResult=null;
       var industrial=g.Omega&&g.Omega.ResourceIndustrialNetwork;
-      var workloadPlan=null,extractionResult=null;
+      var workloadPlan=null,extractionResult=null,industrialCheckpointed=false;
       try{
         workloadPlan=await measure('universal-daily-workload-plan',function(){
           return runDailyWorkloadPlan(cid,endowment,industrial);
@@ -3850,12 +3870,13 @@
         workloadPlan={status:'FAILED',reason:String(error&&error.message||error)};
       }
       if(workloadPlan){
-        var resourceWork=Array.isArray(workloadPlan.results)
-          ?workloadPlan.results.filter(function(row){return row.id==='resources';}).pop():null;
-        var industrialWork=Array.isArray(workloadPlan.results)
-          ?workloadPlan.results.filter(function(row){return row.id==='industrial';}).pop():null;
-        extractionResult=resourceWork?.result||null;
-        industrialResult=industrialWork?.result||null;
+        var resultRows=Array.isArray(workloadPlan.results)?workloadPlan.results:[],
+          resourceWork=resultRows.filter(function(row){return row.id==='resources';}).pop()||null,
+          industrialWork=resultRows.filter(function(row){return row.id==='industrial';}).pop()||null,
+          domainResults=workloadPlan.domainResults||{};
+        extractionResult=domainResults.resources||resourceWork?.result||null;
+        industrialResult=domainResults.industrial||industrialWork?.result||null;
+        industrialCheckpointed=workloadPlan.industrialHandled===true;
         if(workloadPlan.status==='FAILED'){
           var failedReason=workloadPlan.failure?.reason||workloadPlan.reason||'DAILY_WORKLOAD_PHASE_FAILED';
           emit('OMEGA_RESOURCE_ECONOMY_RUNTIME_HEALTH',cid,{
@@ -3897,7 +3918,9 @@
         throw new Error('DAILY_WORKLOAD_NOT_RECONCILED:'+incompleteReason);
       }
       try{
-        await measure('process-country-finalization',function(){return processCountryForTurn(cid,industrialResult);});
+        await measure('process-country-finalization',function(){
+          return processCountryForTurn(cid,industrialResult,industrialCheckpointed);
+        });
       }catch(error){
         publicationScope.failed=true;
         emit('OMEGA_RESOURCE_ECONOMY_RUNTIME_HEALTH',cid,{status:'DEGRADED',reason:String(error&&error.message||error),turn:turn()},'resource-economy');

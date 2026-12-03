@@ -530,10 +530,14 @@ Game.DataLoader = {
 
     loadCountryConfig(fetcher) {
         if (this.__countryConfigPromise) return this.__countryConfigPromise;
+        const sharedJsonLoader = !fetcher ? window.OmegaSharedJsonAssetLoader : null;
         fetcher = fetcher || this.getFetcher();
         const loader = this;
         let loaded = false, promise;
         promise = Promise.resolve().then(function () {
+            if (sharedJsonLoader && typeof sharedJsonLoader.load === 'function') {
+                return sharedJsonLoader.load('countries.json');
+            }
             return fetcher('countries.json');
         }).then(function (data) {
             const rows = loader.applyCountryConfig(data);

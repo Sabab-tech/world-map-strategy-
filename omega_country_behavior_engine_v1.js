@@ -213,12 +213,13 @@
       return Promise.resolve(false);
     }
     state.siteStatus = 'LOADING';
-    state.sitePromise = Promise.resolve().then(() => g.fetch('./resource_site_reserve_simulation_v1.json', { cache: 'default' }))
-      .then(response => {
-        if (!response || response.ok === false) throw new Error('RESOURCE_SITE_CATALOG_FETCH_FAILED');
-        return response.json();
-      })
-      .then(data => {
+    state.sitePromise = Promise.resolve().then(async () => {
+      const shared=g.OmegaSharedJsonAssetLoader;
+      if(shared&&typeof shared.load==='function')return shared.load('./resource_site_reserve_simulation_v1.json');
+      const response=await g.fetch('./resource_site_reserve_simulation_v1.json',{cache:'default'});
+      if(!response||response.ok===false)throw new Error('RESOURCE_SITE_CATALOG_FETCH_FAILED');
+      return response.json();
+    }).then(data => {
         if (!data || !Array.isArray(data.records)) throw new Error('RESOURCE_SITE_CATALOG_SCHEMA_INVALID');
         state.siteRows = data.records.filter(row => obj(row) && row.countryId && row.resourceId);
         state.siteStatus = 'AVAILABLE';

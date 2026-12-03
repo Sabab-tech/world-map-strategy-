@@ -16,7 +16,7 @@ const aiAssessment=(decision='PROCEED',operation='POWER_PROJECT',requestedAmount
  authority:'OMEGA_SERVER_RESOURCE_DECISION_AI',model:'gemini-test',
  provenance:'SERVER_MODEL_RESPONSE_WITH_DETERMINISTIC_SAFETY_FLOORS'
 });
-function harness(){
+function harness(options={}){
   const state={
     simulation:{turn:1,date:'2015-01-01'},
     resource:{BGD:{},AAA:{},SAU:{}},
@@ -33,7 +33,6 @@ function harness(){
     dispatchEvent(event){events.push(event);for(const fn of listeners.get(event.type)||[])fn(event);return true;},
     Game:{state,currentActiveCountry:'BGD'},
     Omega:{MinistryInteroperability:null},
-    OmegaResourceStrategicPolicyRules:read('resource_strategic_policy_rules_v1.json'),
     OmegaResourceSiteCanonicalCatalogData:{siteCount:1,sites:[{
       siteId:'SITE_BGD_TEST_LOCKED',siteName:'Test Locked Copper Mine',countryId:'BGD',
       identity:{countryIso3:'BGD',resourceTypeId:'copper'},
@@ -43,6 +42,8 @@ function harness(){
       naturalRisk:{environmental:80,waterStress:70}
     }]}
   };
+  if(options.inlineRules!==false)sandbox.OmegaResourceStrategicPolicyRules=read('resource_strategic_policy_rules_v1.json');
+  if(typeof options.fetch==='function')sandbox.fetch=options.fetch;
   function txFactory(countryId){
     const c=String(countryId).toUpperCase();
     return{
@@ -95,6 +96,19 @@ function fullPrivateStateControlRights(){
     authority:'OMEGA_STATE_CONTROL_RIGHTS_V1'
   };
 }
+
+test('failed policy rules fetch is reused across extraction slices instead of repeating the same file request', async()=>{
+  let fetchCount=0;
+  const h=harness({inlineRules:false,fetch:async()=>{fetchCount++;return{ok:false};}});
+  const api=h.sandbox.Omega.ResourceStrategicPolicyRuntime;
+  const first=await api.loadRules();
+  const second=await api.loadRules();
+  const third=await api.loadRules();
+  assert.equal(first.status,'FAILED');
+  assert.equal(second.status,'FAILED');
+  assert.equal(third.status,'FAILED');
+  assert.equal(fetchCount,1,'all calls during the retry cooldown must share one failed file load');
+});
 
 test('embargo and blockade policies actively block scoped trade and routes, then lift cleanly',()=>{
   const h=harness(),api=h.sandbox.Omega.ResourceStrategicPolicyRuntime;

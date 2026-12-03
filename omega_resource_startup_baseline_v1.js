@@ -326,6 +326,9 @@
   }
   async function fetchJson(url) {
     if (typeof g.fetch !== 'function') throw new Error('STARTUP_BASELINE_FETCH_UNAVAILABLE:' + url);
+    const shared=g.OmegaSharedJsonAssetLoader;
+    if(String(url).toLowerCase().split(/[?#]/,1)[0].endsWith('resource_site_reserve_simulation_v1.json')&&
+       shared&&typeof shared.load==='function')return shared.load(url);
     var controller = typeof g.AbortController === 'function' ? new g.AbortController() : null;
     var timer = null;
     var scheduleTimeout = typeof g.setTimeout === 'function' ? g.setTimeout.bind(g) :

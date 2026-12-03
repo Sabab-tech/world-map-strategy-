@@ -4941,6 +4941,9 @@ function factorySourceWarehouse(rs,batch){
     return{kind:'PROCESSED',warehouse:rs.processedWarehouse||(rs.processedWarehouse={warehouseId:'WH-'+canonicalCountry(batch?.countryId||'' )+'-PROCESSED',availableByResource:{},reservedByResource:{}})};
   return{kind:'RAW',warehouse:rs.warehouse||(rs.warehouse={warehouseId:'WH-'+canonicalCountry(batch?.countryId||'')+'-RAW',availableByResource:{},reservedByResource:{}})};
 }
+const TRUSTED_FACTORY_STARTUP_INPUT_AUTHORITIES=new Set([
+  'SIMULATED_STARTUP_BASELINE_V1','SIMULATED_FACTORY_INPUT_STARTUP_BASELINE_V2'
+]);
 function batchBelongsToBoundFactorySite(rs,batch,sourceSiteId,flowSiteByBatchId,countryId){
   const wanted=String(sourceSiteId||'').trim();
   if(!wanted)return true;
@@ -4953,14 +4956,10 @@ function batchBelongsToBoundFactorySite(rs,batch,sourceSiteId,flowSiteByBatchId,
   // Site-derived and foreign batches retain strict source-site restrictions.
   const provenance=batch?.provenance&&typeof batch.provenance==='object'?batch.provenance:{};
   const startupAuthority=String(provenance.authority||provenance.source||'').trim().toUpperCase();
-  const trustedStartupAuthorities=new Set([
-    'SIMULATED_STARTUP_BASELINE_V1',
-    'SIMULATED_FACTORY_INPUT_STARTUP_BASELINE_V2'
-  ]);
   const expectedCountry=canonicalCountry(countryId||'');
   const batchCountry=canonicalCountry(batch?.countryId||batch?.ownerCountryCode||batch?.destinationCountryId||'');
   const provenanceCountry=canonicalCountry(provenance.countryId||'');
-  if(trustedStartupAuthorities.has(startupAuthority)&&expectedCountry&&
+  if(TRUSTED_FACTORY_STARTUP_INPUT_AUTHORITIES.has(startupAuthority)&&expectedCountry&&
      batchCountry===expectedCountry&&provenanceCountry===expectedCountry)return true;
   const directIds=[batch?.siteReferenceKey,batch?.siteId,batch?.sourceSiteId,batch?.originSiteId,
     batch?.provenance?.siteId,batch?.provenance?.sourceSiteId]
@@ -4969,6 +4968,28 @@ function batchBelongsToBoundFactorySite(rs,batch,sourceSiteId,flowSiteByBatchId,
   const occurrence=String(batch?.occurrenceKey||batch?.sourceOccurrenceKey||batch?.provenance?.occurrenceKey||'').trim();
   if(occurrence===wanted||occurrence.includes(':'+wanted+':'))return true;
   return false;
+}
+function createFactoryInputAvailabilityIndex(countryId){
+  const rs=resourceState(countryId),batchesByResource=new Map(),flowSiteByBatchId=new Map();
+  for(const batch of Array.isArray(rs.batches)?rs.batches:[]){
+    const resourceId=tok(batch?.resourceId||batch?.materialIdentity);
+    if(!resourceId)continue;
+    let rows=batchesByResource.get(resourceId);
+    if(!rows){rows=[];batchesByResource.set(resourceId,rows);}
+    rows.push(batch);
+  }
+  // Preserve the existing oldest-first warehouse allocation order, but sort only once.
+  for(const rows of batchesByResource.values())
+    rows.sort((a,b)=>(num(a?.createdTurn)||0)-(num(b?.createdTurn)||0));
+  const siteRows=Array.isArray(rs.industrialNetwork?.siteFlowLedger)?rs.industrialNetwork.siteFlowLedger:[];
+  for(const row of siteRows){
+    if(row?.batchId&&row?.siteId)flowSiteByBatchId.set(String(row.batchId),String(row.siteId));
+  }
+  return{
+    resourceState:rs,batchesByResource,flowSiteByBatchId,
+    nonTransferable:new Set(['CONSUMED','SOLD','TRANSFERRED_OUT','EXHAUSTED','IN_TRANSIT','RESERVED','DECOMMISSIONED']),
+    availabilityCache:new Map()
+  };
 }
 function allocateFactoryInputProportionally(rows,availableQuantity){
   const allocations={};
@@ -5003,22 +5024,29 @@ function allocateFactoryInputProportionally(rows,availableQuantity){
   return allocations;
 }
 
-function factoryInputWarehouseAvailability(countryId,resourceId,recipe,asset=null){
-  const cid=canonicalCountry(countryId),rid=tok(resourceId),rs=resourceState(cid);
+function factoryInputWarehouseAvailability(countryId,resourceId,recipe,asset=null,availabilityIndex=null){
+  const cid=canonicalCountry(countryId),rid=tok(resourceId),rs=availabilityIndex?.resourceState||resourceState(cid);
   if(!rid)return 0;
-  const inventoryKey=quantityObjectKey(rs.inventory||{},rid);
-  let countryRemaining=inventoryKey===null?0:Math.max(0,num(rs.inventory[inventoryKey])||0);
-  if(countryRemaining<=1e-9)return 0;
   const targetUnit=recipe?.inputUnit||asset?.inputUnit||
     cat()?.factoryCatalogPolicy?.unitNormalization?.targetUnit||'';
-  const batches=(Array.isArray(rs.batches)?rs.batches:[])
-    .filter(batch=>tok(batch?.resourceId||batch?.materialIdentity)===rid)
-    .slice().sort((a,b)=>(num(a?.createdTurn)||0)-(num(b?.createdTurn)||0));
   const boundSiteId=String(asset?.sourceSiteId||asset?.siteId||'').trim();
-  const siteRows=Array.isArray(rs.industrialNetwork?.siteFlowLedger)?rs.industrialNetwork.siteFlowLedger:[];
-  const flowSiteByBatchId=new Map(siteRows.filter(row=>row?.batchId&&row?.siteId)
-    .map(row=>[String(row.batchId),String(row.siteId)]));
-  const nonTransferable=new Set(['CONSUMED','SOLD','TRANSFERRED_OUT','EXHAUSTED','IN_TRANSIT','RESERVED','DECOMMISSIONED']);
+  const cacheKey=JSON.stringify([rid,boundSiteId,targetUnit]);
+  if(availabilityIndex?.availabilityCache?.has(cacheKey))return availabilityIndex.availabilityCache.get(cacheKey);
+  const inventoryKey=quantityObjectKey(rs.inventory||{},rid);
+  let countryRemaining=inventoryKey===null?0:Math.max(0,num(rs.inventory[inventoryKey])||0);
+  if(countryRemaining<=1e-9){
+    if(availabilityIndex?.availabilityCache)availabilityIndex.availabilityCache.set(cacheKey,0);
+    return 0;
+  }
+  const batches=availabilityIndex?.batchesByResource?.get(rid)||
+    (Array.isArray(rs.batches)?rs.batches:[])
+      .filter(batch=>tok(batch?.resourceId||batch?.materialIdentity)===rid)
+      .slice().sort((a,b)=>(num(a?.createdTurn)||0)-(num(b?.createdTurn)||0));
+  const flowSiteByBatchId=availabilityIndex?.flowSiteByBatchId||new Map(
+    (Array.isArray(rs.industrialNetwork?.siteFlowLedger)?rs.industrialNetwork.siteFlowLedger:[])
+      .filter(row=>row?.batchId&&row?.siteId).map(row=>[String(row.batchId),String(row.siteId)]));
+  const nonTransferable=availabilityIndex?.nonTransferable||
+    new Set(['CONSUMED','SOLD','TRANSFERRED_OUT','EXHAUSTED','IN_TRANSIT','RESERVED','DECOMMISSIONED']);
   const warehouseRemaining=new Map();
   let total=0;
   for(const batch of batches){
@@ -5049,12 +5077,33 @@ function factoryInputWarehouseAvailability(countryId,resourceId,recipe,asset=nul
     warehouseRemaining.set(warehouseId,Math.max(0,warehouseAvailable-sourceQuantity));
     countryRemaining=Math.max(0,countryRemaining-sourceQuantity);
   }
-  return Number(total.toFixed(6));
+  const available=Number(total.toFixed(6));
+  if(availabilityIndex?.availabilityCache)availabilityIndex.availabilityCache.set(cacheKey,available);
+  return available;
 }
 
 function planFactoryInputRequests(countryId,plans){
   const cid=canonicalCountry(countryId),network=netState(cid),groups=new Map();
   network.factoryInputRequests=Array.isArray(network.factoryInputRequests)?network.factoryInputRequests:[];
+  // Index in-transit factory inputs once for this requisition pass. Filtering the
+  // full shipment history separately for every factory/resource pair scales badly.
+  const inboundByFactoryResource=new Map();
+  for(const shipment of Array.isArray(network.shipments)?network.shipments:[]){
+    if(String(shipment?.shipmentType||'')!=='FACTORY_INPUT'||
+       !['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(shipment?.status||'')))continue;
+    const factoryId=String(shipment?.factoryId||''),resourceId=tok(shipment?.resourceId);
+    if(!factoryId||!resourceId)continue;
+    const key=JSON.stringify([factoryId,resourceId]);
+    inboundByFactoryResource.set(key,(inboundByFactoryResource.get(key)||0)+Math.max(0,num(shipment?.targetQuantity)||0));
+  }
+  // Preserve the first matching request when old saves contain duplicate IDs,
+  // matching Array.findIndex semantics without a repeated linear search.
+  const availabilityIndex=createFactoryInputAvailabilityIndex(cid);
+  const requestIndexById=new Map();
+  for(let index=0;index<network.factoryInputRequests.length;index++){
+    const requestId=String(network.factoryInputRequests[index]?.requestId||'');
+    if(requestId&&!requestIndexById.has(requestId))requestIndexById.set(requestId,index);
+  }
   for(const plan of plans||[]){
     plan.allocations={};plan.requestIds=[];
     const asset=plan.asset,factoryId=String(plan.factoryId||'');
@@ -5065,13 +5114,10 @@ function planFactoryInputRequests(countryId,plans){
       if(!rid||coefficient===null||coefficient<=0)continue;
       const stockKey=quantityObjectKey(stock,rid);
       const factoryStock=stockKey===null?0:Math.max(0,num(stock[stockKey])||0);
-      const inbound=network.shipments.filter(row=>String(row?.shipmentType||'')==='FACTORY_INPUT'&&
-        String(row?.factoryId||'')===factoryId&&tok(row?.resourceId)===rid&&
-        ['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(row?.status||'')))
-        .reduce((sum,row)=>sum+Math.max(0,num(row?.targetQuantity)||0),0);
+      const inbound=inboundByFactoryResource.get(JSON.stringify([factoryId,rid]))||0;
       const requested=Math.max(0,capacity*coefficient-factoryStock-inbound);
       if(requested<=1e-9)continue;
-      const accessible=factoryInputWarehouseAvailability(cid,rid,plan.recipe,asset);
+      const accessible=factoryInputWarehouseAvailability(cid,rid,plan.recipe,asset,availabilityIndex);
       const row={plan,factoryId,resourceId:rid,coefficient,requestedQuantity:Number(requested.toFixed(6)),
         accessibleQuantity:accessible,inTransitQuantity:Number(inbound.toFixed(6)),factoryStock};
       if(!groups.has(rid))groups.set(rid,[]);
@@ -5080,7 +5126,7 @@ function planFactoryInputRequests(countryId,plans){
   }
   const created=[];
   for(const [rid,rows] of groups){
-    const sample=rows[0],available=factoryInputWarehouseAvailability(cid,rid,sample.plan.recipe,null);
+    const sample=rows[0],available=factoryInputWarehouseAvailability(cid,rid,sample.plan.recipe,null,availabilityIndex);
     const allocations=allocateFactoryInputProportionally(rows.map(row=>({
       factoryId:row.factoryId,requestedQuantity:row.requestedQuantity,
       accessibleQuantity:row.accessibleQuantity
@@ -5105,9 +5151,12 @@ function planFactoryInputRequests(countryId,plans){
           {status:allocated>1e-9?'ALLOCATED':'AWAITING_STOCK',turn:turn(),quantity:allocated}],
         transferIds:[],inputBatchIds:[],createdTurn:turn(),updatedTurn:turn(),simulationOnly:true
       };
-      const existingIndex=network.factoryInputRequests.findIndex(item=>String(item?.requestId||'')===requestId);
-      if(existingIndex>=0)network.factoryInputRequests[existingIndex]=request;
-      else network.factoryInputRequests.push(request);
+      const existingIndex=requestIndexById.get(requestId);
+      if(Number.isInteger(existingIndex))network.factoryInputRequests[existingIndex]=request;
+      else{
+        requestIndexById.set(requestId,network.factoryInputRequests.length);
+        network.factoryInputRequests.push(request);
+      }
       row.plan.requestIds.push(requestId);created.push(request);
     }
   }

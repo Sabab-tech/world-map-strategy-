@@ -433,9 +433,14 @@
         const inline=g.OmegaResourceSiteReserveSimulationData||g.Omega?.ResourceSiteReserveSimulationData;
         let data=inline||null;
         if(!data){
-          const res=await fetch('resource_site_reserve_simulation_v1.json?v='+Date.now(),{cache:'no-store'});
-          if(!res?.ok)throw new Error('RESOURCE_SITE_RESERVE_DATA_FETCH_FAILED');
-          data=await res.json();
+          const shared=g.OmegaSharedJsonAssetLoader;
+          if(shared&&typeof shared.load==='function'){
+            data=await shared.load('resource_site_reserve_simulation_v1.json');
+          }else{
+            const res=await fetch('resource_site_reserve_simulation_v1.json',{cache:'no-store'});
+            if(!res?.ok)throw new Error('RESOURCE_SITE_RESERVE_DATA_FETCH_FAILED');
+            data=await res.json();
+          }
         }
         const rows=Array.isArray(data?.records)?data.records:[];
         const map={};
@@ -2791,7 +2796,7 @@ function batchFromExtraction(x,record){
     const selectedCountryId=playerSimulationCountryId();
     if(!selectedCountryId)return{status:'BLOCKED',reason:'PLAYER_COUNTRY_NOT_SELECTED',countryId:c};
     if(c!==selectedCountryId)return{status:'BLOCKED',reason:'PLAYER_COUNTRY_SCOPE_VIOLATION',countryId:c,playerCountryId:selectedCountryId};
-    const initialized=await initialize();
+    const initialized=await initialize({coreOnly:options.coreOnly===true});
     if(initialized?.status!=='READY')return{status:'BLOCKED',reason:'RESOURCE_ENDOWMENT_NOT_READY',detail:initialized,countryId:c};
     let bucket=state()?.resource?.[c]||{};
     const canReuseHydration=options.skipHydrationIfReady===true&&Array.isArray(bucket.mineSiteReferences)&&!!bucket.mineSiteControllers;
@@ -2972,10 +2977,16 @@ function batchFromExtraction(x,record){
     }).finally(()=>{resourceInitializationSchedulePromise=null;});
     return resourceInitializationSchedulePromise;
   }
+  const SUPPLEMENTAL_DATA_RETRY_MS=60000;
   let supplementalResourceDataPromise=null,supplementalResourceDataReport=null;
+  let supplementalResourceDataFailure=null,supplementalResourceDataRetryAt=0;
   async function loadSupplementalResourceData(){
     if(supplementalResourceDataReport)return supplementalResourceDataReport;
     if(supplementalResourceDataPromise)return supplementalResourceDataPromise;
+    if(supplementalResourceDataFailure&&Date.now()<supplementalResourceDataRetryAt)return supplementalResourceDataFailure;
+    const previousLosslessReferenceMap=losslessReferenceMap;
+    const previousMasterResearchMap=masterResearchMap;
+    const previousResearchEvidenceMap=researchEvidenceMap;
     supplementalResourceDataPromise=(async()=>{
       const losslessReferenceData=await loadLosslessResourceReferenceData();
       await yieldResourceInitializationToUi();
@@ -2994,9 +3005,21 @@ function batchFromExtraction(x,record){
         failures,loadedAtTurn:turn(),
         mode:'IDLE_SUPPLEMENTAL_ENRICHMENT'
       };
-      // A failed optional reference load remains retryable instead of becoming an empty READY cache.
+      // A failed optional load remains retryable, but repeated state events must not
+      // refetch the same missing files on every extraction/site slice.
       supplementalResourceDataReport=report.status==='READY'?report:null;
-      try{profileCache.clear();mineSiteReferenceCache.clear();siteExecutionRowsCache.clear();siteExecutionRowsCacheTurn=-1;occurrenceRowsCache.clear();occurrenceRowsCacheTurn=null;}catch(_){}
+      if(report.status==='READY'){
+        supplementalResourceDataFailure=null;supplementalResourceDataRetryAt=0;
+      }else{
+        supplementalResourceDataFailure=report;
+        supplementalResourceDataRetryAt=Date.now()+SUPPLEMENTAL_DATA_RETRY_MS;
+      }
+      const supplementalIndexesChanged=previousLosslessReferenceMap!==losslessReferenceMap||
+        previousMasterResearchMap!==masterResearchMap||previousResearchEvidenceMap!==researchEvidenceMap;
+      if(supplementalIndexesChanged){
+        try{profileCache.clear();mineSiteReferenceCache.clear();siteExecutionRowsCache.clear();
+          siteExecutionRowsCacheTurn=-1;occurrenceRowsCache.clear();occurrenceRowsCacheTurn=null;}catch(_){}
+      }
       g.OmegaResourceSupplementalDataReport=clone(report);
       g.Omega=g.Omega||{};
       g.Omega.ResourceSupplementalDataReport=g.OmegaResourceSupplementalDataReport;
@@ -3659,7 +3682,7 @@ function batchFromExtraction(x,record){
     });
     return{status:'READY',site:normalized,siteId,countryId,resourceId};
   }
-  function mergeBoundSiteIntoCanonical(input={}){
+  function mergeBoundSiteIntoCanonical(input={},syncContext=null){
     const prepared=normalizeBoundSiteForRuntime(input);
     if(prepared.status!=='READY')return prepared;
     const {site,siteId,countryId,resourceId}=prepared;
@@ -3701,21 +3724,33 @@ function batchFromExtraction(x,record){
        n(merged.location.coordinates.lng??merged.location.coordinates.lon??merged.location.coordinates.longitude)===null)
       merged.location={...clone(merged.location||{}),coordinates:clone(site.location.coordinates)};
     merged=normalizeSiteRecord(merged);
-    canonicalSiteCatalogMap[siteId]=merged;
-     invalidateCanonicalSiteIndexes();
-    const data=g.OmegaResourceSiteCanonicalCatalogData||g.Omega?.ResourceSiteCanonicalCatalogData;
-    if(data){
-      if(!Array.isArray(data.sites))data.sites=[];
-      const index=data.sites.findIndex(row=>String(row?.siteId||'')===siteId);
-      if(index>=0)data.sites[index]=clone(merged);else data.sites.push(clone(merged));
-      data.totalSiteCount=Object.keys(canonicalSiteCatalogMap).length;
-      data.runtimeSiteBindingSync={authority:'RESOURCE_JSON_SITE_BINDING',lastUpdatedTurn:turn(),siteCount:data.totalSiteCount};
-    }
     const serializedBefore=existing?JSON.stringify(existing):'';
     const serializedAfter=JSON.stringify(merged);
     const changed=!existing||serializedBefore!==serializedAfter;
+    if(changed)canonicalSiteCatalogMap[siteId]=merged;
+    else merged=existing;
+    const data=g.OmegaResourceSiteCanonicalCatalogData||g.Omega?.ResourceSiteCanonicalCatalogData;
+    if(data&&changed){
+      if(!Array.isArray(data.sites))data.sites=[];
+      let index=syncContext?.dataSiteIndex instanceof Map?syncContext.dataSiteIndex.get(siteId):
+        data.sites.findIndex(row=>String(row?.siteId||'')===siteId);
+      if(Number.isInteger(index)&&index>=0)data.sites[index]=clone(merged);
+      else{
+        index=data.sites.length;data.sites.push(clone(merged));
+        if(syncContext?.dataSiteIndex instanceof Map)syncContext.dataSiteIndex.set(siteId,index);
+      }
+      data.totalSiteCount=Object.keys(canonicalSiteCatalogMap).length;
+      data.runtimeSiteBindingSync={authority:'RESOURCE_JSON_SITE_BINDING',lastUpdatedTurn:turn(),siteCount:data.totalSiteCount};
+    }
     const becameExecutable=!wasExecutable;
-    if(changed){mineSiteReferenceCache.clear();siteExecutionRowsCache.clear();siteExecutionRowsCacheTurn=-1;occurrenceRowsCache.clear();occurrenceRowsCacheTurn=null;}
+    if(changed){
+      if(syncContext)syncContext.indexesChanged=true;
+      else{
+        invalidateCanonicalSiteIndexes();
+        mineSiteReferenceCache.clear();siteExecutionRowsCache.clear();siteExecutionRowsCacheTurn=-1;
+        occurrenceRowsCache.clear();occurrenceRowsCacheTurn=null;
+      }
+    }
     return{status:!existing?'REGISTERED':changed?'ENRICHED':'EXISTS',siteId,countryId,resourceId,
       changed,executionRequired:!existing||becameExecutable};
   }
@@ -3723,13 +3758,21 @@ function batchFromExtraction(x,record){
     const loaded=await loadCanonicalSiteCatalogData();
     if(loaded?.status!=='READY')return{status:'FAILED',reason:loaded?.reason||'CANONICAL_SITE_CATALOG_NOT_READY',registeredCount:0,enrichedCount:0,rejectedCount:0,executionSiteIdsByCountry:{}};
     const executionSiteIdsByCountry={},errors=[];
+    const catalogData=g.OmegaResourceSiteCanonicalCatalogData||g.Omega?.ResourceSiteCanonicalCatalogData;
+    if(catalogData&&!Array.isArray(catalogData.sites))catalogData.sites=[];
+    const dataSiteIndex=catalogData?new Map():null;
+    if(dataSiteIndex)for(let index=0;index<catalogData.sites.length;index++){
+      const siteId=String(catalogData.sites[index]?.siteId||'').trim();
+      if(siteId&&!dataSiteIndex.has(siteId))dataSiteIndex.set(siteId,index);
+    }
+    const syncContext={dataSiteIndex,indexesChanged:false};
     let registeredCount=0,enrichedCount=0,rejectedCount=0;
     const seen=new Set();
     for(const input of Array.isArray(rows)?rows:[]){
       const candidateId=String(input?.siteId||input?.siteReferenceKey||input?.sourceSiteRecord?.siteId||input?.sourceSiteRecord?.id||'').trim();
       if(!candidateId||seen.has(candidateId))continue;
       seen.add(candidateId);
-      const result=mergeBoundSiteIntoCanonical(input);
+      const result=mergeBoundSiteIntoCanonical(input,syncContext);
       if(result.status==='REGISTERED')registeredCount++;
       else if(result.status==='ENRICHED')enrichedCount++;
       else if(result.status==='REJECTED'){
@@ -3740,6 +3783,11 @@ function batchFromExtraction(x,record){
         executionSiteIdsByCountry[result.countryId]=executionSiteIdsByCountry[result.countryId]||[];
         executionSiteIdsByCountry[result.countryId].push(result.siteId);
       }
+    }
+    if(syncContext.indexesChanged){
+      invalidateCanonicalSiteIndexes();
+      mineSiteReferenceCache.clear();siteExecutionRowsCache.clear();siteExecutionRowsCacheTurn=-1;
+      occurrenceRowsCache.clear();occurrenceRowsCacheTurn=null;
     }
     for(const ids of Object.values(executionSiteIdsByCountry))ids.sort();
     const siteCount=Object.keys(canonicalSiteCatalogMap||{}).length;
@@ -3844,28 +3892,35 @@ function batchFromExtraction(x,record){
         blockedOccurrenceCount+=Math.max(0,Number(payload.blocked)||0);
       }
       const outputKeys=new Set(),producingSiteIds=new Set();
-      const root=state()?.resource||{};
-      for(const rawCountryId of [selectedCountryId]){
-        const cid=canonical(rawCountryId),countryState=resourceBucketForCountry(cid);
-        const outputs=Object.values(countryState.mineOutputs&&typeof countryState.mineOutputs==='object'?countryState.mineOutputs:{});
-        for(const output of outputs){
-          const outputTurn=n(output?.simulationTurn??output?.turn);
-          if(outputTurn!==t)continue;
-          const quantity=n(output?.producedQuantity??output?.approvedQuantity??output?.quantity)||0;
-          const key=String(output?.batchId||output?.occurrenceKey||output?.siteReferenceKey||'').trim();
-          if(quantity>0){
-            if(key)outputKeys.add(key);
-            const siteId=String(output?.siteReferenceKey||output?.siteId||'').trim();
-            if(siteId)producingSiteIds.add(siteId);
-          }
-        }
-        for(const record of Array.isArray(countryState.mineProductionLedger)?countryState.mineProductionLedger:[]){
-          if(n(record?.turn)!==t||(n(record?.quantity)||0)<=0)continue;
-          const key=String(record?.batchId||record?.productionId||'').trim();
+      const countryState=resourceBucketForCountry(selectedCountryId);
+      const outputs=Object.values(countryState.mineOutputs&&typeof countryState.mineOutputs==='object'?countryState.mineOutputs:{});
+      const outputsBySite=new Map(),outputsByOccurrence=new Map();
+      const appendOutputIndex=(index,key,row)=>{
+        if(!key)return;
+        let rows=index.get(key);
+        if(!rows){rows=[];index.set(key,rows);}
+        rows.push(row);
+      };
+      for(const output of outputs){
+        const siteId=String(output?.siteReferenceKey||output?.siteId||'').trim();
+        const occurrenceKey=String(output?.occurrenceKey||'').trim();
+        appendOutputIndex(outputsBySite,siteId,output);
+        appendOutputIndex(outputsByOccurrence,occurrenceKey,output);
+        const outputTurn=n(output?.simulationTurn??output?.turn);
+        if(outputTurn!==t)continue;
+        const quantity=n(output?.producedQuantity??output?.approvedQuantity??output?.quantity)||0;
+        const key=String(output?.batchId||occurrenceKey||siteId).trim();
+        if(quantity>0){
           if(key)outputKeys.add(key);
-          const siteId=String(record?.siteReferenceKey||record?.siteId||'').trim();
           if(siteId)producingSiteIds.add(siteId);
         }
+      }
+      for(const record of Array.isArray(countryState.mineProductionLedger)?countryState.mineProductionLedger:[]){
+        if(n(record?.turn)!==t||(n(record?.quantity)||0)<=0)continue;
+        const key=String(record?.batchId||record?.productionId||'').trim();
+        if(key)outputKeys.add(key);
+        const siteId=String(record?.siteReferenceKey||record?.siteId||'').trim();
+        if(siteId)producingSiteIds.add(siteId);
       }
       for(const record of responseRecords){
         const key=String(record?.producedBatch?.batchId||record?.batchId||record?.extractionId||record?.occurrenceKey||'').trim();
@@ -3877,15 +3932,22 @@ function batchFromExtraction(x,record){
       let productionCapableSiteCount=0;
       for(const site of activeCountrySites){
         const siteId=String(site.siteId||'').trim(),cid=canonical(site.countryId||site.identity?.countryIso3||'');
-        const countryState=resourceBucketForCountry(cid);
         const controller=countryState.mineSiteControllers&&typeof countryState.mineSiteControllers==='object'?countryState.mineSiteControllers[siteId]:null;
         const linked=Array.isArray(controller?.linkedOccurrenceKeys)?controller.linkedOccurrenceKeys.map(String):[];
         const path=countryState.minePaths&&typeof countryState.minePaths==='object'?countryState.minePaths[siteId]:null;
         const produced=producingSiteIds.has(siteId);
-        const matchingOutputs=Object.values(countryState.mineOutputs&&typeof countryState.mineOutputs==='object'?countryState.mineOutputs:{})
-          .filter(output=>String(output?.siteReferenceKey||output?.siteId||'')===siteId||linked.includes(String(output?.occurrenceKey||'')));
-        const currentBlocked=matchingOutputs.find(output=>n(output?.simulationTurn??output?.turn)===t&&
-          ((String(output?.status||'').toUpperCase().startsWith('BLOCKED'))||output?.blockReason));
+        let currentBlocked=null;
+        const seenOutputs=new Set();
+        const inspectOutput=output=>{
+          if(!output||seenOutputs.has(output))return;
+          seenOutputs.add(output);
+          if(currentBlocked||n(output?.simulationTurn??output?.turn)!==t)return;
+          if(String(output?.status||'').toUpperCase().startsWith('BLOCKED')||output?.blockReason)currentBlocked=output;
+        };
+        for(const output of outputsBySite.get(siteId)||[])inspectOutput(output);
+        for(const occurrenceKey of linked){
+          for(const output of outputsByOccurrence.get(occurrenceKey)||[])inspectOutput(output);
+        }
         let reason=null;
         if(!controller)reason='COUNTRY_NOT_HYDRATED';
         else if(controller.extractionExecutable!==true||linked.length===0)reason=String(controller.extractionPathStatus||controller.blockReason||'BLOCKED_MISSING_QUANTITATIVE_DATA');
@@ -3959,7 +4021,8 @@ function batchFromExtraction(x,record){
     install();
     if(engine()?.isReady)void scheduleResourceInitialization();
     g.addEventListener?.('OMEGA_READY',onReady);
-    g.addEventListener?.('RESOURCE_STATE_UPDATED',onReady);
+    // Resource mutations do not change static site bindings. Re-running core and
+    // supplemental bootstrap for every state update repeats catalog scans and fetches.
     g.addEventListener?.('OMEGA_GAME_SESSION_STARTED',onReady);
     g.addEventListener?.('OMEGA_RESOURCE_SITE_BINDING_READY',onSiteBindingReady);
     g.addEventListener?.('OMEGA_RESOURCE_MINE_COMMISSIONED',onMineCommissioned);

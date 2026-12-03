@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import test from 'node:test';
+
+const source=fs.readFileSync(new URL('../omega_shared_json_asset_loader_v1.js',import.meta.url),'utf8');
+
+test('canonical static JSON variants share one in-flight request and parsed session value',async()=>{
+  const calls=[];
+  const sandbox={
+    URL,
+    location:{href:'https://omega.test/game/index.html'},
+    fetch:async path=>{
+      calls.push(String(path));
+      await new Promise(resolve=>setTimeout(resolve,5));
+      const pathname=new URL(String(path),sandbox.location.href).pathname;
+      return{ok:true,status:200,json:async()=>({pathname,loadedAt:calls.length})};
+    }
+  };
+  sandbox.globalThis=sandbox;
+  vm.runInNewContext(source,sandbox,{filename:'omega_shared_json_asset_loader_v1.js'});
+  const loader=sandbox.OmegaSharedJsonAssetLoader;
+  assert.equal(loader.VERSION,'1.0.0');
+
+  const [resourceA,resourceB,resourceC]=await Promise.all([
+    loader.load('resources.json'),
+    loader.load('./resources.json?v=runtime-'+Date.now()),
+    loader.load('/game/resources.json')
+  ]);
+  assert.strictEqual(resourceA,resourceB);
+  assert.strictEqual(resourceA,resourceC);
+  assert.equal(calls.length,1,'versioned and unversioned resource paths must share one fetch');
+
+  const resourceCached=await loader.load('resources.json?v=next-session-build');
+  assert.strictEqual(resourceCached,resourceA);
+  assert.equal(calls.length,1,'canonical resources stay cached during the browser session');
+
+  const [countriesA,countriesB]=await Promise.all([
+    loader.load('countries.json'),
+    loader.load('./countries.json?v=omega-geography-v2')
+  ]);
+  assert.strictEqual(countriesA,countriesB);
+  assert.equal(calls.length,2,'country roster consumers must share one request');
+
+  const [reserveA,reserveB]=await Promise.all([
+    loader.load('./resource_site_reserve_simulation_v1.json?v=123'),
+    loader.load('resource_site_reserve_simulation_v1.json')
+  ]);
+  assert.strictEqual(reserveA,reserveB);
+  assert.equal(calls.length,3,'behavior and endowment reserve consumers must share one request');
+
+  assert.equal(loader.clear('./resources.json?v=changed'),true,
+    'clearing a versioned resource URL must invalidate its canonical cache entry');
+  const refreshed=await loader.load('resources.json');
+  assert.notStrictEqual(refreshed,resourceA);
+  assert.equal(calls.length,4,'an explicit service-worker update must allow one fresh fetch');
+});
+
+test('failed shared requests are not pinned and can be retried',async()=>{
+  let calls=0;
+  const sandbox={
+    URL,
+    location:{href:'https://omega.test/index.html'},
+    fetch:async()=>{
+      calls++;
+      if(calls===1)throw new Error('temporary network failure');
+      return{ok:true,status:200,json:async()=>({ok:true})};
+    }
+  };
+  sandbox.globalThis=sandbox;
+  vm.runInNewContext(source,sandbox,{filename:'omega_shared_json_asset_loader_v1.js'});
+  await assert.rejects(sandbox.OmegaSharedJsonAssetLoader.load('resources.json'),/temporary network failure/);
+  const result=await sandbox.OmegaSharedJsonAssetLoader.load('resources.json');
+  assert.equal(result.ok,true);
+  assert.equal(calls,2);
+});

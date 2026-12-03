@@ -47,13 +47,74 @@ test('startup schedules one core initialization during idle time and supplementa
   assert.match(scheduler, /initialize\(\{coreOnly:true\}\)/);
 });
 
-test('site binding uses core data while production and turn extraction retain full readiness checks', () => {
+test('automatic daily extraction uses core readiness and leaves supplemental enrichment off the turn path', () => {
   const startProduction = section('async function startCountryProduction', 'function extractAll()');
-  assert.match(startProduction, /const initialized=await initialize\(\)/);
+  assert.match(startProduction, /initialize\(\{coreOnly:options\.coreOnly===true\}\)/);
   const turnExtraction = section('function extractAll()', 'function onReady()');
-  assert.match(turnExtraction, /const initialized=await initialize\(\)/);
+  assert.match(turnExtraction, /const initialized=await initialize\(\)/,
+    'manual extract-all retains its full readiness contract');
   const bindingBootstrap = section('function onSiteBindingReady()', 'function diagnostics()');
   assert.match(bindingBootstrap, /initialize\(\{coreOnly:true\}\)/);
+  const economy = read('omega_resource_economy_runtime_v2.js');
+  const dailyExtraction = economy.slice(economy.indexOf('async function runCheckpointedResourceExtraction'),
+    economy.indexOf('function seedDailyWorkloadCheckpointBaselines'));
+  assert.match(dailyExtraction, /endowment\.initialize\(\{coreOnly:true\}\)/);
+  assert.match(dailyExtraction, /skipHydrationIfReady:true,coreOnly:true/);
+});
+
+
+test('supplemental resource failures are cooled down and unchanged data does not invalidate runtime indexes', () => {
+  const loader = section('async function loadSupplementalResourceData()', 'let supplementalResourceSchedulePromise');
+  assert.match(source, /SUPPLEMENTAL_DATA_RETRY_MS=60000/);
+  assert.match(loader, /supplementalResourceDataFailure&&Date\.now\(\)<supplementalResourceDataRetryAt/);
+  assert.match(loader, /previousLosslessReferenceMap=losslessReferenceMap/);
+  assert.match(loader, /previousMasterResearchMap=masterResearchMap/);
+  assert.match(loader, /previousResearchEvidenceMap=researchEvidenceMap/);
+  assert.match(loader, /if\(supplementalIndexesChanged\)/);
+  assert.match(loader, /supplementalResourceDataRetryAt=Date\.now\(\)\+SUPPLEMENTAL_DATA_RETRY_MS/);
+});
+
+test('site binding sync avoids resource-mutation bootstrap and repeated whole-catalog scans', () => {
+  const init = section('function init(){', 'function registerCanonicalSiteSimulationRecord');
+  assert.doesNotMatch(init, /addEventListener\?\.\('RESOURCE_STATE_UPDATED',onReady\)/,
+    'ordinary resource mutations must not re-run static binding bootstrap');
+
+  const sync = section('async function syncBoundSiteRegistry(rows=[])', 'function onSiteBindingReady()');
+  assert.match(sync, /dataSiteIndex=catalogData\?new Map\(\):null/);
+  assert.match(sync, /mergeBoundSiteIntoCanonical\(input,syncContext\)/);
+  assert.doesNotMatch(sync, /findIndex\(/,
+    'the canonical site array must not be linearly searched for every incoming site');
+
+  const merge = section('function mergeBoundSiteIntoCanonical(input={},syncContext=null)', 'async function syncBoundSiteRegistry');
+  assert.match(merge, /if\(syncContext\)syncContext\.indexesChanged=true/);
+  assert.match(merge, /syncContext\?\.dataSiteIndex instanceof Map/);
+
+  const bootstrap = section('function onSiteBindingReady()', 'function diagnostics()');
+  assert.match(bootstrap, /outputsBySite=new Map\(\),outputsByOccurrence=new Map\(\)/);
+  assert.match(bootstrap, /outputsBySite\.get\(siteId\)/);
+  assert.match(bootstrap, /outputsByOccurrence\.get\(occurrenceKey\)/);
+  assert.doesNotMatch(bootstrap, /Object\.values\([^\n]*mineOutputs[^\n]*\)\s*\.filter/,
+    'each site must use prebuilt output indexes rather than scanning all mine outputs');
+});
+
+
+test('factory requisition planning indexes shipments and prior requests once per production pass', () => {
+  const industrial = readFileSync(new URL('../omega_resource_industrial_network_v1.js', import.meta.url), 'utf8');
+  const plannerStart = industrial.indexOf('function planFactoryInputRequests(');
+  const plannerEnd = industrial.indexOf('function reconcileWarehouseFactoryInputShipmentReceipt(', plannerStart);
+  assert.ok(plannerStart >= 0 && plannerEnd > plannerStart);
+  const planner = industrial.slice(plannerStart, plannerEnd);
+  assert.match(planner, /inboundByFactoryResource=new Map\(\)/);
+  assert.match(planner, /requestIndexById=new Map\(\)/);
+  assert.doesNotMatch(planner, /network\.shipments\.filter\(/,
+    'inbound shipments must be scanned once, not once per factory/input pair');
+  assert.doesNotMatch(planner, /factoryInputRequests\.findIndex\(/,
+    'existing requisitions must be resolved through the per-pass request index');
+  assert.match(planner, /availabilityIndex=createFactoryInputAvailabilityIndex\(cid\)/);
+  assert.match(planner, /factoryInputWarehouseAvailability\(cid,rid,plan\.recipe,asset,availabilityIndex\)/);
+  const availability = industrial.slice(industrial.indexOf('function factoryInputWarehouseAvailability('), plannerStart);
+  assert.match(availability, /batchesByResource\?\.get\(rid\)/);
+  assert.match(availability, /availabilityCache\?\.has\(cacheKey\)/);
 });
 
 test('large legacy expansion downloads have bounded concurrency and preserve all six pack checks', () => {

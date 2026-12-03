@@ -58,6 +58,10 @@
   }
   function fetchJson(path) {
     if (typeof g.fetch !== 'function') return Promise.reject(new Error('FETCH_UNAVAILABLE'));
+    const shared=g.OmegaSharedJsonAssetLoader;
+    if(/^(?:\.\/)?(?:countries|cities)\.json$/i.test(String(path))&&shared&&typeof shared.load==='function') {
+      return shared.load(path);
+    }
     return g.fetch(path, { cache: 'no-cache' }).then(function (response) {
       if (!response || !response.ok) throw new Error('DATA_FETCH_FAILED:' + path);
       return response.json();

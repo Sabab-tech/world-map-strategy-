@@ -18,7 +18,8 @@ const tok=v=>String(v??'').normalize('NFKC').trim().toLowerCase().replace(/[^a-z
 const state=()=>g.Game?.state||g.gameState||{};
 const turn=()=>num(state()?.simulation?.turn??state()?.turn??state()?.simulationTurn??g.Omega?.Simulation?.clock?.turn)??0;
 const interop=()=>g.Omega?.MinistryInteroperability||g.OmegaMinistryInteroperability||null;
-let policyRules=null,loadPromise=null,handlersReady=false,registeredHandlerCount=0,registrationErrors=[];
+const LOAD_FAILURE_RETRY_MS=30000;
+let policyRules=null,loadPromise=null,loadFailure=null,loadFailureRetryAt=0,handlersReady=false,registeredHandlerCount=0,registrationErrors=[];
 function country(v){
  const raw=v&&typeof v==='object'
   ?(v.iso3||v.iso3Code||v.countryCode||v.countryId||v.code||v.name||v.id||v.canonicalId)
@@ -43,17 +44,27 @@ function country(v){
 }
 function inlineRules(){return g.OmegaResourceStrategicPolicyRules||g.Omega?.ResourceStrategicPolicyRules||null;}
 async function loadRules(){
- const inline=inlineRules();if(inline){policyRules=inline;return{status:'READY',source:'INLINE',version:inline.version||null};}
+ const inline=inlineRules();
+ if(inline){policyRules=inline;loadFailure=null;loadFailureRetryAt=0;return{status:'READY',source:'INLINE',version:inline.version||null};}
  if(policyRules)return{status:'READY',source:'CACHE',version:policyRules.version||null};
  if(loadPromise)return loadPromise;
+ // Extraction can call loadRules once per small site slice. Cache a failed
+ // request briefly so one unavailable JSON asset cannot trigger a network
+ // request for every slice of the same country-day operation.
+ if(loadFailure&&Date.now()<loadFailureRetryAt)return loadFailure;
  loadPromise=(async()=>{try{
   if(typeof fetch!=='function')throw new Error('STRATEGIC_POLICY_RULES_FETCH_UNAVAILABLE');
   const res=await fetch('resource_strategic_policy_rules_v1.json',{cache:'no-store'});
   if(!res?.ok)throw new Error('STRATEGIC_POLICY_RULES_FETCH_FAILED');
   const data=await res.json();if(data?.schemaVersion!=='OMEGA_RESOURCE_STRATEGIC_POLICY_RULES_V1')throw new Error('STRATEGIC_POLICY_RULE_SCHEMA_INVALID');
-  policyRules=data;g.OmegaResourceStrategicPolicyRules=data;g.Omega=g.Omega||{};g.Omega.ResourceStrategicPolicyRules=data;
+  policyRules=data;loadFailure=null;loadFailureRetryAt=0;
+  g.OmegaResourceStrategicPolicyRules=data;g.Omega=g.Omega||{};g.Omega.ResourceStrategicPolicyRules=data;
   return{status:'READY',source:'JSON',version:data.version||null};
- }catch(e){return{status:'FAILED',reason:String(e?.message||e)};}finally{loadPromise=null;}})();
+ }catch(e){
+  loadFailure={status:'FAILED',reason:String(e?.message||e)};
+  loadFailureRetryAt=Date.now()+LOAD_FAILURE_RETRY_MS;
+  return loadFailure;
+ }finally{loadPromise=null;}})();
  return loadPromise;
 }
 const rules=()=>policyRules||inlineRules()||null;

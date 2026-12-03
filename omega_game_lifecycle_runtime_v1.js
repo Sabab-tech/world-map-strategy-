@@ -9,7 +9,9 @@
   var DAY_MS = 86400000;
   var STATE_SAVE_DEBOUNCE_MS = 1200;
   var STATE_SAVE_MAX_WAIT_MS = 8000;
-  var TURN_SAVE_INTERVAL_MS = 10000;
+  // At 1x, a day is 15 seconds. Periodic snapshots run every four days rather
+  // than blocking every boundary; pause, visibility and exit still flush at once.
+  var TURN_SAVE_INTERVAL_MS = 60000;
   var lastSavedTurn = -1;
   var lastSavedAt = 0;
   var stateSaveTimer = null;
@@ -28,7 +30,6 @@
   var lastSavedStorage = null;
   var lastSaveError = null;
   var storagePersistence = 'UNKNOWN';
-  var hasSavedCommittedTurn = false;
   var lifecycleFinalizerUnregister = null;
   var lastKnownSpeed = 1;
   var hiddenWasRunning = false;
@@ -537,7 +538,6 @@
       lastSavedChecksum = result.checksum || null;
       lastSaveError = null;
       saveCount += 1;
-      if (options.committedTurn) hasSavedCommittedTurn = true;
       if (persistedRevision >= mutationRevision) {
         pendingExitFlush = false;
         stateSaveFirstAt = 0;
@@ -793,8 +793,10 @@
       if (sim.clock.speed !== speed) sim.clock.setSpeed(speed);
       backgroundRunsEnabled = true;
       setSaveStatus('GAME RUNNING · AUTOSAVE ON');
+      // restoreOnReady() has already loaded or written the session checkpoint.
+      // Re-serializing the full world just because Play was pressed queues a
+      // duplicate save behind that checkpoint and can stall the next day.
       if (restoreFailed) { restoreFailed = false; saveNow({ force: true }); }
-      else saveNow({ force: true });
       updateHud();
       return true;
     } catch (error) {
@@ -1027,8 +1029,11 @@
       }
       mutationRevision += 1;
       var turn = Math.max(0, Math.floor(number(context && context.turn) || number(sim.clock && sim.clock.turn) || 0));
-      var shouldPersist = !hasSavedCommittedTurn || pendingExitFlush ||
-        !lastSavedAt || Date.now() - lastSavedAt >= TURN_SAVE_INTERVAL_MS;
+      // A boot/restore checkpoint already exists before Play is enabled. Reuse
+      // it until the periodic interval expires instead of blocking the first day
+      // boundary on another full-world serialization.
+      var shouldPersist = pendingExitFlush || !lastSavedAt ||
+        Date.now() - lastSavedAt >= TURN_SAVE_INTERVAL_MS;
       if (!shouldPersist) {
         // The pipeline releases stepInProgress after its finalizer phase; defer
         // timer arming by one task so the next snapshot cannot capture a partial day.
