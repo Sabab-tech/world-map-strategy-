@@ -851,7 +851,7 @@
     // Manual day controls bypass resumeSession(); bind the resolver's selected
     // player country to an incomplete restored session before running country work.
     try {
-      if (typeof sim.ensureSessionPlayerCountry === 'function') sim.ensureSessionPlayerCountry();
+      if (typeof sim.ensureSessionPlayerCountry === 'function') sim.ensureSessionPlayerCountry(selectedCountry);
     } catch (error) {
       setSaveStatus('CLOCK ERROR · ' + String(error && error.message || error).slice(0, 48));
       updateHud();
