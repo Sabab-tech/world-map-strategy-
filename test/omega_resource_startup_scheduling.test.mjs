@@ -110,6 +110,11 @@ test('factory requisition planning indexes shipments and prior requests once per
     'inbound shipments must be scanned once, not once per factory/input pair');
   assert.doesNotMatch(planner, /factoryInputRequests\.findIndex\(/,
     'existing requisitions must be resolved through the per-pass request index');
+  assert.match(planner, /availabilityIndex=createFactoryInputAvailabilityIndex\(cid\)/);
+  assert.match(planner, /factoryInputWarehouseAvailability\(cid,rid,plan\.recipe,asset,availabilityIndex\)/);
+  const availability = industrial.slice(industrial.indexOf('function factoryInputWarehouseAvailability('), plannerStart);
+  assert.match(availability, /batchesByResource\?\.get\(rid\)/);
+  assert.match(availability, /availabilityCache\?\.has\(cacheKey\)/);
 });
 
 test('large legacy expansion downloads have bounded concurrency and preserve all six pack checks', () => {
