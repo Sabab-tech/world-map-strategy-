@@ -949,8 +949,13 @@
         armStateSaveTimer();
         return;
       }
+      var activeSim = runtime();
+      // A debounced state change may fire between days while the clock is live.
+      // Capture that stable state without installing the turn-blocking barrier.
+      // If the timer fires inside a day, the turn finalizer owns the next safe save.
+      if (activeSim && activeSim.stepInProgress) return;
       stateSaveFirstAt = 0;
-      saveNow();
+      saveNow({ nonBlocking: true, committedTurn: true });
     }, Math.max(0, dueAt - now));
   }
 
