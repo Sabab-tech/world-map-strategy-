@@ -4941,6 +4941,9 @@ function factorySourceWarehouse(rs,batch){
     return{kind:'PROCESSED',warehouse:rs.processedWarehouse||(rs.processedWarehouse={warehouseId:'WH-'+canonicalCountry(batch?.countryId||'' )+'-PROCESSED',availableByResource:{},reservedByResource:{}})};
   return{kind:'RAW',warehouse:rs.warehouse||(rs.warehouse={warehouseId:'WH-'+canonicalCountry(batch?.countryId||'')+'-RAW',availableByResource:{},reservedByResource:{}})};
 }
+const TRUSTED_FACTORY_STARTUP_INPUT_AUTHORITIES=new Set([
+  'SIMULATED_STARTUP_BASELINE_V1','SIMULATED_FACTORY_INPUT_STARTUP_BASELINE_V2'
+]);
 function batchBelongsToBoundFactorySite(rs,batch,sourceSiteId,flowSiteByBatchId,countryId){
   const wanted=String(sourceSiteId||'').trim();
   if(!wanted)return true;
@@ -4953,14 +4956,10 @@ function batchBelongsToBoundFactorySite(rs,batch,sourceSiteId,flowSiteByBatchId,
   // Site-derived and foreign batches retain strict source-site restrictions.
   const provenance=batch?.provenance&&typeof batch.provenance==='object'?batch.provenance:{};
   const startupAuthority=String(provenance.authority||provenance.source||'').trim().toUpperCase();
-  const trustedStartupAuthorities=new Set([
-    'SIMULATED_STARTUP_BASELINE_V1',
-    'SIMULATED_FACTORY_INPUT_STARTUP_BASELINE_V2'
-  ]);
   const expectedCountry=canonicalCountry(countryId||'');
   const batchCountry=canonicalCountry(batch?.countryId||batch?.ownerCountryCode||batch?.destinationCountryId||'');
   const provenanceCountry=canonicalCountry(provenance.countryId||'');
-  if(trustedStartupAuthorities.has(startupAuthority)&&expectedCountry&&
+  if(TRUSTED_FACTORY_STARTUP_INPUT_AUTHORITIES.has(startupAuthority)&&expectedCountry&&
      batchCountry===expectedCountry&&provenanceCountry===expectedCountry)return true;
   const directIds=[batch?.siteReferenceKey,batch?.siteId,batch?.sourceSiteId,batch?.originSiteId,
     batch?.provenance?.siteId,batch?.provenance?.sourceSiteId]
