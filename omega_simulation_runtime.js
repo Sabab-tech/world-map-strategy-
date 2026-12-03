@@ -2068,10 +2068,11 @@
       };
 
       try{
-        let snapshot=null,snapshotMs=0;
+        let snapshot=null,snapshotMs=0,snapshotAt=0;
         if(detachedCommittedTurn){
           // Capture a detached copy at the completed-turn boundary. Never let
           // a streaming serializer read a live world that the next day mutates.
+          snapshotAt=Date.now();
           const snapshotStartedAt=monotonicNow();
           snapshot=createSaveSnapshot(this,{includeDiagnostics:false},false);
           snapshotMs=Math.max(0,monotonicNow()-snapshotStartedAt);
@@ -2082,6 +2083,7 @@
         if(previousPersistence&&options.synchronousLocalStorage!==true)await previousPersistence;
 
         if(!snapshot){
+          snapshotAt=Date.now();
           const snapshotStartedAt=monotonicNow();
           snapshot=createSaveSnapshot(this,{includeDiagnostics:false},true);
           snapshotMs=Math.max(0,monotonicNow()-snapshotStartedAt);
@@ -2095,7 +2097,7 @@
               compression:stored.compression,storedBytes:stored.storedBytes};
           const persistenceStartedAt=monotonicNow();
           const result={
-            ok:true,key,turn:snapshotTurn,
+            ok:true,key,turn:snapshotTurn,snapshotAt,
             compression:stored.compression,
             originalBytes:stored.originalBytes,
             storedBytes:stored.storedBytes,
