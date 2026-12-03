@@ -1675,3 +1675,168 @@ test('manual day advance does not reload or duplicate-save an already committed 
   assert.equal(loadCalls, 0, 'day advancement must never reload the just-saved game state');
   assert.equal(lifecycle.getDiagnostics().savedTurn, 1);
 });
+
+
+test('periodic lifecycle checkpoint persists in the background without holding the next day',async()=>{
+  let controlledNow=Date.now();
+  class ControlledDate extends Date{static now(){return controlledNow;}}
+  const {win,sim}=createRuntime();
+  const {lifecycle}=attachLifecycle(win,sim,new Map(),ControlledDate);
+  await lifecycle.restore();
+  controlledNow+=61000;
+
+  let releaseSave=null;
+  let saveOptions=null;
+  let loadCalls=0;
+  const originalLoadSlot=sim.loadSlot.bind(sim);
+  sim.loadSlot=(...args)=>{loadCalls+=1;return originalLoadSlot(...args);};
+  sim.saveSlot=(_slot,options={})=>{
+    saveOptions=options;
+    return new Promise(resolve=>{
+      releaseSave=()=>resolve({
+        ok:true,turn:sim.clock.turn,snapshotAt:controlledNow,
+        snapshotMs:4,serializationMs:12,serializationYields:3,
+        compressionMs:7,persistenceMs:9,storage:'INDEXEDDB',checksum:'background-test'
+      });
+    });
+  };
+
+  assert.equal(lifecycle.startAllBackgroundRuns(),true);
+  const frame=await sim.frame(STEP_MS);
+  assert.equal(frame.steps,1);
+  assert.equal(sim.clock.turn,1,
+    'a delayed periodic save must not keep the completed day open');
+  assert.equal(saveOptions.nonBlocking,true);
+  assert.equal(saveOptions.committedTurn,true);
+  assert.equal(lifecycle.getDiagnostics().savedTurn,0,
+    'the checkpoint must not be reported durable before storage confirms it');
+  assert.equal(loadCalls,0,'a completed day must never reload the save it just wrote');
+
+  assert.equal(typeof releaseSave,'function');
+  releaseSave();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(lifecycle.getDiagnostics().savedTurn,1,
+    'the background save acknowledgement must update the durable turn after persistence');
+  assert.equal(lifecycle.getDiagnostics().saveMetrics.snapshotMs,4);
+  assert.equal(lifecycle.getDiagnostics().saveMetrics.serializationMs,12);
+  assert.equal(lifecycle.getDiagnostics().saveMetrics.compressionMs,7);
+  assert.equal(lifecycle.getDiagnostics().saveMetrics.persistenceMs,9);
+});
+
+
+test('a queued periodic save is recaptured only at a safe committed-turn boundary',async()=>{
+  let controlledNow=Date.now();
+  class ControlledDate extends Date{static now(){return controlledNow;}}
+  const {win,sim}=createRuntime();
+  const {lifecycle}=attachLifecycle(win,sim,new Map(),ControlledDate);
+  await lifecycle.restore();
+  controlledNow+=61000;
+
+  const pending=[];
+  sim.saveSlot=(_slot,options={})=>new Promise(resolve=>{
+    const capturedTurn=sim.clock.turn;
+    pending.push({
+      capturedTurn,options,
+      release:()=>resolve({
+        ok:true,turn:capturedTurn,snapshotAt:controlledNow,
+        snapshotMs:2,serializationMs:5,compressionMs:3,persistenceMs:4,
+        storage:'INDEXEDDB',checksum:'queued-background-test'
+      })
+    });
+  });
+
+  assert.equal(lifecycle.startAllBackgroundRuns(),true);
+  await sim.frame(STEP_MS);
+  assert.equal(sim.clock.turn,1);
+  assert.equal(pending.length,1);
+  await sim.frame(STEP_MS);
+  assert.equal(sim.clock.turn,2,
+    'the second day must complete while the first periodic checkpoint remains pending');
+  assert.equal(pending.length,1,
+    'a second periodic checkpoint should coalesce behind the in-flight save');
+
+  pending[0].release();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(pending.length,2,
+    'the coalesced checkpoint should be created after the active turn has completed');
+  assert.equal(pending[1].capturedTurn,2,
+    'the coalesced checkpoint must capture the latest committed day');
+  assert.equal(pending[1].options.nonBlocking,true);
+  pending[1].release();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(lifecycle.getDiagnostics().savedTurn,2);
+});
+
+
+test('debounced state-change autosaves do not block the next day',async()=>{
+  let controlledNow=Date.now();
+  class ControlledDate extends Date{static now(){return controlledNow;}}
+  const {win,sim}=createRuntime();
+  const {lifecycle}=attachLifecycle(win,sim,new Map(),ControlledDate);
+  await lifecycle.restore();
+  controlledNow+=61000;
+
+  const callbacks=[];
+  win.setTimeout=(callback,delay)=>{callbacks.push({callback,delay});return callbacks.length;};
+  win.clearTimeout=()=>{};
+  const records=new Map();
+  let notifyWriteStarted;
+  const writeStarted=new Promise(resolve=>{notifyWriteStarted=resolve;});
+  let releaseWrites;
+  const writeGate=new Promise(resolve=>{releaseWrites=resolve;});
+  const database={
+    objectStoreNames:{contains(){return true;}},
+    close(){},
+    transaction(){
+      const transaction={};
+      transaction.objectStore=()=>({
+        put(value,key){
+          const request={};
+          notifyWriteStarted();
+          writeGate.then(()=>{
+            records.set(String(key),value);
+            request.result=String(key);
+            request.onsuccess?.();
+            transaction.oncomplete?.();
+          });
+          return request;
+        },
+        get(key){
+          const request={};
+          queueMicrotask(()=>{
+            request.result=records.get(String(key))??null;
+            request.onsuccess?.();
+            transaction.oncomplete?.();
+          });
+          return request;
+        }
+      });
+      return transaction;
+    }
+  };
+  win.indexedDB={
+    open(){
+      const request={};
+      queueMicrotask(()=>{request.result=database;request.onsuccess?.();});
+      return request;
+    }
+  };
+
+  assert.equal(lifecycle.startAllBackgroundRuns(),true);
+  win.dispatchEvent(new win.CustomEvent('RESOURCE_STATE_UPDATED'));
+  const stateTimer=callbacks.find(item=>item.delay>=1000);
+  assert.ok(stateTimer,'the state-change debounce must arm its persistence timer');
+  stateTimer.callback();
+  await writeStarted;
+  assert.equal(sim.saveBarrier,null,
+    'a debounced autosave between days must use the detached background path');
+
+  await sim.step();
+  assert.equal(sim.clock.turn,1,
+    'the next day must finish while the debounced autosave is still waiting on IndexedDB');
+
+  const completion=lifecycle.saveNow({force:true});
+  releaseWrites();
+  assert.equal(await completion,true);
+  assert.equal(lifecycle.getDiagnostics().savedTurn,1);
+});

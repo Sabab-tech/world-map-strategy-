@@ -1090,7 +1090,10 @@
       this.ministryRuntime=null;
       this.status='READY';
       this.stepInProgress=false;
+      // Only explicit/critical saves hold the next turn. Periodic committed-turn
+      // snapshots are detached and persisted through a separate ordered queue.
       this.saveBarrier=null;
+      this.savePersistenceBarrier=null;
       // Save supersession is slot-scoped: a write to `default` must never
       // invalidate an independent named-slot checkpoint (or vice versa).
       this.saveSlotSequences=new Map();
@@ -2032,95 +2035,126 @@
 
     async saveSlot(slot='default',options={}){
       const key='omega.game.save.'+String(slot||'default');
-      const previousSave=this.saveBarrier;
-      const sequences=this.saveSlotSequences || (this.saveSlotSequences=new Map());
+      // A periodic checkpoint created at a committed-turn boundary is copied
+      // before this method yields, then serialized/compressed/persisted without
+      // blocking the next game day. All other saves retain the turn barrier.
+      const detachedCommittedTurn=options.nonBlocking===true&&options.committedTurn===true;
+      const blocksTurns=!detachedCommittedTurn;
+      const previousPersistence=this.savePersistenceBarrier;
+      const sequences=this.saveSlotSequences||(this.saveSlotSequences=new Map());
       const sequence=(sequences.get(key)||0)+1;
       sequences.set(key,sequence);
-      let releaseSave;
-      const currentSave=new Promise(resolve=>{releaseSave=resolve;});
-      this.saveBarrier=currentSave;
+
+      let releasePersistence;
+      const currentPersistence=new Promise(resolve=>{releasePersistence=resolve;});
+      this.savePersistenceBarrier=currentPersistence;
+
+      let releaseTurnBarrier=null,currentTurnBarrier=null;
+      if(blocksTurns){
+        currentTurnBarrier=new Promise(resolve=>{releaseTurnBarrier=resolve;});
+        this.saveBarrier=currentTurnBarrier;
+      }
+
       let released=false;
       const releaseCurrentSave=()=>{
         if(released)return;
         released=true;
-        releaseSave();
-        if(this.saveBarrier===currentSave)this.saveBarrier=null;
-      };
-      try{
-        // Exit flushes must not be queued behind an earlier compression promise.
-        if(previousSave&&options.synchronousLocalStorage!==true)await previousSave;
-        // Volatile diagnostics are omitted. Canonical JSON and its checksum
-        // are emitted together as a stream, avoiding a full-size JSON duplicate.
-        const snapshotStartedAt=monotonicNow();
-        const snapshot=createSaveSnapshot(this,{includeDiagnostics:false},true);
-        const snapshotMs=Math.max(0,monotonicNow()-snapshotStartedAt);
-      // Keep the checksum over the canonical plain JSON snapshot, but store a
-      // gzip envelope when the browser supports both compression directions.
-      // Large 197-country saves can exceed localStorage/IndexedDB quotas.
-      const persistStoredSave = stored => {
-        // Prevent an older asynchronous save from overwriting a newer
-        // page-exit checkpoint when it resolves later.
-        if(sequence!==this.saveSlotSequences.get(key))
-          return {ok:true,skipped:true,storage:'SUPERSEDED',turn:this.clock.turn,
-            compression:stored.compression,storedBytes:stored.storedBytes};
-        const persistenceStartedAt=monotonicNow();
-        const result = {
-          ok:true,key,turn:this.clock.turn,
-          compression:stored.compression,
-          originalBytes:stored.originalBytes,
-          storedBytes:stored.storedBytes,
-          snapshotMs,
-          serializationMs:Number.isFinite(stored.serializationMs)?stored.serializationMs:null,
-          serializationYields:Number.isFinite(stored.serializationYields)?stored.serializationYields:0,
-          compressionMs:Number.isFinite(stored.compressionMs)?stored.compressionMs:null
-        };
-        if(global.indexedDB&&typeof global.indexedDB.open==='function'){
-          return indexedDbSaveRequest(global.indexedDB,'put',key,stored.value).then(() => ({
-            ...result,storage:'INDEXEDDB',
-            persistenceMs:Math.max(0,monotonicNow()-persistenceStartedAt)
-          })).catch(async indexedDbError => {
-            try{
-              if(typeof global.localStorage==='undefined')throw new Error('SAVE_STORAGE_UNAVAILABLE');
-              let fallbackValue=stored.value,fallbackCompression=stored.compression,fallbackBytes=stored.storedBytes;
-              if(typeof global.Blob==='function'&&fallbackValue instanceof global.Blob){
-                const header=await new global.Response(fallbackValue.slice(0,SAVE_COMPRESSION_PREFIX.length)).text();
-                if(header===SAVE_COMPRESSION_PREFIX&&typeof global.btoa==='function'){
-                  const compressed=fallbackValue.slice(SAVE_COMPRESSION_PREFIX.length);
-                  const bytes=new Uint8Array(await new global.Response(compressed).arrayBuffer());
-                  fallbackValue=SAVE_COMPRESSION_PREFIX+bytesToBase64(bytes);
-                  fallbackCompression='GZIP_BASE64';
-                  fallbackBytes=fallbackValue.length;
-                }else{
-                  fallbackValue=serializeSaveSnapshot(snapshot);
-                  fallbackCompression='NONE';
-                  fallbackBytes=String(fallbackValue).length;
-                }
-              }
-              global.localStorage.setItem(key,fallbackValue);
-              return {...result,compression:fallbackCompression,storedBytes:fallbackBytes,storage:'LOCAL_STORAGE_FALLBACK',
-                persistenceMs:Math.max(0,monotonicNow()-persistenceStartedAt)};
-            }catch(localStorageError){
-              throw new Error('LOCAL_STORAGE_AND_INDEXEDDB_SAVE_FAILED:'+String(localStorageError&&localStorageError.message||localStorageError)+'; INDEXEDDB:'+String(indexedDbError&&indexedDbError.message||indexedDbError)+'; COMPRESSION:'+stored.compression+'; STORED_BYTES:'+stored.storedBytes);
-            }
-          });
+        releasePersistence();
+        if(this.savePersistenceBarrier===currentPersistence)this.savePersistenceBarrier=null;
+        if(blocksTurns){
+          releaseTurnBarrier();
+          if(this.saveBarrier===currentTurnBarrier)this.saveBarrier=null;
         }
-        if(typeof global.localStorage==='undefined')throw new Error('SAVE_STORAGE_UNAVAILABLE');
-        // This stays synchronous for the legacy no-compression path, preserving
-        // the previous pagehide/visibility flush contract on older webviews.
-        global.localStorage.setItem(key,stored.value);
-        return {...result,storage:'LOCAL_STORAGE_FALLBACK',
-          persistenceMs:Math.max(0,monotonicNow()-persistenceStartedAt)};
       };
-      const stored=encodeStoredSnapshot(snapshot,options);
-      if(stored&&typeof stored.then==='function')
-        return Promise.resolve(stored).then(persistStoredSave).finally(releaseCurrentSave);
-      // Keep a plain-JSON/no-IndexedDB fallback synchronous. pagehide and
-      // beforeunload cannot rely on another promise microtask before teardown.
-      const persisted=persistStoredSave(stored);
-      if(persisted&&typeof persisted.then==='function')
-        return persisted.finally(releaseCurrentSave);
-      releaseCurrentSave();
-      return persisted;
+
+      try{
+        let snapshot=null,snapshotMs=0,snapshotAt=0;
+        if(detachedCommittedTurn){
+          // Capture a detached copy at the completed-turn boundary. Never let
+          // a streaming serializer read a live world that the next day mutates.
+          snapshotAt=Date.now();
+          const snapshotStartedAt=monotonicNow();
+          snapshot=createSaveSnapshot(this,{includeDiagnostics:false},false);
+          snapshotMs=Math.max(0,monotonicNow()-snapshotStartedAt);
+        }
+
+        // Keep writes ordered. The detached snapshot above is already safe to
+        // retain while an older checkpoint finishes persisting.
+        if(previousPersistence&&options.synchronousLocalStorage!==true)await previousPersistence;
+
+        if(!snapshot){
+          snapshotAt=Date.now();
+          const snapshotStartedAt=monotonicNow();
+          snapshot=createSaveSnapshot(this,{includeDiagnostics:false},true);
+          snapshotMs=Math.max(0,monotonicNow()-snapshotStartedAt);
+        }
+        const snapshotTurn=Math.max(0,Math.floor(finite(snapshot.clock?.turn,this.clock.turn)));
+        const persistStoredSave=stored=>{
+          // Prevent an older asynchronous save from overwriting a newer
+          // page-exit or committed-turn checkpoint when it resolves later.
+          if(sequence!==this.saveSlotSequences.get(key))
+            return {ok:true,skipped:true,storage:'SUPERSEDED',turn:snapshotTurn,
+              compression:stored.compression,storedBytes:stored.storedBytes};
+          const persistenceStartedAt=monotonicNow();
+          const result={
+            ok:true,key,turn:snapshotTurn,snapshotAt,
+            compression:stored.compression,
+            originalBytes:stored.originalBytes,
+            storedBytes:stored.storedBytes,
+            snapshotMs,
+            serializationMs:Number.isFinite(stored.serializationMs)?stored.serializationMs:null,
+            serializationYields:Number.isFinite(stored.serializationYields)?stored.serializationYields:0,
+            compressionMs:Number.isFinite(stored.compressionMs)?stored.compressionMs:null
+          };
+          if(global.indexedDB&&typeof global.indexedDB.open==='function'){
+            return indexedDbSaveRequest(global.indexedDB,'put',key,stored.value).then(()=>({
+              ...result,storage:'INDEXEDDB',
+              persistenceMs:Math.max(0,monotonicNow()-persistenceStartedAt)
+            })).catch(async indexedDbError=>{
+              try{
+                if(typeof global.localStorage==='undefined')throw new Error('SAVE_STORAGE_UNAVAILABLE');
+                let fallbackValue=stored.value,fallbackCompression=stored.compression,fallbackBytes=stored.storedBytes;
+                if(typeof global.Blob==='function'&&fallbackValue instanceof global.Blob){
+                  const header=await new global.Response(fallbackValue.slice(0,SAVE_COMPRESSION_PREFIX.length)).text();
+                  if(header===SAVE_COMPRESSION_PREFIX&&typeof global.btoa==='function'){
+                    const compressed=fallbackValue.slice(SAVE_COMPRESSION_PREFIX.length);
+                    const bytes=new Uint8Array(await new global.Response(compressed).arrayBuffer());
+                    fallbackValue=SAVE_COMPRESSION_PREFIX+bytesToBase64(bytes);
+                    fallbackCompression='GZIP_BASE64';
+                    fallbackBytes=fallbackValue.length;
+                  }else{
+                    fallbackValue=serializeSaveSnapshot(snapshot);
+                    fallbackCompression='NONE';
+                    fallbackBytes=String(fallbackValue).length;
+                  }
+                }
+                global.localStorage.setItem(key,fallbackValue);
+                return {...result,compression:fallbackCompression,storedBytes:fallbackBytes,
+                  storage:'LOCAL_STORAGE_FALLBACK',
+                  persistenceMs:Math.max(0,monotonicNow()-persistenceStartedAt)};
+              }catch(localStorageError){
+                throw new Error('LOCAL_STORAGE_AND_INDEXEDDB_SAVE_FAILED:'+String(localStorageError&&localStorageError.message||localStorageError)+'; INDEXEDDB:'+String(indexedDbError&&indexedDbError.message||indexedDbError)+'; COMPRESSION:'+stored.compression+'; STORED_BYTES:'+stored.storedBytes);
+              }
+            });
+          }
+          if(typeof global.localStorage==='undefined')throw new Error('SAVE_STORAGE_UNAVAILABLE');
+          // This stays synchronous for the legacy no-compression path, preserving
+          // the previous pagehide/visibility flush contract on older webviews.
+          global.localStorage.setItem(key,stored.value);
+          return {...result,storage:'LOCAL_STORAGE_FALLBACK',
+            persistenceMs:Math.max(0,monotonicNow()-persistenceStartedAt)};
+        };
+
+        const stored=encodeStoredSnapshot(snapshot,options);
+        if(stored&&typeof stored.then==='function')
+          return Promise.resolve(stored).then(persistStoredSave).finally(releaseCurrentSave);
+        // Keep a plain-JSON/no-IndexedDB fallback synchronous. pagehide and
+        // beforeunload cannot rely on another promise microtask before teardown.
+        const persisted=persistStoredSave(stored);
+        if(persisted&&typeof persisted.then==='function')
+          return persisted.finally(releaseCurrentSave);
+        releaseCurrentSave();
+        return persisted;
       }catch(error){
         releaseCurrentSave();
         throw error;

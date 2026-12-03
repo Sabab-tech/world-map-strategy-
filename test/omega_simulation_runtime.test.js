@@ -984,3 +984,147 @@ test('simulation diagnostics measure each participant with bounded rolling sampl
   assert.equal(state.simulation.participantTimings,undefined,
     'process-local timing samples must not create another durable save-state authority');
 });
+
+
+test('non-blocking committed-turn saves detach a coherent snapshot and do not hold the next day',async()=>{
+  const {sandbox,state}=makeSandbox();
+  const records=new Map();
+  let notifyWriteStarted;
+  const writeStarted=new Promise(resolve=>{notifyWriteStarted=resolve;});
+  let releaseWrite;
+  const writeGate=new Promise(resolve=>{releaseWrite=resolve;});
+  const database={
+    objectStoreNames:{contains(){return true;}},
+    close(){},
+    transaction(){
+      const transaction={};
+      transaction.objectStore=()=>({
+        put(value,key){
+          const request={};
+          notifyWriteStarted();
+          writeGate.then(()=>{
+            records.set(String(key),value);
+            request.result=String(key);
+            request.onsuccess?.();
+            transaction.oncomplete?.();
+          });
+          return request;
+        },
+        get(key){
+          const request={};
+          queueMicrotask(()=>{
+            request.result=records.get(String(key))??null;
+            request.onsuccess?.();
+            transaction.oncomplete?.();
+          });
+          return request;
+        }
+      });
+      return transaction;
+    }
+  };
+  sandbox.indexedDB={
+    open(){
+      const request={};
+      queueMicrotask(()=>{request.result=database;request.onsuccess?.();});
+      return request;
+    }
+  };
+  loadScript('omega_simulation_runtime.js',sandbox);
+  const sim=sandbox.Omega.Simulation;
+  sim.configure({
+    state,
+    worldEngine:{
+      setAuthoritativeState(){},
+      processSimulationTick(){return{advanced:true};}
+    }
+  });
+  sim.createSession({playerCountryId:'BANGLADESH'});
+  sim.startSession({playerCountryId:'BANGLADESH'});
+  state.resource={BANGLADESH:{inventory:{coal:50},batches:[]}};
+
+  const saving=sim.saveSlot('default',{nonBlocking:true,committedTurn:true});
+  await writeStarted;
+  assert.equal(sim.saveBarrier,null,
+    'periodic background persistence must not install the turn-blocking save barrier');
+  state.resource.BANGLADESH.inventory.coal=999;
+
+  await sim.step();
+  assert.equal(sim.clock.turn,1,
+    'the next committed day must finish while the previous snapshot is still being persisted');
+
+  releaseWrite();
+  const saved=await saving;
+  assert.equal(saved.ok,true);
+  assert.ok(saved.snapshotAt>0,'the save result must expose the time when its coherent snapshot was captured');
+  assert.equal(saved.turn,0,'the save result must report the captured turn, not the later live clock');
+  await sim.loadSlot('default');
+  assert.equal(sim.clock.turn,0,'the restored checkpoint must represent the captured turn');
+  assert.equal(state.resource.BANGLADESH.inventory.coal,50,
+    'background serialization must use the detached end-of-turn state');
+});
+
+
+test('ordinary save requests still hold the next turn until storage confirms the checkpoint',async()=>{
+  const {sandbox,state}=makeSandbox();
+  const records=new Map();
+  let notifyWriteStarted;
+  const writeStarted=new Promise(resolve=>{notifyWriteStarted=resolve;});
+  let releaseWrite;
+  const writeGate=new Promise(resolve=>{releaseWrite=resolve;});
+  const database={
+    objectStoreNames:{contains(){return true;}},
+    close(){},
+    transaction(){
+      const transaction={};
+      transaction.objectStore=()=>({
+        put(value,key){
+          const request={};
+          notifyWriteStarted();
+          writeGate.then(()=>{
+            records.set(String(key),value);
+            request.result=String(key);
+            request.onsuccess?.();
+            transaction.oncomplete?.();
+          });
+          return request;
+        }
+      });
+      return transaction;
+    }
+  };
+  sandbox.indexedDB={
+    open(){
+      const request={};
+      queueMicrotask(()=>{request.result=database;request.onsuccess?.();});
+      return request;
+    }
+  };
+  loadScript('omega_simulation_runtime.js',sandbox);
+  const sim=sandbox.Omega.Simulation;
+  sim.configure({
+    state,
+    worldEngine:{
+      setAuthoritativeState(){},
+      processSimulationTick(){return{advanced:true};}
+    }
+  });
+  sim.createSession({playerCountryId:'BANGLADESH'});
+  sim.startSession({playerCountryId:'BANGLADESH'});
+
+  const saving=sim.saveSlot('default');
+  await writeStarted;
+  assert.ok(sim.saveBarrier,'ordinary save requests must install the turn barrier');
+  let stepFinished=false;
+  const stepping=sim.step().then(result=>{stepFinished=true;return result;});
+  await Promise.resolve();
+  assert.equal(stepFinished,false,
+    'ordinary save requests must keep the next turn behind durable persistence');
+
+  releaseWrite();
+  const saved=await saving;
+  assert.equal(saved.ok,true);
+  const result=await stepping;
+  assert.equal(result.turn,1);
+  assert.equal(sim.clock.turn,1);
+});
