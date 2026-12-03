@@ -3576,7 +3576,7 @@
     // outside the active session/country checkpoint.
     if(!simulation){
       if(typeof endowment.startCountryProduction==='function')
-        return endowment.startCountryProduction(cid,null,{skipHydrationIfReady:true});
+        return endowment.startCountryProduction(cid,null,{skipHydrationIfReady:true,coreOnly:true});
       if(typeof endowment.extractCountry==='function')return endowment.extractCountry(cid);
       return{status:'NOT_AVAILABLE',reason:'COUNTRY_SCOPED_EXTRACTION_UNAVAILABLE'};
     }
