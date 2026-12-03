@@ -1744,10 +1744,6 @@
         return {turn:this.clock.turn,steps:0,last:null,status:this.status,busy:true,reason:'SIMULATION_TURN_BUSY'};
       if(count===0)return {turn:this.clock.turn,steps:0,last:null,status:this.status,empty:true};
 
-      // Manual +1 DAY / RUN DAYS bypass resumeSession(), so normalize the same
-      // restored-session invariant before any country-scoped day work is run.
-      this.ensureSessionPlayerCountry();
-
       const previousStatus=this.status;
       const yieldEvery=Math.max(1,Math.min(4,Math.floor(finite(options.yieldEvery,1))));
       let last=null,completed=0,cancelled=false;
