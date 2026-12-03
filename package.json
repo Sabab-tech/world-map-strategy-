@@ -110,7 +110,7 @@
     "test:omega-economy-phase-audit": "node --test test/omega_economy_phase_architecture_audit_v1.test.mjs test/omega_daily_workload_scheduler_v1.test.mjs",
     "test:daily-workload-scheduler": "node --test test/omega_daily_workload_scheduler_v1.test.mjs",
     "test:daily-performance": "node --check omega_boot_performance_monitor_v1.js && node --check omega_simulation_runtime.js && node --check omega_daily_workload_scheduler_v1.js && node --check omega_world_simulation_scheduler_v1.js && node --test test/omega_daily_simulation_performance_telemetry.test.mjs test/omega_world_simulation_scheduler_v1.test.mjs test/omega_daily_workload_scheduler_v1.test.mjs test/omega_simulation_runtime.test.js",
-    "test:browser-startup": "node --test --test-reporter=spec test/omega_browser_startup_performance.test.mjs"
+    "test:browser-startup": "node --check omega_shared_json_asset_loader_v1.js && node --check map-engine-2.js && node --check omega_geographic_region_system_v1.js && node --check omega_country_behavior_engine_v1.js && node --check omega_resource_endowment_runtime.js && node --check omega_resource_startup_baseline_v1.js && node --check omega_battlefield_command_runtime_v1.js && node --test test/omega_shared_json_asset_loader_v1.test.mjs && node --test --test-reporter=spec test/omega_browser_startup_performance.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.21.0",
