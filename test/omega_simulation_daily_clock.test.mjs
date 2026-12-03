@@ -134,23 +134,26 @@ test('one 15-second real-time interval advances exactly one shared game day', as
   assert.equal(turnEvent.detail.payload.simulationDate, '2015-01-02T00:00:00.000Z');
 });
 
-test('resuming a restored paused session binds a missing player country without replacing the session', () => {
-  const { sim, gameState } = createRuntime();
+test('Play resumes a restored paused save whose session country is missing', async () => {
+  const { win, sim, gameState, storage } = createRuntime();
   const originalSessionId = gameState.simulation.session.sessionId;
 
-  // Model a legacy/restored save whose selected country survives on the world
-  // root but whose session record is missing playerCountryId.
+  // Persist a legacy save where the world root still identifies BGD but the
+  // session itself has no playerCountryId.
   delete gameState.simulation.session.playerCountryId;
   sim.configure({ playerCountryResolver: () => null });
-  sim.pauseSession();
+  storage.set('omega.game.save.default', JSON.stringify(sim.saveState()));
 
-  assert.equal(sim.getPlayerCountryId(), 'BGD',
-    'the selected country must still resolve from authoritative world state');
+  const { lifecycle } = attachLifecycle(win, sim);
+  await lifecycle.restore();
+
+  assert.equal(sim.status, 'PAUSED');
+  assert.equal(sim.getPlayerCountryId(), 'BGD');
   assert.equal(gameState.simulation.session.playerCountryId, undefined,
-    'the test fixture must reproduce a restored session with no country binding');
+    'restore must reproduce the incomplete legacy session');
 
-  sim.resumeSession();
-
+  assert.equal(lifecycle.startAllBackgroundRuns(), true,
+    'the Play action must resume by resolving the selected player country');
   assert.equal(sim.status, 'RUNNING');
   assert.equal(sim.clock.paused, false);
   assert.equal(gameState.simulation.session.playerCountryId, 'BGD');
@@ -158,14 +161,18 @@ test('resuming a restored paused session binds a missing player country without 
     'repairing the missing field must preserve the restored session identity');
 });
 
-test('manual day button binds a missing session country before country-scoped work', async () => {
-  const { win, sim, gameState } = createRuntime();
-  const { lifecycle } = attachLifecycle(win, sim);
+test('manual day button binds the country on a restored legacy session before advancing', async () => {
+  const { win, sim, gameState, storage } = createRuntime();
   const originalSessionId = gameState.simulation.session.sessionId;
 
   delete gameState.simulation.session.playerCountryId;
   sim.configure({ playerCountryResolver: () => null });
-  sim.pauseSession();
+  storage.set('omega.game.save.default', JSON.stringify(sim.saveState()));
+
+  const { lifecycle } = attachLifecycle(win, sim);
+  await lifecycle.restore();
+  assert.equal(gameState.simulation.session.playerCountryId, undefined,
+    'restore must preserve the legacy fixture before the manual button repairs it');
 
   assert.equal(lifecycle.advanceDays(1), true,
     'the manual day button should accept the selected player country');
