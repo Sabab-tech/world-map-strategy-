@@ -942,7 +942,10 @@
         return;
       }
       stateSaveFirstAt = 0;
-      saveNow();
+      // While the clock is running, this timer fires between committed turns.
+      // Capture a detached checkpoint so routine mutation saves cannot install
+      // a barrier that stalls the next day on IndexedDB/compression latency.
+      saveNow({ detachedSnapshot: isSimulationRunning(current) });
     }, Math.max(0, dueAt - now));
   }
 
