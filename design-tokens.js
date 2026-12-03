@@ -50,7 +50,7 @@ window.fetchResilient = async function(filename, options) {
     const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
     // Canonical session datasets must not be re-downloaded through this legacy
     // retry wrapper with a fresh ?v=Date.now() URL on every consumer call.
-    const canonicalAssetName = cleanName.split(/[?#]/, 1)[0].replace(/^\.\//, '').split('/').pop();
+    const canonicalAssetName = cleanName.split(/[?#]/, 1)[0].replace(/^\.\//, '');
     const sharedAssetPattern = /^(?:countries|cities|resources|resources_2|resource_site_reserve_simulation_v1)\.json$/i;
     const sharedJsonLoader = window.OmegaSharedJsonAssetLoader;
     if (sharedAssetPattern.test(canonicalAssetName) && sharedJsonLoader &&
