@@ -146,10 +146,8 @@ test('resuming a restored paused session binds a missing player country without 
 
   assert.equal(sim.getPlayerCountryId(), 'BGD',
     'the selected country must still resolve from authoritative world state');
-  assert.throws(() => {
-    const session = gameState.simulation.session;
-    if (!session.playerCountryId) throw new Error('PLAYER_COUNTRY_REQUIRED');
-  }, /PLAYER_COUNTRY_REQUIRED/);
+  assert.equal(gameState.simulation.session.playerCountryId, undefined,
+    'the test fixture must reproduce a restored session with no country binding');
 
   sim.resumeSession();
 
