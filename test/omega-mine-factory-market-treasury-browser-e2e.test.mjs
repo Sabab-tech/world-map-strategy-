@@ -975,6 +975,10 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
       const originBatchId = setup.originBatchId;
       const resource = g.Game.state.resource[seller];
       const simulation = g.Omega.Simulation;
+      const endowment = g.OmegaResourceEndowmentRuntime || g.Omega?.ResourceEndowmentRuntime;
+      const industrial = g.Omega?.ResourceIndustrialNetwork || g.OmegaResourceIndustrialNetwork;
+      if (!endowment?.scanDiagnostics || !industrial?.performanceDiagnostics)
+        fail('PERFORMANCE_DIAGNOSTICS_API_UNAVAILABLE');
       // Phase timers expose the slow player-country subsystem without changing
       // production logic or removing the Resource Economy turn runner.
       g.__OMEGA_RESOURCE_ECONOMY_PERF__ = true;
