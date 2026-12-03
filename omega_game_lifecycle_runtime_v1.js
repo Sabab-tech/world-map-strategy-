@@ -568,7 +568,7 @@
       var needsLatest = saveQueued || mutationRevision > persistedRevision || pendingExitFlush;
       var forceLatest = saveQueuedForce || pendingExitFlush;
       var committedLatest = saveQueuedCommittedTurn || !!options.committedTurn;
-      var detachedLatest = saveQueuedDetachedSnapshot;
+      var detachedLatest = saveQueuedDetachedSnapshot || options.detachedSnapshot === true || isSimulationRunning(runtime());
       saveQueued = false;
       saveQueuedForce = false;
       saveQueuedCommittedTurn = false;

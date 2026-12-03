@@ -1420,7 +1420,6 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
         };
         if (offset === 2) {
           const staticIndexRebuilds = resourceScanDelta && Object.entries(resourceScanDelta)
-            .filter(([key]) => key !== 'siteExecutionIndexBuilds')
             .filter(([, value]) => value > 0);
           if (turn !== turnBefore + 1)
             fail('DAY_1_TO_DAY_2_TURN_DID_NOT_ADVANCE_EXACTLY_ONCE', { turnBefore, turn, transitionMs });
