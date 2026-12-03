@@ -177,6 +177,10 @@ test('manual day button binds the country on a restored legacy session before ad
   await lifecycle.restore();
   assert.equal(gameState.simulation.session.playerCountryId, undefined,
     'restore must preserve the legacy fixture before the manual button repairs it');
+  // Lifecycle restore synchronizes the active-map alias. Remove that alias here
+  // so this test proves the manual button passes its own resolved country.
+  win.Game.currentActiveCountry = null;
+  win.currentActiveCountry = null;
 
   assert.equal(lifecycle.advanceDays(1), true,
     'the manual day button should accept the selected player country');
