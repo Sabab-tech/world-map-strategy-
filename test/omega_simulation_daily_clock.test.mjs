@@ -134,6 +134,50 @@ test('one 15-second real-time interval advances exactly one shared game day', as
   assert.equal(turnEvent.detail.payload.simulationDate, '2015-01-02T00:00:00.000Z');
 });
 
+test('resuming a restored paused session binds a missing player country without replacing the session', () => {
+  const { sim, gameState } = createRuntime();
+  const originalSessionId = gameState.simulation.session.sessionId;
+
+  // Model a legacy/restored save whose selected country survives on the world
+  // root but whose session record is missing playerCountryId.
+  delete gameState.simulation.session.playerCountryId;
+  sim.configure({ playerCountryResolver: () => null });
+  sim.pauseSession();
+
+  assert.equal(sim.getPlayerCountryId(), 'BGD',
+    'the selected country must still resolve from authoritative world state');
+  assert.throws(() => {
+    const session = gameState.simulation.session;
+    if (!session.playerCountryId) throw new Error('PLAYER_COUNTRY_REQUIRED');
+  }, /PLAYER_COUNTRY_REQUIRED/);
+
+  sim.resumeSession();
+
+  assert.equal(sim.status, 'RUNNING');
+  assert.equal(sim.clock.paused, false);
+  assert.equal(gameState.simulation.session.playerCountryId, 'BGD');
+  assert.equal(gameState.simulation.session.sessionId, originalSessionId,
+    'repairing the missing field must preserve the restored session identity');
+});
+
+test('manual day advance binds a missing session country before country-scoped work', async () => {
+  const { sim, gameState } = createRuntime();
+  const originalSessionId = gameState.simulation.session.sessionId;
+
+  delete gameState.simulation.session.playerCountryId;
+  sim.configure({ playerCountryResolver: () => null });
+  sim.pauseSession();
+
+  const result = await sim.advance(1, { yieldEvery: 1 });
+
+  assert.equal(result.steps, 1, 'the manual day should commit using the selected country');
+  assert.equal(sim.clock.turn, 1);
+  assert.equal(sim.status, 'PAUSED', 'manual day advancement must leave automatic time paused');
+  assert.equal(gameState.simulation.session.playerCountryId, 'BGD');
+  assert.equal(gameState.simulation.session.sessionId, originalSessionId,
+    'manual advancement must preserve the restored session identity');
+});
+
 test('save slot restores selected country, game date and authoritative state', async () => {
   const { sim, gameState, storage } = createRuntime();
   sim.startSession({ playerCountryId: 'BGD' });
