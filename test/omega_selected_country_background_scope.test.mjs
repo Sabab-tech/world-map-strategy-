@@ -49,7 +49,7 @@ test('resource economy and mine/action pipelines never call world-wide processin
     'resource catch-up must retain the canonical country extraction entry point and pass the daily period identity');
   assert.match(resourcePhase, /!session\.playerCountryId\|\|canonical\(session\.playerCountryId\)!==cid/,
     'checkpoint scope must remain bound to the active player country');
-  assert.match(resourcePhase, /endowment\.startCountryProduction\(cid,null,\{skipHydrationIfReady:true\}\)/,
+  assert.match(resourcePhase, /endowment\.startCountryProduction\(cid,null,\{skipHydrationIfReady:true(?:,coreOnly:true)?\}\)/,
     'legacy runtime fallback must remain available when checkpoint APIs are absent');
   assert.match(resourcePhase, /endowment\.extractCountry\(cid\)/, 'legacy endowment fallback remains available when checkpoint APIs are absent');
   assert.doesNotMatch(runTurnCore, /extractAll\(\)|countries\(\)\.forEach|GlobalTrade\.processAll/);
