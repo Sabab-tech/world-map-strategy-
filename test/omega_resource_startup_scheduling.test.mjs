@@ -97,6 +97,21 @@ test('site binding sync avoids resource-mutation bootstrap and repeated whole-ca
     'each site must use prebuilt output indexes rather than scanning all mine outputs');
 });
 
+
+test('factory requisition planning indexes shipments and prior requests once per production pass', () => {
+  const industrial = readFileSync(new URL('../omega_resource_industrial_network_v1.js', import.meta.url), 'utf8');
+  const plannerStart = industrial.indexOf('function planFactoryInputRequests(');
+  const plannerEnd = industrial.indexOf('function reconcileWarehouseFactoryInputShipmentReceipt(', plannerStart);
+  assert.ok(plannerStart >= 0 && plannerEnd > plannerStart);
+  const planner = industrial.slice(plannerStart, plannerEnd);
+  assert.match(planner, /inboundByFactoryResource=new Map\(\)/);
+  assert.match(planner, /requestIndexById=new Map\(\)/);
+  assert.doesNotMatch(planner, /network\.shipments\.filter\(/,
+    'inbound shipments must be scanned once, not once per factory/input pair');
+  assert.doesNotMatch(planner, /factoryInputRequests\.findIndex\(/,
+    'existing requisitions must be resolved through the per-pass request index');
+});
+
 test('large legacy expansion downloads have bounded concurrency and preserve all six pack checks', () => {
   assert.match(source, /mapWithConcurrency\(LEGACY_GAMEPLAY_EXPANSION_FILES,2/);
   assert.match(source, /legacyGameplayExpansionLoadedParts===6/);
