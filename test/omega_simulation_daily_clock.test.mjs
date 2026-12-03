@@ -837,12 +837,14 @@ test('debounced mutation autosaves use detached snapshots while continuous play 
   };
 
   assert.equal(lifecycle.startAllBackgroundRuns(), true);
+  // Put the running session beyond its 60-second checkpoint interval before
+  // recording the mutation, so the existing 1.2-second debounce is the timer.
+  controlledNow += 61000;
   win.dispatchEvent(new win.CustomEvent('OMEGA_ROUTINE_STATE_UPDATED'));
   const timer = scheduled.filter(row => !row.cancelled).at(-1);
   assert.ok(timer, 'a routine mutation must arm the debounced autosave timer');
   assert.equal(timer.delay, 1200);
 
-  controlledNow += 61000;
   timer.callback();
   await new Promise(resolve => setTimeout(resolve, 0));
 
