@@ -3719,9 +3719,13 @@ function batchFromExtraction(x,record){
        n(merged.location.coordinates.lng??merged.location.coordinates.lon??merged.location.coordinates.longitude)===null)
       merged.location={...clone(merged.location||{}),coordinates:clone(site.location.coordinates)};
     merged=normalizeSiteRecord(merged);
-    canonicalSiteCatalogMap[siteId]=merged;
+    const serializedBefore=existing?JSON.stringify(existing):'';
+    const serializedAfter=JSON.stringify(merged);
+    const changed=!existing||serializedBefore!==serializedAfter;
+    if(changed)canonicalSiteCatalogMap[siteId]=merged;
+    else merged=existing;
     const data=g.OmegaResourceSiteCanonicalCatalogData||g.Omega?.ResourceSiteCanonicalCatalogData;
-    if(data){
+    if(data&&changed){
       if(!Array.isArray(data.sites))data.sites=[];
       let index=syncContext?.dataSiteIndex instanceof Map?syncContext.dataSiteIndex.get(siteId):
         data.sites.findIndex(row=>String(row?.siteId||'')===siteId);
@@ -3733,9 +3737,6 @@ function batchFromExtraction(x,record){
       data.totalSiteCount=Object.keys(canonicalSiteCatalogMap).length;
       data.runtimeSiteBindingSync={authority:'RESOURCE_JSON_SITE_BINDING',lastUpdatedTurn:turn(),siteCount:data.totalSiteCount};
     }
-    const serializedBefore=existing?JSON.stringify(existing):'';
-    const serializedAfter=JSON.stringify(merged);
-    const changed=!existing||serializedBefore!==serializedAfter;
     const becameExecutable=!wasExecutable;
     if(changed){
       if(syncContext)syncContext.indexesChanged=true;
