@@ -14,6 +14,7 @@
   var TURN_SAVE_INTERVAL_MS = 60000;
   var lastSavedTurn = -1;
   var lastSavedAt = 0;
+  var lastSaveMetrics = null;
   var stateSaveTimer = null;
   var stateSaveFirstAt = 0;
   var mutationRevision = 0;
@@ -536,7 +537,16 @@
       if (!result || result.ok !== true) throw new Error('CANONICAL_SAVE_NOT_CONFIRMED');
       if (result.skipped === true) return 'SUPERSEDED';
       lastSavedTurn = Math.max(0, Math.floor(number(result.turn) === null ? turn : number(result.turn)));
-      lastSavedAt = Date.now();
+      var capturedAt = number(result.snapshotAt);
+      lastSavedAt = capturedAt === null ? Date.now() : capturedAt;
+      lastSaveMetrics = {
+        snapshotAt: lastSavedAt,
+        snapshotMs: number(result.snapshotMs),
+        serializationMs: number(result.serializationMs),
+        serializationYields: number(result.serializationYields),
+        compressionMs: number(result.compressionMs),
+        persistenceMs: number(result.persistenceMs)
+      };
       persistedRevision = Math.max(persistedRevision, revisionAtStart);
       lastSavedStorage = result.storage || 'CANONICAL';
       lastSavedChecksum = result.checksum || null;
@@ -1298,6 +1308,7 @@
         mutationRevision: mutationRevision,
         persistedRevision: persistedRevision,
         savePending: !!saveInFlightPromise || !!saveQueued,
+        saveMetrics: lastSaveMetrics ? Object.assign({}, lastSaveMetrics) : null,
         pendingExitFlush: pendingExitFlush,
         participantCount: sim && typeof sim.participantDiagnostics === 'function' ? sim.participantDiagnostics().length : null,
         restoreFinished: restoreFinished,
