@@ -5055,6 +5055,24 @@ function factoryInputWarehouseAvailability(countryId,resourceId,recipe,asset=nul
 function planFactoryInputRequests(countryId,plans){
   const cid=canonicalCountry(countryId),network=netState(cid),groups=new Map();
   network.factoryInputRequests=Array.isArray(network.factoryInputRequests)?network.factoryInputRequests:[];
+  // Index in-transit factory inputs once for this requisition pass. Filtering the
+  // full shipment history separately for every factory/resource pair scales badly.
+  const inboundByFactoryResource=new Map();
+  for(const shipment of Array.isArray(network.shipments)?network.shipments:[]){
+    if(String(shipment?.shipmentType||'')!=='FACTORY_INPUT'||
+       !['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(shipment?.status||'')))continue;
+    const factoryId=String(shipment?.factoryId||''),resourceId=tok(shipment?.resourceId);
+    if(!factoryId||!resourceId)continue;
+    const key=factoryId+'\\u0000'+resourceId;
+    inboundByFactoryResource.set(key,(inboundByFactoryResource.get(key)||0)+Math.max(0,num(shipment?.targetQuantity)||0));
+  }
+  // Preserve the first matching request when old saves contain duplicate IDs,
+  // matching Array.findIndex semantics without a repeated linear search.
+  const requestIndexById=new Map();
+  for(let index=0;index<network.factoryInputRequests.length;index++){
+    const requestId=String(network.factoryInputRequests[index]?.requestId||'');
+    if(requestId&&!requestIndexById.has(requestId))requestIndexById.set(requestId,index);
+  }
   for(const plan of plans||[]){
     plan.allocations={};plan.requestIds=[];
     const asset=plan.asset,factoryId=String(plan.factoryId||'');
@@ -5065,10 +5083,7 @@ function planFactoryInputRequests(countryId,plans){
       if(!rid||coefficient===null||coefficient<=0)continue;
       const stockKey=quantityObjectKey(stock,rid);
       const factoryStock=stockKey===null?0:Math.max(0,num(stock[stockKey])||0);
-      const inbound=network.shipments.filter(row=>String(row?.shipmentType||'')==='FACTORY_INPUT'&&
-        String(row?.factoryId||'')===factoryId&&tok(row?.resourceId)===rid&&
-        ['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(row?.status||'')))
-        .reduce((sum,row)=>sum+Math.max(0,num(row?.targetQuantity)||0),0);
+      const inbound=inboundByFactoryResource.get(factoryId+'\\u0000'+rid)||0;
       const requested=Math.max(0,capacity*coefficient-factoryStock-inbound);
       if(requested<=1e-9)continue;
       const accessible=factoryInputWarehouseAvailability(cid,rid,plan.recipe,asset);
@@ -5105,9 +5120,12 @@ function planFactoryInputRequests(countryId,plans){
           {status:allocated>1e-9?'ALLOCATED':'AWAITING_STOCK',turn:turn(),quantity:allocated}],
         transferIds:[],inputBatchIds:[],createdTurn:turn(),updatedTurn:turn(),simulationOnly:true
       };
-      const existingIndex=network.factoryInputRequests.findIndex(item=>String(item?.requestId||'')===requestId);
-      if(existingIndex>=0)network.factoryInputRequests[existingIndex]=request;
-      else network.factoryInputRequests.push(request);
+      const existingIndex=requestIndexById.get(requestId);
+      if(Number.isInteger(existingIndex))network.factoryInputRequests[existingIndex]=request;
+      else{
+        requestIndexById.set(requestId,network.factoryInputRequests.length);
+        network.factoryInputRequests.push(request);
+      }
       row.plan.requestIds.push(requestId);created.push(request);
     }
   }
