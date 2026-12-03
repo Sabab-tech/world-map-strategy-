@@ -23,6 +23,7 @@
   var saveQueued = false;
   var saveQueuedForce = false;
   var saveQueuedCommittedTurn = false;
+  var saveQueuedDetachedSnapshot = false;
   var pendingExitFlush = false;
   var exitSaveStarted = false;
   var saveCount = 0;
@@ -517,7 +518,8 @@
       // sequence on every small domain event.
       saveInProgress = true;
       operation = sim.saveSlot(SLOT, {
-        synchronousLocalStorage: options.synchronousLocalStorage === true
+        synchronousLocalStorage: options.synchronousLocalStorage === true,
+        detachedSnapshot: options.detachedSnapshot === true
       });
     } catch (error) {
       lastSaveError = String(error && error.message || error);
@@ -556,25 +558,37 @@
         saveQueued = false;
         saveQueuedForce = false;
         saveQueuedCommittedTurn = false;
+        saveQueuedDetachedSnapshot = false;
         return false;
       }
 
       var needsLatest = saveQueued || mutationRevision > persistedRevision || pendingExitFlush;
       var forceLatest = saveQueuedForce || pendingExitFlush;
-      var committedLatest = saveQueuedCommittedTurn || !!options.committedTurn;
+      // A follow-up snapshot is authorized only by a later committed-turn
+      // request. Never inherit the previous save's committedTurn flag while
+      // a new day may already be mutating the authoritative world.
+      var committedLatest = saveQueuedCommittedTurn;
+      var detachedLatest = saveQueuedDetachedSnapshot;
       saveQueued = false;
       saveQueuedForce = false;
       saveQueuedCommittedTurn = false;
+      saveQueuedDetachedSnapshot = false;
       if (needsLatest) {
         if (sim.stepInProgress && !committedLatest) {
           if (forceLatest) pendingExitFlush = true;
           return true;
         }
-        return writeSnapshotNow({
-          force: forceLatest,
-          committedTurn: committedLatest,
-          synchronousLocalStorage: options.synchronousLocalStorage === true
-        });
+        if (forceLatest || committedLatest) {
+          return writeSnapshotNow({
+            force: forceLatest,
+            committedTurn: committedLatest,
+            detachedSnapshot: detachedLatest,
+            synchronousLocalStorage: options.synchronousLocalStorage === true
+          });
+        }
+        // Routine changes remain debounced rather than starting another
+        // full-world serialization immediately after the current checkpoint.
+        armStateSaveTimer();
       }
       return true;
     });
@@ -596,6 +610,7 @@
       saveQueued = true;
       if (options.force) saveQueuedForce = true;
       if (options.committedTurn) saveQueuedCommittedTurn = true;
+      if (options.detachedSnapshot) saveQueuedDetachedSnapshot = true;
       return saveInFlightPromise;
     }
     return writeSnapshotNow(options);
@@ -1032,17 +1047,39 @@
       // A boot/restore checkpoint already exists before Play is enabled. Reuse
       // it until the periodic interval expires instead of blocking the first day
       // boundary on another full-world serialization.
-      var shouldPersist = pendingExitFlush || !lastSavedAt ||
+      var exitFlushRequired = pendingExitFlush;
+      var periodicSnapshotDue = !lastSavedAt ||
         Date.now() - lastSavedAt >= TURN_SAVE_INTERVAL_MS;
-      if (!shouldPersist) {
+      if (!exitFlushRequired && !periodicSnapshotDue) {
         // The pipeline releases stepInProgress after its finalizer phase; defer
-        // timer arming by one task so the next snapshot cannot capture a partial day.
+        // timer arming so the next snapshot cannot capture a partial day.
         g.setTimeout(function () { armStateSaveTimer(); }, 0);
         return { turn: turn, durableTarget: lastSavedStorage || 'PENDING', savedTurn: lastSavedTurn, deferred: true };
       }
-      var saved = await saveNow({ force: true, committedTurn: true });
-      if (!saved) throw new Error('CANONICAL_GAME_SAVE_FAILED');
-      return { turn: turn, durableTarget: lastSavedStorage || 'CANONICAL', savedTurn: lastSavedTurn };
+      if (exitFlushRequired) {
+        // Explicit pause/visibility/exit flushes remain awaited and durable.
+        var exitSaved = await saveNow({ force: true, committedTurn: true });
+        if (!exitSaved) throw new Error('CANONICAL_GAME_SAVE_FAILED');
+        return { turn: turn, durableTarget: lastSavedStorage || 'CANONICAL', savedTurn: lastSavedTurn };
+      }
+
+      // The committed world is detached at this boundary. The next day can
+      // begin while serialization, compression and IndexedDB persistence work
+      // on the immutable checkpoint copy.
+      var backgroundSave = saveNow({
+        force: true,
+        committedTurn: true,
+        detachedSnapshot: true
+      });
+      Promise.resolve(backgroundSave).then(function (saved) {
+        if (!saved) setSaveStatus('SAVE FAILED · LAST COMPLETE SAVE PRESERVED');
+      });
+      return {
+        turn: turn,
+        durableTarget: 'BACKGROUND_CHECKPOINT',
+        savedTurn: lastSavedTurn,
+        pending: true
+      };
     }, { priority: Number.MAX_SAFE_INTEGER });
     return true;
   }
