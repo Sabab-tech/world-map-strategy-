@@ -843,17 +843,17 @@
       updateHud();
       return false;
     }
+    if (sim.frameInProgress || sim.stepInProgress || sim.manualAdvanceInProgress) {
+      setSaveStatus('CURRENT DAY IS STILL COMMITTING · TRY AGAIN');
+      updateHud();
+      return false;
+    }
     // Manual day controls bypass resumeSession(); bind the resolver's selected
     // player country to an incomplete restored session before running country work.
     try {
       if (typeof sim.ensureSessionPlayerCountry === 'function') sim.ensureSessionPlayerCountry();
     } catch (error) {
       setSaveStatus('CLOCK ERROR · ' + String(error && error.message || error).slice(0, 48));
-      updateHud();
-      return false;
-    }
-    if (sim.frameInProgress || sim.stepInProgress || sim.manualAdvanceInProgress) {
-      setSaveStatus('CURRENT DAY IS STILL COMMITTING · TRY AGAIN');
       updateHud();
       return false;
     }
