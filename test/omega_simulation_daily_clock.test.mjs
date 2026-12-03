@@ -745,6 +745,60 @@ test('periodic autosave does not hold a completed day while storage is pending',
     'periodic lifecycle saves must request an immutable detached snapshot');
 });
 
+test('a Day 1 background save never snapshots a partially-running Day 2', async () => {
+  let controlledNow = Date.now();
+  class ControlledDate extends Date { static now() { return controlledNow; } }
+  const { win, sim } = createRuntime();
+  const { lifecycle } = attachLifecycle(win, sim, new Map(), ControlledDate);
+  await lifecycle.restore();
+
+  let releaseDayOneSave;
+  let notifyDayOneSaveStarted;
+  const dayOneSaveStarted = new Promise(resolve => { notifyDayOneSaveStarted = resolve; });
+  let saveCalls = 0;
+  sim.saveSlot = () => {
+    saveCalls += 1;
+    const savedTurn = sim.clock.turn;
+    if (saveCalls === 1) {
+      notifyDayOneSaveStarted();
+      return new Promise(resolve => {
+        releaseDayOneSave = () => resolve({ ok:true, turn:savedTurn, storage:'TEST_STORAGE' });
+      });
+    }
+    return Promise.resolve({ ok:true, turn:savedTurn, storage:'TEST_STORAGE' });
+  };
+
+  controlledNow += 61000;
+  assert.equal(lifecycle.startAllBackgroundRuns(), true);
+  await sim.frame(STEP_MS);
+  await dayOneSaveStarted;
+  assert.equal(saveCalls, 1, 'Day 1 must start exactly one background save');
+
+  let releaseDayTwo;
+  let notifyDayTwoStarted;
+  const dayTwoStarted = new Promise(resolve => { notifyDayTwoStarted = resolve; });
+  const dayTwoGate = new Promise(resolve => { releaseDayTwo = resolve; });
+  sim.registerTurnParticipant('test.hold-day-two-for-save-race', async () => {
+    win.dispatchEvent(new win.CustomEvent('OMEGA_TEST_STATE_UPDATED'));
+    notifyDayTwoStarted();
+    await dayTwoGate;
+  });
+
+  const dayTwo = sim.step();
+  await dayTwoStarted;
+  assert.equal(sim.stepInProgress, true);
+  releaseDayOneSave();
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  assert.equal(saveCalls, 1,
+    'completing Day 1 persistence during Day 2 must not launch a snapshot from partial Day 2 state');
+  releaseDayTwo();
+  await dayTwo;
+  assert.equal(sim.clock.turn, 2);
+  assert.equal(saveCalls, 1,
+    'the completed Day 2 remains coalesced for the next scheduled checkpoint instead of duplicating Day 1 save');
+});
+
 test('lifecycle autosaves only after async sector work and catches pagehide without Back navigation', async () => {
   let controlledNow = Date.now();
   class ControlledDate extends Date { static now() { return controlledNow; } }
