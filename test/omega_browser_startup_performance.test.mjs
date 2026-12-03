@@ -434,10 +434,16 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
             },
             slowestScripts: slowest(scriptResources).slice(0, 25),
             slowestResources: slowest(resources).slice(0, 25),
-            keyStartupResources: resources.filter(row =>
-              /(?:^|\/)(?:world|countries|population|economy|relations|ministers|relation_generation_engine|resources|resource_site_[^/]+)\.json(?:[?#]|$)/i.test(row.name))
-              .sort((a,b)=>b.duration-a.duration).slice(0,80),
-            longestMainThreadTasks: slowest(profile.longTasks || []).slice(0, 25),
+             keyStartupResources: resources.filter(row =>
+               /(?:^|\/)(?:world|countries|cities|population|economy|relations|ministers|relation_generation_engine|resources|resource_site_[^/]+)\.json(?:[?#]|$)/i.test(row.name))
+               .sort((a,b)=>b.duration-a.duration).slice(0,80),
+             canonicalAssetRequestCounts: resources.reduce((counts,row)=>{
+               let pathname='';
+               try{pathname=new URL(row.name).pathname;}catch(_){} 
+               const asset=pathname.match(/\/(countries|cities|resources|resources_2|resource_site_reserve_simulation_v1)\.json$/i)?.[1]?.toLowerCase();
+               if(asset)counts[asset]=(counts[asset]||0)+1;
+               return counts;
+             },{}),
             longestAnimationFrames: slowest(profile.longAnimationFrames || []).slice(0, 15),
             resourceErrors: (profile.resourceErrors || []).slice(0, 100),
             runtimeErrors: (profile.runtimeErrors || []).slice(0, 100),
@@ -475,6 +481,10 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
       'ms after OMEGA_READY. Inspect the map loader state, render errors and long-frame attribution.');
     assert.ok((report.profile?.counts?.scriptResources || 0) > 0,
       'The browser did not load any local runtime scripts.');
+     for (const asset of ['countries','cities','resources','resource_site_reserve_simulation_v1']) {
+       const count=report.profile?.canonicalAssetRequestCounts?.[asset]||0;
+       assert.ok(count<=1, asset+'.json was requested '+count+' times; expected at most one browser request per session.');
+     }
     assert.equal(report.profile?.bootErrors?.length || 0, 0,
       'The application recorded a boot error. Inspect the startup report.');
   } finally {
