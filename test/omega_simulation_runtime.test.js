@@ -497,8 +497,10 @@ test('large IndexedDB save slots retain gzip as Blob without base64 expansion',a
   state.worldEcosystem={countryProfiles};
   state.resource={BGD:{inventory:{coal:50},batches:[],auditLog:audit}};
 
-  const result=await runtime.saveSlot('indexeddb-blob-save');
+  const result=await runtime.saveSlot('indexeddb-blob-save',{detachedSnapshot:true});
   assert.equal(result.ok,true);
+  assert.ok(result.snapshotMs<2000,
+    'detaching a full 197-country checkpoint must not add a multi-second main-thread snapshot pause');
   assert.equal(result.storage,'INDEXEDDB');
   assert.equal(result.compression,'GZIP_BLOB');
   assert.ok(result.storedBytes<result.originalBytes,
