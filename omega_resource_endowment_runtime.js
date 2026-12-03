@@ -433,9 +433,14 @@
         const inline=g.OmegaResourceSiteReserveSimulationData||g.Omega?.ResourceSiteReserveSimulationData;
         let data=inline||null;
         if(!data){
-          const res=await fetch('resource_site_reserve_simulation_v1.json?v='+Date.now(),{cache:'no-store'});
-          if(!res?.ok)throw new Error('RESOURCE_SITE_RESERVE_DATA_FETCH_FAILED');
-          data=await res.json();
+          const shared=g.OmegaSharedJsonAssetLoader;
+          if(shared&&typeof shared.load==='function'){
+            data=await shared.load('resource_site_reserve_simulation_v1.json');
+          }else{
+            const res=await fetch('resource_site_reserve_simulation_v1.json',{cache:'no-store'});
+            if(!res?.ok)throw new Error('RESOURCE_SITE_RESERVE_DATA_FETCH_FAILED');
+            data=await res.json();
+          }
         }
         const rows=Array.isArray(data?.records)?data.records:[];
         const map={};
