@@ -166,6 +166,10 @@ test('manual day button binds the country on a restored legacy session before ad
   const originalSessionId = gameState.simulation.session.sessionId;
 
   delete gameState.simulation.session.playerCountryId;
+  gameState.playerCountryId = null;
+  win.Game.currentActiveCountry = null;
+  win.Game.playerCountry = 'BGD';
+  win.currentActiveCountry = null;
   sim.configure({ playerCountryResolver: () => null });
   storage.set('omega.game.save.default', JSON.stringify(sim.saveState()));
 
