@@ -23,6 +23,7 @@
   var saveQueued = false;
   var saveQueuedForce = false;
   var saveQueuedCommittedTurn = false;
+  var saveQueuedNonBlocking = false;
   var pendingExitFlush = false;
   var exitSaveStarted = false;
   var saveCount = 0;
@@ -517,7 +518,9 @@
       // sequence on every small domain event.
       saveInProgress = true;
       operation = sim.saveSlot(SLOT, {
-        synchronousLocalStorage: options.synchronousLocalStorage === true
+        synchronousLocalStorage: options.synchronousLocalStorage === true,
+        nonBlocking: options.nonBlocking === true,
+        committedTurn: options.committedTurn === true
       });
     } catch (error) {
       lastSaveError = String(error && error.message || error);
@@ -531,6 +534,7 @@
     var flight;
     flight = Promise.resolve(operation).then(function (result) {
       if (!result || result.ok !== true) throw new Error('CANONICAL_SAVE_NOT_CONFIRMED');
+      if (result.skipped === true) return 'SUPERSEDED';
       lastSavedTurn = Math.max(0, Math.floor(number(result.turn) === null ? turn : number(result.turn)));
       lastSavedAt = Date.now();
       persistedRevision = Math.max(persistedRevision, revisionAtStart);
@@ -550,29 +554,37 @@
       return false;
     }).then(function (saved) {
       if (saveInFlightPromise === flight) saveInFlightPromise = null;
+      if (saved === 'SUPERSEDED') return true;
       if (!saved) {
         // Do not spin on a failing storage device. A later mutation, explicit
         // pause, or exit will retry without risking the previous good checkpoint.
         saveQueued = false;
         saveQueuedForce = false;
         saveQueuedCommittedTurn = false;
+        saveQueuedNonBlocking = false;
         return false;
       }
 
       var needsLatest = saveQueued || mutationRevision > persistedRevision || pendingExitFlush;
       var forceLatest = saveQueuedForce || pendingExitFlush;
       var committedLatest = saveQueuedCommittedTurn || !!options.committedTurn;
+      var nonBlockingLatest = saveQueuedNonBlocking || options.nonBlocking === true;
       saveQueued = false;
       saveQueuedForce = false;
       saveQueuedCommittedTurn = false;
+      saveQueuedNonBlocking = false;
       if (needsLatest) {
-        if (sim.stepInProgress && !committedLatest) {
+        // A queued periodic checkpoint must never serialize a world midway
+        // through the next day. The next committed-turn boundary or an explicit
+        // pause/exit flush will capture it safely.
+        if (sim.stepInProgress && (nonBlockingLatest || !committedLatest)) {
           if (forceLatest) pendingExitFlush = true;
           return true;
         }
         return writeSnapshotNow({
           force: forceLatest,
           committedTurn: committedLatest,
+          nonBlocking: nonBlockingLatest,
           synchronousLocalStorage: options.synchronousLocalStorage === true
         });
       }
@@ -596,6 +608,7 @@
       saveQueued = true;
       if (options.force) saveQueuedForce = true;
       if (options.committedTurn) saveQueuedCommittedTurn = true;
+      if (options.nonBlocking) saveQueuedNonBlocking = true;
       return saveInFlightPromise;
     }
     return writeSnapshotNow(options);
@@ -1040,9 +1053,23 @@
         g.setTimeout(function () { armStateSaveTimer(); }, 0);
         return { turn: turn, durableTarget: lastSavedStorage || 'PENDING', savedTurn: lastSavedTurn, deferred: true };
       }
-      var saved = await saveNow({ force: true, committedTurn: true });
-      if (!saved) throw new Error('CANONICAL_GAME_SAVE_FAILED');
-      return { turn: turn, durableTarget: lastSavedStorage || 'CANONICAL', savedTurn: lastSavedTurn };
+      if (pendingExitFlush) {
+        // Explicit pause/visibility/exit checkpoints remain awaited and durable
+        // before the lifecycle boundary completes.
+        var exitSaved = await saveNow({ force: true, committedTurn: true });
+        if (!exitSaved) throw new Error('CANONICAL_GAME_SAVE_FAILED');
+        return { turn: turn, durableTarget: lastSavedStorage || 'CANONICAL', savedTurn: lastSavedTurn };
+      }
+      // Periodic snapshots capture this exact committed turn, then let the next
+      // day run while serialization, compression and IndexedDB persistence work.
+      var backgroundSave = saveNow({ force: true, committedTurn: true, nonBlocking: true });
+      Promise.resolve(backgroundSave).then(function (saved) {
+        if (!saved) setSaveStatus('SAVE FAILED · LAST COMPLETE SAVE PRESERVED');
+      }).catch(function (error) {
+        lastSaveError = String(error && error.message || error);
+        setSaveStatus('SAVE FAILED · LAST COMPLETE SAVE PRESERVED');
+      });
+      return { turn: turn, durableTarget: 'BACKGROUND_PENDING', savedTurn: lastSavedTurn, scheduled: true };
     }, { priority: Number.MAX_SAFE_INTEGER });
     return true;
   }
