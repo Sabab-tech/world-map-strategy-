@@ -4970,6 +4970,28 @@ function batchBelongsToBoundFactorySite(rs,batch,sourceSiteId,flowSiteByBatchId,
   if(occurrence===wanted||occurrence.includes(':'+wanted+':'))return true;
   return false;
 }
+function createFactoryInputAvailabilityIndex(countryId){
+  const rs=resourceState(countryId),batchesByResource=new Map(),flowSiteByBatchId=new Map();
+  for(const batch of Array.isArray(rs.batches)?rs.batches:[]){
+    const resourceId=tok(batch?.resourceId||batch?.materialIdentity);
+    if(!resourceId)continue;
+    let rows=batchesByResource.get(resourceId);
+    if(!rows){rows=[];batchesByResource.set(resourceId,rows);}
+    rows.push(batch);
+  }
+  // Preserve the existing oldest-first warehouse allocation order, but sort only once.
+  for(const rows of batchesByResource.values())
+    rows.sort((a,b)=>(num(a?.createdTurn)||0)-(num(b?.createdTurn)||0));
+  const siteRows=Array.isArray(rs.industrialNetwork?.siteFlowLedger)?rs.industrialNetwork.siteFlowLedger:[];
+  for(const row of siteRows){
+    if(row?.batchId&&row?.siteId)flowSiteByBatchId.set(String(row.batchId),String(row.siteId));
+  }
+  return{
+    resourceState:rs,batchesByResource,flowSiteByBatchId,
+    nonTransferable:new Set(['CONSUMED','SOLD','TRANSFERRED_OUT','EXHAUSTED','IN_TRANSIT','RESERVED','DECOMMISSIONED']),
+    availabilityCache:new Map()
+  };
+}
 function allocateFactoryInputProportionally(rows,availableQuantity){
   const allocations={};
   const normalized=(Array.isArray(rows)?rows:[]).map(row=>{
@@ -5003,22 +5025,29 @@ function allocateFactoryInputProportionally(rows,availableQuantity){
   return allocations;
 }
 
-function factoryInputWarehouseAvailability(countryId,resourceId,recipe,asset=null){
-  const cid=canonicalCountry(countryId),rid=tok(resourceId),rs=resourceState(cid);
+function factoryInputWarehouseAvailability(countryId,resourceId,recipe,asset=null,availabilityIndex=null){
+  const cid=canonicalCountry(countryId),rid=tok(resourceId),rs=availabilityIndex?.resourceState||resourceState(cid);
   if(!rid)return 0;
-  const inventoryKey=quantityObjectKey(rs.inventory||{},rid);
-  let countryRemaining=inventoryKey===null?0:Math.max(0,num(rs.inventory[inventoryKey])||0);
-  if(countryRemaining<=1e-9)return 0;
   const targetUnit=recipe?.inputUnit||asset?.inputUnit||
     cat()?.factoryCatalogPolicy?.unitNormalization?.targetUnit||'';
-  const batches=(Array.isArray(rs.batches)?rs.batches:[])
-    .filter(batch=>tok(batch?.resourceId||batch?.materialIdentity)===rid)
-    .slice().sort((a,b)=>(num(a?.createdTurn)||0)-(num(b?.createdTurn)||0));
   const boundSiteId=String(asset?.sourceSiteId||asset?.siteId||'').trim();
-  const siteRows=Array.isArray(rs.industrialNetwork?.siteFlowLedger)?rs.industrialNetwork.siteFlowLedger:[];
-  const flowSiteByBatchId=new Map(siteRows.filter(row=>row?.batchId&&row?.siteId)
-    .map(row=>[String(row.batchId),String(row.siteId)]));
-  const nonTransferable=new Set(['CONSUMED','SOLD','TRANSFERRED_OUT','EXHAUSTED','IN_TRANSIT','RESERVED','DECOMMISSIONED']);
+  const cacheKey=JSON.stringify([rid,boundSiteId,targetUnit]);
+  if(availabilityIndex?.availabilityCache?.has(cacheKey))return availabilityIndex.availabilityCache.get(cacheKey);
+  const inventoryKey=quantityObjectKey(rs.inventory||{},rid);
+  let countryRemaining=inventoryKey===null?0:Math.max(0,num(rs.inventory[inventoryKey])||0);
+  if(countryRemaining<=1e-9){
+    if(availabilityIndex?.availabilityCache)availabilityIndex.availabilityCache.set(cacheKey,0);
+    return 0;
+  }
+  const batches=availabilityIndex?.batchesByResource?.get(rid)||
+    (Array.isArray(rs.batches)?rs.batches:[])
+      .filter(batch=>tok(batch?.resourceId||batch?.materialIdentity)===rid)
+      .slice().sort((a,b)=>(num(a?.createdTurn)||0)-(num(b?.createdTurn)||0));
+  const flowSiteByBatchId=availabilityIndex?.flowSiteByBatchId||new Map(
+    (Array.isArray(rs.industrialNetwork?.siteFlowLedger)?rs.industrialNetwork.siteFlowLedger:[])
+      .filter(row=>row?.batchId&&row?.siteId).map(row=>[String(row.batchId),String(row.siteId)]));
+  const nonTransferable=availabilityIndex?.nonTransferable||
+    new Set(['CONSUMED','SOLD','TRANSFERRED_OUT','EXHAUSTED','IN_TRANSIT','RESERVED','DECOMMISSIONED']);
   const warehouseRemaining=new Map();
   let total=0;
   for(const batch of batches){
@@ -5049,7 +5078,9 @@ function factoryInputWarehouseAvailability(countryId,resourceId,recipe,asset=nul
     warehouseRemaining.set(warehouseId,Math.max(0,warehouseAvailable-sourceQuantity));
     countryRemaining=Math.max(0,countryRemaining-sourceQuantity);
   }
-  return Number(total.toFixed(6));
+  const available=Number(total.toFixed(6));
+  if(availabilityIndex?.availabilityCache)availabilityIndex.availabilityCache.set(cacheKey,available);
+  return available;
 }
 
 function planFactoryInputRequests(countryId,plans){
@@ -5068,6 +5099,7 @@ function planFactoryInputRequests(countryId,plans){
   }
   // Preserve the first matching request when old saves contain duplicate IDs,
   // matching Array.findIndex semantics without a repeated linear search.
+  const availabilityIndex=createFactoryInputAvailabilityIndex(cid);
   const requestIndexById=new Map();
   for(let index=0;index<network.factoryInputRequests.length;index++){
     const requestId=String(network.factoryInputRequests[index]?.requestId||'');
@@ -5086,7 +5118,7 @@ function planFactoryInputRequests(countryId,plans){
       const inbound=inboundByFactoryResource.get(JSON.stringify([factoryId,rid]))||0;
       const requested=Math.max(0,capacity*coefficient-factoryStock-inbound);
       if(requested<=1e-9)continue;
-      const accessible=factoryInputWarehouseAvailability(cid,rid,plan.recipe,asset);
+      const accessible=factoryInputWarehouseAvailability(cid,rid,plan.recipe,asset,availabilityIndex);
       const row={plan,factoryId,resourceId:rid,coefficient,requestedQuantity:Number(requested.toFixed(6)),
         accessibleQuantity:accessible,inTransitQuantity:Number(inbound.toFixed(6)),factoryStock};
       if(!groups.has(rid))groups.set(rid,[]);
@@ -5095,7 +5127,7 @@ function planFactoryInputRequests(countryId,plans){
   }
   const created=[];
   for(const [rid,rows] of groups){
-    const sample=rows[0],available=factoryInputWarehouseAvailability(cid,rid,sample.plan.recipe,null);
+    const sample=rows[0],available=factoryInputWarehouseAvailability(cid,rid,sample.plan.recipe,null,availabilityIndex);
     const allocations=allocateFactoryInputProportionally(rows.map(row=>({
       factoryId:row.factoryId,requestedQuantity:row.requestedQuantity,
       accessibleQuantity:row.accessibleQuantity
