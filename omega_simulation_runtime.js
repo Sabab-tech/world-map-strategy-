@@ -1804,7 +1804,7 @@
       // Non-detached saves keep the next turn behind their full write. Periodic
       // lifecycle checkpoints release the clock as soon as their immutable clone
       // has been captured, not when compression or IndexedDB eventually finishes.
-      if(this.saveStepBarriers.size){
+      while(this.saveStepBarriers.size){
         await Promise.all(Array.from(this.saveStepBarriers));
         // A frame may have queued this step before the app was backgrounded.
         // Recheck after the wait so a visibility/pagehide pause cannot be

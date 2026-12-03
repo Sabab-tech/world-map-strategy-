@@ -760,6 +760,16 @@ test('periodic save persistence does not hold the Day 1 to Day 2 clock transitio
   releasePersistence();
   await delayedPersistence;
   win.dispatchEvent(new win.CustomEvent('pagehide'));
+  let flushedDiagnostics = lifecycle.getDiagnostics();
+  for (let attempt = 0; attempt < 100 &&
+      (flushedDiagnostics.savePending || flushedDiagnostics.savedTurn < 2); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    flushedDiagnostics = lifecycle.getDiagnostics();
+  }
+  assert.equal(flushedDiagnostics.savedTurn, 2,
+    'the explicit exit flush must finish at the latest completed day');
+  assert.equal(flushedDiagnostics.savePending, false,
+    'the explicit exit flush must confirm durable completion');
   const flushed = JSON.parse(storage.get('omega.game.save.default'));
   assert.equal(flushed.clock.turn, 2,
     'an explicit page-exit flush must still persist the latest completed day');
