@@ -517,7 +517,9 @@
   function getJson(url) {
     if (typeof global.fetch!=="function") return Promise.resolve(null);
     const shared=global.OmegaSharedJsonAssetLoader;
-    if(url==="countries.json"&&shared&&typeof shared.load==="function")return shared.load(url);
+    let canonicalPath='';
+    try{canonicalPath=new URL(String(url),global.location?.href||'https://omega.local/').pathname;}catch(_){}
+    if(/\/(?:countries|cities)\.json$/i.test(canonicalPath)&&shared&&typeof shared.load==="function")return shared.load(url);
     const path=url+(url.indexOf("?")>=0?"&":"?")+"v=omega-geography-v2";
     // Let the browser cache versioned local assets instead of forcing a network read on every launch.
     return global.fetch(path,{cache:"default"}).then(function(response){
