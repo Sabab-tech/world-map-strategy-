@@ -1694,7 +1694,9 @@ test('periodic lifecycle checkpoint persists in the background without holding t
     saveOptions=options;
     return new Promise(resolve=>{
       releaseSave=()=>resolve({
-        ok:true,turn:sim.clock.turn,storage:'INDEXEDDB',checksum:'background-test'
+        ok:true,turn:sim.clock.turn,snapshotAt:controlledNow,
+        snapshotMs:4,serializationMs:12,serializationYields:3,
+        compressionMs:7,persistenceMs:9,storage:'INDEXEDDB',checksum:'background-test'
       });
     });
   };
@@ -1715,4 +1717,8 @@ test('periodic lifecycle checkpoint persists in the background without holding t
   await new Promise(resolve=>setTimeout(resolve,0));
   assert.equal(lifecycle.getDiagnostics().savedTurn,1,
     'the background save acknowledgement must update the durable turn after persistence');
+  assert.equal(lifecycle.getDiagnostics().saveMetrics.snapshotMs,4);
+  assert.equal(lifecycle.getDiagnostics().saveMetrics.serializationMs,12);
+  assert.equal(lifecycle.getDiagnostics().saveMetrics.compressionMs,7);
+  assert.equal(lifecycle.getDiagnostics().saveMetrics.persistenceMs,9);
 });
