@@ -158,18 +158,25 @@ test('resuming a restored paused session binds a missing player country without 
     'repairing the missing field must preserve the restored session identity');
 });
 
-test('manual day advance binds a missing session country before country-scoped work', async () => {
-  const { sim, gameState } = createRuntime();
+test('manual day button binds a missing session country before country-scoped work', async () => {
+  const { win, sim, gameState } = createRuntime();
+  const { lifecycle } = attachLifecycle(win, sim);
   const originalSessionId = gameState.simulation.session.sessionId;
 
   delete gameState.simulation.session.playerCountryId;
   sim.configure({ playerCountryResolver: () => null });
   sim.pauseSession();
 
-  const result = await sim.advance(1, { yieldEvery: 1 });
+  assert.equal(lifecycle.advanceDays(1), true,
+    'the manual day button should accept the selected player country');
+  for (let attempt = 0; attempt < 300 &&
+       lifecycle.getDiagnostics().manualCommandInFlight; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
 
-  assert.equal(result.steps, 1, 'the manual day should commit using the selected country');
-  assert.equal(sim.clock.turn, 1);
+  assert.equal(lifecycle.getDiagnostics().manualCommandInFlight, false,
+    'the manual day button should settle');
+  assert.equal(sim.clock.turn, 1, 'the requested day should commit');
   assert.equal(sim.status, 'PAUSED', 'manual day advancement must leave automatic time paused');
   assert.equal(gameState.simulation.session.playerCountryId, 'BGD');
   assert.equal(gameState.simulation.session.sessionId, originalSessionId,
