@@ -1722,3 +1722,47 @@ test('periodic lifecycle checkpoint persists in the background without holding t
   assert.equal(lifecycle.getDiagnostics().saveMetrics.compressionMs,7);
   assert.equal(lifecycle.getDiagnostics().saveMetrics.persistenceMs,9);
 });
+
+
+test('a queued periodic save is recaptured only at a safe committed-turn boundary',async()=>{
+  let controlledNow=Date.now();
+  class ControlledDate extends Date{static now(){return controlledNow;}}
+  const {win,sim}=createRuntime();
+  const {lifecycle}=attachLifecycle(win,sim,new Map(),ControlledDate);
+  await lifecycle.restore();
+  controlledNow+=61000;
+
+  const pending=[];
+  sim.saveSlot=(_slot,options={})=>new Promise(resolve=>{
+    const capturedTurn=sim.clock.turn;
+    pending.push({
+      capturedTurn,options,
+      release:()=>resolve({
+        ok:true,turn:capturedTurn,snapshotAt:controlledNow,
+        snapshotMs:2,serializationMs:5,compressionMs:3,persistenceMs:4,
+        storage:'INDEXEDDB',checksum:'queued-background-test'
+      })
+    });
+  });
+
+  assert.equal(lifecycle.startAllBackgroundRuns(),true);
+  await sim.frame(STEP_MS);
+  assert.equal(sim.clock.turn,1);
+  assert.equal(pending.length,1);
+  await sim.frame(STEP_MS);
+  assert.equal(sim.clock.turn,2,
+    'the second day must complete while the first periodic checkpoint remains pending');
+  assert.equal(pending.length,1,
+    'a second periodic checkpoint should coalesce behind the in-flight save');
+
+  pending[0].release();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(pending.length,2,
+    'the coalesced checkpoint should be created after the active turn has completed');
+  assert.equal(pending[1].capturedTurn,2,
+    'the coalesced checkpoint must capture the latest committed day');
+  assert.equal(pending[1].options.nonBlocking,true);
+  pending[1].release();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(lifecycle.getDiagnostics().savedTurn,2);
+});
