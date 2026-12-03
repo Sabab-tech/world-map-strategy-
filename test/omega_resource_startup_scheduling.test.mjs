@@ -65,7 +65,7 @@ test('automatic daily extraction uses core readiness and leaves supplemental enr
 
 test('supplemental resource failures are cooled down and unchanged data does not invalidate runtime indexes', () => {
   const loader = section('async function loadSupplementalResourceData()', 'let supplementalResourceSchedulePromise');
-  assert.match(loader, /SUPPLEMENTAL_DATA_RETRY_MS=60000/);
+  assert.match(source, /SUPPLEMENTAL_DATA_RETRY_MS=60000/);
   assert.match(loader, /supplementalResourceDataFailure&&Date\.now\(\)<supplementalResourceDataRetryAt/);
   assert.match(loader, /previousLosslessReferenceMap=losslessReferenceMap/);
   assert.match(loader, /previousMasterResearchMap=masterResearchMap/);
@@ -80,7 +80,7 @@ test('site binding sync avoids resource-mutation bootstrap and repeated whole-ca
     'ordinary resource mutations must not re-run static binding bootstrap');
 
   const sync = section('async function syncBoundSiteRegistry(rows=[])', 'function onSiteBindingReady()');
-  assert.match(sync, /const dataSiteIndex=new Map\(\)/);
+  assert.match(sync, /dataSiteIndex=catalogData\?new Map\(\):null/);
   assert.match(sync, /mergeBoundSiteIntoCanonical\(input,syncContext\)/);
   assert.doesNotMatch(sync, /findIndex\(/,
     'the canonical site array must not be linearly searched for every incoming site');
