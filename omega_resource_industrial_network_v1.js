@@ -5063,7 +5063,7 @@ function planFactoryInputRequests(countryId,plans){
        !['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(shipment?.status||'')))continue;
     const factoryId=String(shipment?.factoryId||''),resourceId=tok(shipment?.resourceId);
     if(!factoryId||!resourceId)continue;
-    const key=factoryId+'\\u0000'+resourceId;
+    const key=JSON.stringify([factoryId,resourceId]);
     inboundByFactoryResource.set(key,(inboundByFactoryResource.get(key)||0)+Math.max(0,num(shipment?.targetQuantity)||0));
   }
   // Preserve the first matching request when old saves contain duplicate IDs,
@@ -5083,7 +5083,7 @@ function planFactoryInputRequests(countryId,plans){
       if(!rid||coefficient===null||coefficient<=0)continue;
       const stockKey=quantityObjectKey(stock,rid);
       const factoryStock=stockKey===null?0:Math.max(0,num(stock[stockKey])||0);
-      const inbound=inboundByFactoryResource.get(factoryId+'\\u0000'+rid)||0;
+      const inbound=inboundByFactoryResource.get(JSON.stringify([factoryId,rid]))||0;
       const requested=Math.max(0,capacity*coefficient-factoryStock-inbound);
       if(requested<=1e-9)continue;
       const accessible=factoryInputWarehouseAvailability(cid,rid,plan.recipe,asset);
