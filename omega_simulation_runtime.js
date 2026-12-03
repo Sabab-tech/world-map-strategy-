@@ -1655,9 +1655,23 @@
       return this.diagnostics();
     }
 
-    resumeSession(){
+    ensureSessionPlayerCountry(){
       const session=this.world.state.simulation?.session||{};
-      if(!session.playerCountryId)throw new Error('PLAYER_COUNTRY_REQUIRED');
+      const existingCountry=String(session.playerCountryId||'').trim().toUpperCase();
+      const resolvedCountry=existingCountry||String(this.getPlayerCountryId()||'').trim().toUpperCase();
+      if(!resolvedCountry)throw new Error('PLAYER_COUNTRY_REQUIRED');
+      if(existingCountry!==resolvedCountry){
+        // Older saves may keep the selected country on the world root while the
+        // session's playerCountryId is absent. Bind it in place: do not create a
+        // replacement session, clear the command queue, or reset event history.
+        session.playerCountryId=resolvedCountry;
+        this.world.setSession(session);
+      }
+      return session;
+    }
+
+    resumeSession(){
+      const session=this.ensureSessionPlayerCountry();
       this.status='RUNNING';
       session.status='RUNNING';
       this.world.setSession(session);
@@ -1729,6 +1743,10 @@
       if(this.frameInProgress||this.stepInProgress||this.manualAdvanceInProgress)
         return {turn:this.clock.turn,steps:0,last:null,status:this.status,busy:true,reason:'SIMULATION_TURN_BUSY'};
       if(count===0)return {turn:this.clock.turn,steps:0,last:null,status:this.status,empty:true};
+
+      // Manual +1 DAY / RUN DAYS bypass resumeSession(), so normalize the same
+      // restored-session invariant before any country-scoped day work is run.
+      this.ensureSessionPlayerCountry();
 
       const previousStatus=this.status;
       const yieldEvery=Math.max(1,Math.min(4,Math.floor(finite(options.yieldEvery,1))));
