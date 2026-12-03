@@ -48,6 +48,49 @@ window.fetchResilient = async function(filename, options) {
     const cleanName = filename.replace(/^\/+/, '');
     const signal = options.signal || null;
     const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
+    // Canonical session datasets must not be re-downloaded through this legacy
+    // retry wrapper with a fresh ?v=Date.now() URL on every consumer call.
+    const canonicalAssetName = cleanName.split(/[?#]/, 1)[0].replace(/^\.\//, '').split('/').pop();
+    const sharedAssetPattern = /^(?:countries|cities|resources|resources_2|resource_site_reserve_simulation_v1)\.json$/i;
+    const sharedJsonLoader = window.OmegaSharedJsonAssetLoader;
+    if (sharedAssetPattern.test(canonicalAssetName) && sharedJsonLoader &&
+        typeof sharedJsonLoader.load === 'function') {
+        if (signal && signal.aborted) {
+            const aborted = new Error('FETCH_ABORTED:' + cleanName);
+            aborted.name = 'AbortError';
+            throw aborted;
+        }
+        let abortHandler = null;
+        try {
+            const sharedRequest = sharedJsonLoader.load(cleanName);
+            let data;
+            if (signal && typeof signal.addEventListener === 'function') {
+                const abortRequest = new Promise((_, reject) => {
+                    abortHandler = () => {
+                        const aborted = new Error('FETCH_ABORTED:' + cleanName);
+                        aborted.name = 'AbortError';
+                        reject(aborted);
+                    };
+                    signal.addEventListener('abort', abortHandler, { once: true });
+                });
+                data = await Promise.race([sharedRequest, abortRequest]);
+            } else {
+                data = await sharedRequest;
+            }
+            if (signal && signal.aborted) {
+                const aborted = new Error('FETCH_ABORTED:' + cleanName);
+                aborted.name = 'AbortError';
+                throw aborted;
+            }
+            if (onProgress) onProgress(1, 1, 1);
+            return data;
+        } catch (error) {
+            if ((signal && signal.aborted) || error?.name === 'AbortError') throw error;
+            // Keep the legacy alternate-path/retry fallback when the shared root fails.
+        } finally {
+            if (signal && abortHandler) signal.removeEventListener('abort', abortHandler);
+        }
+    }
     const candidates = [
         cleanName,
         './' + cleanName,
