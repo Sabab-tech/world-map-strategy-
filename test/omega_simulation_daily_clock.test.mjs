@@ -1675,3 +1675,44 @@ test('manual day advance does not reload or duplicate-save an already committed 
   assert.equal(loadCalls, 0, 'day advancement must never reload the just-saved game state');
   assert.equal(lifecycle.getDiagnostics().savedTurn, 1);
 });
+
+
+test('periodic lifecycle checkpoint persists in the background without holding the next day',async()=>{
+  let controlledNow=Date.now();
+  class ControlledDate extends Date{static now(){return controlledNow;}}
+  const {win,sim}=createRuntime();
+  const {lifecycle}=attachLifecycle(win,sim,new Map(),ControlledDate);
+  await lifecycle.restore();
+  controlledNow+=61000;
+
+  let releaseSave=null;
+  let saveOptions=null;
+  let loadCalls=0;
+  const originalLoadSlot=sim.loadSlot.bind(sim);
+  sim.loadSlot=(...args)=>{loadCalls+=1;return originalLoadSlot(...args);};
+  sim.saveSlot=(_slot,options={})=>{
+    saveOptions=options;
+    return new Promise(resolve=>{
+      releaseSave=()=>resolve({
+        ok:true,turn:sim.clock.turn,storage:'INDEXEDDB',checksum:'background-test'
+      });
+    });
+  };
+
+  assert.equal(lifecycle.startAllBackgroundRuns(),true);
+  const frame=await sim.frame(STEP_MS);
+  assert.equal(frame.steps,1);
+  assert.equal(sim.clock.turn,1,
+    'a delayed periodic save must not keep the completed day open');
+  assert.equal(saveOptions.nonBlocking,true);
+  assert.equal(saveOptions.committedTurn,true);
+  assert.equal(lifecycle.getDiagnostics().savedTurn,0,
+    'the checkpoint must not be reported durable before storage confirms it');
+  assert.equal(loadCalls,0,'a completed day must never reload the save it just wrote');
+
+  assert.equal(typeof releaseSave,'function');
+  releaseSave();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(lifecycle.getDiagnostics().savedTurn,1,
+    'the background save acknowledgement must update the durable turn after persistence');
+});
