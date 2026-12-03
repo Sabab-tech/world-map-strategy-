@@ -1766,3 +1766,77 @@ test('a queued periodic save is recaptured only at a safe committed-turn boundar
   await new Promise(resolve=>setTimeout(resolve,0));
   assert.equal(lifecycle.getDiagnostics().savedTurn,2);
 });
+
+
+test('debounced state-change autosaves do not block the next day',async()=>{
+  let controlledNow=Date.now();
+  class ControlledDate extends Date{static now(){return controlledNow;}}
+  const {win,sim}=createRuntime();
+  const {lifecycle}=attachLifecycle(win,sim,new Map(),ControlledDate);
+  await lifecycle.restore();
+  controlledNow+=61000;
+
+  const callbacks=[];
+  win.setTimeout=(callback,delay)=>{callbacks.push({callback,delay});return callbacks.length;};
+  win.clearTimeout=()=>{};
+  const records=new Map();
+  let notifyWriteStarted;
+  const writeStarted=new Promise(resolve=>{notifyWriteStarted=resolve;});
+  let releaseWrites;
+  const writeGate=new Promise(resolve=>{releaseWrites=resolve;});
+  const database={
+    objectStoreNames:{contains(){return true;}},
+    close(){},
+    transaction(){
+      const transaction={};
+      transaction.objectStore=()=>({
+        put(value,key){
+          const request={};
+          notifyWriteStarted();
+          writeGate.then(()=>{
+            records.set(String(key),value);
+            request.result=String(key);
+            request.onsuccess?.();
+            transaction.oncomplete?.();
+          });
+          return request;
+        },
+        get(key){
+          const request={};
+          queueMicrotask(()=>{
+            request.result=records.get(String(key))??null;
+            request.onsuccess?.();
+            transaction.oncomplete?.();
+          });
+          return request;
+        }
+      });
+      return transaction;
+    }
+  };
+  win.indexedDB={
+    open(){
+      const request={};
+      queueMicrotask(()=>{request.result=database;request.onsuccess?.();});
+      return request;
+    }
+  };
+
+  assert.equal(lifecycle.startAllBackgroundRuns(),true);
+  win.dispatchEvent(new win.CustomEvent('RESOURCE_STATE_UPDATED'));
+  const stateTimer=callbacks.find(item=>item.delay>=1000);
+  assert.ok(stateTimer,'the state-change debounce must arm its persistence timer');
+  stateTimer.callback();
+  await writeStarted;
+  assert.equal(sim.saveBarrier,null,
+    'a debounced autosave between days must use the detached background path');
+
+  await sim.step();
+  assert.equal(sim.clock.turn,1,
+    'the next day must finish while the debounced autosave is still waiting on IndexedDB');
+
+  const completion=lifecycle.saveNow({force:true});
+  releaseWrites();
+  assert.equal(await completion,true);
+  assert.equal(lifecycle.getDiagnostics().savedTurn,1);
+});
