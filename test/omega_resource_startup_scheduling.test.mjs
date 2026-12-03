@@ -62,6 +62,41 @@ test('automatic daily extraction uses core readiness and leaves supplemental enr
   assert.match(dailyExtraction, /skipHydrationIfReady:true,coreOnly:true/);
 });
 
+
+test('supplemental resource failures are cooled down and unchanged data does not invalidate runtime indexes', () => {
+  const loader = section('async function loadSupplementalResourceData()', 'let supplementalResourceSchedulePromise');
+  assert.match(loader, /SUPPLEMENTAL_DATA_RETRY_MS=60000/);
+  assert.match(loader, /supplementalResourceDataFailure&&Date\.now\(\)<supplementalResourceDataRetryAt/);
+  assert.match(loader, /previousLosslessReferenceMap=losslessReferenceMap/);
+  assert.match(loader, /previousMasterResearchMap=masterResearchMap/);
+  assert.match(loader, /previousResearchEvidenceMap=researchEvidenceMap/);
+  assert.match(loader, /if\(supplementalIndexesChanged\)/);
+  assert.match(loader, /supplementalResourceDataRetryAt=Date\.now\(\)\+SUPPLEMENTAL_DATA_RETRY_MS/);
+});
+
+test('site binding sync avoids resource-mutation bootstrap and repeated whole-catalog scans', () => {
+  const init = section('function init(){', 'function registerCanonicalSiteSimulationRecord');
+  assert.doesNotMatch(init, /addEventListener\?\.\('RESOURCE_STATE_UPDATED',onReady\)/,
+    'ordinary resource mutations must not re-run static binding bootstrap');
+
+  const sync = section('async function syncBoundSiteRegistry(rows=[])', 'function onSiteBindingReady()');
+  assert.match(sync, /const dataSiteIndex=new Map\(\)/);
+  assert.match(sync, /mergeBoundSiteIntoCanonical\(input,syncContext\)/);
+  assert.doesNotMatch(sync, /findIndex\(/,
+    'the canonical site array must not be linearly searched for every incoming site');
+
+  const merge = section('function mergeBoundSiteIntoCanonical(input={},syncContext=null)', 'async function syncBoundSiteRegistry');
+  assert.match(merge, /if\(syncContext\)syncContext\.indexesChanged=true/);
+  assert.match(merge, /syncContext\?\.dataSiteIndex instanceof Map/);
+
+  const bootstrap = section('function onSiteBindingReady()', 'function diagnostics()');
+  assert.match(bootstrap, /outputsBySite=new Map\(\),outputsByOccurrence=new Map\(\)/);
+  assert.match(bootstrap, /outputsBySite\.get\(siteId\)/);
+  assert.match(bootstrap, /outputsByOccurrence\.get\(occurrenceKey\)/);
+  assert.doesNotMatch(bootstrap, /Object\.values\([^\n]*mineOutputs[^\n]*\)\s*\.filter/,
+    'each site must use prebuilt output indexes rather than scanning all mine outputs');
+});
+
 test('large legacy expansion downloads have bounded concurrency and preserve all six pack checks', () => {
   assert.match(source, /mapWithConcurrency\(LEGACY_GAMEPLAY_EXPANSION_FILES,2/);
   assert.match(source, /legacyGameplayExpansionLoadedParts===6/);
