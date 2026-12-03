@@ -3987,6 +3987,29 @@ function batchFromExtraction(x,record){
     g.__omegaResourceEndowmentBootstrapPromise=work;
     return work;
   }
+  function scanDiagnostics(){
+    return{
+      resourceWorkCountryIndex:{buildCount:resourceWorkCountryIndexBuildCount,countryCount:resourceWorkCountryIndexCountries.size},
+      siteReferenceRowIndex:{buildCount:siteReferenceRowIndexBuildCount,cacheHitCount:siteReferenceRowIndexHitCount,
+        indexedReferenceCount:siteReferenceRowIndexIndexedCount,lookupCount:siteReferenceRowIndexLookupCount,
+        selectedReferenceCount:siteReferenceRowIndexSelectedCount},
+      countryRowCaches:{
+        occurrenceRows:{buildCount:occurrenceRowsCacheBuildCount,cacheHitCount:occurrenceRowsCacheHitCount,
+          evictionCount:occurrenceRowsCacheEvictionCount,entryCount:occurrenceRowsCache.size},
+        siteExecutionRows:{buildCount:siteExecutionRowsCacheBuildCount,cacheHitCount:siteExecutionRowsCacheHitCount,
+          evictionCount:siteExecutionRowsCacheEvictionCount,entryCount:siteExecutionRowsCache.size}
+      },
+      siteReferenceSourceIndex:{canonicalCatalogBuildCount:canonicalSiteIndexBuildCount,
+        canonicalIndexedCountryCount:canonicalSitesByCountry.size,
+        knowledgeReferenceBuildCount:knowledgeReferenceCountryIndexBuildCount,
+        knowledgeReferenceIndexedRowCount:knowledgeReferenceCountryIndexRowCount},
+      extractionHistoryIndexCache:{buildCount:extractionHistoryIndexCacheBuildCount,hitCount:extractionHistoryIndexCacheHitCount,
+        indexedRows:extractionHistoryIndexRowsIndexed,reusedRows:extractionHistoryIndexRowsReused,
+        activeContexts:extractionHistoryIndexCaches.size},
+      canonicalSiteExtractionIndex:{buildCount:canonicalSiteExtractionIndexBuildCount,
+        cacheHitCount:canonicalSiteExtractionIndexHitCount,indexedRows:canonicalSiteExtractionIndexIndexedRows}
+    };
+  }
   function diagnostics(){
     const r=g.__OmegaResourceReserveRegistry, e=engine(), mines=[];
     for(const c of countries()){
@@ -4057,7 +4080,7 @@ function batchFromExtraction(x,record){
       quantityAuthority:'SIMULATED',productionAuthority:'SIMULATED'};
   }
   const API=Object.freeze({
-    VERSION,diagnostics,initialize,extractAll,extractCountry,hydrateCountry,countryResourceState,countryMines,
+    VERSION,diagnostics,scanDiagnostics,initialize,extractAll,extractCountry,hydrateCountry,countryResourceState,countryMines,
     countryMineSiteReferences:function(c){return clone(state()?.resource?.[canonical(c)]?.mineSiteReferences||mineSiteReferenceRows(c));},
     countryMineSiteControllers:function(c){return clone(state()?.resource?.[canonical(c)]?.mineSiteControllers||{});},
     registerCanonicalSiteSimulationRecord,startCountryProduction,normalizeBoundSiteForRuntime,

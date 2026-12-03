@@ -14,6 +14,7 @@
   var TURN_SAVE_INTERVAL_MS = 60000;
   var lastSavedTurn = -1;
   var lastSavedAt = 0;
+  var lastSaveStartedAt = 0;
   var stateSaveTimer = null;
   var stateSaveFirstAt = 0;
   var mutationRevision = 0;
@@ -23,6 +24,7 @@
   var saveQueued = false;
   var saveQueuedForce = false;
   var saveQueuedCommittedTurn = false;
+  var saveQueuedDetachedSnapshot = false;
   var pendingExitFlush = false;
   var exitSaveStarted = false;
   var saveCount = 0;
@@ -516,8 +518,10 @@
       // It avoids the previous deep-clone + JSON.stringify + synchronous localStorage
       // sequence on every small domain event.
       saveInProgress = true;
+      lastSaveStartedAt = Date.now();
       operation = sim.saveSlot(SLOT, {
-        synchronousLocalStorage: options.synchronousLocalStorage === true
+        synchronousLocalStorage: options.synchronousLocalStorage === true,
+        detachedSnapshot: options.detachedSnapshot === true
       });
     } catch (error) {
       lastSaveError = String(error && error.message || error);
@@ -533,6 +537,7 @@
       if (!result || result.ok !== true) throw new Error('CANONICAL_SAVE_NOT_CONFIRMED');
       lastSavedTurn = Math.max(0, Math.floor(number(result.turn) === null ? turn : number(result.turn)));
       lastSavedAt = Date.now();
+      lastSaveStartedAt = lastSavedAt;
       persistedRevision = Math.max(persistedRevision, revisionAtStart);
       lastSavedStorage = result.storage || 'CANONICAL';
       lastSavedChecksum = result.checksum || null;
@@ -556,15 +561,18 @@
         saveQueued = false;
         saveQueuedForce = false;
         saveQueuedCommittedTurn = false;
+        saveQueuedDetachedSnapshot = false;
         return false;
       }
 
       var needsLatest = saveQueued || mutationRevision > persistedRevision || pendingExitFlush;
       var forceLatest = saveQueuedForce || pendingExitFlush;
       var committedLatest = saveQueuedCommittedTurn || !!options.committedTurn;
+      var detachedLatest = saveQueuedDetachedSnapshot;
       saveQueued = false;
       saveQueuedForce = false;
       saveQueuedCommittedTurn = false;
+      saveQueuedDetachedSnapshot = false;
       if (needsLatest) {
         if (sim.stepInProgress && !committedLatest) {
           if (forceLatest) pendingExitFlush = true;
@@ -573,7 +581,8 @@
         return writeSnapshotNow({
           force: forceLatest,
           committedTurn: committedLatest,
-          synchronousLocalStorage: options.synchronousLocalStorage === true
+          synchronousLocalStorage: options.synchronousLocalStorage === true,
+          detachedSnapshot: detachedLatest
         });
       }
       return true;
@@ -596,6 +605,7 @@
       saveQueued = true;
       if (options.force) saveQueuedForce = true;
       if (options.committedTurn) saveQueuedCommittedTurn = true;
+      if (options.detachedSnapshot === true) saveQueuedDetachedSnapshot = true;
       return saveInFlightPromise;
     }
     return writeSnapshotNow(options);
@@ -663,6 +673,7 @@
       syncSelectedCountry(canonicalCountry);
       lastSavedTurn = Math.max(0, Math.floor(number(sim.clock && sim.clock.turn) || 0));
       lastSavedAt = Date.now();
+      lastSaveStartedAt = lastSavedAt;
       persistedRevision = mutationRevision;
       lastSavedStorage = 'CANONICAL';
       restored = true;
@@ -910,8 +921,8 @@
     var now = Date.now();
     if (!stateSaveFirstAt) stateSaveFirstAt = now;
     var dueAt = Math.min(now + STATE_SAVE_DEBOUNCE_MS, stateSaveFirstAt + STATE_SAVE_MAX_WAIT_MS);
-    if (isSimulationRunning(sim) && lastSavedAt) {
-      dueAt = Math.max(dueAt, lastSavedAt + TURN_SAVE_INTERVAL_MS);
+    if (isSimulationRunning(sim) && lastSaveStartedAt) {
+      dueAt = Math.max(dueAt, lastSaveStartedAt + TURN_SAVE_INTERVAL_MS);
     }
     stateSaveTimer = g.setTimeout(function () {
       stateSaveTimer = null;
@@ -921,13 +932,13 @@
         return;
       }
       if (current.stepInProgress) return; // The committed-turn finalizer owns this checkpoint.
-      if (isSimulationRunning(current) && lastSavedAt &&
-          Date.now() - lastSavedAt < TURN_SAVE_INTERVAL_MS) {
+      if (isSimulationRunning(current) && lastSaveStartedAt &&
+          Date.now() - lastSaveStartedAt < TURN_SAVE_INTERVAL_MS) {
         armStateSaveTimer();
         return;
       }
       stateSaveFirstAt = 0;
-      saveNow();
+      saveNow({ detachedSnapshot: isSimulationRunning(current) });
     }, Math.max(0, dueAt - now));
   }
 
@@ -1032,17 +1043,37 @@
       // A boot/restore checkpoint already exists before Play is enabled. Reuse
       // it until the periodic interval expires instead of blocking the first day
       // boundary on another full-world serialization.
-      var shouldPersist = pendingExitFlush || !lastSavedAt ||
-        Date.now() - lastSavedAt >= TURN_SAVE_INTERVAL_MS;
+      var shouldPersist = pendingExitFlush || !lastSaveStartedAt ||
+        Date.now() - lastSaveStartedAt >= TURN_SAVE_INTERVAL_MS;
       if (!shouldPersist) {
         // The pipeline releases stepInProgress after its finalizer phase; defer
         // timer arming by one task so the next snapshot cannot capture a partial day.
         g.setTimeout(function () { armStateSaveTimer(); }, 0);
         return { turn: turn, durableTarget: lastSavedStorage || 'PENDING', savedTurn: lastSavedTurn, deferred: true };
       }
-      var saved = await saveNow({ force: true, committedTurn: true });
-      if (!saved) throw new Error('CANONICAL_GAME_SAVE_FAILED');
-      return { turn: turn, durableTarget: lastSavedStorage || 'CANONICAL', savedTurn: lastSavedTurn };
+      // An in-flight periodic write already owns an immutable snapshot. Avoid
+      // queuing another full-world write from inside a later turn finalizer.
+      if (!pendingExitFlush && saveInFlightPromise) {
+        g.setTimeout(function () { armStateSaveTimer(); }, 0);
+        return { turn: turn, durableTarget: lastSavedStorage || 'PENDING',
+          savedTurn: lastSavedTurn, deferred: true, saveAlreadyInProgress: true };
+      }
+      if (pendingExitFlush) {
+        var saved = await saveNow({ force: true, committedTurn: true });
+        if (!saved) throw new Error('CANONICAL_GAME_SAVE_FAILED');
+        return { turn: turn, durableTarget: lastSavedStorage || 'CANONICAL', savedTurn: lastSavedTurn };
+      }
+      // Capture the completed day now, then let serialization/compression/storage
+      // continue without holding the clock. Explicit pause/exit flushes still wait.
+      var backgroundSave = saveNow({ force: true, committedTurn: true, detachedSnapshot: true });
+      Promise.resolve(backgroundSave).then(function (saved) {
+        if (!saved) setSaveStatus('SAVE FAILED · LAST COMPLETE SAVE PRESERVED');
+      }).catch(function (error) {
+        lastSaveError = String(error && error.message || error);
+        setSaveStatus('SAVE FAILED · LAST COMPLETE SAVE PRESERVED');
+      });
+      return { turn: turn, durableTarget: lastSavedStorage || 'PENDING',
+        savedTurn: lastSavedTurn, backgroundSave: true };
     }, { priority: Number.MAX_SAFE_INTEGER });
     return true;
   }
