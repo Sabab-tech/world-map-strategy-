@@ -497,8 +497,10 @@ test('large IndexedDB save slots retain gzip as Blob without base64 expansion',a
   state.worldEcosystem={countryProfiles};
   state.resource={BGD:{inventory:{coal:50},batches:[],auditLog:audit}};
 
-  const result=await runtime.saveSlot('indexeddb-blob-save');
+  const result=await runtime.saveSlot('indexeddb-blob-save',{detachedSnapshot:true});
   assert.equal(result.ok,true);
+  assert.ok(result.snapshotMs<2000,
+    'detaching a full 197-country checkpoint must not add a multi-second main-thread snapshot pause');
   assert.equal(result.storage,'INDEXEDDB');
   assert.equal(result.compression,'GZIP_BLOB');
   assert.ok(result.storedBytes<result.originalBytes,
@@ -526,6 +528,83 @@ test('large IndexedDB save slots retain gzip as Blob without base64 expansion',a
     canonicalCountries.find(row=>String(row.iso3).toUpperCase()==='BGD').name);
   assert.equal(runtime.world.state,state,
     'Blob-backed IndexedDB restore must preserve the authoritative Game.state root');
+});
+
+test('detached save snapshots preserve the committed turn without blocking the next day',async()=>{
+  const {sandbox,state}=makeSandbox();
+  const records=new Map();
+  let finishWrite=null,notifyWriteStarted;
+  const writeStarted=new Promise(resolve=>{notifyWriteStarted=resolve;});
+  const database={
+    objectStoreNames:{contains(){return true;}},
+    close(){},
+    transaction(){
+      const transaction={};
+      transaction.objectStore=()=>({
+        put(value,key){
+          records.set(String(key),value);
+          const request={};
+          Promise.resolve().then(()=>{
+            request.result=String(key);
+            request.onsuccess?.();
+            notifyWriteStarted();
+          });
+          finishWrite=()=>transaction.oncomplete?.();
+          return request;
+        }
+      });
+      return transaction;
+    }
+  };
+  sandbox.indexedDB={
+    open(){
+      const request={};
+      Promise.resolve().then(()=>{
+        request.result=database;
+        request.onsuccess?.();
+      });
+      return request;
+    }
+  };
+  loadScript('omega_simulation_runtime.js',sandbox);
+  const runtime=sandbox.Omega.Simulation;
+  runtime.configure({
+    state,
+    worldEngine:{
+      setAuthoritativeState(){},
+      processSimulationTick(){return {advanced:true};}
+    }
+  });
+  runtime.createSession({playerCountryId:'BANGLADESH'});
+  runtime.startSession({playerCountryId:'BANGLADESH'});
+  state.resource={BGD:{inventory:{coal:50},batches:[]}};
+  await runtime.step();
+  assert.equal(runtime.clock.turn,1);
+
+  const saving=runtime.saveSlot('detached-turn-checkpoint',{detachedSnapshot:true});
+  await writeStarted;
+  assert.equal(runtime.saveBarrier,null,
+    'detached saves must not install a barrier in front of the simulation clock');
+
+  state.resource.BGD.inventory.coal=999;
+  const nextTurn=await Promise.race([
+    runtime.step().then(()=> 'COMPLETED'),
+    new Promise(resolve=>setTimeout(()=>resolve('BLOCKED'),100))
+  ]);
+  assert.equal(nextTurn,'COMPLETED',
+    'the next authoritative day must commit while IndexedDB persists the prior day');
+  assert.equal(runtime.clock.turn,2);
+
+  finishWrite();
+  const result=await saving;
+  assert.equal(result.turn,1,'save metadata must identify the detached checkpoint turn');
+  const stored=records.get('omega.game.save.detached-turn-checkpoint');
+  const snapshot=JSON.parse(stored);
+  assert.equal(snapshot.clock.turn,1);
+  assert.equal(snapshot.worldState.resource.BGD.inventory.coal,50,
+    'the checkpoint must preserve the exact end-of-day value after the live world advances');
+  assert.equal(state.resource.BGD.inventory.coal,999,
+    'detaching a checkpoint must not mutate or roll back live gameplay state');
 });
 
 test('concurrent IndexedDB saves to different slots do not supersede each other',async()=>{

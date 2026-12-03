@@ -707,6 +707,154 @@ test('a recent boot checkpoint avoids a full save at the first day boundary but 
   const saved = JSON.parse(storage.get('omega.game.save.default'));
   assert.equal(saved.clock.turn, 1);
 });
+test('periodic autosave does not hold a completed day while storage is pending', async () => {
+  let controlledNow = Date.now();
+  class ControlledDate extends Date { static now() { return controlledNow; } }
+  const { win, sim } = createRuntime();
+  const { lifecycle } = attachLifecycle(win, sim, new Map(), ControlledDate);
+  await lifecycle.restore();
+
+  let releaseSave;
+  let saveStarted = false;
+  let saveOptions = null;
+  const delayedSave = new Promise(resolve => {
+    releaseSave = () => resolve({ ok:true, turn:sim.clock.turn, storage:'TEST_STORAGE' });
+  });
+  sim.saveSlot = (_slot, options) => {
+    saveStarted = true;
+    saveOptions = options;
+    return delayedSave;
+  };
+
+  controlledNow += 61000;
+  assert.equal(lifecycle.startAllBackgroundRuns(), true);
+  const frame = sim.frame(STEP_MS);
+  const outcome = await Promise.race([
+    frame.then(() => 'COMPLETED'),
+    new Promise(resolve => setTimeout(() => resolve('BLOCKED_BY_SAVE'), 100))
+  ]);
+
+  // Always release fake storage so a failing assertion cannot strand the test.
+  releaseSave();
+  await frame;
+  assert.equal(outcome, 'COMPLETED',
+    'routine periodic persistence must not be awaited by the day finalizer');
+  assert.equal(sim.clock.turn, 1);
+  assert.equal(saveStarted, true);
+  assert.equal(saveOptions.detachedSnapshot, true,
+    'periodic lifecycle saves must request an immutable detached snapshot');
+});
+
+test('a Day 1 background save never snapshots a partially-running Day 2', async () => {
+  let controlledNow = Date.now();
+  class ControlledDate extends Date { static now() { return controlledNow; } }
+  const { win, sim } = createRuntime();
+  const { lifecycle } = attachLifecycle(win, sim, new Map(), ControlledDate);
+  await lifecycle.restore();
+
+  let releaseDayOneSave;
+  let notifyDayOneSaveStarted;
+  const dayOneSaveStarted = new Promise(resolve => { notifyDayOneSaveStarted = resolve; });
+  let saveCalls = 0;
+  const savedTurns = [];
+  sim.saveSlot = () => {
+    saveCalls += 1;
+    const savedTurn = sim.clock.turn;
+    savedTurns.push(savedTurn);
+    if (saveCalls === 1) {
+      notifyDayOneSaveStarted();
+      return new Promise(resolve => {
+        releaseDayOneSave = () => resolve({ ok:true, turn:savedTurn, storage:'TEST_STORAGE' });
+      });
+    }
+    return Promise.resolve({ ok:true, turn:savedTurn, storage:'TEST_STORAGE' });
+  };
+
+  controlledNow += 61000;
+  assert.equal(lifecycle.startAllBackgroundRuns(), true);
+  await sim.frame(STEP_MS);
+  await dayOneSaveStarted;
+  assert.equal(saveCalls, 1, 'Day 1 must start exactly one background save');
+
+  let releaseDayTwo;
+  let notifyDayTwoStarted;
+  const dayTwoStarted = new Promise(resolve => { notifyDayTwoStarted = resolve; });
+  const dayTwoGate = new Promise(resolve => { releaseDayTwo = resolve; });
+  sim.registerTurnParticipant('test.hold-day-two-for-save-race', async () => {
+    win.dispatchEvent(new win.CustomEvent('OMEGA_TEST_STATE_UPDATED'));
+    notifyDayTwoStarted();
+    await dayTwoGate;
+  });
+
+  const dayTwo = sim.step();
+  await dayTwoStarted;
+  assert.equal(sim.stepInProgress, true);
+  releaseDayOneSave();
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  assert.equal(saveCalls, 1,
+    'completing Day 1 persistence during Day 2 must not launch a snapshot from partial Day 2 state');
+  assert.deepEqual(savedTurns, [1],
+    'the only snapshot so far must still be the completed Day 1 checkpoint');
+
+  // Request an explicit exit flush while Day 2 is held. The lifecycle must defer
+  // it until the current day has committed, then persist Day 2 as a complete turn.
+  win.dispatchEvent(new win.CustomEvent('pagehide'));
+  releaseDayTwo();
+  await dayTwo;
+  assert.equal(sim.clock.turn, 2);
+  assert.equal(saveCalls, 2,
+    'the explicit flush should produce one additional save only after Day 2 commits');
+  assert.deepEqual(savedTurns, [1, 2],
+    'no saved snapshot may contain the partially-running Day 2 state');
+});
+
+test('debounced mutation autosaves use detached snapshots while continuous play is running', async () => {
+  let controlledNow = Date.now();
+  class ControlledDate extends Date { static now() { return controlledNow; } }
+  const { win, sim } = createRuntime();
+  const { lifecycle } = attachLifecycle(win, sim, new Map(), ControlledDate);
+  await lifecycle.restore();
+
+  const scheduled = [];
+  let timerId = 0;
+  win.setTimeout = (callback, delay) => {
+    const timer = { id:++timerId, callback, delay, cancelled:false };
+    scheduled.push(timer);
+    return timer.id;
+  };
+  win.clearTimeout = id => {
+    const timer = scheduled.find(row => row.id === id);
+    if (timer) timer.cancelled = true;
+  };
+
+  let saveOptions = null;
+  let saveCalls = 0;
+  sim.saveSlot = (_slot, options) => {
+    saveCalls += 1;
+    saveOptions = options;
+    return Promise.resolve({ ok:true, turn:sim.clock.turn, storage:'TEST_STORAGE' });
+  };
+
+  assert.equal(lifecycle.startAllBackgroundRuns(), true);
+  // Put the running session beyond its 60-second checkpoint interval before
+  // recording the mutation, so the existing 1.2-second debounce is the timer.
+  controlledNow += 61000;
+  win.dispatchEvent(new win.CustomEvent('OMEGA_ROUTINE_STATE_UPDATED'));
+  const timer = scheduled.filter(row => !row.cancelled).at(-1);
+  assert.ok(timer, 'a routine mutation must arm the debounced autosave timer');
+  assert.equal(timer.delay, 1200);
+
+  timer.callback();
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  assert.equal(saveCalls, 1);
+  assert.equal(saveOptions.detachedSnapshot, true,
+    'a debounced save during continuous play must use an immutable detached checkpoint');
+  assert.equal(sim.saveBarrier, null,
+    'a routine running-state mutation save must not block the next simulation day');
+});
+
 test('lifecycle autosaves only after async sector work and catches pagehide without Back navigation', async () => {
   let controlledNow = Date.now();
   class ControlledDate extends Date { static now() { return controlledNow; } }

@@ -2032,13 +2032,17 @@
 
     async saveSlot(slot='default',options={}){
       const key='omega.game.save.'+String(slot||'default');
+      const detachedSnapshot=options.detachedSnapshot===true;
       const previousSave=this.saveBarrier;
       const sequences=this.saveSlotSequences || (this.saveSlotSequences=new Map());
       const sequence=(sequences.get(key)||0)+1;
       sequences.set(key,sequence);
       let releaseSave;
       const currentSave=new Promise(resolve=>{releaseSave=resolve;});
-      this.saveBarrier=currentSave;
+      // A normal save streams from the live world and blocks the next turn.
+      // A detached checkpoint clones the committed world first, so persistence
+      // can continue without holding the simulation clock.
+      if(!detachedSnapshot)this.saveBarrier=currentSave;
       let released=false;
       const releaseCurrentSave=()=>{
         if(released)return;
@@ -2052,7 +2056,9 @@
         // Volatile diagnostics are omitted. Canonical JSON and its checksum
         // are emitted together as a stream, avoiding a full-size JSON duplicate.
         const snapshotStartedAt=monotonicNow();
-        const snapshot=createSaveSnapshot(this,{includeDiagnostics:false},true);
+        // Detached saves own an immutable copy. Normal saves retain the live
+        // root reference and therefore keep the save barrier until persistence.
+        const snapshot=createSaveSnapshot(this,{includeDiagnostics:false},!detachedSnapshot);
         const snapshotMs=Math.max(0,monotonicNow()-snapshotStartedAt);
       // Keep the checksum over the canonical plain JSON snapshot, but store a
       // gzip envelope when the browser supports both compression directions.
@@ -2061,11 +2067,11 @@
         // Prevent an older asynchronous save from overwriting a newer
         // page-exit checkpoint when it resolves later.
         if(sequence!==this.saveSlotSequences.get(key))
-          return {ok:true,skipped:true,storage:'SUPERSEDED',turn:this.clock.turn,
+          return {ok:true,skipped:true,storage:'SUPERSEDED',turn:snapshot.clock.turn,
             compression:stored.compression,storedBytes:stored.storedBytes};
         const persistenceStartedAt=monotonicNow();
         const result = {
-          ok:true,key,turn:this.clock.turn,
+          ok:true,key,turn:snapshot.clock.turn,
           compression:stored.compression,
           originalBytes:stored.originalBytes,
           storedBytes:stored.storedBytes,
