@@ -3561,7 +3561,7 @@
     if(!endowment)return{status:'NOT_AVAILABLE',reason:'COUNTRY_SCOPED_EXTRACTION_UNAVAILABLE'};
     if(typeof endowment.initialize==='function'){
       var initialized;
-      try{initialized=await endowment.initialize();}
+      try{initialized=await endowment.initialize({coreOnly:true});}
       catch(error){return{status:'FAILED',reason:String(error&&error.message||error)};}
       if(initialized&&['FAILED','WAITING_DEPENDENCIES'].includes(String(initialized.status||'').toUpperCase()))
         return{status:'FAILED',reason:initialized.reason||'RESOURCE_ENDOWMENT_NOT_READY',detail:initialized};
@@ -3620,7 +3620,7 @@
       try{
         if(typeof endowment.startCountryProduction==='function'){
           extraction=await endowment.startCountryProduction(cid,null,{
-            skipHydrationIfReady:true,productionPeriodTurn:periodTurn,productionPeriodId:periodId
+            skipHydrationIfReady:true,coreOnly:true,productionPeriodTurn:periodTurn,productionPeriodId:periodId
           });
         }else if(typeof endowment.extractCountry==='function'){
           extraction=await endowment.extractCountry(cid,null,{
