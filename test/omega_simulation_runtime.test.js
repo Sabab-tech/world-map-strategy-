@@ -1056,6 +1056,7 @@ test('non-blocking committed-turn saves detach a coherent snapshot and do not ho
   releaseWrite();
   const saved=await saving;
   assert.equal(saved.ok,true);
+  assert.ok(saved.snapshotAt>0,'the save result must expose the time when its coherent snapshot was captured');
   assert.equal(saved.turn,0,'the save result must report the captured turn, not the later live clock');
   await sim.loadSlot('default');
   assert.equal(sim.clock.turn,0,'the restored checkpoint must represent the captured turn');
