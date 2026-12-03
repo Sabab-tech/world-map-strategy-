@@ -809,6 +809,50 @@ test('a Day 1 background save never snapshots a partially-running Day 2', async 
     'no saved snapshot may contain the partially-running Day 2 state');
 });
 
+test('debounced mutation autosaves use detached snapshots while continuous play is running', async () => {
+  let controlledNow = Date.now();
+  class ControlledDate extends Date { static now() { return controlledNow; } }
+  const { win, sim } = createRuntime();
+  const { lifecycle } = attachLifecycle(win, sim, new Map(), ControlledDate);
+  await lifecycle.restore();
+
+  const scheduled = [];
+  let timerId = 0;
+  win.setTimeout = (callback, delay) => {
+    const timer = { id:++timerId, callback, delay, cancelled:false };
+    scheduled.push(timer);
+    return timer.id;
+  };
+  win.clearTimeout = id => {
+    const timer = scheduled.find(row => row.id === id);
+    if (timer) timer.cancelled = true;
+  };
+
+  let saveOptions = null;
+  let saveCalls = 0;
+  sim.saveSlot = (_slot, options) => {
+    saveCalls += 1;
+    saveOptions = options;
+    return Promise.resolve({ ok:true, turn:sim.clock.turn, storage:'TEST_STORAGE' });
+  };
+
+  assert.equal(lifecycle.startAllBackgroundRuns(), true);
+  win.dispatchEvent(new win.CustomEvent('OMEGA_ROUTINE_STATE_UPDATED'));
+  const timer = scheduled.filter(row => !row.cancelled).at(-1);
+  assert.ok(timer, 'a routine mutation must arm the debounced autosave timer');
+  assert.equal(timer.delay, 1200);
+
+  controlledNow += 61000;
+  timer.callback();
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  assert.equal(saveCalls, 1);
+  assert.equal(saveOptions.detachedSnapshot, true,
+    'a debounced save during continuous play must use an immutable detached checkpoint');
+  assert.equal(sim.saveBarrier, null,
+    'a routine running-state mutation save must not block the next simulation day');
+});
+
 test('lifecycle autosaves only after async sector work and catches pagehide without Back navigation', async () => {
   let controlledNow = Date.now();
   class ControlledDate extends Date { static now() { return controlledNow; } }
