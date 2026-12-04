@@ -1915,7 +1915,7 @@ test('daily economy publication reuses detached snapshots and delegates one defe
 
 test('market offer publication builds batch, shipment, flow and event indexes once per country turn',()=>{
   const source=readFileSync('omega_resource_economy_runtime_v2.js','utf8');
-  const helperStart=source.indexOf('function buildMarketOfferContext(resourceState){');
+  const helperStart=source.indexOf('function indexMarketObjectKeys(value){');
   const helperEnd=source.indexOf('  function marketFreeQuantity',helperStart);
   assert.ok(helperStart>=0&&helperEnd>helperStart,'the shared market-offer index builder must exist');
   const helperSource=source.slice(helperStart,helperEnd);
@@ -1931,7 +1931,8 @@ test('market offer publication builds batch, shipment, flow and event indexes on
     batches:[
       firstBatch,
       {batchId:'BATCH_B',resourceId:'iron_ore',stage:'RAW',quantity:20},
-      {batchId:'BATCH_A',resourceId:'copper_ore',stage:'RAW',quantity:99}
+      {batchId:'BATCH_A',resourceId:'copper_ore',stage:'RAW',quantity:99},
+      {batchId:'BATCH_C',resourceId:'copper_ore',stage:'RAW',quantity:10}
     ],
     inventoryLots:{BATCH_A:{remainingQuantity:8}},
     industrialNetwork:{
@@ -1954,7 +1955,7 @@ test('market offer publication builds batch, shipment, flow and event indexes on
       ]
     }
   };
-  const ctx=buildContext(state);
+  const ctx=buildContext(state,{'iron_ore':12,'IRON ORE':99,'iron ore':77},{'iron_ore':{authority:'FIRST'},'IRON ORE':{authority:'SECOND'}});
   assert.deepEqual(ctx.batchesByResource.get('iron_ore'),[firstBatch,state.batches[1]],
     'resource groups preserve original batch order without cross-resource rows');
   assert.strictEqual(ctx.batchById.get('BATCH_A'),firstBatch,
@@ -1967,6 +1968,12 @@ test('market offer publication builds batch, shipment, flow and event indexes on
     'production event lookup preserves the original first matching event');
   assert.equal(ctx.reservationsByResource.get('iron_ore').get('BATCH_A'),9,
     'resource reservations combine the base reserved ledger with all matching in-transit shipments');
+  assert.equal(marketIndexedKey(ctx.marketPrices,'Iron Ore',ctx.marketPriceKeys),'iron_ore',
+    'normalized key lookup preserves the first matching source key when no exact key exists');
+  assert.equal(marketIndexedKey(ctx.marketPrices,'iron ore',ctx.marketPriceKeys),'iron ore',
+    'an exact source key retains priority over normalized first-match lookup');
+  assert.equal(ctx.marketPriceMetaKeys.get('iron_ore'),'iron_ore',
+    'market price metadata keys are indexed by normalized resource identity');
   assert.equal(ctx.reservationsByResource.get('copper_ore').get('BATCH_C'),8,
     'in-transit reservations remain isolated to their matching resource');
   assert.equal(ctx.reservationsByResource.get('iron_ore').has('BATCH_C'),false,
