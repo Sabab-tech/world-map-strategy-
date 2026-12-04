@@ -1538,7 +1538,7 @@
       'stack_loss','furnace_offgas','flue_dust_loss','unrecovered_gangue'
     ]).has(key);
   }
-  function resolvePriceWithProvenance(c,rid,prices){
+  function resolvePriceWithProvenance(c,rid,prices,marketContext){
     var pm=prices&&typeof prices==='object'?prices:(read(c,'trade.marketPrice')||{});
     var direct=num(pm[rid]);
     if(direct===null){
@@ -1596,18 +1596,23 @@
       return{price:direct,authority:'RESOURCE_REFERENCE_PRICE',priceProvenance:'REFERENCE',
         isSimulatedPrice:false,isReferencePrice:true,executablePrice:false,basisResourceId:rid};
     }
-    var rs=bucket(c,'resource')||{},batchRows=Array.isArray(rs.batches)?rs.batches:[],outputs=batchRows.filter(function(b){
-      return tok(b?.resourceId||b?.materialIdentity)===tok(rid)&&['PROCESSED','INTERMEDIATE','FINISHED','REFINED','OUTPUT'].includes(String(b?.stage||'').toUpperCase());
-    });
+    var rs=marketContext?marketContext.resourceState:(bucket(c,'resource')||{}),
+      batchRows=marketContext?(marketContext.batchesByResource.get(tok(rid))||[]):(Array.isArray(rs.batches)?rs.batches:[]),
+      outputs=batchRows.filter(function(b){
+        return tok(b?.resourceId||b?.materialIdentity)===tok(rid)&&['PROCESSED','INTERMEDIATE','FINISHED','REFINED','OUTPUT'].includes(String(b?.stage||'').toUpperCase());
+      });
     for(var i=outputs.length-1;i>=0;i--){
       var batch=outputs[i],roots=Array.isArray(batch.sourceBatchIds)?batch.sourceBatchIds:[];
-      var source=roots.map(function(id){return batchRows.find(function(b){return String(b?.batchId||'')===String(id);});}).find(Boolean);
+      var source=roots.map(function(id){return marketContext?marketContext.batchById.get(String(id)):
+        batchRows.find(function(b){return String(b?.batchId||'')===String(id);});}).find(Boolean);
       if(!source)continue;
       var sourcePrice=num(pm[source.resourceId]);
       if(sourcePrice===null&&g.OmegaGlobalMarket&&typeof g.OmegaGlobalMarket.localPrice==='function'){try{sourcePrice=num(g.OmegaGlobalMarket.localPrice(c,source.resourceId));}catch(_){}}
       if(sourcePrice===null)sourcePrice=baseReferencePrice(source.resourceId);
       if(sourcePrice===null||sourcePrice<=0)continue;
-      var run=(rs.industrialNetwork?.events||[]).find(function(e){return String(e?.transactionId||'')===String(batch.processId||'');});
+      var processId=String(batch.processId||'');
+      var run=marketContext?marketContext.eventsByTransaction.get(processId):
+        (rs.industrialNetwork?.events||[]).find(function(e){return String(e?.transactionId||'')===processId;});
       var yields=run?.outputQuantities||run?.outputs||run?.recipe?.outputs||{},ratios=Object.entries(yields).filter(function(x){return num(x[1])>0;}).sort(function(a,b){return num(b[1])-num(a[1]);});
       var ratio=num(yields[rid]);
       if(ratio===null||ratio<=0)ratio=0.1;
@@ -1630,8 +1635,52 @@
     if(Object.prototype.hasOwnProperty.call(obj,rid))return rid;
     return Object.keys(obj).find(function(k){return tok(k)===tok(rid);})||null;
   }
-  function marketFreeQuantity(c,rid,aggregate){
-    var rs=bucket(c,'resource')||{},raw=rs.warehouse||{},processed=rs.processedWarehouse||{},
+  function buildMarketOfferContext(resourceState){
+    var rs=resourceState||{},network=rs.industrialNetwork||{},
+      batches=Array.isArray(rs.batches)?rs.batches:[],
+      flowRows=Array.isArray(network.siteFlowLedger)?network.siteFlowLedger:[],
+      shipments=Array.isArray(network.shipments)?network.shipments:[],
+      events=Array.isArray(network.events)?network.events:[],
+      batchesByResource=new Map(),batchById=new Map(),
+      firstFlowByBatch=new Map(),firstSiteFlowByBatch=new Map(),
+      inTransitReservationsByResource=new Map(),eventsByTransaction=new Map();
+    // Preserve source order for FIFO allocation and the original first-match lineage rules.
+    batches.forEach(function(row){
+      if(!row)return;
+      var resourceKey=tok(row.resourceId||row.materialIdentity),batchId=String(row.batchId||'');
+      if(!batchesByResource.has(resourceKey))batchesByResource.set(resourceKey,[]);
+      batchesByResource.get(resourceKey).push(row);
+      if(!batchById.has(batchId))batchById.set(batchId,row);
+    });
+    flowRows.forEach(function(flow){
+      if(!flow)return;
+      var batchId=String(flow.batchId||'');
+      if(!firstFlowByBatch.has(batchId))firstFlowByBatch.set(batchId,flow);
+      if((flow.siteId||flow.siteReferenceKey||flow.occurrenceKey)&&!firstSiteFlowByBatch.has(batchId))
+        firstSiteFlowByBatch.set(batchId,flow);
+    });
+    shipments.forEach(function(shipment){
+      if(!shipment||!String(shipment.resourceId||'').trim()||
+         String(shipment.status||'').toUpperCase()!=='IN_TRANSIT'||!shipment.batchId)return;
+      var resourceKey=tok(shipment.resourceId),batchId=String(shipment.batchId);
+      if(!inTransitReservationsByResource.has(resourceKey))
+        inTransitReservationsByResource.set(resourceKey,new Map());
+      var reservations=inTransitReservationsByResource.get(resourceKey);
+      reservations.set(batchId,(reservations.get(batchId)||0)+Math.max(0,num(shipment.quantity)||0));
+    });
+    events.forEach(function(event){
+      if(!event)return;
+      var transactionId=String(event.transactionId||'');
+      if(!eventsByTransaction.has(transactionId))eventsByTransaction.set(transactionId,event);
+    });
+    return{resourceState:rs,network,batches,
+      lots:rs.inventoryLots&&typeof rs.inventoryLots==='object'?rs.inventoryLots:{},
+      batchesByResource,batchById,firstFlowByBatch,firstSiteFlowByBatch,
+      consumptionMaps:consumptionLedgerMaps(network),inTransitReservationsByResource,eventsByTransaction};
+  }
+  function marketFreeQuantity(c,rid,aggregate,marketContext){
+    var rs=marketContext?marketContext.resourceState:(bucket(c,'resource')||{}),
+      raw=rs.warehouse||{},processed=rs.processedWarehouse||{},
       rawBook=raw.availableByResource||{},procBook=processed.availableByResource||{},
       rawKey=matchingStockKey(rawBook,rid),procKey=matchingStockKey(procBook,rid);
     var aggNum=num(aggregate);
@@ -1648,8 +1697,8 @@
       procAvailable=procKey===null?0:Math.max(0,num(procBook[procKey])||0),
       rawReserved=rawKey===null?0:Math.max(0,num(raw.reservedByResource?.[rawKey]??raw.reservedByResource?.[rid])||0),
       procReserved=procKey===null?0:Math.max(0,num(processed.reservedByResource?.[procKey]??processed.reservedByResource?.[rid])||0);
-    var network=rs.industrialNetwork||{},maps=consumptionLedgerMaps(network),
-      batchesRows=Array.isArray(rs.batches)?rs.batches:[];
+    var maps=marketContext?marketContext.consumptionMaps:consumptionLedgerMaps(rs.industrialNetwork||{}),
+      batchesRows=marketContext?(marketContext.batchesByResource.get(tok(rid))||[]):(Array.isArray(rs.batches)?rs.batches:[]);
     var batchHeld=0;
     batchesRows.forEach(function(b){
       if(!b||tok(b.resourceId||b.materialIdentity)!==tok(rid))return;
@@ -1662,19 +1711,29 @@
     var free=Math.max(0,rawAvailable-rawReserved)+Math.max(0,procAvailable-procReserved)-batchHeld;
     return aggNum!==null?Math.max(0,Math.min(Math.max(0,aggNum),free)):Math.max(0,free);
   }
-  function marketBatchAllocations(c,rid,requested){
-    var rs=bucket(c,'resource')||{},batches=Array.isArray(rs.batches)?rs.batches:[],
-      lots=rs.inventoryLots&&typeof rs.inventoryLots==='object'?rs.inventoryLots:{},
-      network=rs.industrialNetwork||{},maps=consumptionLedgerMaps(network),
+  function marketBatchAllocations(c,rid,requested,marketContext){
+    var rs=marketContext?marketContext.resourceState:(bucket(c,'resource')||{}),
+      batches=marketContext?(marketContext.batchesByResource.get(tok(rid))||[]):(Array.isArray(rs.batches)?rs.batches:[]),
+      lots=marketContext?marketContext.lots:(rs.inventoryLots&&typeof rs.inventoryLots==='object'?rs.inventoryLots:{}),
+      network=marketContext?marketContext.network:(rs.industrialNetwork||{}),
+      maps=marketContext?marketContext.consumptionMaps:consumptionLedgerMaps(network),
       reserved=new Map(),blockedStages=new Set(['FACTORY_INPUT','CONSUMED','TRANSFERRED_TO_FACTORY','TRANSFERRED_OUT','SOLD','TRANSFERRED','DEPLETED']),
       isFinished=function(stage){return ['PROCESSED','INTERMEDIATE','FINISHED','REFINED','OUTPUT'].includes(String(stage||'').toUpperCase());};
     Object.keys(maps.reservedByBatch).forEach(function(bid){
       reserved.set(bid,(reserved.get(bid)||0)+Math.max(0,num(maps.reservedByBatch[bid])||0));
     });
-    (Array.isArray(network.shipments)?network.shipments:[]).forEach(function(shipment){
-      if(tok(shipment?.resourceId)!==tok(rid)||String(shipment?.status||'').toUpperCase()!=='IN_TRANSIT'||!shipment.batchId)return;
-      reserved.set(String(shipment.batchId),(reserved.get(String(shipment.batchId))||0)+Math.max(0,num(shipment.quantity)||0));
-    });
+    var inTransitReservations=marketContext
+      ?marketContext.inTransitReservationsByResource.get(tok(rid)):null;
+    if(inTransitReservations){
+      inTransitReservations.forEach(function(quantity,batchId){
+        reserved.set(batchId,(reserved.get(batchId)||0)+quantity);
+      });
+    }else{
+      (Array.isArray(network.shipments)?network.shipments:[]).forEach(function(shipment){
+        if(tok(shipment?.resourceId)!==tok(rid)||String(shipment?.status||'').toUpperCase()!=='IN_TRANSIT'||!shipment.batchId)return;
+        reserved.set(String(shipment.batchId),(reserved.get(String(shipment.batchId)||'')||0)+Math.max(0,num(shipment.quantity)||0));
+      });
+    }
     function quantityOf(row){
       if(!row)return 0;
       if(['CONSUMED','SOLD','TRANSFERRED','DEPLETED'].includes(String(row.status||'').toUpperCase()))return 0;
@@ -1689,10 +1748,12 @@
       var queue=[String(row?.batchId||''),...(Array.isArray(row?.sourceBatchIds)?row.sourceBatchIds.map(String):[])],seen=new Set(),site=null,originBatchId=null,originResourceId=null;
       while(queue.length&&seen.size<64){
         var id=String(queue.shift()||'');if(!id||seen.has(id))continue;seen.add(id);
-        var source=batches.find(function(x){return String(x?.batchId||'')===id;});if(!source)continue;
-        var sourceFlow=(Array.isArray(network.siteFlowLedger)?network.siteFlowLedger:[])
-          .find(function(flow){return String(flow?.batchId||'')===id&&
-            (flow.siteId||flow.siteReferenceKey||flow.occurrenceKey);});
+        var source=marketContext?marketContext.batchById.get(id):batches.find(function(x){return String(x?.batchId||'')===id;});
+        if(!source)continue;
+        var sourceFlow=marketContext?marketContext.firstSiteFlowByBatch.get(id):
+          (Array.isArray(network.siteFlowLedger)?network.siteFlowLedger:[])
+            .find(function(flow){return String(flow?.batchId||'')===id&&
+              (flow.siteId||flow.siteReferenceKey||flow.occurrenceKey);});
         if(sourceFlow&&!originBatchId){
           originBatchId=id;originResourceId=source.resourceId||source.materialIdentity||null;
         }
@@ -1708,8 +1769,10 @@
         }
         for(const id2 of Array.isArray(source.sourceBatchIds)?source.sourceBatchIds:[])queue.push(String(id2));
       }
-      var flow=(Array.isArray(network.siteFlowLedger)?network.siteFlowLedger:[])
-        .find(function(x){return String(x.batchId||'')===String(originBatchId||row?.batchId||'');});
+      var flowId=String(originBatchId||row?.batchId||'');
+      var flow=marketContext?marketContext.firstFlowByBatch.get(flowId):
+        (Array.isArray(network.siteFlowLedger)?network.siteFlowLedger:[])
+          .find(function(x){return String(x.batchId||'')===flowId;});
       if(flow){
         site={
           siteId:flow.siteId||site?.siteId||null,
@@ -1746,7 +1809,10 @@
       for(var item of eligibleRows){
         var row=item.row,take=item.take,stage=item.stage;
         if(take<=1e-12)continue;
-        var lineage=siteLineage(row),flow=lineage.originBatchId?(Array.isArray(network.siteFlowLedger)?network.siteFlowLedger.find(function(x){return String(x.batchId||'')===lineage.originBatchId;}):null):null;
+        var lineage=siteLineage(row),flow=lineage.originBatchId
+          ?(marketContext?marketContext.firstFlowByBatch.get(String(lineage.originBatchId)):
+            (Array.isArray(network.siteFlowLedger)?network.siteFlowLedger.find(function(x){return String(x.batchId||'')===lineage.originBatchId;}):null))
+          :null;
         allocations.push({batchId:String(row.batchId||''),resourceId:rid,quantity:take,unit:row.unit||null,stage:stage,
           ownerCompanyId:String(row.ownerCompanyId||'').trim()||null,
           operatorCompanyId:String(row.operatorCompanyId||'').trim()||null,
@@ -1774,7 +1840,8 @@
   function publishOffers(c){
     var inv=invObj(c),prices=read(c,'trade.marketPrice')||{},offers=[],f=num(rules().market.offerFractionOfObservedInventory);if(f===null)f=0.25;f=Math.max(0,Math.min(1,f));
     var min=num(rules().market.minOfferQuantity);if(min===null)min=1;
-    var resourceState=bucket(c,'resource')||{},offerResourceIds=new Set(Object.keys(inv));
+    var resourceState=bucket(c,'resource')||{},marketContext=buildMarketOfferContext(resourceState),
+      offerResourceIds=new Set(Object.keys(inv));
     [resourceState.warehouse?.availableByResource,resourceState.processedWarehouse?.availableByResource,
       resourceState.production].forEach(function(source){
       if(source&&typeof source==='object')Object.keys(source).forEach(function(id){offerResourceIds.add(id);});
@@ -1786,10 +1853,10 @@
         warehouseAggregate=(rawKey===null?0:Math.max(0,num(rawBook[rawKey])||0))+
           (processedKey===null?0:Math.max(0,num(processedBook[processedKey])||0)),
         aggregate=Math.max(0,num(inv[rid])||0,warehouseAggregate),
-        q=marketFreeQuantity(c,rid,aggregate);if(q<min)return;
-      var pricing=resolvePriceWithProvenance(c,rid,prices),p=num(pricing?.price);if(p===null||p<=0)return;
+        q=marketFreeQuantity(c,rid,aggregate,marketContext);if(q<min)return;
+      var pricing=resolvePriceWithProvenance(c,rid,prices,marketContext),p=num(pricing?.price);if(p===null||p<=0)return;
       var oq=q*f;if(oq<min)return;
-      var batchAllocations=marketBatchAllocations(c,rid,oq),allocationTotal=batchAllocations.reduce(function(sum,row){return sum+(num(row.quantity)||0);},0);
+      var batchAllocations=marketBatchAllocations(c,rid,oq,marketContext),allocationTotal=batchAllocations.reduce(function(sum,row){return sum+(num(row.quantity)||0);},0);
       if(Math.abs(allocationTotal-oq)>1e-5)return;
       offers.push({offerId:'AUTO-'+turn()+'-'+canonical(c)+'-'+tok(rid),resourceId:rid,quantity:oq,available:oq,price:p,unitPrice:p,
         countryId:canonical(c),source:'OMEGA_RESOURCE_ECON_AUTO_OFFER',referenceOnly:pricing.executablePrice!==true,
