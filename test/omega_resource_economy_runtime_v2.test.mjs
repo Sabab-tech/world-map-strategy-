@@ -1956,7 +1956,7 @@ test('market offer publication builds batch, shipment, flow and event indexes on
     }
   };
   const ctx=buildContext(state,{'iron_ore':12,'IRON ORE':99,'iron ore':77},{'iron_ore':{authority:'FIRST'},'IRON ORE':{authority:'SECOND'}});
-  assert.deepEqual(ctx.batchesByResource.get('iron_ore'),[firstBatch,state.batches[1]],
+  assert.deepEqual(Array.from(ctx.batchesByResource.get('iron_ore')),[firstBatch,state.batches[1]],
     'resource groups preserve original batch order without cross-resource rows');
   assert.strictEqual(ctx.batchById.get('BATCH_A'),firstBatch,
     'batch ID lookup preserves the original first matching row');
