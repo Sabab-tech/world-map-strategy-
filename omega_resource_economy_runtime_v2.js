@@ -1539,14 +1539,15 @@
     ]).has(key);
   }
   function resolvePriceWithProvenance(c,rid,prices,marketContext){
-    var pm=prices&&typeof prices==='object'?prices:(read(c,'trade.marketPrice')||{});
+    var pm=marketContext?marketContext.marketPrices:(prices&&typeof prices==='object'?prices:(read(c,'trade.marketPrice')||{}));
     var direct=num(pm[rid]);
     if(direct===null){
-      var priceKey=Object.keys(pm).find(function(k){return tok(k)===tok(rid);});
+      var priceKey=marketContext?marketContext.marketPriceKeys.get(tok(rid)):Object.keys(pm).find(function(k){return tok(k)===tok(rid);});
       if(priceKey!==undefined)direct=num(pm[priceKey]);
     }
     if(direct!==null&&direct>0){
-      var priceMeta=read(c,'trade.marketPriceMeta')||{},metaKey=Object.keys(priceMeta).find(function(k){return tok(k)===tok(rid);}),
+      var priceMeta=marketContext?marketContext.marketPriceMeta:(read(c,'trade.marketPriceMeta')||{}),
+        metaKey=marketContext?marketContext.marketPriceMetaKeys.get(tok(rid)):Object.keys(priceMeta).find(function(k){return tok(k)===tok(rid);}),
         metaRow=metaKey?priceMeta[metaKey]:null,
         metaAuthority=String(metaRow&&metaRow.authority||'COUNTRY_MARKET_PRICE').toUpperCase(),
         referenceOnly=metaAuthority==='GLOBAL_MARKET_REFERENCE_PRICE'||
@@ -1635,7 +1636,19 @@
     if(Object.prototype.hasOwnProperty.call(obj,rid))return rid;
     return Object.keys(obj).find(function(k){return tok(k)===tok(rid);})||null;
   }
-  function buildMarketOfferContext(resourceState){
+  function indexMarketObjectKeys(value){
+    var index=new Map();
+    Object.keys(value&&typeof value==='object'?value:{}).forEach(function(key){
+      var resourceKey=tok(key);
+      if(!index.has(resourceKey))index.set(resourceKey,key);
+    });
+    return index;
+  }
+  function marketIndexedKey(value,rid,index){
+    if(value&&Object.prototype.hasOwnProperty.call(value,rid))return rid;
+    return index&&index.has(tok(rid))?index.get(tok(rid)):matchingStockKey(value,rid);
+  }
+  function buildMarketOfferContext(resourceState,marketPrices,marketPriceMeta){
     var rs=resourceState||{},network=rs.industrialNetwork||{},
       batches=Array.isArray(rs.batches)?rs.batches:[],
       flowRows=Array.isArray(network.siteFlowLedger)?network.siteFlowLedger:[],
@@ -1644,7 +1657,9 @@
       batchesByResource=new Map(),batchById=new Map(),
       firstFlowByBatch=new Map(),firstSiteFlowByBatch=new Map(),
       inTransitReservationsByResource=new Map(),reservationsByResource=new Map(),
-      eventsByTransaction=new Map(),consumptionMaps=consumptionLedgerMaps(network);
+      eventsByTransaction=new Map(),consumptionMaps=consumptionLedgerMaps(network),
+      rawBook=rs.warehouse?.availableByResource||{},
+      processedBook=rs.processedWarehouse?.availableByResource||{};
     // Preserve source order for FIFO allocation and the original first-match lineage rules.
     batches.forEach(function(row){
       if(!row)return;
@@ -1690,16 +1705,24 @@
     return{resourceState:rs,network,batches,
       lots:rs.inventoryLots&&typeof rs.inventoryLots==='object'?rs.inventoryLots:{},
       batchesByResource,batchById,firstFlowByBatch,firstSiteFlowByBatch,
-      consumptionMaps,reservationsByResource,eventsByTransaction};
+      consumptionMaps,reservationsByResource,eventsByTransaction,
+      inventoryKeys:indexMarketObjectKeys(rs.inventory),
+      rawWarehouseKeys:indexMarketObjectKeys(rawBook),
+      processedWarehouseKeys:indexMarketObjectKeys(processedBook),
+      marketPrices:marketPrices&&typeof marketPrices==='object'?marketPrices:{},
+      marketPriceKeys:indexMarketObjectKeys(marketPrices),
+      marketPriceMeta:marketPriceMeta&&typeof marketPriceMeta==='object'?marketPriceMeta:{},
+      marketPriceMetaKeys:indexMarketObjectKeys(marketPriceMeta)};
   }
   function marketFreeQuantity(c,rid,aggregate,marketContext){
     var rs=marketContext?marketContext.resourceState:(bucket(c,'resource')||{}),
       raw=rs.warehouse||{},processed=rs.processedWarehouse||{},
       rawBook=raw.availableByResource||{},procBook=processed.availableByResource||{},
-      rawKey=matchingStockKey(rawBook,rid),procKey=matchingStockKey(procBook,rid);
+      rawKey=marketContext?marketIndexedKey(rawBook,rid,marketContext.rawWarehouseKeys):matchingStockKey(rawBook,rid),
+      procKey=marketContext?marketIndexedKey(procBook,rid,marketContext.processedWarehouseKeys):matchingStockKey(procBook,rid);
     var aggNum=num(aggregate);
     if(aggNum===null){
-      var inv=rs.inventory||{},invKey=matchingStockKey(inv,rid);
+      var inv=rs.inventory||{},invKey=marketContext?marketIndexedKey(inv,rid,marketContext.inventoryKeys):matchingStockKey(inv,rid);
       aggNum=invKey!==null?num(inv[invKey]):null;
     }
     if(rawKey===null&&procKey===null){
@@ -1849,7 +1872,7 @@
   function publishOffers(c){
     var inv=invObj(c),prices=read(c,'trade.marketPrice')||{},offers=[],f=num(rules().market.offerFractionOfObservedInventory);if(f===null)f=0.25;f=Math.max(0,Math.min(1,f));
     var min=num(rules().market.minOfferQuantity);if(min===null)min=1;
-    var resourceState=bucket(c,'resource')||{},marketContext=buildMarketOfferContext(resourceState),
+    var resourceState=bucket(c,'resource')||{},marketContext=buildMarketOfferContext(resourceState,prices,read(c,'trade.marketPriceMeta')||{}),
       offerResourceIds=new Set(Object.keys(inv));
     [resourceState.warehouse?.availableByResource,resourceState.processedWarehouse?.availableByResource,
       resourceState.production].forEach(function(source){
@@ -1858,7 +1881,8 @@
     Array.from(offerResourceIds).forEach(function(rid){
       if(isNonTradableWasteOrLoss(rid))return;
       var rawBook=resourceState.warehouse?.availableByResource||{},processedBook=resourceState.processedWarehouse?.availableByResource||{},
-        rawKey=matchingStockKey(rawBook,rid),processedKey=matchingStockKey(processedBook,rid),
+        rawKey=marketIndexedKey(rawBook,rid,marketContext.rawWarehouseKeys),
+        processedKey=marketIndexedKey(processedBook,rid,marketContext.processedWarehouseKeys),
         warehouseAggregate=(rawKey===null?0:Math.max(0,num(rawBook[rawKey])||0))+
           (processedKey===null?0:Math.max(0,num(processedBook[processedKey])||0)),
         aggregate=Math.max(0,num(inv[rid])||0,warehouseAggregate),
