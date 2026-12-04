@@ -1983,7 +1983,7 @@ test('market offer publication builds batch, shipment, flow and event indexes on
   const publishStart=source.indexOf('function publishOffers(c){');
   const publishEnd=source.indexOf('  function recordTradeOwnershipBlock',publishStart);
   const publish=source.slice(publishStart,publishEnd);
-  assert.equal((publish.match(/buildMarketOfferContext\(resourceState\)/g)||[]).length,1,
+  assert.equal((publish.match(/buildMarketOfferContext\\(resourceState,prices,/g)||[]).length,1,
     'one shared index must be built for the complete country offer publication');
   assert.match(publish,/marketFreeQuantity\(c,rid,aggregate,marketContext\)/);
   assert.match(publish,/resolvePriceWithProvenance\(c,rid,prices,marketContext\)/);
