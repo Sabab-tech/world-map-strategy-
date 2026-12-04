@@ -1919,13 +1919,14 @@ test('market offer publication builds batch, shipment, flow and event indexes on
   const helperEnd=source.indexOf('  function marketFreeQuantity',helperStart);
   assert.ok(helperStart>=0&&helperEnd>helperStart,'the shared market-offer index builder must exist');
   const helperSource=source.slice(helperStart,helperEnd);
-  const buildContext=vm.runInNewContext('(function(){'+helperSource+';return buildMarketOfferContext;})()',{
+  const marketHelpers=vm.runInNewContext('(function(){'+helperSource+';return{buildMarketOfferContext,marketIndexedKey};})()',{
     Map,Array,Object,String,Number,
     tok:value=>String(value??'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_'),
     num:value=>value===null||value===undefined||value===''||typeof value==='boolean'
       ?null:(Number.isFinite(Number(value))?Number(value):null),
     consumptionLedgerMaps:()=>({reservedByBatch:{BATCH_A:2,BATCH_C:5}})
   });
+  const buildContext=marketHelpers.buildMarketOfferContext;
   const firstBatch={batchId:'BATCH_A',resourceId:'iron_ore',stage:'RAW',quantity:10};
   const state={
     batches:[
@@ -1968,9 +1969,9 @@ test('market offer publication builds batch, shipment, flow and event indexes on
     'production event lookup preserves the original first matching event');
   assert.equal(ctx.reservationsByResource.get('iron_ore').get('BATCH_A'),9,
     'resource reservations combine the base reserved ledger with all matching in-transit shipments');
-  assert.equal(marketIndexedKey(ctx.marketPrices,'Iron Ore',ctx.marketPriceKeys),'iron_ore',
+  assert.equal(marketHelpers.marketIndexedKey(ctx.marketPrices,'Iron Ore',ctx.marketPriceKeys),'iron_ore',
     'normalized key lookup preserves the first matching source key when no exact key exists');
-  assert.equal(marketIndexedKey(ctx.marketPrices,'iron ore',ctx.marketPriceKeys),'iron ore',
+  assert.equal(marketHelpers.marketIndexedKey(ctx.marketPrices,'iron ore',ctx.marketPriceKeys),'iron ore',
     'an exact source key retains priority over normalized first-match lookup');
   assert.equal(ctx.marketPriceMetaKeys.get('iron_ore'),'iron_ore',
     'market price metadata keys are indexed by normalized resource identity');
