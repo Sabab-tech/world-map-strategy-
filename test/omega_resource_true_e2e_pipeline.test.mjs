@@ -951,6 +951,11 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
     'omega_simulation_runtime.js',
     'omega_daily_workload_scheduler_v1.js'
   ];
+  // Enable the resource participant's existing phase profiler for this deterministic
+  // Day 1-8 run. Keep its console trace local; the final report carries the measurements.
+  g.__OMEGA_RESOURCE_ECONOMY_PERF__ = true;
+  g.console = Object.create(g.console || console);
+  g.console.info = function () {};
   for (const file of coreModules) vm.runInContext(readText(file), g, { filename: file });
   const simulation = g.Omega?.Simulation;
   assert.ok(simulation?.advance && simulation?.registerTurnParticipant,
@@ -1202,6 +1207,9 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
     }
     const dayDurationMs = Math.max(0, Date.now() - startedAt);
     const stagesForTurn = stageTrace.filter(row => row.turn === report.expectedTurn);
+    const resourceProfile = g.__OMEGA_RESOURCE_ECONOMY_LAST_TURN_PROFILE;
+    assert.ok(resourceProfile && resourceProfile.turn === report.expectedTurn,
+      'the resource economy participant must expose a detailed phase profile for day ' + day);
     dayReports.push({
       turn: report.expectedTurn,
       durationMs: dayDurationMs,
@@ -1218,6 +1226,12 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
         status: row.status,
         periodTurn: row.periodTurn ?? null
       })),
+      resourceEconomyProfile: {
+        totalMs: resourceProfile.totalMs ?? null,
+        phases: (resourceProfile.phases || []).map(row => ({
+          id: row.label, durationMs: row.durationMs, status: row.status
+        }))
+      },
       participantDurationMs: Number(playerParticipant.durationMs) || 0,
       participantMainThreadBlockingMs: playerParticipant.mainThreadBlockingMs ?? null,
       participants: report.participant.map(row => ({
