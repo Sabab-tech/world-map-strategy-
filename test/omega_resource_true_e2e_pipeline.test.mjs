@@ -1201,6 +1201,7 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
         'the real Simulation Clock must record ' + phase + ' duration on day ' + day + ': ' + JSON.stringify(report));
     }
     const dayDurationMs = Math.max(0, Date.now() - startedAt);
+    const stagesForTurn = stageTrace.filter(row => row.turn === report.expectedTurn);
     dayReports.push({
       turn: report.expectedTurn,
       durationMs: dayDurationMs,
@@ -1208,10 +1209,26 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
       domains: (report.scheduler.results || []).map(row => ({
         id: row.id, durationMs: row.durationMs,
         mainThreadBlockingMs: row.mainThreadBlockingMs ?? null,
-        longTaskCount: row.longTaskCount ?? null
+        longTaskCount: row.longTaskCount ?? null,
+        maxLongTaskMs: row.maxLongTaskMs ?? null
+      })),
+      stages: stagesForTurn.map(row => ({
+        id: row.stage,
+        durationMs: row.durationMs,
+        status: row.status,
+        periodTurn: row.periodTurn ?? null
       })),
       participantDurationMs: Number(playerParticipant.durationMs) || 0,
       participantMainThreadBlockingMs: playerParticipant.mainThreadBlockingMs ?? null,
+      participants: report.participant.map(row => ({
+        id: row.id, durationMs: row.durationMs ?? null,
+        mainThreadBlockingMs: row.mainThreadBlockingMs ?? null,
+        longTaskCount: row.longTaskCount ?? null
+      })),
+      finalizers: (simulationDiagnostics.turnFinalizers || []).map(row => ({
+        id: row.id, lastDurationMs: row.lastDurationMs ?? null,
+        maxDurationMs: row.maxDurationMs ?? null
+      })),
       phases: Object.fromEntries(['SIMULATE', 'COMMIT', 'PUBLISH', 'CHECKPOINT', 'FINALIZE', 'TOTAL']
         .map(name => [name, Number(phaseRows[name].durationMs) || 0]))
     });
