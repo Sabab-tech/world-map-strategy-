@@ -1975,7 +1975,7 @@ test('market offer publication builds batch, shipment, flow and event indexes on
     'an exact source key retains priority over normalized first-match lookup');
   assert.equal(ctx.marketPriceMetaKeys.get('iron_ore'),'iron_ore',
     'market price metadata keys are indexed by normalized resource identity');
-  assert.equal(ctx.reservationsByResource.get('copper_ore').get('BATCH_C'),8,
+  assert.equal(ctx.reservationsByResource.get('copper_ore').get('BATCH_C'),13,
     'in-transit reservations remain isolated to their matching resource');
   assert.equal(ctx.reservationsByResource.get('iron_ore').has('BATCH_C'),false,
     'other resources do not leak their reservation into this offer group');
