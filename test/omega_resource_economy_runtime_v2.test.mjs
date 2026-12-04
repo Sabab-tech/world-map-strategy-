@@ -1988,6 +1988,9 @@ test('market offer publication builds batch, shipment, flow and event indexes on
   assert.match(publish,/marketFreeQuantity\(c,rid,aggregate,marketContext\)/);
   assert.match(publish,/resolvePriceWithProvenance\(c,rid,prices,marketContext\)/);
   assert.match(publish,/marketBatchAllocations\(c,rid,oq,marketContext\)/);
+  assert.match(publish,/label:'market-offer-index-build'/);
+  assert.match(publish,/label:'market-offer-candidate-build'/);
+  assert.match(publish,/label:'market-offer-book-dispatch'/);
 
   const allocationStart=source.indexOf('function marketBatchAllocations(c,rid,requested,marketContext){');
   const allocationEnd=source.indexOf('  function publishOffers(c){',allocationStart);
