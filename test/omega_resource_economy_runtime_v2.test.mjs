@@ -1911,3 +1911,81 @@ test('daily economy publication reuses detached snapshots and delegates one defe
   assert.match(transactionSource,/if\(operation\.op==='SET'\)cur\[leaf\]=clone\(operation\.after\)/,
     'committing a transaction must publish its own detached copy');
 });
+
+
+test('market offer publication builds batch, shipment, flow and event indexes once per country turn',()=>{
+  const source=readFileSync('omega_resource_economy_runtime_v2.js','utf8');
+  const helperStart=source.indexOf('function buildMarketOfferContext(resourceState){');
+  const helperEnd=source.indexOf('  function marketFreeQuantity',helperStart);
+  assert.ok(helperStart>=0&&helperEnd>helperStart,'the shared market-offer index builder must exist');
+  const helperSource=source.slice(helperStart,helperEnd);
+  const buildContext=vm.runInNewContext('(function(){'+helperSource+';return buildMarketOfferContext;})()',{
+    Map,Array,Object,String,Number,
+    tok:value=>String(value??'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_'),
+    num:value=>value===null||value===undefined||value===''||typeof value==='boolean'
+      ?null:(Number.isFinite(Number(value))?Number(value):null),
+    consumptionLedgerMaps:()=>({reservedByBatch:{BATCH_A:2,BATCH_C:5}})
+  });
+  const firstBatch={batchId:'BATCH_A',resourceId:'iron_ore',stage:'RAW',quantity:10};
+  const state={
+    batches:[
+      firstBatch,
+      {batchId:'BATCH_B',resourceId:'iron_ore',stage:'RAW',quantity:20},
+      {batchId:'BATCH_A',resourceId:'copper_ore',stage:'RAW',quantity:99}
+    ],
+    inventoryLots:{BATCH_A:{remainingQuantity:8}},
+    industrialNetwork:{
+      siteFlowLedger:[
+        {batchId:'BATCH_A',flowStatus:'EARLY_NO_SITE'},
+        {batchId:'BATCH_A',siteId:'SITE_FIRST',occurrenceKey:'OCC_FIRST',countryId:'BGD'},
+        {batchId:'BATCH_A',siteId:'SITE_SECOND',occurrenceKey:'OCC_SECOND',countryId:'USA'},
+        {batchId:'BATCH_B',countryId:'BGD'}
+      ],
+      shipments:[
+        {batchId:'BATCH_A',resourceId:'iron_ore',quantity:3,status:'IN_TRANSIT'},
+        {batchId:'BATCH_A',resourceId:'IRON ORE',quantity:4,status:'IN_TRANSIT'},
+        {batchId:'BATCH_A',resourceId:'iron_ore',quantity:100,status:'DELIVERED'},
+        {batchId:'BATCH_C',resourceId:'copper_ore',quantity:8,status:'IN_TRANSIT'}
+      ],
+      events:[
+        {transactionId:'TX-1',outputQuantities:{iron_ore:2}},
+        {transactionId:'TX-1',outputQuantities:{iron_ore:99}},
+        {transactionId:'TX-2',outputQuantities:{copper_ore:1}}
+      ]
+    }
+  };
+  const ctx=buildContext(state);
+  assert.deepEqual(ctx.batchesByResource.get('iron_ore'),[firstBatch,state.batches[1]],
+    'resource groups preserve original batch order without cross-resource rows');
+  assert.strictEqual(ctx.batchById.get('BATCH_A'),firstBatch,
+    'batch ID lookup preserves the original first matching row');
+  assert.equal(ctx.firstFlowByBatch.get('BATCH_A').flowStatus,'EARLY_NO_SITE',
+    'general flow lookup preserves the original first matching row');
+  assert.equal(ctx.firstSiteFlowByBatch.get('BATCH_A').siteId,'SITE_FIRST',
+    'site lineage lookup preserves the first row satisfying the original site predicate');
+  assert.equal(ctx.eventsByTransaction.get('TX-1').outputQuantities.iron_ore,2,
+    'production event lookup preserves the original first matching event');
+  assert.equal(ctx.reservationsByResource.get('iron_ore').get('BATCH_A'),9,
+    'resource reservations combine the base reserved ledger with all matching in-transit shipments');
+  assert.equal(ctx.reservationsByResource.get('copper_ore').get('BATCH_C'),8,
+    'in-transit reservations remain isolated to their matching resource');
+  assert.equal(ctx.reservationsByResource.get('iron_ore').has('BATCH_C'),false,
+    'other resources do not leak their reservation into this offer group');
+
+  const publishStart=source.indexOf('function publishOffers(c){');
+  const publishEnd=source.indexOf('  function recordTradeOwnershipBlock',publishStart);
+  const publish=source.slice(publishStart,publishEnd);
+  assert.equal((publish.match(/buildMarketOfferContext\(resourceState\)/g)||[]).length,1,
+    'one shared index must be built for the complete country offer publication');
+  assert.match(publish,/marketFreeQuantity\(c,rid,aggregate,marketContext\)/);
+  assert.match(publish,/resolvePriceWithProvenance\(c,rid,prices,marketContext\)/);
+  assert.match(publish,/marketBatchAllocations\(c,rid,oq,marketContext\)/);
+
+  const allocationStart=source.indexOf('function marketBatchAllocations(c,rid,requested,marketContext){');
+  const allocationEnd=source.indexOf('  function publishOffers(c){',allocationStart);
+  const allocation=source.slice(allocationStart,allocationEnd);
+  assert.match(allocation,/marketContext\.batchById\.get\(id\)/);
+  assert.match(allocation,/marketContext\.firstSiteFlowByBatch\.get\(id\)/);
+  assert.match(allocation,/marketContext\.firstFlowByBatch\.get\(flowId\)/);
+  assert.match(allocation,/marketContext\.reservationsByResource\.get\(tok\(rid\)\)/);
+});
