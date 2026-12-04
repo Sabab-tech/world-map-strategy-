@@ -1872,12 +1872,20 @@
   function publishOffers(c){
     var inv=invObj(c),prices=read(c,'trade.marketPrice')||{},offers=[],f=num(rules().market.offerFractionOfObservedInventory);if(f===null)f=0.25;f=Math.max(0,Math.min(1,f));
     var min=num(rules().market.minOfferQuantity);if(min===null)min=1;
-    var resourceState=bucket(c,'resource')||{},marketContext=buildMarketOfferContext(resourceState,prices,read(c,'trade.marketPriceMeta')||{}),
+    var resourceState=bucket(c,'resource')||{},marketIndexStarted=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now(),
+      marketContext=buildMarketOfferContext(resourceState,prices,read(c,'trade.marketPriceMeta')||{}),
+      marketIndexEnded=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now(),
       offerResourceIds=new Set(Object.keys(inv));
+    if(g.__OMEGA_RESOURCE_ECON_PERF__===true){
+      try{console.info('[SAB34_PROGRESS] RESOURCE_ECONOMY_FINALIZE_PHASE '+JSON.stringify({
+        turn:turn(),countryId:canonical(c),label:'market-offer-index-build',
+        durationMs:Number((marketIndexEnded-marketIndexStarted).toFixed(2)),status:'COMPLETED'}));}catch(_){}
+    }
     [resourceState.warehouse?.availableByResource,resourceState.processedWarehouse?.availableByResource,
       resourceState.production].forEach(function(source){
       if(source&&typeof source==='object')Object.keys(source).forEach(function(id){offerResourceIds.add(id);});
     });
+    var offerBuildStarted=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
     Array.from(offerResourceIds).forEach(function(rid){
       if(isNonTradableWasteOrLoss(rid))return;
       var rawBook=resourceState.warehouse?.availableByResource||{},processedBook=resourceState.processedWarehouse?.availableByResource||{},
@@ -1903,7 +1911,22 @@
         warehouseFreeQuantity:q,batchAllocations:batchAllocations,sourceBatchIds:[...new Set(batchAllocations.flatMap(function(x){return [...(x.sourceBatchIds||[]),x.originatingBatchId].filter(Boolean).map(String);}))],
         sourceSiteIds:[...new Set(batchAllocations.map(function(x){return x.siteId;}).filter(Boolean).map(String))]});
     });
-    return dispatch('trade','OMEGA_RESOURCE_ECON_PUBLISH_OFFER_BOOK',c,{offers:offers,correlationId:'AUTO-OFFER-'+turn()+'-'+canonical(c)});
+    var offerBuildEnded=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
+    if(g.__OMEGA_RESOURCE_ECON_PERF__===true){
+      try{console.info('[SAB34_PROGRESS] RESOURCE_ECONOMY_FINALIZE_PHASE '+JSON.stringify({
+        turn:turn(),countryId:canonical(c),label:'market-offer-candidate-build',
+        durationMs:Number((offerBuildEnded-offerBuildStarted).toFixed(2)),status:'COMPLETED',
+        candidateResourceCount:offerResourceIds.size,publishedOfferCount:offers.length}));}catch(_){}
+    }
+    var publishStarted=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
+    var result=dispatch('trade','OMEGA_RESOURCE_ECON_PUBLISH_OFFER_BOOK',c,{offers:offers,correlationId:'AUTO-OFFER-'+turn()+'-'+canonical(c)});
+    var publishEnded=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
+    if(g.__OMEGA_RESOURCE_ECON_PERF__===true){
+      try{console.info('[SAB34_PROGRESS] RESOURCE_ECONOMY_FINALIZE_PHASE '+JSON.stringify({
+        turn:turn(),countryId:canonical(c),label:'market-offer-book-dispatch',
+        durationMs:Number((publishEnded-publishStarted).toFixed(2)),status:'COMPLETED'}));}catch(_){}
+    }
+    return result;
   }
   function recordTradeOwnershipBlock(countryId,settlementId,resourceId,reason,details){
     var econ=bucket(countryId,'economy')||{},runtime=clone(econ.industrialRuntime||{}),
