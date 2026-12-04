@@ -1880,7 +1880,7 @@ test('daily economy publication reuses detached snapshots and delegates one defe
   const finalizerEnd=economySource.indexOf('  function processCountry(c,industrialResult){',finalizerStart);
   assert.ok(finalizerStart>=0&&finalizerEnd>finalizerStart,'country finalization must have a stable publication boundary');
   const finalizer=economySource.slice(finalizerStart,finalizerEnd);
-  assert.match(finalizer,/publishTurnPublication\(publicationScope,\{[\\s\\S]*?\},true\)/,
+  assert.match(finalizer,/publishTurnPublication\(publicationScope,\{[\s\S]*?\},true\)/,
     'finalizer-owned snapshots must be marked detached before the publication pass');
 
   const publicationStart=economySource.indexOf('function publishTurnPublication(scope,publication,alreadyDetached){');
