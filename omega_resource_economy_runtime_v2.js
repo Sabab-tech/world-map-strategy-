@@ -1643,7 +1643,8 @@
       events=Array.isArray(network.events)?network.events:[],
       batchesByResource=new Map(),batchById=new Map(),
       firstFlowByBatch=new Map(),firstSiteFlowByBatch=new Map(),
-      inTransitReservationsByResource=new Map(),eventsByTransaction=new Map();
+      inTransitReservationsByResource=new Map(),reservationsByResource=new Map(),
+      eventsByTransaction=new Map(),consumptionMaps=consumptionLedgerMaps(network);
     // Preserve source order for FIFO allocation and the original first-match lineage rules.
     batches.forEach(function(row){
       if(!row)return;
@@ -1668,6 +1669,19 @@
       var reservations=inTransitReservationsByResource.get(resourceKey);
       reservations.set(batchId,(reservations.get(batchId)||0)+Math.max(0,num(shipment.quantity)||0));
     });
+    batchesByResource.forEach(function(rows,resourceKey){
+      var reserved=new Map();
+      rows.forEach(function(row){
+        var batchId=String(row&&row.batchId||'');
+        if(batchId&&!reserved.has(batchId)&&Object.prototype.hasOwnProperty.call(consumptionMaps.reservedByBatch,batchId))
+          reserved.set(batchId,Math.max(0,num(consumptionMaps.reservedByBatch[batchId])||0));
+      });
+      var inTransit=inTransitReservationsByResource.get(resourceKey);
+      if(inTransit)inTransit.forEach(function(quantity,batchId){
+        reserved.set(batchId,(reserved.get(batchId)||0)+quantity);
+      });
+      reservationsByResource.set(resourceKey,reserved);
+    });
     events.forEach(function(event){
       if(!event)return;
       var transactionId=String(event.transactionId||'');
@@ -1676,7 +1690,7 @@
     return{resourceState:rs,network,batches,
       lots:rs.inventoryLots&&typeof rs.inventoryLots==='object'?rs.inventoryLots:{},
       batchesByResource,batchById,firstFlowByBatch,firstSiteFlowByBatch,
-      consumptionMaps:consumptionLedgerMaps(network),inTransitReservationsByResource,eventsByTransaction};
+      consumptionMaps,reservationsByResource,eventsByTransaction};
   }
   function marketFreeQuantity(c,rid,aggregate,marketContext){
     var rs=marketContext?marketContext.resourceState:(bucket(c,'resource')||{}),
@@ -1717,21 +1731,16 @@
       lots=marketContext?marketContext.lots:(rs.inventoryLots&&typeof rs.inventoryLots==='object'?rs.inventoryLots:{}),
       network=marketContext?marketContext.network:(rs.industrialNetwork||{}),
       maps=marketContext?marketContext.consumptionMaps:consumptionLedgerMaps(network),
-      reserved=new Map(),blockedStages=new Set(['FACTORY_INPUT','CONSUMED','TRANSFERRED_TO_FACTORY','TRANSFERRED_OUT','SOLD','TRANSFERRED','DEPLETED']),
+      reserved=marketContext?(marketContext.reservationsByResource.get(tok(rid))||new Map()):new Map(),
+      blockedStages=new Set(['FACTORY_INPUT','CONSUMED','TRANSFERRED_TO_FACTORY','TRANSFERRED_OUT','SOLD','TRANSFERRED','DEPLETED']),
       isFinished=function(stage){return ['PROCESSED','INTERMEDIATE','FINISHED','REFINED','OUTPUT'].includes(String(stage||'').toUpperCase());};
-    Object.keys(maps.reservedByBatch).forEach(function(bid){
-      reserved.set(bid,(reserved.get(bid)||0)+Math.max(0,num(maps.reservedByBatch[bid])||0));
-    });
-    var inTransitReservations=marketContext
-      ?marketContext.inTransitReservationsByResource.get(tok(rid)):null;
-    if(inTransitReservations){
-      inTransitReservations.forEach(function(quantity,batchId){
-        reserved.set(batchId,(reserved.get(batchId)||0)+quantity);
+    if(!marketContext){
+      Object.keys(maps.reservedByBatch).forEach(function(bid){
+        reserved.set(bid,(reserved.get(bid)||0)+Math.max(0,num(maps.reservedByBatch[bid])||0));
       });
-    }else{
       (Array.isArray(network.shipments)?network.shipments:[]).forEach(function(shipment){
         if(tok(shipment?.resourceId)!==tok(rid)||String(shipment?.status||'').toUpperCase()!=='IN_TRANSIT'||!shipment.batchId)return;
-        reserved.set(String(shipment.batchId),(reserved.get(String(shipment.batchId)||'')||0)+Math.max(0,num(shipment.quantity)||0));
+        reserved.set(String(shipment.batchId),(reserved.get(String(shipment.batchId))||0)+Math.max(0,num(shipment.quantity)||0));
       });
     }
     function quantityOf(row){
