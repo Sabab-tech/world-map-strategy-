@@ -1158,6 +1158,7 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
       phaseTimings: simulationDiagnostics.lastTurnPhaseTimings,
       turnPerformance: simulationDiagnostics.lastTurnPerformance,
       finalizers: simulationDiagnostics.lastTurnFinalizerResults,
+      turnFinalizers: simulationDiagnostics.turnFinalizers,
       stageTrace: stageTrace.slice(-24)
     };
   }
@@ -1239,7 +1240,7 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
         mainThreadBlockingMs: row.mainThreadBlockingMs ?? null,
         longTaskCount: row.longTaskCount ?? null
       })),
-      finalizers: (simulationDiagnostics.turnFinalizers || []).map(row => ({
+      finalizers: (report.turnFinalizers || []).map(row => ({
         id: row.id, lastDurationMs: row.lastDurationMs ?? null,
         maxDurationMs: row.maxDurationMs ?? null
       })),
