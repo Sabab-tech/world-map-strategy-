@@ -1303,9 +1303,11 @@
     rows.push({sale:sale,turn:turn(),status:sale.status||'SETTLED'});while(rows.length>(num(rules().runtime.maxLedgerEntries)||2048))rows.shift();ctx.stateTransaction.set('trade.domesticSales',rows);return{accepted:true,saleId:saleId};
   }
   function publishOffersHandler(cmd,ctx){
-    var p=cmd&&cmd.payload||{},incoming=Array.isArray(p.offers)?clone(p.offers):[],existing=ctx.stateTransaction.get('trade.offerBook'),rows=[];
-    if(Array.isArray(existing))rows=clone(existing);
-    else if(existing&&typeof existing==='object')Object.keys(existing).forEach(function(rid){var v=existing[rid];if(Array.isArray(v))v.forEach(function(x){rows.push(Object.assign({},clone(x),{resourceId:x.resourceId||rid}));});else if(v&&typeof v==='object')rows.push(Object.assign({},clone(v),{resourceId:v.resourceId||rid}));});
+    var p=cmd&&cmd.payload||{},incoming=Array.isArray(p.offers)?p.offers:[],existing=ctx.stateTransaction.get('trade.offerBook'),rows=[];
+    // get() already returns a detached snapshot and set() copies the completed rows.
+    // Re-cloning either side here used to copy every offer twice per daily publication.
+    if(Array.isArray(existing))rows=existing;
+    else if(existing&&typeof existing==='object')Object.keys(existing).forEach(function(rid){var v=existing[rid];if(Array.isArray(v))v.forEach(function(x){rows.push(Object.assign({},x,{resourceId:x.resourceId||rid}));});else if(v&&typeof v==='object')rows.push(Object.assign({},v,{resourceId:v.resourceId||rid}));});
     rows=rows.filter(function(x){return x&&x.source!=='OMEGA_RESOURCE_ECON_AUTO_OFFER';});incoming.forEach(function(x){rows.push(x);});while(rows.length>(num(rules().runtime.maxLedgerEntries)||2048))rows.shift();
     ctx.stateTransaction.set('trade.offerBook',rows);return{accepted:true,offerCount:incoming.length};
   }
@@ -2020,12 +2022,13 @@
     },'economy');
   }
 
-  function publishTurnPublication(scope,publication){
+  function publishTurnPublication(scope,publication,alreadyDetached){
     if(!scope)return null;
     publication=publication||{};
     var c=scope.countryId,econ=bucket(c,'economy')||{},
-      runtime=clone(Object.prototype.hasOwnProperty.call(publication,'industrialRuntime')
-        ?publication.industrialRuntime:(econ.industrialRuntime||{})),
+      runtime=alreadyDetached&&Object.prototype.hasOwnProperty.call(publication,'industrialRuntime')
+        ?publication.industrialRuntime:clone(Object.prototype.hasOwnProperty.call(publication,'industrialRuntime')
+          ?publication.industrialRuntime:(econ.industrialRuntime||{})),
       ledger=Array.isArray(runtime.finishedGoodsLedger)?runtime.finishedGoodsLedger.slice():[],
       addedRows=false;
     scope.finishedGoodsRows.forEach(function(row){
@@ -2036,14 +2039,15 @@
     runtime.finishedGoodsLedger=ledger;
     if(addedRows)runtime.lastFinishedGoodsTurn=turn();
 
-    var owners=clone(runtime.materialOwners||{});
+    var owners=alreadyDetached?(runtime.materialOwners||{}):clone(runtime.materialOwners||{});
     Object.keys(scope.materialOwners||{}).forEach(function(resourceId){
       owners[resourceId]=scope.materialOwners[resourceId];
     });
     if(Object.keys(owners).length)runtime.materialOwners=owners;
 
     var factoryOutput=Object.prototype.hasOwnProperty.call(publication,'factoryOutput')
-      ?clone(publication.factoryOutput||{}):clone(econ.factoryOutput||{});
+      ?(alreadyDetached?(publication.factoryOutput||{}):clone(publication.factoryOutput||{}))
+      :clone(econ.factoryOutput||{});
     if(!Object.prototype.hasOwnProperty.call(publication,'factoryOutput')){
       scope.finishedGoodsRows.forEach(function(row){
         Object.keys(row.outputQuantities||{}).forEach(function(resourceId){
@@ -2054,22 +2058,36 @@
     }
 
     if(!scope.offersPublished){
+      var offerStarted=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
       scope.offerPublication=publishOffers(c);
       scope.offersPublished=true;
+      if(g.__OMEGA_RESOURCE_ECON_PERF__===true){
+        var offerEnded=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
+        try{console.info('[SAB34_PROGRESS] RESOURCE_ECONOMY_FINALIZE_PHASE '+JSON.stringify({
+          turn:turn(),countryId:c,label:'publish-offer-book',status:'COMPLETED',
+          durationMs:Number((offerEnded-offerStarted).toFixed(2))}));}catch(_){}
+      }
     }
     if(!scope.economyPublished){
+      var economyStarted=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
       scope.economyPublication=dispatch('economy','OMEGA_RESOURCE_ECON_PUBLISH_ECONOMY',c,{
         industrialRuntime:runtime,
-        companyAccounts:clone(Object.prototype.hasOwnProperty.call(publication,'companyAccounts')
-          ?publication.companyAccounts:(econ.companyAccounts||{})),
-        workerIncome:clone(Object.prototype.hasOwnProperty.call(publication,'workerIncome')
-          ?publication.workerIncome:(econ.workerIncome||{})),
-        supplierRevenue:clone(Object.prototype.hasOwnProperty.call(publication,'supplierRevenue')
-          ?publication.supplierRevenue:(econ.supplierRevenue||{})),
+        companyAccounts:Object.prototype.hasOwnProperty.call(publication,'companyAccounts')
+          ?(alreadyDetached?publication.companyAccounts:clone(publication.companyAccounts)):(alreadyDetached?(econ.companyAccounts||{}):clone(econ.companyAccounts||{})),
+        workerIncome:Object.prototype.hasOwnProperty.call(publication,'workerIncome')
+          ?(alreadyDetached?publication.workerIncome:clone(publication.workerIncome)):(alreadyDetached?(econ.workerIncome||{}):clone(econ.workerIncome||{})),
+        supplierRevenue:Object.prototype.hasOwnProperty.call(publication,'supplierRevenue')
+          ?(alreadyDetached?publication.supplierRevenue:clone(publication.supplierRevenue)):(alreadyDetached?(econ.supplierRevenue||{}):clone(econ.supplierRevenue||{})),
         factoryOutput:factoryOutput,
         correlationId:'ECO-'+turn()+'-'+canonical(c)
       });
       scope.economyPublished=!!(scope.economyPublication&&scope.economyPublication.status==='APPLIED');
+      if(g.__OMEGA_RESOURCE_ECON_PERF__===true){
+        var economyEnded=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
+        try{console.info('[SAB34_PROGRESS] RESOURCE_ECONOMY_FINALIZE_PHASE '+JSON.stringify({
+          turn:turn(),countryId:c,label:'publish-economy-state',status:'COMPLETED',
+          durationMs:Number((economyEnded-economyStarted).toFixed(2))}));}catch(_){}
+      }
     }
 
     if(scope.economyPublished&&scope.offersPublished&&!scope.registrationEventsPublished){
@@ -2129,7 +2147,15 @@
   }
 
   function economyPublishHandler(cmd,ctx){
-    var p=cmd&&cmd.payload||{};ctx.stateTransaction.set('economy.industrialRuntime',clone(p.industrialRuntime||{}));ctx.stateTransaction.set('economy.companyAccounts',clone(p.companyAccounts||{}));ctx.stateTransaction.set('economy.workerIncome',clone(p.workerIncome||{}));ctx.stateTransaction.set('economy.supplierRevenue',clone(p.supplierRevenue||{}));ctx.stateTransaction.set('economy.factoryOutput',clone(p.factoryOutput||{}));emit('OMEGA_INDUSTRIAL_RUNTIME_PUBLISHED',ctx.countryId,{turn:turn()},'economy');return{accepted:true};
+    var p=cmd&&cmd.payload||{};
+    // StateTransaction.set() owns the defensive deep copy; pre-cloning here duplicates
+    // the full industrial ledgers and account books immediately before that copy.
+    ctx.stateTransaction.set('economy.industrialRuntime',p.industrialRuntime||{});
+    ctx.stateTransaction.set('economy.companyAccounts',p.companyAccounts||{});
+    ctx.stateTransaction.set('economy.workerIncome',p.workerIncome||{});
+    ctx.stateTransaction.set('economy.supplierRevenue',p.supplierRevenue||{});
+    ctx.stateTransaction.set('economy.factoryOutput',p.factoryOutput||{});
+    emit('OMEGA_INDUSTRIAL_RUNTIME_PUBLISHED',ctx.countryId,{turn:turn()},'economy');return{accepted:true};
   }
 
   function demandRuntimePublishHandler(cmd,ctx){
@@ -3140,7 +3166,7 @@
     measureFinalizationPhase('publish-economy-runtime',function(){
       if(publicationScope){
         return publishTurnPublication(publicationScope,{industrialRuntime:runtime,companyAccounts:accounts,
-          workerIncome:workers,supplierRevenue:suppliers,factoryOutput:out});
+          workerIncome:workers,supplierRevenue:suppliers,factoryOutput:out},true);
       }
       publishOffers(cid);
       return dispatch('economy','OMEGA_RESOURCE_ECON_PUBLISH_ECONOMY',cid,{
