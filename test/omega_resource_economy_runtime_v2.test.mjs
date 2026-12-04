@@ -1871,3 +1871,43 @@ test('daily stock-flow checkpoints reuse detached transaction snapshots without 
   assert.equal((fiscal.match(/get\('finance\.resourceFiscalLedger'\)/g)||[]).length,1,
     'fiscal posting must reuse one detached ledger snapshot rather than fetch and clone it again');
 });
+
+
+test('daily economy publication reuses detached snapshots and delegates one defensive copy to StateTransaction',()=>{
+  const economySource=readFileSync('omega_resource_economy_runtime_v2.js','utf8');
+  const transactionSource=readFileSync('omega_ministry_state_transaction.js','utf8');
+  const finalizerStart=economySource.indexOf('function finalizeCountryProcessing(cid,prod){');
+  const finalizerEnd=economySource.indexOf('  function processCountry(c,industrialResult){',finalizerStart);
+  assert.ok(finalizerStart>=0&&finalizerEnd>finalizerStart,'country finalization must have a stable publication boundary');
+  const finalizer=economySource.slice(finalizerStart,finalizerEnd);
+  assert.match(finalizer,/publishTurnPublication\(publicationScope,\{[\\s\\S]*?\},true\)/,
+    'finalizer-owned snapshots must be marked detached before the publication pass');
+
+  const publicationStart=economySource.indexOf('function publishTurnPublication(scope,publication,alreadyDetached){');
+  const publicationEnd=economySource.indexOf('  function recordOwner(c,done){',publicationStart);
+  assert.ok(publicationStart>=0&&publicationEnd>publicationStart,'the publication helper must be present');
+  const publication=economySource.slice(publicationStart,publicationEnd);
+  assert.match(publication,/alreadyDetached&&Object\.prototype\.hasOwnProperty\.call\(publication,'industrialRuntime'\)\s*\?publication\.industrialRuntime/,
+    'a trusted finalizer snapshot must not be cloned again');
+  assert.match(publication,/label:'publish-offer-book'/);
+  assert.match(publication,/label:'publish-economy-state'/);
+
+  const handlerStart=economySource.indexOf('function economyPublishHandler(cmd,ctx){');
+  const handlerEnd=economySource.indexOf('  function demandRuntimePublishHandler',handlerStart);
+  const handler=economySource.slice(handlerStart,handlerEnd);
+  assert.match(handler,/set\('economy\.industrialRuntime',p\.industrialRuntime\|\|\{\}\)/);
+  assert.doesNotMatch(handler,/set\([^;]+clone\(p\./,
+    'the transaction boundary already deep-copies the incoming publication payload');
+
+  const offerStart=economySource.indexOf('function publishOffersHandler(cmd,ctx){');
+  const offerEnd=economySource.indexOf('  function financeClearHandler',offerStart);
+  const offerHandler=economySource.slice(offerStart,offerEnd);
+  assert.match(offerHandler,/existing=ctx\.stateTransaction\.get\('trade\.offerBook'\)/);
+  assert.doesNotMatch(offerHandler,/clone\(existing\)|clone\(p\.offers\)|clone\(x\)/,
+    'the existing transaction snapshot and final set must provide the only copies');
+
+  assert.match(transactionSource,/operations\.push\(\{op:'SET',path:p,before:clone\(existing\),after:clone\(value\)\}\)/,
+    'StateTransaction.set must preserve detached ownership of each staged value');
+  assert.match(transactionSource,/if\(operation\.op==='SET'\)cur\[leaf\]=clone\(operation\.after\)/,
+    'committing a transaction must publish its own detached copy');
+});
