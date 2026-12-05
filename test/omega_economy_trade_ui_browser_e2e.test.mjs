@@ -182,6 +182,38 @@ test('real Chromium keeps the five premium Trade & Commerce destinations availab
     const tradeText = await main.innerText();
     check('Trade & Commerce overview is visible', /TRADE & COMMERCE/i.test(tradeText) && /National trade overview/i.test(tradeText));
 
+    const seededIntent = await page.evaluate(() => {
+      const state = (window.Game && window.Game.state) || window.gameState;
+      if (!state) throw new Error('GAME_STATE_UNAVAILABLE_FOR_NATIONAL_INTENT_E2E');
+      state.trade = state.trade && typeof state.trade === 'object' ? state.trade : {};
+      const playerCountryId = String(
+        state.simulation && state.simulation.session && state.simulation.session.playerCountryId ||
+        state.simulation && state.simulation.playerCountryId || state.playerCountryId || ''
+      ).trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(playerCountryId)) throw new Error('PLAYER_COUNTRY_ID_UNAVAILABLE_FOR_NATIONAL_INTENT_E2E');
+      const npcIds = ['CAN','MEX','AUS','JPN','ZAF'].filter(id => id !== playerCountryId).slice(0,2);
+      const turn = Number(state.simulation && state.simulation.turn) || 1;
+      state.trade[npcIds[0]] = Object.assign({}, state.trade[npcIds[0]] || {}, {
+        autonomousNationalTradeDecision:{
+          schemaVersion:'1.0.0',countryId:npcIds[0],revision:1,lastProcessedTurn:turn,phase:'PLAN',
+          plan:{createdTurn:turn,candidates:[{
+            direction:'EXPORT',targetCountryId:playerCountryId,resourceId:'iron_ore',
+            quantityPerDelivery:37,unitPrice:12,priorityScore:99,unit:'t'
+          }]}
+        }
+      });
+      state.trade[npcIds[1]] = Object.assign({}, state.trade[npcIds[1]] || {}, {
+        autonomousNationalTradeDecision:{
+          schemaVersion:'1.0.0',countryId:npcIds[1],revision:1,lastProcessedTurn:turn,phase:'PLAN',
+          plan:{createdTurn:turn,candidates:[{
+            direction:'IMPORT',targetCountryId:playerCountryId,resourceId:'copper_ore',
+            quantityPerDelivery:24,unitPrice:8,priorityScore:96,unit:'t'
+          }]}
+        }
+      });
+      return {playerCountryId,npcIds};
+    });
+
     const nav = page.locator('#cabinet-full-window [data-omega-v2-main] [data-omega-trade-command-nav]');
     const expectedRouteOrder = ['overview','commodities','settlement','transactions','black-market'];
     const navRouteOrder = () => nav.locator('.omega-trade-command-button').evaluateAll(buttons =>
@@ -224,6 +256,50 @@ test('real Chromium keeps the five premium Trade & Commerce destinations availab
         await main.locator(action.host).waitFor({ state:'attached', timeout:15000 });
         check(action.name + ' opens its existing screen', await main.locator(action.host).count() > 0);
         check(action.name + ' shows its existing screen heading', (await main.innerText()).includes(action.heading));
+        if (action.name === 'Commodity Market') {
+          const intentions = main.locator('[data-market-intentions="true"]');
+          await intentions.waitFor({state:'visible',timeout:15000});
+          const intentText = await intentions.innerText();
+          check('Commodity Market opens directly on saved national intentions',
+            /Country Trade Intentions/i.test(intentText));
+          check('countries publish buyer and seller statements instead of creating daily order rows',
+            /HAS SURPLUS TO SELL/i.test(intentText) && /WANTS TO BUY/i.test(intentText));
+          check('national intention cards display the saved quantity and player-targeted response actions',
+            intentText.includes('37') && intentText.includes('24') &&
+            await intentions.locator('[data-market-intent-response]').count() === 2);
+          await page.evaluate(() => {
+            const original = window.OmegaBilateralTradeAgreementV1 || window.Omega && window.Omega.BilateralTradeAgreementV1;
+            window.__omegaOriginalBilateralIntentApi = original;
+            window.__omegaIntentResponseCalls = [];
+            const stub = Object.assign({}, original, {
+              syncMarket(player, npc) {
+                window.__omegaIntentResponseCalls.push({kind:'sync',player,npc});
+                return {accepted:true,report:{status:'CURRENT'}};
+              },
+              createProposal(player,payload) {
+                window.__omegaIntentResponseCalls.push({kind:'proposal',player,payload});
+                return {accepted:true,proposal:{proposalId:'E2E-NATIONAL-INTENT-PROPOSAL'}};
+              }
+            });
+            window.OmegaBilateralTradeAgreementV1 = stub;
+          });
+          await intentions.locator('[data-market-intent-country="' + seededIntent.npcIds[0] + '"] [data-market-intent-response]').click();
+          await page.waitForFunction(() => /E2E-NATIONAL-INTENT-PROPOSAL/.test(
+            document.querySelector('[data-market-intentions="true"]')?.innerText || ''
+          ), null, {timeout:10000});
+          const responseCall = await page.evaluate(() => window.__omegaIntentResponseCalls);
+          const proposalCall = responseCall.find(row => row.kind === 'proposal');
+          check('player response uses the authoritative bilateral proposal path with the inverse trade direction',
+            !!proposalCall && proposalCall.player === seededIntent.playerCountryId &&
+            proposalCall.payload.targetCountryId === seededIntent.npcIds[0] &&
+            proposalCall.payload.direction === 'IMPORT' &&
+            proposalCall.payload.quantityPerDelivery === 37);
+          await page.evaluate(() => {
+            const original = window.__omegaOriginalBilateralIntentApi;
+            window.OmegaBilateralTradeAgreementV1 = original;
+            if (window.Omega) window.Omega.BilateralTradeAgreementV1 = original;
+          });
+        }
       }
       if (action.name === 'Trade Settlement') {
         const importsTab = main.locator('[data-omega-v2-trade-settlement-tab="imports"]');
