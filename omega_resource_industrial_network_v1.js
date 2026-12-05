@@ -5110,6 +5110,7 @@ function getFactoryInputBatchPositionIndex(countryId,batches){
     const previousLength=index.length;
     for(let position=previousLength;position<batches.length;position++){
       insertFactoryInputBatchPosition(index,batches,position);
+      index.incrementalRowsAdded=(index.incrementalRowsAdded||0)+1;
       factoryInputIndexStats.batchRowsAddedIncrementally++;
     }
     index.length=batches.length;
@@ -5122,7 +5123,7 @@ function getFactoryInputBatchPositionIndex(countryId,batches){
     return keepFactoryInputCountryIndexMostRecent(factoryInputBatchIndexCache,countryId,index);
   }
   const previousBuildCount=index?.buildCount||0;
-  index={source:batches,length:0,byResourcePositions:new Map(),buildCount:previousBuildCount+1,reuseCount:0};
+  index={source:batches,length:0,byResourcePositions:new Map(),buildCount:previousBuildCount+1,reuseCount:0,incrementalRowsAdded:0};
   for(let position=0;position<batches.length;position++){
     insertFactoryInputBatchPosition(index,batches,position);
     factoryInputIndexStats.batchRowsIndexed++;
@@ -5158,7 +5159,7 @@ function factoryInputAvailabilityIndexDiagnostics(countryId){
     countryId:cid,
     batchIndex:batch?{
       buildCount:batch.buildCount,reuseCount:batch.reuseCount,indexedRows:batch.length,
-      resourceCount:batch.byResourcePositions.size,incrementalRowsAdded:factoryInputIndexStats.batchRowsAddedIncrementally
+      resourceCount:batch.byResourcePositions.size,incrementalRowsAdded:batch.incrementalRowsAdded||0
     }:null,
     siteFlowIndex:flows?{
       buildCount:flows.buildCount,reuseCount:flows.reuseCount,indexedRows:flows.length,
