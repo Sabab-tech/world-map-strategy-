@@ -5192,6 +5192,18 @@ function factoryInputAvailabilityIndexDiagnostics(countryId){
     counters:{...factoryInputIndexStats}
   };
 }
+function invalidateFactoryInputStructuralIndexes(countryId=null){
+  if(countryId==null){
+    factoryInputBatchIndexCache.clear();
+    factoryInputSiteFlowIndexCache.clear();
+    return{status:'INVALIDATED',scope:'ALL_COUNTRIES'};
+  }
+  const cid=canonicalCountry(countryId);
+  if(!cid)return{status:'SKIPPED',reason:'COUNTRY_ID_INVALID'};
+  factoryInputBatchIndexCache.delete(cid);
+  factoryInputSiteFlowIndexCache.delete(cid);
+  return{status:'INVALIDATED',scope:'COUNTRY',countryId:cid};
+}
 function allocateFactoryInputProportionally(rows,availableQuantity){
   const allocations={};
   const normalized=(Array.isArray(rows)?rows:[]).map(row=>{
@@ -7557,7 +7569,7 @@ function evaluateTransportCoverage(countryId){
   };
 }
 function api(){
-  return Object.freeze({VERSION,loadCatalog,runCountryTurn,reconcileProductionPeriod,markProductionPeriodRecovery,loadSiteLogisticsRoutes,getTransportFleet,setTransportFleet,previewSiteTransport,planExtraction,planShipment,dispatchShipment,dispatchFactoryInputShipment,advanceShipments,quoteMineProject,startMineProject,startFactoryProject,startInfrastructureProject,startPadmaCorridorProject,advanceProjects,startTechnologyProject,executeFactoryCycle,executeSitePipeline,diagnostics,gameplayPipelineDiagnostics,factoryCatalogDiagnostics,factoryProductionRequirements,registerStartingFactoryAssets,factoryProductionStatus,decommissionFactory,decommissionMine,setMineOperatingStatus,quoteMineDemolition,destroyMineAssets,startFactoryProductionCycle,transferFactoryInputsFromWarehouse,processPendingFactoryInputs,factoryInputAvailabilityIndexDiagnostics,allocateFactoryInputProportionally,factoryUtilityDiagnostics,factoryConstructionMaterialQuote,reconcileFactoryEmployment,normalizeInfrastructure,candidateFactories,recipeFor,resourceMethod,buildRoute,getTerminalBuyerRoutes,getByProductLifecycle,processByProductLifecycle,reserveBatchesForCommitment,releaseBatchReservation,evaluateTransportCoverage});
+  return Object.freeze({VERSION,loadCatalog,runCountryTurn,reconcileProductionPeriod,markProductionPeriodRecovery,loadSiteLogisticsRoutes,getTransportFleet,setTransportFleet,previewSiteTransport,planExtraction,planShipment,dispatchShipment,dispatchFactoryInputShipment,advanceShipments,quoteMineProject,startMineProject,startFactoryProject,startInfrastructureProject,startPadmaCorridorProject,advanceProjects,startTechnologyProject,executeFactoryCycle,executeSitePipeline,diagnostics,gameplayPipelineDiagnostics,factoryCatalogDiagnostics,factoryProductionRequirements,registerStartingFactoryAssets,factoryProductionStatus,decommissionFactory,decommissionMine,setMineOperatingStatus,quoteMineDemolition,destroyMineAssets,startFactoryProductionCycle,transferFactoryInputsFromWarehouse,processPendingFactoryInputs,factoryInputAvailabilityIndexDiagnostics,invalidateFactoryInputStructuralIndexes,allocateFactoryInputProportionally,factoryUtilityDiagnostics,factoryConstructionMaterialQuote,reconcileFactoryEmployment,normalizeInfrastructure,candidateFactories,recipeFor,resourceMethod,buildRoute,getTerminalBuyerRoutes,getByProductLifecycle,processByProductLifecycle,reserveBatchesForCommitment,releaseBatchReservation,evaluateTransportCoverage});
 }
 g.Omega=g.Omega||{};g.Omega.ResourceIndustrialNetwork=api();g.OmegaResourceIndustrialNetwork=g.Omega.ResourceIndustrialNetwork;
 
@@ -7580,8 +7592,10 @@ function boot(){
     g.addEventListener('OMEGA_RESOURCE_DOMESTIC_SALE_SETTLED',onDomesticSaleSettled);
     g.addEventListener('OMEGA_RESOURCE_FISCAL_RECEIPT_POSTED',onExtractionFiscalPosted);
     g.addEventListener('OMEGA_RESOURCE_TRADE_RECONCILED',onTreasurySettlement);
-    g.addEventListener('OMEGA_READY',()=>{loadCatalog();const cid=playerSimulationCountryId();if(cid)void loadSiteLogisticsRoutes(cid);});
-    g.addEventListener('OMEGA_GAME_SESSION_STARTED',()=>{loadCatalog();const cid=playerSimulationCountryId();if(cid)void loadSiteLogisticsRoutes(cid);});
+    // A session start/restore may replace the authoritative state with a same-length
+    // snapshot whose batch identities differ. Never carry derived positions across it.
+    g.addEventListener('OMEGA_READY',()=>{invalidateFactoryInputStructuralIndexes();loadCatalog();const cid=playerSimulationCountryId();if(cid)void loadSiteLogisticsRoutes(cid);});
+    g.addEventListener('OMEGA_GAME_SESSION_STARTED',()=>{invalidateFactoryInputStructuralIndexes();loadCatalog();const cid=playerSimulationCountryId();if(cid)void loadSiteLogisticsRoutes(cid);});
   }
 }
 boot();
