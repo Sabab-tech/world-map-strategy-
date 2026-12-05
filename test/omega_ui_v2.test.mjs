@@ -3900,14 +3900,21 @@ test('market presentation keeps raw, factory-role and food lanes separate and us
   assert.match(market,/omega-market-offer-country/);
   assert.match(market,/omega-market-offer-amount/);
   assert.match(market,/omega-market-offer-price/);
-  assert.match(market,/Negotiate/);
-  assert.match(market,/Buy/);
-  assert.match(market,/disabled aria-disabled="true"/);
+  const availableOfferRenderer = market.slice(market.indexOf('function offerRows(rows, unit)'),
+    market.indexOf('function orderRows(rows, side, unit)'));
+  assert.match(availableOfferRenderer,/Respond to national needs in Country Intentions/);
+  assert.doesNotMatch(availableOfferRenderer,/Negotiate|disabled|aria-disabled/,
+    'the market must not display permanently disabled pseudo-actions');
+  assert.match(market,/Country Intentions/);
+  assert.match(market,/data-market-intent-response/);
+  assert.match(market,/WANTS TO BUY/);
+  assert.match(market,/HAS SURPLUS TO SELL/);
   assert.doesNotMatch(market,/esc\(row\.productType === 'RAW_RESOURCE'/,
     'the commodity row must not render raw-resource or factory-product labels below names');
   assert.match(market,/'<span class="omega-market-product-copy"><strong>' \+ esc\(row\.name \|\| row\.id\) \+ '<\/strong><\/span>'/,
     'the commodity name must be the only text under the product icon');
   assert.match(ministry,/Market Commodities/);
+  assert.match(ministry,/initialView:marketTab === 'transactions' \? 'transactions' : 'intentions'/);
   assert.match(ministry,/data-omega-v2-trade-market-tab="black-market"/);
   assert.doesNotMatch(ministry,/disabled[^>]*data-omega-v2-trade-market-tab="black-market"/);
   assert.match(ministry,/data-omega-v2-black-market-host/);
