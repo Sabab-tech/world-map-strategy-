@@ -1776,6 +1776,13 @@
         flag:flag
       };
     }
+    function quantityText(value, unit) {
+      const numeric = Number(value);
+      if (!Number.isFinite(numeric)) return '—';
+      const formatted = numeric.toLocaleString('en-US', { maximumFractionDigits:3 });
+      return formatted + (unit ? ' ' + esc(unit) : '');
+    }
+
     const byCountry = new Map();
     let trackedCountryCount = 0;
     Object.keys(tradeRoot).forEach(function (rawCountryId) {
@@ -1833,23 +1840,25 @@
         b.priorityScore - a.priorityScore ||
         a.countryId.localeCompare(b.countryId);
     });
-    const answerableStatementCount = playerCountry ? rows.length : 0;
+    const addressedToPlayer = rows.length;
     const freshRows = rows.filter(row => row.ageTurns <= 30).length;
     const cards = rows.map(function (row) {
       const own = countryMeta(row.countryId);
-      const wantsToBuy = row.direction === 'IMPORT';
-      const canRespond = !!playerCountry;
+        const wantsToBuy = row.direction === 'IMPORT';
+        const canRespond = !!playerCountry;
+        const label = wantsToBuy ? 'WANTS TO BUY' : 'HAS SURPLUS TO SELL';
+      const qtyLabel = wantsToBuy ? 'Quantity wanted' : 'Quantity available to sell';
       const resourceLabel = resourceName(row.resourceId);
       const responseLabel = wantsToBuy ? 'Offer to sell' : 'Propose purchase';
       return '<article class="omega-market-intent-row" data-intent-country="' + esc(row.countryId) + '">' +
         '<div class="omega-market-intent-country">' +
           '<span class="omega-market-intent-flag" aria-label="' + esc(own.name) + '">' + esc(own.flag || '◉') + '</span>' +
           '<span><strong>' + esc(own.name) + '</strong><small>' + esc(row.countryId) + ' · reviewed turn ' + esc(row.checkedTurn) + '</small></span>' +
+          '<span class="omega-market-intent-badge ' + (wantsToBuy ? 'is-buy' : 'is-sell') + '">' + label + '</span>' +
         '</div>' +
-        '<div class="omega-market-intent-statement"><strong>' +
-          (wantsToBuy ? 'I WANT ' : 'I HAVE ') + esc(resourceLabel) +
-        '</strong></div>' +
         '<div class="omega-market-intent-values">' +
+          '<div><small>Commodity</small><strong>' + esc(resourceLabel) + '</strong></div>' +
+          '<div><small>' + esc(qtyLabel) + '</small><strong>' + quantityText(row.quantity, row.unit) + '</strong></div>' +
           '<div><small>Player response</small><strong>' + (wantsToBuy ? 'You can sell to this country' : 'You can buy from this country') + '</strong></div>' +
           '<div><small>Last review age</small><strong>' + esc(row.ageTurns) + ' turn(s)</strong></div>' +
         '</div>' +
@@ -1871,7 +1880,7 @@
       '<div class="omega-market-intent-metrics">' +
         '<article><small>Visible national statements</small><strong>' + number(rows.length) + '</strong></article>' +
         '<article><small>Countries with a saved review</small><strong>' + number(trackedCountryCount) + '</strong></article>' +
-        '<article><small>Statements you can answer</small><strong>' + number(answerableStatementCount) + '</strong></article>' +
+        '<article><small>Statements awaiting your response</small><strong>' + number(addressedToPlayer) + '</strong></article>' +
         '<article><small>Reviewed within 30 turns</small><strong>' + number(freshRows) + '</strong></article>' +
       '</div>' +
       '<p class="omega-market-intentions-note">These are planning statements, not posted orders or completed transactions. Opening this screen reads saved NPC plans only; it does not rescan national demand, rebuild the global market, reserve stock or move money. A player response refreshes market intelligence for that country pair and submits a bilateral proposal only after the existing feasibility checks pass.</p>' +
@@ -2582,8 +2591,7 @@
         '.omega-market-intent-row{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid #22445f;border-radius:9px;background:linear-gradient(135deg,#0b2034,#071523)}' +
         '.omega-market-intent-country{display:flex;align-items:center;gap:8px;min-width:0}.omega-market-intent-country>span:nth-child(2){display:flex;flex-direction:column;min-width:0;flex:1}.omega-market-intent-country>span:nth-child(2)>strong{font-size:12px;color:#e7f5ff}.omega-market-intent-country>span:nth-child(2)>small{font-size:9px;color:#83a4bd}' +
         '.omega-market-intent-flag{font-size:19px}.omega-market-intent-badge{padding:4px 7px;border-radius:6px;font-size:9px;font-weight:850;white-space:nowrap}.omega-market-intent-badge.is-buy{color:#8bdcff;background:#103b5a;border:1px solid #28648b}.omega-market-intent-badge.is-sell{color:#9aebcc;background:#0d3b35;border:1px solid #22695a}' +
-        '.omega-market-intent-statement{padding:10px 12px;border:1px solid #1a354b;border-radius:6px;background:#061321;color:#d9edfa;font-size:14px;font-weight:850;letter-spacing:.04em}' +
-        '.omega-market-intent-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.omega-market-intent-values>div{min-width:0;padding:7px;border:1px solid #1a354b;border-radius:6px;background:#061321}.omega-market-intent-values small{display:block;color:#7f9db4;font-size:9px}.omega-market-intent-values strong{display:block;margin-top:2px;color:#d9edfa;font-size:11px;overflow-wrap:anywhere}' +
+        '.omega-market-intent-values{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.omega-market-intent-values>div{min-width:0;padding:7px;border:1px solid #1a354b;border-radius:6px;background:#061321}.omega-market-intent-values small{display:block;color:#7f9db4;font-size:9px}.omega-market-intent-values strong{display:block;margin-top:2px;color:#d9edfa;font-size:11px;overflow-wrap:anywhere}' +
         '.omega-market-intent-actions{display:flex;justify-content:flex-end}.omega-market-intent-actions button{min-height:34px;padding:7px 11px;border:1px solid #258d9f;border-radius:7px;background:linear-gradient(145deg,#0b5963,#0b3147);color:#e0fbff;font:inherit;font-size:10px;font-weight:800;cursor:pointer}.omega-market-intent-actions button:active{transform:translateY(1px)}' +
         '.omega-market-intent-feedback{padding:10px;border:1px solid #28768a;border-radius:8px;background:#082738;color:#c8f4ff;font-size:11px}.omega-market-intentions-empty{padding:20px;border:1px dashed #34546b;border-radius:9px;color:#9ab7ca;text-align:center;font-size:11px}' +
         '@media(max-width:600px){.omega-market-intent-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.omega-market-intent-values{grid-template-columns:repeat(2,minmax(0,1fr))}.omega-market-intent-country{flex-wrap:wrap}.omega-market-intent-badge{margin-left:28px}}';

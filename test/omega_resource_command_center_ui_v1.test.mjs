@@ -179,12 +179,10 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   const intentionsPanel = ui.slice(ui.indexOf('function panelMarketIntentions(country, feedback)'),
     ui.indexOf('function panelMarketTransactions(country)'));
   assert.match(intentionsPanel, /autonomousNationalTradeDecision/);
-  assert.match(intentionsPanel, /'I WANT ' : 'I HAVE '/);
+  assert.match(intentionsPanel, /WANTS TO BUY/);
+  assert.match(intentionsPanel, /HAS SURPLUS TO SELL/);
   assert.match(intentionsPanel, /data-market-intent-response/);
-  assert.match(intentionsPanel, /data-market-intent-quantity/);
   assert.match(intentionsPanel, /plan\.createdTurn/);
-  assert.doesNotMatch(intentionsPanel, /Quantity wanted|Quantity available to sell|quantityText\(row\.quantity/,
-    'national statements must not expose the numeric amount on the player-facing card');
   assert.doesNotMatch(intentionsPanel, /evaluateDemand|market\.rebuild|suppliers\(/,
     'opening the intent feed must read saved plans only and avoid expensive market/demand scans');
   const offerMarkup = ui.slice(ui.indexOf('function offerRows(rows, unit)'),

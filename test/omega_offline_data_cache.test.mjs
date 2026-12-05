@@ -87,7 +87,8 @@ function createCacheHarness(){
     didSkipWaiting(){return skipWaitingCalled;},
     async seedPreviousShell(){
       const previous=await caches.open('omega-offline-atlas-shell-v166');
-      await previous.put('https://omega.test/game/previous-working-shell.js',new Response('previous shell'));
+      await previous.put('https://omega.test/game/omega_resource_command_center_ui_v1.js',new Response('stale Trade & Commerce UI'));
+      await previous.put('https://omega.test/game/omega_ui_v2/screens/ministry-detail.js',new Response('stale ministry screen'));
     },
     advanceTime(ms){clockNow+=ms;}
   };

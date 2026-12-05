@@ -262,10 +262,10 @@ test('real Chromium keeps the five premium Trade & Commerce destinations availab
           const intentText = await intentions.innerText();
           check('Commodity Market opens directly on saved national intentions',
             /Country Trade Intentions/i.test(intentText));
-          check('countries publish first-person I HAVE and I WANT statements instead of daily order rows',
-            /I HAVE /i.test(intentText) && /I WANT /i.test(intentText));
-          check('national intention cards hide quantities but retain player response actions',
-            !intentText.includes('37') && !intentText.includes('24') &&
+          check('countries publish buyer and seller statements instead of creating daily order rows',
+            /HAS SURPLUS TO SELL/i.test(intentText) && /WANTS TO BUY/i.test(intentText));
+          check('national intention cards display the saved quantity and player-targeted response actions',
+            intentText.includes('37') && intentText.includes('24') &&
             await intentions.locator('[data-market-intent-response]').count() === 2);
           await page.evaluate(({npcIds}) => {
             const original = window.OmegaBilateralTradeAgreementV1 || window.Omega && window.Omega.BilateralTradeAgreementV1;
