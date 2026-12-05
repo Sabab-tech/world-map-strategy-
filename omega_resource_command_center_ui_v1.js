@@ -1844,7 +1844,6 @@
       const own = countryMeta(row.countryId);
       const partner = countryMeta(row.targetCountryId);
       const wantsToBuy = row.direction === 'IMPORT';
-      const actionDirection = wantsToBuy ? 'EXPORT' : 'IMPORT';
       const canRespond = !!playerCountry && row.targetCountryId === playerCountry;
       const label = wantsToBuy ? 'WANTS TO BUY' : 'HAS SURPLUS TO SELL';
       const qtyLabel = wantsToBuy ? 'Quantity wanted' : 'Quantity available to sell';
@@ -2596,7 +2595,6 @@
         '.omega-market-intent-actions{display:flex;justify-content:flex-end}.omega-market-intent-actions button{min-height:34px;padding:7px 11px;border:1px solid #258d9f;border-radius:7px;background:linear-gradient(145deg,#0b5963,#0b3147);color:#e0fbff;font:inherit;font-size:10px;font-weight:800;cursor:pointer}.omega-market-intent-actions button:active{transform:translateY(1px)}' +
         '.omega-market-intent-feedback{padding:10px;border:1px solid #28768a;border-radius:8px;background:#082738;color:#c8f4ff;font-size:11px}.omega-market-intentions-empty{padding:20px;border:1px dashed #34546b;border-radius:9px;color:#9ab7ca;text-align:center;font-size:11px}' +
         '@media(max-width:600px){.omega-market-intent-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.omega-market-intent-values{grid-template-columns:repeat(2,minmax(0,1fr))}.omega-market-intent-country{flex-wrap:wrap}.omega-market-intent-badge{margin-left:28px}}';
-        '';
       const rendered = '<style>' + css() + embeddedCss + activityCss + '</style>' +
         '<div class="omega-rescc-shell omega-rescc-shell--market omega-rescc-market-embedded" role="region" aria-label="Global Commodity Market">' +
         marketViewTabs + '<main class="omega-rescc-content">' + marketBody + '</main></div>';
@@ -2640,7 +2638,8 @@
           const quantity = Number(target.getAttribute('data-market-intent-quantity'));
           const unitPrice = Number(target.getAttribute('data-market-intent-price'));
           const bilateral = g.OmegaBilateralTradeAgreementV1 || g.Omega && g.Omega.BilateralTradeAgreementV1;
-          const player = normaliseCountry(scopedCountry);
+          const currentOptions = root.__omegaMarketDashboardOptions || {};
+          const player = activeCountry(currentOptions.countryId || selectedCountry);
           if (!bilateral || typeof bilateral.syncMarket !== 'function' || typeof bilateral.createProposal !== 'function') {
             marketIntentFeedback = 'Response unavailable: the authoritative bilateral trade runtime is not ready.';
           } else if (!npcCountry || npcCountry === player || !['IMPORT','EXPORT'].includes(intentDirection) ||
