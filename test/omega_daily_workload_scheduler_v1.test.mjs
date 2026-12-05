@@ -40,10 +40,13 @@ test('universal planner processes daily resource/industrial periods in dependenc
     assert.equal(h.progress.resources,turn);
     assert.equal(h.progress.industrial,turn);
   }
-  assert.deepEqual(h.calls.slice(0,6),[['resources',1],['industrial',1],['resources',2],['industrial',2],['resources',3],['industrial',3]]);\n  assert.equal(h.calls.length,200,'each of the 100 days must run exactly one resource and one industrial slice');\n  for(let turn=1;turn<=100;turn++)assert.deepEqual(h.calls.slice((turn-1)*2,turn*2),[['resources',turn],['industrial',turn]],'Day '+turn+' must keep the same domain timetable');
+  assert.deepEqual(h.calls.slice(0,6),[['resources',1],['industrial',1],['resources',2],['industrial',2],['resources',3],['industrial',3]]);
+  assert.equal(h.calls.length,200,'each of the 100 days must run exactly one resource and one industrial slice');\n  for(let turn=1;turn<=100;turn++)assert.deepEqual(h.calls.slice((turn-1)*2,turn*2),[['resources',turn],['industrial',turn]],'Day '+turn+' must keep the same domain timetable');
   const domains=h.api.diagnostics().registeredDomains;
-  assert.equal(domains.find(x=>x.id==='resources').pageId,'resource-ministry');\n  assert.equal(domains.find(x=>x.id==='resources').cadenceTurns,1);
-  assert.equal(domains.find(x=>x.id==='industrial').pageId,'industry');\n  assert.equal(domains.find(x=>x.id==='industrial').cadenceTurns,1);
+  assert.equal(domains.find(x=>x.id==='resources').pageId,'resource-ministry');
+  assert.equal(domains.find(x=>x.id==='resources').cadenceTurns,1);
+  assert.equal(domains.find(x=>x.id==='industrial').pageId,'industry');
+  assert.equal(domains.find(x=>x.id==='industrial').cadenceTurns,1);
   assert.equal(domains.find(x=>x.id==='food').enabled,false);
   assert.equal(domains.find(x=>x.id==='food').pageId,'agriculture_food');
   assert.equal(h.api.diagnostics().domainCount,3);
