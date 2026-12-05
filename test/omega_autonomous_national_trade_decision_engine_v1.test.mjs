@@ -334,6 +334,8 @@ test('production rules publish read-only national trade intents without sending 
   assert.equal(planned.candidateCount, 2);
   assert.equal(runtime.metrics.supplierCalls, 0,
     'read-only national intent publication must not scan the global supplier roster');
+  assert.equal(runtime.metrics.marketPriceCalls, 0,
+    'national statements do not quote sellers before the player responds');
   assert.equal(runtime.metrics.syncCalls, 0);
   assert.equal(runtime.metrics.proposalCalls, 0);
   assert.equal(runtime.metrics.previewCalls, 0);
@@ -371,6 +373,7 @@ test('explicit read-only mode saves a ranked plan without syncing market data or
   assert.equal(result.phase, 'PLAN');
   assert.ok(result.candidateCount > 0);
   assert.equal(runtime.metrics.supplierCalls, 0);
+  assert.equal(runtime.metrics.marketPriceCalls, 0);
   assert.equal(runtime.metrics.syncCalls, 0);
   assert.equal(runtime.metrics.proposalCalls, 0);
   assert.equal(runtime.metrics.previewCalls, 0);
