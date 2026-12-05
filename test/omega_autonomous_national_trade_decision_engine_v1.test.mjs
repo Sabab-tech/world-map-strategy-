@@ -271,6 +271,7 @@ test('global commercial baseline expands NPC trade partners and only ranks live 
     }
   };
   const runtime = createRuntime({
+    enablePhase2: true,
     noRelations: true,
     priceMap: { CAN: 10, MEX: 10 },
     commercialBaselineIndex: baselineIndex,
@@ -278,17 +279,13 @@ test('global commercial baseline expands NPC trade partners and only ranks live 
   });
 
   const result = await runtime.process('AUS', 1);
-  assert.equal(result.status, 'PLANNED_READ_ONLY');
-  assert.equal(result.phase, 'PLAN');
-  const ranked = runtime.context.Omega.AutonomousNationalTradeDecisionV1.getDecisionPlan('AUS');
-  assert.equal(ranked.phase, 'PLAN');
-  assert.equal(ranked.candidates[0].direction, 'IMPORT');
-  assert.equal(ranked.candidates[0].targetCountryId, 'MEX',
-    'commodity-specific supplier share breaks equal-price ties in the saved national-intent plan');
-  assert.equal(runtime.metrics.supplierCalls, 1, 'the existing live supplier authority is still queried once');
+  assert.equal(result.status, 'PLANNED');
+  assert.equal(result.topCandidate.direction, 'IMPORT');
+  assert.equal(result.topCandidate.targetCountryId, 'MEX',
+    'commodity-specific supplier share breaks equal-price ties in the controlled Phase 2 planner');
+  assert.equal(runtime.metrics.supplierCalls, 1, 'the controlled Phase 2 planner queries the live supplier authority once');
   assert.equal(runtime.metrics.marketPriceCalls > 0, true, 'a cleared live market price is still required');
-  assert.equal(runtime.metrics.syncCalls, 0, 'NPC plans do not synchronize bilateral markets automatically');
-  assert.equal(runtime.metrics.proposalCalls, 0, 'NPC plans never create proposals automatically');
+  assert.equal(runtime.metrics.proposalCalls, 0);
   assert.deepEqual(runtime.state.resource.AUS.inventory, { iron_ore: 5 },
     'baseline profiles do not create or credit inventory');
   assert.equal(runtime.state.trade.AUS.importRequests.length, 0);
@@ -335,8 +332,8 @@ test('production rules publish read-only national trade intents without sending 
   assert.equal(planned.status, 'PLANNED_READ_ONLY');
   assert.equal(planned.phase, 'PLAN');
   assert.equal(planned.candidateCount, 2);
-  assert.equal(runtime.metrics.supplierCalls, 1,
-    'one bounded supplier roster scan is allowed while building the national statement');
+  assert.equal(runtime.metrics.supplierCalls, 0,
+    'read-only national intent publication must not scan the global supplier roster');
   assert.equal(runtime.metrics.syncCalls, 0);
   assert.equal(runtime.metrics.proposalCalls, 0);
   assert.equal(runtime.metrics.previewCalls, 0);
@@ -345,7 +342,9 @@ test('production rules publish read-only national trade intents without sending 
   assert.equal(plan.phase, 'PLAN');
   assert.ok(plan.candidates.length > 0);
   assert.ok(plan.candidates.every(row => ['IMPORT', 'EXPORT'].includes(row.direction)));
-  assert.ok(plan.candidates.every(row => row.targetCountryId !== 'AUS'));
+  assert.ok(plan.candidates.every(row => row.targetCountryId === null && row.unitPrice === null &&
+    Number(row.quantityPerDelivery) > 0),
+    'production statements describe national needs/surplus without assigning a foreign counterparty or price');
   assert.equal(runtime.state.trade.AUS.autonomousNationalTradeDecision.phase, 'PLAN');
 
   const sameTurn = await runtime.process('AUS', 1);
@@ -353,7 +352,7 @@ test('production rules publish read-only national trade intents without sending 
   const nextDay = await runtime.process('AUS', 2);
   assert.equal(nextDay.status, 'HOLD');
   assert.equal(nextDay.reason, 'DECISION_COOLDOWN_ACTIVE');
-  assert.equal(runtime.metrics.supplierCalls, 1, 'the read-only plan is reused during its cooldown');
+  assert.equal(runtime.metrics.supplierCalls, 0, 'the read-only plan is reused during its cooldown');
   assert.equal(runtime.metrics.syncCalls, 0);
   assert.equal(runtime.metrics.proposalCalls, 0);
   assert.equal(runtime.metrics.previewCalls, 0);
@@ -371,13 +370,14 @@ test('explicit read-only mode saves a ranked plan without syncing market data or
   assert.equal(result.status, 'PLANNED_READ_ONLY');
   assert.equal(result.phase, 'PLAN');
   assert.ok(result.candidateCount > 0);
-  assert.equal(runtime.metrics.supplierCalls, 1);
+  assert.equal(runtime.metrics.supplierCalls, 0);
   assert.equal(runtime.metrics.syncCalls, 0);
   assert.equal(runtime.metrics.proposalCalls, 0);
   assert.equal(runtime.metrics.previewCalls, 0);
   const plan = runtime.context.Omega.AutonomousNationalTradeDecisionV1.getDecisionPlan('AUS');
   assert.equal(plan.phase, 'PLAN');
   assert.ok(plan.candidates.length > 0);
+  assert.ok(plan.candidates.every(row => row.targetCountryId === null && row.unitPrice === null));
   const diag = runtime.context.Omega.AutonomousNationalTradeDecisionV1.diagnostics();
   assert.equal(diag.rolloutMode, 'READ_ONLY_PLANNER');
   assert.equal(diag.autonomousProposals, false);
@@ -517,7 +517,7 @@ test('refuses imports when the required FX settlement value is unknown', async (
 });
 
 test('read-only export planner requires a known partner shortage and preserves the seller-side reserve', async () => {
-  const runtime = createRuntime({ readOnly: true });
+  const runtime = createRuntime({ enablePhase2: true, readOnly: true });
   const own = runtime.state.resource.AUS.demandRuntime.byResource.iron_ore;
   own.spendableStockAfter = 1000;
   runtime.state.resource.CAN.demandRuntime.byResource.iron_ore = {
