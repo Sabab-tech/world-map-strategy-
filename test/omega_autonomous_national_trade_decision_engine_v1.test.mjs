@@ -381,6 +381,36 @@ test('explicit read-only mode saves a ranked plan without syncing market data or
   assert.equal(diag.marketIntelligenceSyncEnabled, false);
 });
 
+
+test('migrates pending autonomous checkpoints to preserved player-facing national intents', async () => {
+  const runtime = createRuntime();
+  const savedCandidates = [{
+    direction:'EXPORT', targetCountryId:'USA', resourceId:'copper_ore',
+    quantityPerDelivery:18, unitPrice:9, priorityScore:88, source:'PARTNER_DEMAND_RUNTIME'
+  }];
+  runtime.state.trade.AUS.autonomousNationalTradeDecision = {
+    schemaVersion:'1.0.0', countryId:'AUS', revision:7, lastProcessedTurn:4,
+    phase:'VALIDATE', plan:{createdTurn:4,candidates:structuredClone(savedCandidates)},
+    candidateIndex:0, nextDecisionTurn:0, counterofferRetryById:{},
+    partnerExperience:{}, history:[], lastDecision:{turn:4,status:'WAITING',reason:'LEGACY_PENDING_PROPOSAL'}
+  };
+
+  const result = await runtime.process('AUS', 5);
+  assert.equal(result.status, 'HOLD');
+  assert.equal(result.reason, 'DECISION_COOLDOWN_ACTIVE');
+  const checkpoint = runtime.state.trade.AUS.autonomousNationalTradeDecision;
+  assert.equal(checkpoint.phase, 'PLAN');
+  assert.equal(checkpoint.nextDecisionTurn, 30);
+  assert.deepEqual(checkpoint.plan.candidates, savedCandidates,
+    'pending terms remain visible as an NPC national intent rather than being deleted');
+  assert.equal(runtime.metrics.supplierCalls, 0,
+    'migrating the saved plan must not re-run demand or scan the supplier roster');
+  assert.equal(runtime.metrics.syncCalls, 0);
+  assert.equal(runtime.metrics.proposalCalls, 0);
+  assert.equal(runtime.metrics.previewCalls, 0);
+});
+
+
 test('rejects a partially enabled Phase 2 rules configuration', async () => {
   const runtime = createRuntime({ partialPhase2: true });
   const result = await runtime.context.Omega.AutonomousNationalTradeDecisionV1.prepare();
