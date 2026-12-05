@@ -1922,6 +1922,7 @@ assert.equal(siteResolverSource.includes('masterSites().filter('), false,
     assert.equal(first.batchIndex.indexedRows,2);
     assert.equal(first.siteFlowIndex.buildCount,1,'the first daily pass builds one site-flow identity index');
     assert.equal(first.siteFlowIndex.indexedRows,1);
+    const siteFlowIncrementalRowsBefore=first.counters.siteFlowRowsAddedIncrementally;
 
     // The save/runtime layer may clone these arrays every day. Their immutable
     // identities and row order are unchanged, so the structural index is reusable.
@@ -1949,6 +1950,8 @@ assert.equal(siteResolverSource.includes('masterSites().filter('), false,
       'only the newly appended batch should be added to the resource index');
     assert.equal(third.siteFlowIndex.buildCount,1);
     assert.equal(third.siteFlowIndex.indexedRows,2);
+    assert.equal(third.counters.siteFlowRowsAddedIncrementally-siteFlowIncrementalRowsBefore,1,
+      'only the newly appended site-flow identity should be added to the cached index');
     assert.equal(third.batchIndex.resourceCount,3);
     assert.equal(third.siteFlowIndex.batchCount,2);
 
