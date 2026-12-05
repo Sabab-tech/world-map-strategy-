@@ -134,6 +134,70 @@ test('one 15-second real-time interval advances exactly one shared game day', as
   assert.equal(turnEvent.detail.payload.simulationDate, '2015-01-02T00:00:00.000Z');
 });
 
+test('Play resumes a restored paused save whose session country is missing', async () => {
+  const { win, sim, gameState, storage } = createRuntime();
+  const originalSessionId = gameState.simulation.session.sessionId;
+
+  // Persist a legacy save where the world root still identifies BGD but the
+  // session itself has no playerCountryId.
+  delete gameState.simulation.session.playerCountryId;
+  sim.configure({ playerCountryResolver: () => null });
+  storage.set('omega.game.save.default', JSON.stringify(sim.saveState()));
+
+  const { lifecycle } = attachLifecycle(win, sim);
+  await lifecycle.restore();
+
+  assert.equal(sim.status, 'PAUSED');
+  assert.equal(sim.getPlayerCountryId(), 'BGD');
+  assert.equal(gameState.simulation.session.playerCountryId, undefined,
+    'restore must reproduce the incomplete legacy session');
+
+  assert.equal(lifecycle.startAllBackgroundRuns(), true,
+    'the Play action must resume by resolving the selected player country');
+  assert.equal(sim.status, 'RUNNING');
+  assert.equal(sim.clock.paused, false);
+  assert.equal(gameState.simulation.session.playerCountryId, 'BGD');
+  assert.equal(gameState.simulation.session.sessionId, originalSessionId,
+    'repairing the missing field must preserve the restored session identity');
+});
+
+test('manual day button binds the country on a restored legacy session before advancing', async () => {
+  const { win, sim, gameState, storage } = createRuntime();
+  const originalSessionId = gameState.simulation.session.sessionId;
+
+  delete gameState.simulation.session.playerCountryId;
+  gameState.playerCountryId = null;
+  win.Game.currentActiveCountry = null;
+  win.Game.playerCountry = 'BGD';
+  win.currentActiveCountry = null;
+  sim.configure({ playerCountryResolver: () => null });
+  storage.set('omega.game.save.default', JSON.stringify(sim.saveState()));
+
+  const { lifecycle } = attachLifecycle(win, sim);
+  await lifecycle.restore();
+  assert.equal(gameState.simulation.session.playerCountryId, undefined,
+    'restore must preserve the legacy fixture before the manual button repairs it');
+  // Lifecycle restore synchronizes the active-map alias. Remove that alias here
+  // so this test proves the manual button passes its own resolved country.
+  win.Game.currentActiveCountry = null;
+  win.currentActiveCountry = null;
+
+  assert.equal(lifecycle.advanceDays(1), true,
+    'the manual day button should accept the selected player country');
+  for (let attempt = 0; attempt < 300 &&
+       lifecycle.getDiagnostics().manualCommandInFlight; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+
+  assert.equal(lifecycle.getDiagnostics().manualCommandInFlight, false,
+    'the manual day button should settle');
+  assert.equal(sim.clock.turn, 1, 'the requested day should commit');
+  assert.equal(sim.status, 'PAUSED', 'manual day advancement must leave automatic time paused');
+  assert.equal(gameState.simulation.session.playerCountryId, 'BGD');
+  assert.equal(gameState.simulation.session.sessionId, originalSessionId,
+    'manual advancement must preserve the restored session identity');
+});
+
 test('save slot restores selected country, game date and authoritative state', async () => {
   const { sim, gameState, storage } = createRuntime();
   sim.startSession({ playerCountryId: 'BGD' });
