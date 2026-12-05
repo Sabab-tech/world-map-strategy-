@@ -197,8 +197,8 @@ test('real Chromium keeps the five premium Trade & Commerce destinations availab
         autonomousNationalTradeDecision:{
           schemaVersion:'1.0.0',countryId:npcIds[0],revision:1,lastProcessedTurn:turn,phase:'PLAN',
           plan:{createdTurn:turn,candidates:[{
-            direction:'EXPORT',targetCountryId:playerCountryId,resourceId:'iron_ore',
-            quantityPerDelivery:37,unitPrice:12,priorityScore:99,unit:'t'
+            direction:'EXPORT',targetCountryId:null,resourceId:'iron_ore',
+            quantityPerDelivery:37,unitPrice:null,priorityScore:99,unit:'t'
           }]}
         }
       });
@@ -206,8 +206,8 @@ test('real Chromium keeps the five premium Trade & Commerce destinations availab
         autonomousNationalTradeDecision:{
           schemaVersion:'1.0.0',countryId:npcIds[1],revision:1,lastProcessedTurn:turn,phase:'PLAN',
           plan:{createdTurn:turn,candidates:[{
-            direction:'IMPORT',targetCountryId:playerCountryId,resourceId:'copper_ore',
-            quantityPerDelivery:24,unitPrice:8,priorityScore:96,unit:'t'
+            direction:'IMPORT',targetCountryId:null,resourceId:'copper_ore',
+            quantityPerDelivery:24,unitPrice:null,priorityScore:96,unit:'t'
           }]}
         }
       });
@@ -267,9 +267,11 @@ test('real Chromium keeps the five premium Trade & Commerce destinations availab
           check('national intention cards display the saved quantity and player-targeted response actions',
             intentText.includes('37') && intentText.includes('24') &&
             await intentions.locator('[data-market-intent-response]').count() === 2);
-          await page.evaluate(() => {
+          await page.evaluate(({npcIds}) => {
             const original = window.OmegaBilateralTradeAgreementV1 || window.Omega && window.Omega.BilateralTradeAgreementV1;
+            const originalMarket = window.OmegaGlobalMarket || window.Omega && window.Omega.GlobalMarket;
             window.__omegaOriginalBilateralIntentApi = original;
+            window.__omegaOriginalGlobalMarketIntentApi = originalMarket;
             window.__omegaIntentResponseCalls = [];
             const stub = Object.assign({}, original, {
               syncMarket(player, npc) {
@@ -277,27 +279,62 @@ test('real Chromium keeps the five premium Trade & Commerce destinations availab
                 return {accepted:true,report:{status:'CURRENT'}};
               },
               createProposal(player,payload) {
-                window.__omegaIntentResponseCalls.push({kind:'proposal',player,payload});
-                return {accepted:true,proposal:{proposalId:'E2E-NATIONAL-INTENT-PROPOSAL'}};
+                const proposalId='E2E-NATIONAL-INTENT-PROPOSAL-'+(window.__omegaIntentResponseCalls.filter(row=>row.kind==='proposal').length+1);
+                window.__omegaIntentResponseCalls.push({kind:'proposal',player,payload,proposalId});
+                return {accepted:true,proposal:{proposalId}};
+              }
+            });
+            const marketStub = Object.assign({}, originalMarket, {
+              executableLocalPrice(sellerCountry, resourceId) {
+                window.__omegaIntentResponseCalls.push({kind:'price',sellerCountry,resourceId});
+                return sellerCountry === npcIds[0] ? 12 : 10;
               }
             });
             window.OmegaBilateralTradeAgreementV1 = stub;
-          });
+            window.OmegaGlobalMarket = marketStub;
+            if (window.Omega) {
+              window.Omega.BilateralTradeAgreementV1 = stub;
+              window.Omega.GlobalMarket = marketStub;
+            }
+          }, {npcIds:seededIntent.npcIds});
           await intentions.locator('[data-market-intent-country="' + seededIntent.npcIds[0] + '"] [data-market-intent-response]').click();
-          await page.waitForFunction(() => /E2E-NATIONAL-INTENT-PROPOSAL/.test(
+          await page.waitForFunction(() => /E2E-NATIONAL-INTENT-PROPOSAL-1/.test(
             document.querySelector('[data-market-intentions="true"]')?.innerText || ''
           ), null, {timeout:10000});
-          const responseCall = await page.evaluate(() => window.__omegaIntentResponseCalls);
-          const proposalCall = responseCall.find(row => row.kind === 'proposal');
-          check('player response uses the authoritative bilateral proposal path with the inverse trade direction',
-            !!proposalCall && proposalCall.player === seededIntent.playerCountryId &&
-            proposalCall.payload.targetCountryId === seededIntent.npcIds[0] &&
-            proposalCall.payload.direction === 'IMPORT' &&
-            proposalCall.payload.quantityPerDelivery === 37);
+          const firstResponseCalls = await page.evaluate(() => window.__omegaIntentResponseCalls);
+          const firstProposal = firstResponseCalls.find(row => row.kind === 'proposal');
+          const firstPrice = firstResponseCalls.find(row => row.kind === 'price');
+          check('player purchase from an NPC surplus uses a live NPC seller quote and inverse IMPORT proposal',
+            !!firstProposal && firstProposal.player === seededIntent.playerCountryId &&
+            firstProposal.payload.targetCountryId === seededIntent.npcIds[0] &&
+            firstProposal.payload.direction === 'IMPORT' &&
+            firstProposal.payload.quantityPerDelivery === 37 &&
+            firstPrice && firstPrice.sellerCountry === seededIntent.npcIds[0] &&
+            firstProposal.payload.unitPrice === 12);
+
+          await intentions.locator('[data-market-intent-country="' + seededIntent.npcIds[1] + '"] [data-market-intent-response]').click();
+          await page.waitForFunction(() => /E2E-NATIONAL-INTENT-PROPOSAL-2/.test(
+            document.querySelector('[data-market-intentions="true"]')?.innerText || ''
+          ), null, {timeout:10000});
+          const allResponseCalls = await page.evaluate(() => window.__omegaIntentResponseCalls);
+          const secondProposal = allResponseCalls.filter(row => row.kind === 'proposal')[1];
+          const secondPrice = allResponseCalls.filter(row => row.kind === 'price')[1];
+          check('player offer to an NPC buyer uses the player as seller and inverse EXPORT proposal',
+            !!secondProposal && secondProposal.payload.targetCountryId === seededIntent.npcIds[1] &&
+            secondProposal.payload.direction === 'EXPORT' &&
+            secondProposal.payload.quantityPerDelivery === 24 &&
+            secondPrice && secondPrice.sellerCountry === seededIntent.playerCountryId &&
+            secondProposal.payload.unitPrice === 10);
+
           await page.evaluate(() => {
             const original = window.__omegaOriginalBilateralIntentApi;
+            const originalMarket = window.__omegaOriginalGlobalMarketIntentApi;
             window.OmegaBilateralTradeAgreementV1 = original;
-            if (window.Omega) window.Omega.BilateralTradeAgreementV1 = original;
+            window.OmegaGlobalMarket = originalMarket;
+            if (window.Omega) {
+              window.Omega.BilateralTradeAgreementV1 = original;
+              window.Omega.GlobalMarket = originalMarket;
+            }
           });
         }
       }
