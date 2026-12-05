@@ -1013,6 +1013,7 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
       // Phase timers expose the slow player-country subsystem without changing
       // production logic or removing the Resource Economy turn runner.
       g.__OMEGA_RESOURCE_ECONOMY_PERF__ = true;
+      g.__OMEGA_RESOURCE_ECON_PERF__ = true;
       const finishedStages = new Set(['PROCESSED', 'INTERMEDIATE', 'FINISHED', 'REFINED', 'OUTPUT']);
       const completeStatuses = new Set(['COMPLETED', 'FINISHED', 'PROCESSED', 'AVAILABLE', 'DELIVERED', 'RECEIVED', 'ARRIVED']);
       const originalGlobalMarket = g.Omega.GlobalMarket;
