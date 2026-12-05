@@ -2100,6 +2100,30 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
       };
     }, { setup, production, sale });
 
+    const finalizePhasePrefix = '[SAB34_PROGRESS] RESOURCE_ECONOMY_FINALIZE_PHASE ';
+    const finalizationPhases = stageTrace.flatMap((entry) => {
+      if (!entry.startsWith(finalizePhasePrefix)) return [];
+      try {
+        const row = JSON.parse(entry.slice(finalizePhasePrefix.length));
+        return [{
+          turn: Number(row.turn) || null,
+          countryId: String(row.countryId || ''),
+          label: String(row.label || ''),
+          status: String(row.status || ''),
+          durationMs: Number(row.durationMs) || 0,
+          error: row.error ? String(row.error) : null
+        }];
+      } catch (_) {
+        return [];
+      }
+    });
+    const turnTimingsWithFinalization = production.turnTimings.map((day) => ({
+      ...day,
+      finalizationPhases: finalizationPhases.filter((phase) =>
+        phase.turn === Number(day.turn) &&
+        phase.countryId.toUpperCase() === String(setup.seller).toUpperCase()
+      )
+    }));
     const report = {
       status: 'PASS',
       test: 'ONE_CHROMIUM_SESSION_MINE_FACTORY_MARKET_TREASURY',
@@ -2124,7 +2148,21 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
         measurement: 'SIMULATION_ADVANCE_TURN_ONLY',
         note: 'Per-day wall time and Chromium long-task/long-animation-frame observations measured around each real advanceTurns(1) call; this pipeline run stops when the selected factory output is ready.',
         ...production.turnTimingSummary,
-        turnTimings: production.turnTimings
+        finalizationPhases,
+        finalizationPhaseTotals: Object.values(finalizationPhases.reduce((totals, phase) => {
+          const row = totals[phase.label] || (totals[phase.label] = {
+            label: phase.label, totalDurationMs: 0, sampleCount: 0, maxDurationMs: 0
+          });
+          row.totalDurationMs += phase.durationMs;
+          row.sampleCount += 1;
+          row.maxDurationMs = Math.max(row.maxDurationMs, phase.durationMs);
+          return totals;
+        }, {})).map((row) => ({
+          ...row,
+          totalDurationMs: Number(row.totalDurationMs.toFixed(3)),
+          averageDurationMs: Number((row.totalDurationMs / Math.max(1, row.sampleCount)).toFixed(3))
+        })).sort((a, b) => b.totalDurationMs - a.totalDurationMs),
+        turnTimings: turnTimingsWithFinalization
       }
     };
     await saveArtifact('omega-mine-factory-market-treasury-result.json', report);
