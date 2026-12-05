@@ -851,6 +851,27 @@
         return { status: 'SKIPPED', reason: 'COUNTRY_ECONOMIC_STATE_NOT_READY', countryId: countryId };
       }
       var checkpoint = currentCheckpoint(countryId);
+      // Saves created while autonomous proposals were enabled may contain a pending
+      // MARKET_INTELLIGENCE or VALIDATE phase. In the read-only national-intent
+      // rollout, retain the already-ranked candidates as public statements and
+      // return the checkpoint to PLAN without syncing markets or sending proposals.
+      if (activeRules.autonomousProposals !== true && checkpoint.plan &&
+          Array.isArray(checkpoint.plan.candidates) &&
+          (checkpoint.phase === 'MARKET_INTELLIGENCE' || checkpoint.phase === 'VALIDATE')) {
+        checkpoint.phase = 'PLAN';
+        checkpoint.candidateIndex = 0;
+        checkpoint.nextDecisionTurn = Math.max(
+          finite(checkpoint.nextDecisionTurn) || 0,
+          turnNumber + activeRules.policy.decisionCooldownTurns
+        );
+        note(checkpoint, turnNumber, 'PLANNED_READ_ONLY',
+          'MIGRATED_PENDING_AUTONOMOUS_TRADE_TO_PUBLIC_INTENT', checkpoint.plan.candidates[0] || null, {
+            candidateCount: checkpoint.plan.candidates.length,
+            marketSyncEnabled: false,
+            proposalsEnabled: false,
+            counteroffersEnabled: false
+          });
+      }
       if (finite(checkpoint.lastProcessedTurn) !== null && checkpoint.lastProcessedTurn >= turnNumber) {
         return { status: 'ALREADY_PROCESSED', countryId: countryId, turn: turnNumber, phase: checkpoint.phase };
       }
