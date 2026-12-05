@@ -1801,13 +1801,15 @@
       plan.candidates.forEach(function (candidate) {
         if (!candidate || typeof candidate !== 'object') return;
         const direction = String(candidate.direction || '').trim().toUpperCase();
-        const targetCountryId = normaliseCountry(candidate.targetCountryId);
+        const rawTargetCountryId = String(candidate.targetCountryId || '').trim();
+        const targetCountryId = rawTargetCountryId ? normaliseCountry(rawTargetCountryId) : null;
         const resourceId = String(candidate.resourceId || '').trim();
         const quantity = Number(candidate.quantityPerDelivery);
-        const unitPrice = Number(candidate.unitPrice);
-        if (!['IMPORT','EXPORT'].includes(direction) || !/^[A-Z]{3}$/.test(targetCountryId) ||
-            targetCountryId === countryId || !resourceId || !Number.isFinite(quantity) || quantity <= 0 ||
-            !Number.isFinite(unitPrice) || unitPrice <= 0) return;
+        const savedUnitPrice = Number(candidate.unitPrice);
+        const unitPrice = Number.isFinite(savedUnitPrice) && savedUnitPrice > 0 ? savedUnitPrice : null;
+        if (!['IMPORT','EXPORT'].includes(direction) ||
+            targetCountryId && (!/^[A-Z]{3}$/.test(targetCountryId) || targetCountryId === countryId) ||
+            !resourceId || !Number.isFinite(quantity) || quantity <= 0) return;
         const row = {
           countryId:countryId,
           targetCountryId:targetCountryId,
@@ -1838,14 +1840,13 @@
         b.priorityScore - a.priorityScore ||
         a.countryId.localeCompare(b.countryId);
     });
-    const addressedToPlayer = rows.filter(row => row.targetCountryId === playerCountry).length;
+    const addressedToPlayer = rows.length;
     const freshRows = rows.filter(row => row.ageTurns <= 30).length;
     const cards = rows.map(function (row) {
       const own = countryMeta(row.countryId);
-      const partner = countryMeta(row.targetCountryId);
-      const wantsToBuy = row.direction === 'IMPORT';
-      const canRespond = !!playerCountry && row.targetCountryId === playerCountry;
-      const label = wantsToBuy ? 'WANTS TO BUY' : 'HAS SURPLUS TO SELL';
+        const wantsToBuy = row.direction === 'IMPORT';
+        const canRespond = !!playerCountry;
+        const label = wantsToBuy ? 'WANTS TO BUY' : 'HAS SURPLUS TO SELL';
       const qtyLabel = wantsToBuy ? 'Quantity wanted' : 'Quantity available to sell';
       const resourceLabel = resourceName(row.resourceId);
       const responseLabel = wantsToBuy ? 'Offer to sell' : 'Propose purchase';
@@ -1858,7 +1859,7 @@
         '<div class="omega-market-intent-values">' +
           '<div><small>Commodity</small><strong>' + esc(resourceLabel) + '</strong></div>' +
           '<div><small>' + esc(qtyLabel) + '</small><strong>' + quantityText(row.quantity, row.unit) + '</strong></div>' +
-          '<div><small>Preferred partner</small><strong>' + esc(partner.name) + '</strong></div>' +
+          '<div><small>Player response</small><strong>' + (wantsToBuy ? 'You can sell to this country' : 'You can buy from this country') + '</strong></div>' +
           '<div><small>Last review age</small><strong>' + esc(row.ageTurns) + ' turn(s)</strong></div>' +
         '</div>' +
         (canRespond
@@ -1866,8 +1867,7 @@
             ' data-market-intent-country="' + esc(row.countryId) + '"' +
             ' data-market-intent-direction="' + esc(row.direction) + '"' +
             ' data-market-intent-resource="' + esc(row.resourceId) + '"' +
-            ' data-market-intent-quantity="' + esc(row.quantity) + '"' +
-            ' data-market-intent-price="' + esc(row.unitPrice) + '">' + responseLabel + '</button></div>'
+            ' data-market-intent-quantity="' + esc(row.quantity) + '">' + responseLabel + '</button></div>'
           : '') +
       '</article>';
     }).join('');
@@ -1880,7 +1880,7 @@
       '<div class="omega-market-intent-metrics">' +
         '<article><small>Visible national statements</small><strong>' + number(rows.length) + '</strong></article>' +
         '<article><small>Countries with a saved review</small><strong>' + number(trackedCountryCount) + '</strong></article>' +
-        '<article><small>Statements addressed to you</small><strong>' + number(addressedToPlayer) + '</strong></article>' +
+        '<article><small>Statements awaiting your response</small><strong>' + number(addressedToPlayer) + '</strong></article>' +
         '<article><small>Reviewed within 30 turns</small><strong>' + number(freshRows) + '</strong></article>' +
       '</div>' +
       '<p class="omega-market-intentions-note">These are planning statements, not posted orders or completed transactions. Opening this screen reads saved NPC plans only; it does not rescan national demand, rebuild the global market, reserve stock or move money. A player response refreshes market intelligence for that country pair and submits a bilateral proposal only after the existing feasibility checks pass.</p>' +
@@ -2636,14 +2636,16 @@
           const intentDirection = String(target.getAttribute('data-market-intent-direction') || '').toUpperCase();
           const resourceId = String(target.getAttribute('data-market-intent-resource') || '').trim();
           const quantity = Number(target.getAttribute('data-market-intent-quantity'));
-          const unitPrice = Number(target.getAttribute('data-market-intent-price'));
           const bilateral = g.OmegaBilateralTradeAgreementV1 || g.Omega && g.Omega.BilateralTradeAgreementV1;
+          const market = g.OmegaGlobalMarket || g.Omega && g.Omega.GlobalMarket;
           const currentOptions = root.__omegaMarketDashboardOptions || {};
           const player = activeCountry(currentOptions.countryId || selectedCountry);
           if (!bilateral || typeof bilateral.syncMarket !== 'function' || typeof bilateral.createProposal !== 'function') {
             marketIntentFeedback = 'Response unavailable: the authoritative bilateral trade runtime is not ready.';
+          } else if (!market || typeof market.executableLocalPrice !== 'function') {
+            marketIntentFeedback = 'No proposal sent to ' + npcCountry + ': executable seller-price evidence is unavailable.';
           } else if (!npcCountry || npcCountry === player || !['IMPORT','EXPORT'].includes(intentDirection) ||
-              !resourceId || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice <= 0) {
+              !resourceId || !Number.isFinite(quantity) || quantity <= 0) {
             marketIntentFeedback = 'Response rejected: the saved national intent is incomplete or no longer valid.';
           } else {
             try {
@@ -2653,27 +2655,35 @@
                 marketIntentFeedback = 'No proposal sent to ' + npcCountry + ': current bilateral market intelligence could not be verified (' +
                   String(syncBody && (syncBody.reason || syncBody.status) || 'MARKET_SYNC_FAILED') + ').';
               } else {
-                const proposal = bilateral.createProposal(player, {
-                  targetCountryId:npcCountry,
-                  direction:intentDirection === 'IMPORT' ? 'EXPORT' : 'IMPORT',
-                  resourceId:resourceId,
-                  quantityPerDelivery:quantity,
-                  unitPrice:unitPrice,
-                  priceModel:'MARKET_LINKED',
-                  marketAdjustmentPct:0,
-                  durationMonths:12,
-                  intervalDays:30,
-                  paymentSchedule:'PER_DELIVERY_ON_SETTLEMENT',
-                  quantityTolerancePct:5,
-                  terminationPenaltyPct:0,
-                  relationshipPenaltyPoints:5
-                });
-                marketIntentFeedback = proposal && proposal.accepted === true
-                  ? 'Proposal ' + String(proposal.proposal && proposal.proposal.proposalId || '') +
-                    ' sent to ' + npcCountry + '. The counterparty must review it; no goods or payment have moved yet.'
-                  : 'No proposal sent to ' + npcCountry + ': ' +
-                    String(proposal && (proposal.reason || proposal.status) || 'BILATERAL_PROPOSAL_NOT_ACCEPTED') +
-                    '. Inventory and Treasury remain unchanged.';
+                const direction = intentDirection === 'IMPORT' ? 'EXPORT' : 'IMPORT';
+                const sellerCountry = direction === 'EXPORT' ? player : npcCountry;
+                const unitPrice = Number(market.executableLocalPrice(sellerCountry, resourceId));
+                if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+                  marketIntentFeedback = 'No proposal sent to ' + npcCountry + ': no current executable seller price is available for ' +
+                    resourceId + '. Inventory and Treasury remain unchanged.';
+                } else {
+                  const proposal = bilateral.createProposal(player, {
+                    targetCountryId:npcCountry,
+                    direction:direction,
+                    resourceId:resourceId,
+                    quantityPerDelivery:quantity,
+                    unitPrice:unitPrice,
+                    priceModel:'MARKET_LINKED',
+                    marketAdjustmentPct:0,
+                    durationMonths:12,
+                    intervalDays:30,
+                    paymentSchedule:'PER_DELIVERY_ON_SETTLEMENT',
+                    quantityTolerancePct:5,
+                    terminationPenaltyPct:0,
+                    relationshipPenaltyPoints:5
+                  });
+                  marketIntentFeedback = proposal && proposal.accepted === true
+                    ? 'Proposal ' + String(proposal.proposal && proposal.proposal.proposalId || '') +
+                      ' sent to ' + npcCountry + '. The counterparty must review it; no goods or payment have moved yet.'
+                    : 'No proposal sent to ' + npcCountry + ': ' +
+                      String(proposal && (proposal.reason || proposal.status) || 'BILATERAL_PROPOSAL_NOT_ACCEPTED') +
+                      '. Inventory and Treasury remain unchanged.';
+                }
               }
             } catch (error) {
               marketIntentFeedback = 'No proposal sent to ' + npcCountry + ': ' + String(error && error.message || error) +
