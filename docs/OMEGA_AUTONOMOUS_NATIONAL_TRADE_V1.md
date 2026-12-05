@@ -49,9 +49,11 @@ Production NPC planning uses read-only candidate publication. The existing MARKE
 
 ## Bounds
 
-The rules file caps work at four source-country demand rows and eight known relationship candidates. For export screening, each known partner receives at most one fresh read-only demand evaluation per country visit; this avoids stale shared demand caches without starting NPC production simulation. The visit also permits one full Global Market supplier-roster scan, three retained supplier rows and three ranked national-intent candidates.
+The production read-only planner evaluates one selected NPC country's bounded national demand snapshot and ranks at most three import-gap or export-surplus statements. It does not enumerate diplomatic partners, call `GlobalMarket.suppliers()`, calculate bilateral seller prices, synchronize market intelligence, create proposals or evaluate counteroffers. A country statement has no chosen partner or quoted price; the daily checkpoint records only its resource, direction, quantity and evidence.
 
-Production NPC planning does not perform market-intelligence sync, create bilateral proposals or evaluate counteroffers. The player response path refreshes only the selected bilateral pair after an explicit click, then uses the existing proposal-feasibility check. The engine persists its phase and resumes on the next scheduler selection. It does not create a second scheduler or alter the scheduler's own 8/4 macro and 4/2 active country caps or time budgets.
+The Trade & Commerce screen reads the saved statements without rerunning national demand or rebuilding the Global Market. On an explicit player response, the existing bilateral market-intelligence API refreshes only the selected player/NPC pair, the current executable seller price is read for the correct selling country, and the existing proposal-feasibility/contract handlers retain authority. A proposal is not a completed transaction. This keeps routine NPC national reviews separate from player-initiated bilateral work.
+
+The older partner-specific planner remains available only for controlled Phase 2 tests. The production planner uses the existing country scheduler; it does not create a second scheduler or alter the scheduler's own 8/4 macro and 4/2 active country caps or time budgets.
 
 ## Rollout and diagnostics
 
