@@ -111,6 +111,41 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
     locale: 'en-US'
   });
   const page = await context.newPage();
+  await page.addInitScript(() => {
+    const telemetry = { longTasks: [], longAnimationFrames: [], observers: [] };
+    Object.defineProperty(window, '__omegaBrowserTurnTelemetry', {
+      configurable:false, enumerable:false, value:telemetry
+    });
+    const retain = (target, entry, limit = 512) => {
+      target.push(entry);
+      if (target.length > limit) target.splice(0, target.length - limit);
+    };
+    for (const [type, target] of [
+      ['longtask', telemetry.longTasks],
+      ['long-animation-frame', telemetry.longAnimationFrames]
+    ]) {
+      try {
+        const observer = new PerformanceObserver(list => {
+          for (const entry of list.getEntries()) {
+            retain(target, {
+              startTime: Number(entry.startTime) || 0,
+              duration: Number(entry.duration) || 0,
+              blockingDuration: Number(entry.blockingDuration) || 0,
+              name: String(entry.name || ''),
+              scripts: Array.isArray(entry.scripts) ? entry.scripts.slice(0, 8).map(script => ({
+                sourceURL: String(script.sourceURL || ''),
+                sourceFunctionName: String(script.sourceFunctionName || ''),
+                invoker: String(script.invoker || ''),
+                duration: Number(script.duration) || 0
+              })) : []
+            });
+          }
+        });
+        observer.observe({ type, buffered:true });
+        telemetry.observers.push(observer);
+      } catch (_) {}
+    }
+  });
   const pageErrors = [];
   const consoleErrors = [];
   const stageTrace = [];
@@ -1251,7 +1286,12 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
         initialTurn: Number(g.Game.state.simulation?.turn || 0)
       });
       try {
+      const turnTimings = [];
       for (let offset = 1; offset <= 64; offset++) {
+        const turnStartedAt = Date.now();
+        const turnStartedPerformance = performance.now();
+        const participantTraceStart = (g.__omegaMineMarketTreasuryParticipantTrace || []).length;
+        const heapBeforeBytes = Number(g.performance?.memory?.usedJSHeapSize) || null;
         mark('SIMULATION_TURN_START', { offset, turn: Number(g.Game.state.simulation?.turn || 0) + 1 });
         const turnResult = await Promise.race([
           g.__omegaMineMarketTreasuryAdvanceTurns(1),
@@ -1260,8 +1300,49 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
             ':PARTICIPANTS=' + JSON.stringify([...participantHandlers.keys()].map(entry => entry.id))
           )), 150000))
         ]);
-        mark('SIMULATION_TURN_COMPLETE', { offset, turn: Number(g.Game.state.simulation?.turn || simulation.turn || offset), status: turnResult?.status || null });
+        const turnCompletedAt = Date.now();
+        const turnCompletedPerformance = performance.now();
+        const turnDurationMs = Math.max(0, turnCompletedPerformance - turnStartedPerformance);
         const turn = Number(g.Game.state.simulation?.turn ?? simulation.turn ?? offset);
+        // Let Chromium deliver observer records after the measured simulation step.
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const telemetry = g.__omegaBrowserTurnTelemetry || {};
+        const longTasks = (telemetry.longTasks || []).filter(row =>
+          row.startTime >= turnStartedPerformance && row.startTime < turnCompletedPerformance);
+        const longAnimationFrames = (telemetry.longAnimationFrames || []).filter(row =>
+          row.startTime >= turnStartedPerformance && row.startTime < turnCompletedPerformance);
+        const participantRows = (g.__omegaMineMarketTreasuryParticipantTrace || [])
+          .slice(participantTraceStart)
+          .map(row => ({
+            id: String(row.id || ''),
+            status: String(row.status || ''),
+            durationMs: Number(row.durationMs) || 0
+          }));
+        const heapAfterBytes = Number(g.performance?.memory?.usedJSHeapSize) || null;
+        const turnTiming = {
+          offset,
+          turn,
+          startedAt: turnStartedAt,
+          completedAt: turnCompletedAt,
+          durationMs: Number(turnDurationMs.toFixed(3)),
+          longTaskCount: longTasks.length,
+          longTaskDurationMs: Number(longTasks.reduce((sum, row) => sum + row.duration, 0).toFixed(3)),
+          longAnimationFrameCount: longAnimationFrames.length,
+          maxAnimationFrameMs: Number(Math.max(0, ...longAnimationFrames.map(row => row.duration)).toFixed(3)),
+          maxAnimationFrameBlockingMs: Number(Math.max(0, ...longAnimationFrames.map(row => row.blockingDuration)).toFixed(3)),
+          heapBeforeBytes,
+          heapAfterBytes,
+          heapDeltaBytes: heapBeforeBytes === null || heapAfterBytes === null ? null : heapAfterBytes - heapBeforeBytes,
+          participants: participantRows
+        };
+        turnTimings.push(turnTiming);
+        mark('SIMULATION_TURN_COMPLETE', {
+          offset, turn, status: turnResult?.status || null,
+          durationMs: turnTiming.durationMs,
+          longTaskCount: turnTiming.longTaskCount,
+          maxAnimationFrameBlockingMs: turnTiming.maxAnimationFrameBlockingMs,
+          participantCount: participantRows.length
+        });
         const map = batchMap();
         const candidates = (resource.batches || []).filter(row =>
           finishedStages.has(String(row?.stage || '').toUpperCase()) &&
@@ -1368,7 +1449,8 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           originLotResourceId: sourceLot?.resourceId || sourceLot?.materialIdentity || null,
           originLotRemaining: Number(sourceLot?.remainingQuantity ?? sourceLot?.quantity) || 0,
           receiptId: receipt?.receiptId || null, finishedBatchId: chosen?.batchId || null,
-          factoryDiagnostics
+          factoryDiagnostics,
+          performance: turnTiming
         };
         snapshots.push(snapshot);
         g.__omegaMineMarketTreasuryTurnSnapshots = snapshots.slice(-24);
@@ -1390,7 +1472,11 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           ['WAREHOUSE_TO_FACTORY', 'RAW_TO_FACTORY', 'FACTORY_INPUT'].includes(String(row.shipmentType || '').toUpperCase()) &&
           completeStatuses.has(String(row.status || '').toUpperCase()));
         if (chosen && receipt && mineShipmentDelivered && factoryShipmentDelivered) {
-          finished = { batch: chosen, flow, receipt, shipments: relatedShipments, turn, snapshots: snapshots.slice(-18) };
+          finished = {
+            batch: chosen, flow, receipt, shipments: relatedShipments, turn,
+            snapshots: snapshots.slice(-18),
+            turnTimings: turnTimings.slice()
+          };
           break;
         }
         if (offset % 4 === 0) await new Promise(resolve => setTimeout(resolve, 0));
@@ -1475,7 +1561,22 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
         relatedInputLotCount: relatedInputLots.length,
         inputLotStatuses: relatedInputLots.map(row => row.status),
         turn: finished.turn,
-        turnSnapshots: finished.snapshots
+        turnSnapshots: finished.snapshots,
+        turnTimings: finished.turnTimings,
+        turnTimingSummary: {
+          measuredDays: finished.turnTimings.length,
+          totalSimulationWallMs: Number(finished.turnTimings.reduce((sum, row) => sum + row.durationMs, 0).toFixed(3)),
+          minDayMs: finished.turnTimings.length ? Math.min(...finished.turnTimings.map(row => row.durationMs)) : null,
+          maxDayMs: finished.turnTimings.length ? Math.max(...finished.turnTimings.map(row => row.durationMs)) : null,
+          averageDayMs: finished.turnTimings.length
+            ? Number((finished.turnTimings.reduce((sum, row) => sum + row.durationMs, 0) / finished.turnTimings.length).toFixed(3))
+            : null,
+          longTaskCount: finished.turnTimings.reduce((sum, row) => sum + row.longTaskCount, 0),
+          longTaskDurationMs: Number(finished.turnTimings.reduce((sum, row) => sum + row.longTaskDurationMs, 0).toFixed(3)),
+          longAnimationFrameCount: finished.turnTimings.reduce((sum, row) => sum + row.longAnimationFrameCount, 0),
+          maxAnimationFrameMs: Math.max(0, ...finished.turnTimings.map(row => row.maxAnimationFrameMs)),
+          maxAnimationFrameBlockingMs: Math.max(0, ...finished.turnTimings.map(row => row.maxAnimationFrameBlockingMs))
+        }
       };
     }, setup);
 
@@ -2006,7 +2107,13 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
       },
       logistics: { mineWarehouseReceipt: production.mineWarehouseReceipt, shipments: production.shipments },
       marketAndTreasury: sale,
-      persistence
+      persistence,
+      performance: {
+        measurement: 'SIMULATION_ADVANCE_TURN_ONLY',
+        note: 'Per-day wall time and Chromium long-task/long-animation-frame observations measured around each real advanceTurns(1) call; this pipeline run stops when the selected factory output is ready.',
+        ...production.turnTimingSummary,
+        turnTimings: production.turnTimings
+      }
     };
     await saveArtifact('omega-mine-factory-market-treasury-result.json', report);
     if (pageErrors.length) throw new Error('BROWSER_PAGE_ERRORS:' + pageErrors.slice(0, 8).join('\n'));
