@@ -297,7 +297,7 @@ test('real Chromium keeps the five premium Trade & Commerce destinations availab
               window.Omega.GlobalMarket = marketStub;
             }
           }, {npcIds:seededIntent.npcIds});
-          await intentions.locator('[data-market-intent-country="' + seededIntent.npcIds[0] + '"] [data-market-intent-response]').click();
+          await intentions.locator('[data-market-intent-response][data-market-intent-country="' + seededIntent.npcIds[0] + '"]').click();
           await page.waitForFunction(() => /E2E-NATIONAL-INTENT-PROPOSAL-1/.test(
             document.querySelector('[data-market-intentions="true"]')?.innerText || ''
           ), null, {timeout:10000});
@@ -312,7 +312,7 @@ test('real Chromium keeps the five premium Trade & Commerce destinations availab
             firstPrice && firstPrice.sellerCountry === seededIntent.npcIds[0] &&
             firstProposal.payload.unitPrice === 12);
 
-          await intentions.locator('[data-market-intent-country="' + seededIntent.npcIds[1] + '"] [data-market-intent-response]').click();
+          await intentions.locator('[data-market-intent-response][data-market-intent-country="' + seededIntent.npcIds[1] + '"]').click();
           await page.waitForFunction(() => /E2E-NATIONAL-INTENT-PROPOSAL-2/.test(
             document.querySelector('[data-market-intentions="true"]')?.innerText || ''
           ), null, {timeout:10000});
