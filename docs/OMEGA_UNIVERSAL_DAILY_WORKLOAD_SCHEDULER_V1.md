@@ -13,11 +13,11 @@ It is a workload planner, not another game clock, economic database, country sch
 
 ## Current registered workstreams
 
-| Workstream | Existing page identity | Priority | Dependency | Status |
-| --- | --- | ---: | --- | --- |
-| Resource extraction / Mining | resource-ministry | 10 | None | Enabled when the endowment runtime is ready |
-| Industrial production | industry | 20 | Resource period must be reconciled first | Enabled when the industrial runtime is ready |
-| Food & Agriculture | agriculture_food | 30 | To be defined by the authoritative food runtime | Registered, execution disabled |
+| Workstream | Existing page identity | Priority | Cadence | Dependency | Status |
+| --- | --- | ---: | --- | --- | --- |
+| Resource extraction / Mining | resource-ministry | 10 | Every game day (`cadenceTurns: 1`) | None | Enabled when the endowment runtime is ready |
+| Industrial production | industry | 20 | Every game day (`cadenceTurns: 1`) | Same-day Resource period must be reconciled first | Enabled when the industrial runtime is ready |
+| Food & Agriculture | agriculture_food | 30 | Not scheduled until an authoritative runtime exists | To be defined by the authoritative food runtime | Registered, execution disabled |
 
 The existing Resource Ministry, Industry and Agriculture & Food page identities are not renamed or removed. Page identity is metadata for workload visibility and future page-level reporting; opening a page does not start or pause authoritative simulation.
 
@@ -39,6 +39,14 @@ A period slice is deliberately a whole reconciled domain period, not an arbitrar
 A fixed table such as “Day 1 industry, Day 2 mining, Day 3 food” can violate production dependencies, skip overdue periods, or run a factory before its raw-material period is reconciled. The planner instead computes the sequence from actual outstanding checkpoints on every turn. When a save contains multiple missed periods, the planner processes a bounded number and leaves the rest visibly pending; it does not mark unfinished days complete.
 
 The scheduler's bounded slices are periods of work, not a promise that every domain finishes in one browser frame. A single period can exceed the soft budget because existing ledger transactions are atomic. Such work yields internally where the domain already supports it and keeps its checkpoint pending until reconciliation succeeds.
+
+## Daily cadence and reusable structural indexes
+
+Every enabled production workstream uses the same one-game-day cadence. The current order is Resource / Mining for day N, followed by Industrial / Factory production for that same day N, before either domain advances to day N+1. Factories are planned country-wide in one industrial period; the scheduler does not rotate factory groups or assign different ministries to alternating game days.
+
+Structural lookup data is reused across daily snapshots: batch-to-resource positions remain indexed while batch identity and ordering are unchanged, and site-flow batch/site identity lookups are extended for newly appended rows. The caches are country-scoped and bounded. If row order or retained history changes in a way that invalidates positions, the relevant index is discarded and rebuilt.
+
+This does not cache mutable economic results. Each game day still reads the current batch quantities, warehouse balances, reservations, production inputs, extraction output and settlement state. Only the expensive structural scan/group/sort is reused; stock and production outcomes remain day-specific.
 
 ## Food & Agriculture boundary
 
