@@ -3872,7 +3872,7 @@
       resourcesReady!==dailyWorkloadResourcesReady||industrialReady!==dailyWorkloadIndustrialReady;
     if(registrationChanged){
       scheduler.registerDomain({
-        id:'resources',label:'Mining & Raw Materials',pageId:'resource-ministry',priority:10,
+        id:'resources',label:'Mining & Raw Materials',pageId:'resource-ministry',priority:10,cadenceTurns:1,
         enabled:resourcesReady,disabledReason:'RESOURCE_ENDOWMENT_RUNTIME_NOT_READY',
         getProgress:function(context){
           return dailyWorkloadProgress('resources',context?.countryId||cid,context?.sessionId||sessionId);
@@ -3882,7 +3882,7 @@
         }
       });
       scheduler.registerDomain({
-        id:'industrial',label:'Industrial Production',pageId:'industry',priority:20,
+        id:'industrial',label:'Industrial Production',pageId:'industry',priority:20,cadenceTurns:1,
         dependencies:['resources'],enabled:industrialReady&&resourcesReady,
         disabledReason:!resourcesReady?'RESOURCE_PHASE_REQUIRED':'INDUSTRIAL_RUNTIME_NOT_READY',
         getProgress:function(context){

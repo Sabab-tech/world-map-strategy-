@@ -17,12 +17,12 @@ function harness({mobile=false}={}){
     Game:{state}};
   vm.runInNewContext(source,sandbox,{filename:'omega_daily_workload_scheduler_v1.js'});
   const api=sandbox.Omega.DailyWorkloadScheduler;
-  api.registerDomain({id:'resources',label:'Mining',pageId:'resource-ministry',priority:10,
+  api.registerDomain({id:'resources',label:'Mining',pageId:'resource-ministry',priority:10,cadenceTurns:1,
     getProgress(){progressReads.resources++;return{lastProcessedTurn:progress.resources};},
     async runSlice(ctx){calls.push(['resources',ctx.periodTurn]);clock+=3;
       if(failResource)return{status:'FAILED',reason:'MINE_LEDGER_NOT_RECONCILED'};
       progress.resources=ctx.periodTurn;return{status:'COMPLETED'};}});
-  api.registerDomain({id:'industrial',label:'Industrial',pageId:'industry',priority:20,dependencies:['resources'],
+  api.registerDomain({id:'industrial',label:'Industrial',pageId:'industry',priority:20,cadenceTurns:1,dependencies:['resources'],
     getProgress(){progressReads.industrial++;return{lastProcessedTurn:progress.industrial};},
     async runSlice(ctx){calls.push(['industrial',ctx.periodTurn]);clock+=3;
       progress.industrial=ctx.periodTurn;return{status:'COMPLETED'};}});
@@ -40,10 +40,14 @@ test('universal planner processes daily resource/industrial periods in dependenc
     assert.equal(h.progress.resources,turn);
     assert.equal(h.progress.industrial,turn);
   }
-  assert.deepEqual(h.calls.slice(0,4),[['resources',1],['industrial',1],['resources',2],['industrial',2]]);
+  assert.deepEqual(h.calls.slice(0,6),[['resources',1],['industrial',1],['resources',2],['industrial',2],['resources',3],['industrial',3]]);
+  assert.equal(h.calls.length,200,'each of the 100 days must run exactly one resource and one industrial slice');
+  for(let turn=1;turn<=100;turn++)assert.deepEqual(h.calls.slice((turn-1)*2,turn*2),[['resources',turn],['industrial',turn]],'Day '+turn+' must keep the same domain timetable');
   const domains=h.api.diagnostics().registeredDomains;
   assert.equal(domains.find(x=>x.id==='resources').pageId,'resource-ministry');
+  assert.equal(domains.find(x=>x.id==='resources').cadenceTurns,1);
   assert.equal(domains.find(x=>x.id==='industrial').pageId,'industry');
+  assert.equal(domains.find(x=>x.id==='industrial').cadenceTurns,1);
   assert.equal(domains.find(x=>x.id==='food').enabled,false);
   assert.equal(domains.find(x=>x.id==='food').pageId,'agriculture_food');
   assert.equal(h.api.diagnostics().domainCount,3);
