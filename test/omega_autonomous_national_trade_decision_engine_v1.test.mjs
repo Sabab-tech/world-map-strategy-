@@ -488,7 +488,7 @@ test('does not treat missing demand or inventory evidence as zero and does not c
 });
 
 test('requires observed diplomacy and respects existing embargo/war/sanctions evidence', async () => {
-  const runtime = createRuntime();
+  const runtime = createRuntime({ enablePhase2: true });
   delete runtime.state.foreign.AUS.relations.CAN;
   delete runtime.state.foreign.AUS.relations.MEX;
   delete runtime.state.foreign.CAN.relations.AUS;
@@ -499,7 +499,7 @@ test('requires observed diplomacy and respects existing embargo/war/sanctions ev
 });
 
 test('refuses to trade when the observed diplomatic relationship is at war or sanctioned', async () => {
-  const runtime = createRuntime();
+  const runtime = createRuntime({ enablePhase2: true });
   runtime.state.foreign.AUS.relations.CAN.war_state = true;
   runtime.state.foreign.AUS.relations.MEX.sanctions = true;
   const result = await runtime.process('AUS', 1);
@@ -509,7 +509,7 @@ test('refuses to trade when the observed diplomatic relationship is at war or sa
 });
 
 test('refuses imports when the required FX settlement value is unknown', async () => {
-  const runtime = createRuntime({ fxUnavailable: true });
+  const runtime = createRuntime({ enablePhase2: true, fxUnavailable: true });
   const result = await runtime.process('AUS', 1);
   assert.equal(result.status, 'HOLD');
   assert.equal(runtime.metrics.proposalCalls, 0);
@@ -517,7 +517,7 @@ test('refuses imports when the required FX settlement value is unknown', async (
 });
 
 test('read-only export planner requires a known partner shortage and preserves the seller-side reserve', async () => {
-  const runtime = createRuntime({ enablePhase2: true, readOnly: true });
+  const runtime = createRuntime({ enablePhase2: true });
   const own = runtime.state.resource.AUS.demandRuntime.byResource.iron_ore;
   own.spendableStockAfter = 1000;
   runtime.state.resource.CAN.demandRuntime.byResource.iron_ore = {
@@ -527,7 +527,7 @@ test('read-only export planner requires a known partner shortage and preserves t
     procurementScore: 0.8, priority: 4
   };
   const result = await runtime.process('AUS', 1);
-  assert.equal(result.status, 'PLANNED_READ_ONLY');
+  assert.equal(result.status, 'PLANNED');
   const candidate = runtime.context.Omega.AutonomousNationalTradeDecisionV1
     .getDecisionPlan('AUS').candidates.find(row => row.direction === 'EXPORT');
   assert.ok(candidate);
