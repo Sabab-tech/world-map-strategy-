@@ -1116,8 +1116,10 @@ function getFactoryInputSiteFlowIndex(countryId,rows){
   let index=factoryInputSiteFlowIndexCache.get(countryId);
   if(index&&index.length<=rows.length){
     const previousLength=index.length;
-    for(let position=previousLength;position<rows.length;position++)
+    for(let position=previousLength;position<rows.length;position++){
       addFactoryInputSiteFlowIndexRow(index,rows,position);
+      factoryInputIndexStats.siteFlowRowsAddedIncrementally++;
+    }
     index.length=rows.length;
     // Transactional saves may replace an array with a same-order snapshot. Positions
     // and immutable batch/site identity remain valid, so only the live source changes.
