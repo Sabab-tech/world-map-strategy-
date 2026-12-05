@@ -2638,8 +2638,16 @@
           const quantity = Number(target.getAttribute('data-market-intent-quantity'));
           const bilateral = g.OmegaBilateralTradeAgreementV1 || g.Omega && g.Omega.BilateralTradeAgreementV1;
           const market = g.OmegaGlobalMarket || g.Omega && g.Omega.GlobalMarket;
-          const currentOptions = root.__omegaMarketDashboardOptions || {};
-          const player = activeCountry(currentOptions.countryId || selectedCountry);
+          const currentState = state() || {};
+          const simulation = currentState.simulation || {};
+          // Trade responses always belong to the active game session. The ministry
+          // screen may be rendering a different country profile; never let that
+          // presentation scope impersonate the player's sovereign identity.
+          const player = normaliseCountry(
+            simulation.session && simulation.session.playerCountryId ||
+            simulation.playerCountryId || currentState.playerCountryId ||
+            activeCountry(selectedCountry)
+          );
           if (!bilateral || typeof bilateral.syncMarket !== 'function' || typeof bilateral.createProposal !== 'function') {
             marketIntentFeedback = 'Response unavailable: the authoritative bilateral trade runtime is not ready.';
           } else if (!market || typeof market.executableLocalPrice !== 'function') {
