@@ -1951,6 +1951,15 @@ assert.equal(siteResolverSource.includes('masterSites().filter('), false,
     assert.equal(third.siteFlowIndex.indexedRows,2);
     assert.equal(third.batchIndex.resourceCount,3);
     assert.equal(third.siteFlowIndex.batchCount,2);
+
+    // A later save restore may replace the state root with a same-size but different
+    // ledger. Its lifecycle hook clears derived indexes before the restored data runs.
+    const invalidation=N.invalidateFactoryInputStructuralIndexes(countryId);
+    assert.equal(invalidation.status,'INVALIDATED');
+    assert.equal(invalidation.countryId,countryId);
+    const afterRestore=N.factoryInputAvailabilityIndexDiagnostics(countryId);
+    assert.equal(afterRestore.batchIndex,null);
+    assert.equal(afterRestore.siteFlowIndex,null);
   }finally{
     context.Game.state=previousState;
   }
