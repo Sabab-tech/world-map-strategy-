@@ -1184,14 +1184,10 @@ function saveSiteFlow(c,row){
   if(cached&&cached.length===previousLength&&!cached.hasDuplicateBatchIds&&!cached.hasDuplicateFlowIds){
     const batchId=String(row?.batchId||'').trim(),flowId=String(row?.flowId||'').trim();
     const batchPosition=batchId?cached.positionByBatchId.get(batchId):undefined;
-    if(Number.isInteger(batchPosition)&&
-       String(rows[batchPosition]?.batchId||'')===batchId){i=batchPosition;usedCachedPosition=true;}
-    if(i<0&&flowId){
-      const flowPosition=cached.positionByFlowId.get(flowId);
-      if(Number.isInteger(flowPosition)&&String(rows[flowPosition]?.flowId||'')===flowId){
-        i=flowPosition;usedCachedPosition=true;
-      }
-    }
+    const flowPosition=flowId?cached.positionByFlowId.get(flowId):undefined;
+    const candidates=[batchPosition,flowPosition].filter(position=>Number.isInteger(position)&&
+      (String(rows[position]?.batchId||'')===batchId||String(rows[position]?.flowId||'')===flowId));
+    if(candidates.length){i=Math.min(...candidates);usedCachedPosition=true;}
   }
   if(i<0){
     i=rows.findIndex(x=>{
