@@ -28,15 +28,15 @@ The active-country Resource Economy turn participant captures the opening stock-
 
 ## Per-country state machine
 
-Each NPC country has a checkpoint at `trade.autonomousNationalTradeDecision`, owned by the Trade Ministry and written through Ministry Interoperability:
+Each NPC country has a checkpoint at `trade.autonomousNationalTradeDecision`, owned by the Trade Ministry and written through Ministry Interoperability.
 
-1. **PLAN** calls `Omega.ResourceNationalDemandRuntime.evaluateDemand(countryId)` for a fresh country-scoped read-only snapshot and combines it with a bounded list of known diplomatic partners. It ranks at most three import/export opportunities.
-2. **MARKET_INTELLIGENCE** checks the existing bilateral market snapshot. It performs at most one on-demand sync per country visit when the snapshot is stale or missing.
-3. **VALIDATE** delegates final stock, reserve, contract commitments, domestic requirement, FX, Treasury and market-evidence checks to `BilateralTradeAgreementV1.previewProposal()`. Only FEASIBLE evidence may authorize a proposal.
-4. **COUNTEROFFER** evaluates at most one own-outbox counteroffer per visit. It checks cleared seller price, the configured premium/discount boundary and bilateral feasibility; accepted terms use `acceptCounteroffer()`. A rejected counteroffer is recorded through the existing `OMEGA_BILATERAL_APPLY_RESPONSE` handler.
-5. **EXPERIENCE** updates partner observations only from existing completed/failed delivery counters and SETTLED-only bilateral trade balance evidence. Missing evidence remains UNKNOWN.
+1. **PLAN** evaluates one fresh country-scoped read-only demand snapshot, checks a bounded list of known diplomatic partners and ranks at most three import/export opportunities.
+2. **PUBLIC INTENT** retains those evidence-backed candidates in the existing checkpoint. The Trade & Commerce screen reads the saved candidate plan and shows each country’s highest-priority statement as either “wants to buy” or “has surplus to sell”. Reading the screen does not call demand evaluation, scan suppliers, rebuild the Global Market or mutate country state.
+3. **PLAYER RESPONSE** is available only when the NPC has addressed the selected player country. A player click refreshes bilateral market intelligence for that country pair and submits a proposal through the existing Bilateral Trade Agreement API. The API performs its existing stock, domestic-buffer, reserve, currency, relationship and feasibility checks. A sent proposal is not a contract or a completed trade.
+4. **COUNTERPARTY REVIEW AND SETTLEMENT** remain with the existing bilateral agreement and Global Trade runtimes. Only their accepted contract, delivery, stock reservation, FX/Treasury and settlement handlers can move goods or money.
+5. **EXPERIENCE** updates partner observations only from existing completed/failed delivery counters and SETTLED-only bilateral trade-balance evidence. Missing evidence remains UNKNOWN.
 
-The PLAN, market-sync and validation phases are deliberately split across visits. This keeps synchronous work bounded because the scheduler can yield between country handlers but cannot interrupt a long handler midway.
+Production NPC planning uses read-only candidate publication. The existing MARKET_INTELLIGENCE, VALIDATE and COUNTEROFFER checkpoint phases remain in the runtime for compatibility and controlled tests, but the production rules no longer advance NPCs into autonomous proposal, sync or counteroffer work. Saved checkpoints from the previous rollout are returned to PLAN while preserving their candidate list and are not replayed as proposals.
 
 ## Decision rules
 
@@ -49,21 +49,25 @@ The PLAN, market-sync and validation phases are deliberately split across visits
 
 ## Bounds
 
-The rules file caps work at four source-country demand rows and eight known relationship candidates. For export screening, each known partner receives at most one fresh read-only demand evaluation, capped at four rows and cached only within that country visit; this avoids stale shared demand caches without starting NPC production simulation. The visit also permits one full Global Market supplier-roster scan, three retained supplier rows, three ranked trade candidates, one market-intelligence sync, one new proposal and one counteroffer evaluation. Import supplier candidates are ranked by cleared buyer-currency cost before relationship and reliability tie-breakers. The engine persists its phase and resumes on the next scheduler selection. It does not create a second scheduler or alter the scheduler's own 8/4 macro and 4/2 active country caps or time budgets.
+The rules file caps work at four source-country demand rows and eight known relationship candidates. For export screening, each known partner receives at most one fresh read-only demand evaluation per country visit; this avoids stale shared demand caches without starting NPC production simulation. The visit also permits one full Global Market supplier-roster scan, three retained supplier rows and three ranked national-intent candidates.
+
+Production NPC planning does not perform market-intelligence sync, create bilateral proposals or evaluate counteroffers. The player response path refreshes only the selected bilateral pair after an explicit click, then uses the existing proposal-feasibility check. The engine persists its phase and resumes on the next scheduler selection. It does not create a second scheduler or alter the scheduler's own 8/4 macro and 4/2 active country caps or time budgets.
 
 ## Rollout and diagnostics
 
-The checked-in production rules enable Phase 2 as one atomic configuration:
-- `autonomousProposals: true`
-- `autonomousCounteroffers: true`
-- `marketIntelligenceSyncEnabled: true`
+The checked-in production rules use the read-only national-intent rollout:
+- `autonomousProposals: false`
+- `autonomousCounteroffers: false`
+- `marketIntelligenceSyncEnabled: false`
 
-The runtime rejects partial configurations. All three flags must be enabled together or disabled together. Explicit read-only mode remains available for controlled tests and staged diagnosis, but it is not the production default.
+All three flags are disabled together. NPC countries still calculate evidence-backed needs/surpluses and persist bounded candidate statements, but they do not initiate pairwise market synchronization, send proposals or negotiate counteroffers automatically. This reduces recurring work and leaves the commercial decision with the player.
 
-The production rollout is constrained by the existing scheduler and bilateral authority: one supplier scan, one market-intelligence sync, one new proposal and one counteroffer evaluation per country visit. A ranked candidate is not itself a trade; the existing `previewProposal()` must return FEASIBLE before a proposal is sent. Counteroffers require a current market snapshot, cleared seller price, the configured price boundary and a FEASIBLE bilateral preview. No direct inventory reservation, FX movement, Treasury debit, shipment or settlement is performed by the decision engine.
+The Trade & Commerce screen reads those saved statements. A statement is not a posted order, binding offer, reservation or completed transaction. When the player responds, only the selected country pair is synchronized and the existing `previewProposal()` must return FEASIBLE before the bilateral proposal is persisted. The recipient must still review it; accepted contracts and the existing delivery/settlement pipeline remain authoritative. No direct inventory reservation, FX movement, Treasury debit, shipment or settlement is performed by publishing an intent or sending a proposal.
 
+The runtime rejects partially enabled configurations. The previous all-enabled Phase 2 configuration remains supported for explicit controlled tests, but it is not the production default. Legacy pending MARKET_INTELLIGENCE/VALIDATE checkpoints are migrated back to PLAN without deleting their candidate list or sending an overdue proposal.
+ 
 The scheduler handler never awaits the rules-file network fetch. Rules are preloaded during initialization; until ready, a scheduler visit returns immediately with `DEFERRED`. If rules cannot be loaded offline, the engine remains disabled instead of blocking the turn.
 
 The public diagnostics API is `Omega.AutonomousNationalTradeDecisionV1.diagnostics()`; `getDecisionPlan(countryId)` exposes the current ranked candidate list and current phase for tests/debugging.
 
-The engine does not create import requests or settle payments directly. A proposal is not a contract; the existing bilateral recipient review, two-sided contract replication, Global Trade request processing, stock reservation, FX, Treasury and settlement pipeline remain authoritative.
+The engine does not create import requests or settle payments directly. A published intent is not an order, and a proposal is not a contract; the existing bilateral recipient review, two-sided contract replication, Global Trade request processing, stock reservation, FX, Treasury and settlement pipeline remain authoritative.
