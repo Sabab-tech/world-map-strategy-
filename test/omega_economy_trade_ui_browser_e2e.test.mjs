@@ -310,7 +310,8 @@ test('real Chromium keeps the five premium Trade & Commerce destinations availab
             firstProposal.payload.direction === 'IMPORT' &&
             firstProposal.payload.quantityPerDelivery === 37 &&
             firstPrice && firstPrice.sellerCountry === seededIntent.npcIds[0] &&
-            firstProposal.payload.unitPrice === 12);
+            firstProposal.payload.unitPrice === 12,
+            JSON.stringify({player:seededIntent.playerCountryId,npc:seededIntent.npcIds[0],calls:firstResponseCalls}));
 
           await intentions.locator('[data-market-intent-response][data-market-intent-country="' + seededIntent.npcIds[1] + '"]').click();
           await page.waitForFunction(() => /E2E-NATIONAL-INTENT-PROPOSAL-2/.test(
@@ -324,7 +325,8 @@ test('real Chromium keeps the five premium Trade & Commerce destinations availab
             secondProposal.payload.direction === 'EXPORT' &&
             secondProposal.payload.quantityPerDelivery === 24 &&
             secondPrice && secondPrice.sellerCountry === seededIntent.playerCountryId &&
-            secondProposal.payload.unitPrice === 10);
+            secondProposal.payload.unitPrice === 10,
+            JSON.stringify({player:seededIntent.playerCountryId,npc:seededIntent.npcIds[1],calls:allResponseCalls}));
 
           await page.evaluate(() => {
             const original = window.__omegaOriginalBilateralIntentApi;
