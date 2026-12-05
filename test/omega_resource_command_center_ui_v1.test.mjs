@@ -175,6 +175,24 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.match(ui, /deduplicated actions/);
   assert.match(ui, /activityLimit \|\| 249/);
   assert.match(ui, /world-activity-refresh/);
+
+  const intentionsPanel = ui.slice(ui.indexOf('function panelMarketIntentions(country, feedback)'),
+    ui.indexOf('function panelMarketTransactions(country)'));
+  assert.match(intentionsPanel, /autonomousNationalTradeDecision/);
+  assert.match(intentionsPanel, /WANTS TO BUY/);
+  assert.match(intentionsPanel, /HAS SURPLUS TO SELL/);
+  assert.match(intentionsPanel, /data-market-intent-response/);
+  assert.match(intentionsPanel, /plan\.createdTurn/);
+  assert.doesNotMatch(intentionsPanel, /evaluateDemand|market\.rebuild|suppliers\(/,
+    'opening the intent feed must read saved plans only and avoid expensive market/demand scans');
+  const offerMarkup = ui.slice(ui.indexOf('function offerRows(rows, unit)'),
+    ui.indexOf('function orderRows(rows, side, unit)'));
+  assert.doesNotMatch(offerMarkup, /disabled|aria-disabled/);
+  assert.match(offerMarkup, /Respond to national needs in Country Intentions/);
+  assert.match(ui, /data-market-view="intentions"/);
+  assert.match(ui, /selectedMarketView = options\.initialView === 'transactions' \? 'transactions'/);
+  assert.match(ui, /createProposal\(player, \{/);
+  assert.match(ui, /bilateral\.syncMarket\(player, npcCountry\)/);
 });
 
 test('global commodity market uses the user artwork in the offline shell cache', () => {

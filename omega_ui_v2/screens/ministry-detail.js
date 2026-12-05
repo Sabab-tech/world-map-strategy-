@@ -811,7 +811,7 @@
         var marketUI = g.OmegaResourceCommandCenterUI || (g.Omega && g.Omega.ResourceCommandCenterUI);
         if (marketHost && marketUI && typeof marketUI.renderMarketDashboard === 'function') {
           var mountResult = marketUI.renderMarketDashboard(marketHost, country, {
-            initialView:marketTab === 'transactions' ? 'transactions' : 'commodities',
+            initialView:marketTab === 'transactions' ? 'transactions' : 'intentions',
             onClose:function () {
               var current = root.__omegaV2MinistryDetailOptions || options;
               scheduleRender(root, Object.assign({}, current, { section:'dashboard' }), 'Returning to Trade & Commerce');

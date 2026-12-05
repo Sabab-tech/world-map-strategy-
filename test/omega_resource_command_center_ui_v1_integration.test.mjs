@@ -341,9 +341,11 @@ test('integrated Production Line panel unifies existing resource, factory, priva
 });
 
 
-test('Commodity Market and Transactions always open their own requested view', () => {
-  assert.match(ui, /selectedMarketView = options\.initialView === 'transactions' \? 'transactions' : 'commodities';/);
-  assert.match(tradeMinistryUi, /initialView:marketTab === 'transactions' \? 'transactions' : 'commodities'/);
+test('Trade & Commerce opens Country Intentions by default and preserves explicit commodities/transactions routes', () => {
+  assert.match(ui, /selectedMarketView = options\.initialView === 'transactions' \? 'transactions' :/);
+  assert.match(ui, /options\.initialView === 'commodities' \? 'commodities' : 'intentions'/);
+  assert.match(ui, /data-market-view="intentions"/);
+  assert.match(tradeMinistryUi, /initialView:marketTab === 'transactions' \? 'transactions' : 'intentions'/);
   assert.equal(tradeMinistryUi.includes('transactionViewButton.click()'), false,
     'the requested initial market view must be selected before the first render, not by a synthetic click');
 });
