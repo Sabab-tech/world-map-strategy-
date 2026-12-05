@@ -5247,8 +5247,9 @@ function factoryInputWarehouseAvailability(countryId,resourceId,recipe,asset=nul
     if(availabilityIndex?.availabilityCache)availabilityIndex.availabilityCache.set(cacheKey,0);
     return 0;
   }
-  const indexedPositions=availabilityIndex?.batchesByResource?.get(rid);
-  const batches=indexedPositions&&Array.isArray(indexedPositions)?{
+  const hasBatchIndex=availabilityIndex?.batchesByResource instanceof Map&&Array.isArray(availabilityIndex.batchRows);
+  const indexedPositions=hasBatchIndex?(availabilityIndex.batchesByResource.get(rid)||[]):null;
+  const batches=hasBatchIndex?{
     [Symbol.iterator]:function*(){
       const sourceRows=availabilityIndex.batchRows;
       for(const position of indexedPositions){const batch=sourceRows[position];if(batch)yield batch;}
