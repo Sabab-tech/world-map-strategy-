@@ -1058,7 +1058,7 @@ function normalizedEventPayload(evt){
   return{...p,countryId:p?.countryId||d.countryId||null};
 }
 function siteFlowRows(c){const n=netState(c);n.siteFlowLedger=Array.isArray(n.siteFlowLedger)?n.siteFlowLedger:[];return n.siteFlowLedger;}
-const MAX_FACTORY_INPUT_COUNTRY_INDEX_CACHES=256;
+const MAX_FACTORY_INPUT_COUNTRY_INDEX_CACHES=32;
 const factoryInputBatchIndexCache=new Map();
 const factoryInputSiteFlowIndexCache=new Map();
 const factoryInputIndexStats={
@@ -1179,24 +1179,34 @@ function patchFactoryInputSiteFlowIndexOnSave(countryId,rows,previousLength,posi
 function saveSiteFlow(c,row){
   const cid=canonicalCountry(c),n=netState(cid),rows=siteFlowRows(cid),previousLength=rows.length;
   const cached=factoryInputSiteFlowIndexCache.get(cid);
-  let i=-1;
+  let i=-1,usedCachedPosition=false;
   // Reuse the persistent position map when the ledger retains its append-only order.
   if(cached&&cached.length===previousLength&&!cached.hasDuplicateBatchIds&&!cached.hasDuplicateFlowIds){
     const batchId=String(row?.batchId||'').trim(),flowId=String(row?.flowId||'').trim();
     const batchPosition=batchId?cached.positionByBatchId.get(batchId):undefined;
     if(Number.isInteger(batchPosition)&&
-       String(rows[batchPosition]?.batchId||'')===batchId)i=batchPosition;
+       String(rows[batchPosition]?.batchId||'')===batchId){i=batchPosition;usedCachedPosition=true;}
     if(i<0&&flowId){
       const flowPosition=cached.positionByFlowId.get(flowId);
-      if(Number.isInteger(flowPosition)&&String(rows[flowPosition]?.flowId||'')===flowId)i=flowPosition;
+      if(Number.isInteger(flowPosition)&&String(rows[flowPosition]?.flowId||'')===flowId){
+        i=flowPosition;usedCachedPosition=true;
+      }
     }
   }
-  if(i<0)i=rows.findIndex(x=>{
-    const sameBatch=Boolean(row.batchId)&&String(x.batchId||'')===String(row.batchId);
-    const sameFlowId=Boolean(row.flowId)&&String(x.flowId||'')===String(row.flowId);
-    return sameBatch||sameFlowId;
-  });
+  if(i<0){
+    i=rows.findIndex(x=>{
+      const sameBatch=Boolean(row.batchId)&&String(x.batchId||'')===String(row.batchId);
+      const sameFlowId=Boolean(row.flowId)&&String(x.flowId||'')===String(row.flowId);
+      return sameBatch||sameFlowId;
+    });
+    // An existing row that cannot be resolved by its cached position means the
+    // source ledger has been reordered or identity-replaced outside saveSiteFlow.
+    // Drop the index rather than risk serving a stale batch-to-site mapping.
+    if(i>=0&&cached)factoryInputSiteFlowIndexCache.delete(cid);
+  }
   if(i>=0)rows[i]=row;else{i=rows.length;rows.push(row);}
+  if(!usedCachedPosition&&cached&&i<previousLength)
+    factoryInputSiteFlowIndexCache.delete(cid);
   patchFactoryInputSiteFlowIndexOnSave(cid,rows,previousLength,i,row);
   if(rows.length>8192){
     n.siteFlowLedger=rows.slice(-8192);
@@ -1204,15 +1214,28 @@ function saveSiteFlow(c,row){
   }else n.siteFlowLedger=rows;
   return row;
 }
+function findSiteFlowIndexPosition(c,rows,identityKey,identityValue){
+  const cid=canonicalCountry(c),wanted=String(identityValue||'').trim();
+  if(!wanted)return-1;
+  const index=factoryInputSiteFlowIndexCache.get(cid);
+  if(index&&index.length===rows.length&&!index.hasDuplicateBatchIds&&!index.hasDuplicateFlowIds){
+    const positions=identityKey==='batchId'?index.positionByBatchId:index.positionByFlowId;
+    const position=positions.get(wanted);
+    if(Number.isInteger(position)&&String(rows[position]?.[identityKey]||'')===wanted)return position;
+  }
+  const position=rows.findIndex(row=>String(row?.[identityKey]||'')===wanted);
+  if(position>=0&&index)factoryInputSiteFlowIndexCache.delete(cid);
+  return position;
+}
 function updateSiteFlow(c,batchId,mutate){
-  const rows=siteFlowRows(c),row=rows.find(x=>String(x.batchId||'')===String(batchId||''));
-  if(!row)return null;
-  mutate(row);row.lastUpdatedTurn=turn();saveSiteFlow(c,row);return row;
+  const rows=siteFlowRows(c),position=findSiteFlowIndexPosition(c,rows,'batchId',batchId);
+  if(position<0)return null;
+  const row=rows[position];mutate(row);row.lastUpdatedTurn=turn();saveSiteFlow(c,row);return row;
 }
 function flowForShipment(c,shipmentId,mutate){
-  const row=siteFlowRows(c).find(x=>String(x.shipmentId||'')===String(shipmentId||''));
-  if(!row)return null;
-  mutate(row);row.lastUpdatedTurn=turn();saveSiteFlow(c,row);return row;
+  const rows=siteFlowRows(c),position=findSiteFlowIndexPosition(c,rows,'shipmentId',shipmentId);
+  if(position<0)return null;
+  const row=rows[position];mutate(row);row.lastUpdatedTurn=turn();saveSiteFlow(c,row);return row;
 }
 function resolveSiteForExtraction(cid,p,batch){
   const rs=resourceState(cid),occ=String(p.occurrenceKey||batch?.occurrenceKey||''),rid=tok(p.resourceId||batch?.resourceId||'');
