@@ -522,7 +522,60 @@
       return result ? finite(result.buyerValue) : null;
     } catch (_) { return null; }
   }
+  function buildPublicIntentCandidates(countryId) {
+    var demand = demandRows(countryId), policy = activeRules.policy;
+    var candidates = [];
+    demand.forEach(function (row) {
+      var resourceId = String(row.resourceId || '').trim();
+      var daily = nonNegative(row.demandPerDay);
+      var spendable = nonNegative(row.spendableStockAfter);
+      var inbound = nonNegative(row.pendingImportQuantity);
+      var unresolved = nonNegative(row.unresolvedImportRequestCount);
+      if (!resourceId || daily === null || daily <= 0 || spendable === null ||
+          inbound === null || unresolved === null || unresolved > 0) return;
+
+      var targetDays = Math.max(1, finite(row.stockCoverageTargetDays) || policy.targetCoverageDays);
+      var importGap = Math.max(0, daily * targetDays - spendable - inbound);
+      var exportable = Math.max(0, spendable - daily * policy.exportReserveDays);
+      var direction = null, quantity = 0, urgency = 0;
+      if (importGap > 1e-8) {
+        direction = 'IMPORT';
+        quantity = Math.min(importGap, daily * policy.maxPurchaseDays);
+        urgency = importGap / Math.max(1, daily * targetDays);
+      } else if (exportable > 1e-8) {
+        direction = 'EXPORT';
+        quantity = Math.min(exportable, daily * policy.maxExportDeliveryDays);
+        urgency = exportable / Math.max(1, daily * policy.targetCoverageDays);
+      }
+      if (!direction || quantity <= 1e-8) return;
+      candidates.push({
+        direction: direction,
+        targetCountryId: null,
+        resourceId: resourceId,
+        quantityPerDelivery: Number(quantity.toFixed(8)),
+        unitPrice: null,
+        priceModel: 'MARKET_LINKED',
+        unit: row.unit || null,
+        source: 'NATIONAL_DEMAND_RUNTIME',
+        priorityScore: clamp(urgency, 0, 1) * (finite(row.priority) || 1),
+        evidence: {
+          demand: 'KNOWN',
+          spendableStock: 'KNOWN',
+          pendingInbound: 'KNOWN',
+          unresolvedRequests: 'NONE',
+          publication: 'READ_ONLY_NATIONAL_INTENT'
+        }
+      });
+    });
+    candidates.sort(function (a, b) {
+      return b.priorityScore - a.priorityScore ||
+        a.direction.localeCompare(b.direction) ||
+        token(a.resourceId).localeCompare(token(b.resourceId));
+    });
+    return candidates.slice(0, activeRules.limits.maxCandidates);
+  }
   function buildCandidates(countryId, checkpoint) {
+    if (activeRules.autonomousProposals !== true) return buildPublicIntentCandidates(countryId);
     var demand = demandRows(countryId), marketApi = market(), tradeApi = globalTrade();
     if (!marketApi || typeof marketApi.executableLocalPrice !== 'function' ||
         typeof marketApi.suppliers !== 'function' || !tradeApi || typeof tradeApi.settlementValues !== 'function') return [];
