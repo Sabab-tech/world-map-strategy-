@@ -1218,13 +1218,14 @@ function findSiteFlowIndexPosition(c,rows,identityKey,identityValue){
   const cid=canonicalCountry(c),wanted=String(identityValue||'').trim();
   if(!wanted)return-1;
   const index=factoryInputSiteFlowIndexCache.get(cid);
-  if(index&&index.length===rows.length&&!index.hasDuplicateBatchIds&&!index.hasDuplicateFlowIds){
-    const positions=identityKey==='batchId'?index.positionByBatchId:index.positionByFlowId;
+  const positions=index&&identityKey==='batchId'?index.positionByBatchId:
+    (index&&identityKey==='flowId'?index.positionByFlowId:null);
+  if(positions&&index.length===rows.length&&!index.hasDuplicateBatchIds&&!index.hasDuplicateFlowIds){
     const position=positions.get(wanted);
     if(Number.isInteger(position)&&String(rows[position]?.[identityKey]||'')===wanted)return position;
   }
   const position=rows.findIndex(row=>String(row?.[identityKey]||'')===wanted);
-  if(position>=0&&index)factoryInputSiteFlowIndexCache.delete(cid);
+  if(position>=0&&positions)factoryInputSiteFlowIndexCache.delete(cid);
   return position;
 }
 function updateSiteFlow(c,batchId,mutate){
