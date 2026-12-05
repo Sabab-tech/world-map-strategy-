@@ -1879,3 +1879,79 @@ assert.ok(siteResolverStart >= 0 && siteResolverEnd > siteResolverStart,
 const siteResolverSource = industrialNetworkSource.slice(siteResolverStart, siteResolverEnd);
 assert.equal(siteResolverSource.includes('masterSites().filter('), false,
   'resolving one mine must use the cached siteId index, not rescan all countries for an unused country array');
+
+// Daily factory requisition planning must reuse structural batch/site-flow indexes
+// across cloned daily snapshots, while adding only newly appended ledger rows.
+{
+  const previousState=context.Game.state;
+  try{
+    const countryId='TST';
+    const resource={
+      inventory:{coal:40,iron_ore:60},
+      warehouse:{warehouseId:'WH-TST-RAW',availableByResource:{coal:40,iron_ore:60},reservedByResource:{}},
+      batches:[
+        {batchId:'INDEX-TST-COAL-1',resourceId:'coal',materialIdentity:'coal',quantity:40,remainingQuantity:40,createdTurn:1,stage:'RAW',status:'AVAILABLE'},
+        {batchId:'INDEX-TST-IRON-1',resourceId:'iron_ore',materialIdentity:'iron_ore',quantity:60,remainingQuantity:60,createdTurn:2,stage:'RAW',status:'AVAILABLE'}
+      ],
+      inventoryLots:{},
+      industrialNetwork:{
+        shipments:[],projects:[],deliveries:[],siteFlowLedger:[{
+          flowId:'INDEX-TST-FLOW-1',batchId:'INDEX-TST-COAL-1',siteId:'SITE-TST-COAL',resourceId:'coal',status:'DELIVERED'
+        }],
+        factoryInputRequests:[],factoryProductionCycles:{},factoryProductionCycleHistory:[],
+        factoryRuntime:{},reservations:{},events:[],technologyContracts:[],
+        infrastructure:{nodes:{},edges:{},corridors:{}}
+      }
+    };
+    const isolatedState={
+      simulation:{turn:1,playerCountryId:countryId},
+      resource:{[countryId]:resource},
+      economy:{[countryId]:{productionAssets:[],unemploymentCount:0,laborForce:100}},
+      transport:{[countryId]:{infrastructure:{utilitySupply:{
+        electricityMWhPerDay:100000,waterM3PerDay:100000,status:'AVAILABLE'
+      }}}}
+    };
+    context.Game.state=isolatedState;
+    const runPlanningPass=async turnValue=>{
+      isolatedState.simulation.turn=turnValue;
+      await N.processPendingFactoryInputs(countryId);
+      return N.factoryInputAvailabilityIndexDiagnostics(countryId);
+    };
+    const first=await runPlanningPass(1);
+    assert.equal(first.batchIndex.buildCount,1,'the first daily pass builds one structural batch index');
+    assert.equal(first.batchIndex.indexedRows,2);
+    assert.equal(first.siteFlowIndex.buildCount,1,'the first daily pass builds one site-flow identity index');
+    assert.equal(first.siteFlowIndex.indexedRows,1);
+
+    // The save/runtime layer may clone these arrays every day. Their immutable
+    // identities and row order are unchanged, so the structural index is reusable.
+    resource.batches=resource.batches.map(row=>({...row,remainingQuantity:Math.max(0,row.remainingQuantity-1)}));
+    resource.industrialNetwork.siteFlowLedger=resource.industrialNetwork.siteFlowLedger.map(row=>({...row,status:'UPDATED'}));
+    const second=await runPlanningPass(2);
+    assert.equal(second.batchIndex.buildCount,1,'a cloned day snapshot must not trigger a full batch rescan');
+    assert.equal(second.batchIndex.reuseCount,1);
+    assert.equal(second.siteFlowIndex.buildCount,1,'a cloned flow snapshot must not trigger a full flow rescan');
+    assert.equal(second.siteFlowIndex.reuseCount,1);
+
+    // New records are indexed incrementally; existing resources are not recounted.
+    resource.batches.push({
+      batchId:'INDEX-TST-COPPER-1',resourceId:'copper',materialIdentity:'copper',
+      quantity:25,remainingQuantity:25,createdTurn:3,stage:'RAW',status:'AVAILABLE'
+    });
+    resource.industrialNetwork.siteFlowLedger.push({
+      flowId:'INDEX-TST-FLOW-2',batchId:'INDEX-TST-COPPER-1',siteId:'SITE-TST-COPPER',
+      resourceId:'copper',status:'DELIVERED'
+    });
+    const third=await runPlanningPass(3);
+    assert.equal(third.batchIndex.buildCount,1);
+    assert.equal(third.batchIndex.indexedRows,3);
+    assert.equal(third.batchIndex.incrementalRowsAdded,1,
+      'only the newly appended batch should be added to the resource index');
+    assert.equal(third.siteFlowIndex.buildCount,1);
+    assert.equal(third.siteFlowIndex.indexedRows,2);
+    assert.equal(third.batchIndex.resourceCount,3);
+    assert.equal(third.siteFlowIndex.batchCount,2);
+  }finally{
+    context.Game.state=previousState;
+  }
+}
