@@ -278,13 +278,17 @@ test('global commercial baseline expands NPC trade partners and only ranks live 
   });
 
   const result = await runtime.process('AUS', 1);
-  assert.equal(result.status, 'PLANNED');
-  assert.equal(result.topCandidate.direction, 'IMPORT');
-  assert.equal(result.topCandidate.targetCountryId, 'MEX',
-    'commodity-specific supplier share breaks equal-price ties');
-  assert.equal(runtime.metrics.supplierCalls, 1, 'the existing live supplier authority is still queried');
+  assert.equal(result.status, 'PLANNED_READ_ONLY');
+  assert.equal(result.phase, 'PLAN');
+  const ranked = runtime.context.Omega.AutonomousNationalTradeDecisionV1.getDecisionPlan('AUS');
+  assert.equal(ranked.phase, 'PLAN');
+  assert.equal(ranked.candidates[0].direction, 'IMPORT');
+  assert.equal(ranked.candidates[0].targetCountryId, 'MEX',
+    'commodity-specific supplier share breaks equal-price ties in the saved national-intent plan');
+  assert.equal(runtime.metrics.supplierCalls, 1, 'the existing live supplier authority is still queried once');
   assert.equal(runtime.metrics.marketPriceCalls > 0, true, 'a cleared live market price is still required');
-  assert.equal(runtime.metrics.proposalCalls, 0, 'baseline preferences never create a proposal by themselves');
+  assert.equal(runtime.metrics.syncCalls, 0, 'NPC plans do not synchronize bilateral markets automatically');
+  assert.equal(runtime.metrics.proposalCalls, 0, 'NPC plans never create proposals automatically');
   assert.deepEqual(runtime.state.resource.AUS.inventory, { iron_ore: 5 },
     'baseline profiles do not create or credit inventory');
   assert.equal(runtime.state.trade.AUS.importRequests.length, 0);
