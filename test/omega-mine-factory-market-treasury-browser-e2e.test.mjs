@@ -1319,6 +1319,16 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
             durationMs: Number(row.durationMs) || 0
           }));
         const heapAfterBytes = Number(g.performance?.memory?.usedJSHeapSize) || null;
+        const resourceProfile = g.__OMEGA_RESOURCE_ECONOMY_LAST_TURN_PROFILE || null;
+        const resourceProfileMatchesTurn = Number(resourceProfile?.turn) === turn &&
+          String(resourceProfile?.countryId || '').toUpperCase() === String(seller || '').toUpperCase();
+        const resourceEconomyPhases = resourceProfileMatchesTurn && Array.isArray(resourceProfile.phases)
+          ? resourceProfile.phases.map(row => ({
+              label: String(row.label || ''),
+              status: String(row.status || ''),
+              durationMs: Number(row.durationMs) || 0
+            }))
+          : [];
         const turnTiming = {
           offset,
           turn,
@@ -1333,6 +1343,8 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           heapBeforeBytes,
           heapAfterBytes,
           heapDeltaBytes: heapBeforeBytes === null || heapAfterBytes === null ? null : heapAfterBytes - heapBeforeBytes,
+          resourceEconomyTotalMs: resourceProfileMatchesTurn ? Number(resourceProfile.totalMs) || 0 : null,
+          resourceEconomyPhases,
           participants: participantRows
         };
         turnTimings.push(turnTiming);
