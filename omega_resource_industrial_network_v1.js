@@ -1058,15 +1058,150 @@ function normalizedEventPayload(evt){
   return{...p,countryId:p?.countryId||d.countryId||null};
 }
 function siteFlowRows(c){const n=netState(c);n.siteFlowLedger=Array.isArray(n.siteFlowLedger)?n.siteFlowLedger:[];return n.siteFlowLedger;}
+const MAX_FACTORY_INPUT_COUNTRY_INDEX_CACHES=256;
+const factoryInputBatchIndexCache=new Map();
+const factoryInputSiteFlowIndexCache=new Map();
+const factoryInputIndexStats={
+  batchIndexBuildCount:0,batchIndexReuseCount:0,batchRowsIndexed:0,batchRowsAddedIncrementally:0,
+  siteFlowIndexBuildCount:0,siteFlowIndexReuseCount:0,siteFlowRowsIndexed:0,siteFlowRowsAddedIncrementally:0,
+  siteFlowIndexIncrementalUpdates:0
+};
+const NON_TRANSFERABLE_FACTORY_BATCH_STATUSES=new Set([
+  'CONSUMED','SOLD','TRANSFERRED_OUT','EXHAUSTED','IN_TRANSIT','RESERVED','DECOMMISSIONED'
+]);
+function keepFactoryInputCountryIndexMostRecent(cache,countryId,index){
+  if(cache.has(countryId))cache.delete(countryId);
+  cache.set(countryId,index);
+  while(cache.size>MAX_FACTORY_INPUT_COUNTRY_INDEX_CACHES)
+    cache.delete(cache.keys().next().value);
+  return index;
+}
+function insertFactoryInputBatchPosition(index,batches,position){
+  const batch=batches[position],resourceId=tok(batch?.resourceId||batch?.materialIdentity);
+  if(!resourceId)return false;
+  let positions=index.byResourcePositions.get(resourceId);
+  if(!positions){positions=[];index.byResourcePositions.set(resourceId,positions);}
+  const createdTurn=num(batch?.createdTurn)||0;
+  let low=0,high=positions.length;
+  // Keep the same stable oldest-first allocation order without sorting the complete
+  // resource history when a transaction appends only one or a few new batches.
+  while(low<high){
+    const middle=(low+high)>>>1;
+    const existingTurn=num(batches[positions[middle]]?.createdTurn)||0;
+    if(existingTurn<=createdTurn)low=middle+1;else high=middle;
+  }
+  positions.splice(low,0,position);
+  return true;
+}
+function addFactoryInputSiteFlowIndexRow(index,rows,position){
+  const row=rows[position]||{},batchId=String(row?.batchId||'').trim(),
+    siteId=String(row?.siteId||'').trim(),flowId=String(row?.flowId||'').trim();
+  index.batchIdsByPosition[position]=batchId||null;
+  index.siteIdsByPosition[position]=siteId||null;
+  index.flowIdsByPosition[position]=flowId||null;
+  if(batchId){
+    if(index.positionByBatchId.has(batchId)&&index.positionByBatchId.get(batchId)!==position)
+      index.hasDuplicateBatchIds=true;
+    else index.positionByBatchId.set(batchId,position);
+    if(siteId)index.flowSiteByBatchId.set(batchId,siteId);
+  }
+  if(flowId){
+    if(index.positionByFlowId.has(flowId)&&index.positionByFlowId.get(flowId)!==position)
+      index.hasDuplicateFlowIds=true;
+    else index.positionByFlowId.set(flowId,position);
+  }
+  factoryInputIndexStats.siteFlowRowsIndexed++;
+}
+function getFactoryInputSiteFlowIndex(countryId,rows){
+  let index=factoryInputSiteFlowIndexCache.get(countryId);
+  if(index&&index.length<=rows.length){
+    const previousLength=index.length;
+    for(let position=previousLength;position<rows.length;position++)
+      addFactoryInputSiteFlowIndexRow(index,rows,position);
+    index.length=rows.length;
+    // Transactional saves may replace an array with a same-order snapshot. Positions
+    // and immutable batch/site identity remain valid, so only the live source changes.
+    index.source=rows;
+    index.reuseCount++;
+    factoryInputIndexStats.siteFlowIndexReuseCount++;
+    return keepFactoryInputCountryIndexMostRecent(factoryInputSiteFlowIndexCache,countryId,index);
+  }
+  const previousBuildCount=index?.buildCount||0;
+  index={
+    source:rows,length:0,flowSiteByBatchId:new Map(),positionByBatchId:new Map(),positionByFlowId:new Map(),
+    batchIdsByPosition:[],siteIdsByPosition:[],flowIdsByPosition:[],
+    hasDuplicateBatchIds:false,hasDuplicateFlowIds:false,buildCount:previousBuildCount+1,reuseCount:0
+  };
+  for(let position=0;position<rows.length;position++)addFactoryInputSiteFlowIndexRow(index,rows,position);
+  index.length=rows.length;
+  factoryInputIndexStats.siteFlowIndexBuildCount++;
+  return keepFactoryInputCountryIndexMostRecent(factoryInputSiteFlowIndexCache,countryId,index);
+}
+function patchFactoryInputSiteFlowIndexOnSave(countryId,rows,previousLength,position,row){
+  const index=factoryInputSiteFlowIndexCache.get(countryId);
+  if(!index)return;
+  if(index.length!==previousLength||index.hasDuplicateBatchIds||index.hasDuplicateFlowIds){
+    factoryInputSiteFlowIndexCache.delete(countryId);
+    return;
+  }
+  const previousBatchId=index.batchIdsByPosition[position]||'';
+  const previousSiteId=index.siteIdsByPosition[position]||'';
+  const previousFlowId=index.flowIdsByPosition[position]||'';
+  if(previousBatchId&&index.positionByBatchId.get(previousBatchId)===position)
+    index.positionByBatchId.delete(previousBatchId);
+  if(previousFlowId&&index.positionByFlowId.get(previousFlowId)===position)
+    index.positionByFlowId.delete(previousFlowId);
+  if(previousBatchId&&index.flowSiteByBatchId.get(previousBatchId)===previousSiteId)
+    index.flowSiteByBatchId.delete(previousBatchId);
+  const nextBatchId=String(row?.batchId||'').trim(),nextSiteId=String(row?.siteId||'').trim(),
+    nextFlowId=String(row?.flowId||'').trim();
+  index.batchIdsByPosition[position]=nextBatchId||null;
+  index.siteIdsByPosition[position]=nextSiteId||null;
+  index.flowIdsByPosition[position]=nextFlowId||null;
+  if(nextBatchId){
+    if(index.positionByBatchId.has(nextBatchId)&&index.positionByBatchId.get(nextBatchId)!==position){
+      factoryInputSiteFlowIndexCache.delete(countryId);return;
+    }
+    index.positionByBatchId.set(nextBatchId,position);
+    if(nextSiteId)index.flowSiteByBatchId.set(nextBatchId,nextSiteId);
+  }
+  if(nextFlowId){
+    if(index.positionByFlowId.has(nextFlowId)&&index.positionByFlowId.get(nextFlowId)!==position){
+      factoryInputSiteFlowIndexCache.delete(countryId);return;
+    }
+    index.positionByFlowId.set(nextFlowId,position);
+  }
+  if(position===previousLength)index.length++;
+  index.source=rows;
+  index.incrementalUpdates=(index.incrementalUpdates||0)+1;
+  factoryInputIndexStats.siteFlowIndexIncrementalUpdates++;
+}
 function saveSiteFlow(c,row){
-  const n=netState(c),rows=siteFlowRows(c);
-  const i=rows.findIndex(x=>{
+  const cid=canonicalCountry(c),n=netState(cid),rows=siteFlowRows(cid),previousLength=rows.length;
+  const cached=factoryInputSiteFlowIndexCache.get(cid);
+  let i=-1;
+  // Reuse the persistent position map when the ledger retains its append-only order.
+  if(cached&&cached.length===previousLength&&!cached.hasDuplicateBatchIds&&!cached.hasDuplicateFlowIds){
+    const batchId=String(row?.batchId||'').trim(),flowId=String(row?.flowId||'').trim();
+    const batchPosition=batchId?cached.positionByBatchId.get(batchId):undefined;
+    if(Number.isInteger(batchPosition)&&
+       String(rows[batchPosition]?.batchId||'')===batchId)i=batchPosition;
+    if(i<0&&flowId){
+      const flowPosition=cached.positionByFlowId.get(flowId);
+      if(Number.isInteger(flowPosition)&&String(rows[flowPosition]?.flowId||'')===flowId)i=flowPosition;
+    }
+  }
+  if(i<0)i=rows.findIndex(x=>{
     const sameBatch=Boolean(row.batchId)&&String(x.batchId||'')===String(row.batchId);
     const sameFlowId=Boolean(row.flowId)&&String(x.flowId||'')===String(row.flowId);
     return sameBatch||sameFlowId;
   });
-  if(i>=0)rows[i]=row;else rows.push(row);
-  n.siteFlowLedger=rows.slice(-8192);
+  if(i>=0)rows[i]=row;else{i=rows.length;rows.push(row);}
+  patchFactoryInputSiteFlowIndexOnSave(cid,rows,previousLength,i,row);
+  if(rows.length>8192){
+    n.siteFlowLedger=rows.slice(-8192);
+    factoryInputSiteFlowIndexCache.delete(cid);
+  }else n.siteFlowLedger=rows;
   return row;
 }
 function updateSiteFlow(c,batchId,mutate){
@@ -4539,7 +4674,7 @@ function commitFactoryCycleImmediately(input={}){
     finishedWarehouse.receipts.push({receiptId:'WH-REC-'+batchId,warehouseId:row.warehouseId,countryId:cid,batchId,resourceId:outputId,
       quantity:outQty,unit,simulationTurn:turn(),productionPeriodId:productionPeriodId(),status:'RECEIVED'});
   }
-  while(finishedWarehouse.receipts.length>2048)finishedWarehouse.receipts.shift();while(batches.length>8192)batches.shift();
+  while(finishedWarehouse.receipts.length>2048)finishedWarehouse.receipts.shift();if(batches.length>8192)invalidateFactoryInputBatchIndex(cid);while(batches.length>8192)batches.shift();
   const record={transactionId,countryId:cid,factoryId:fid,companyId:ownershipParties.operatorCompanyId,
     productionPeriodId:productionPeriodId(),
     operatorCompanyId:ownershipParties.operatorCompanyId,ownerCompanyId:ownershipParties.ownerCompanyId,
@@ -4771,7 +4906,7 @@ function commitMultiInputFactoryCycleImmediately(input={}){
       productionPeriodId:productionPeriodId(),status:'RECEIVED'});
   }
   while(finished.receipts.length>2048)finished.receipts.shift();
-  while(batches.length>8192)batches.shift();
+  if(batches.length>8192)invalidateFactoryInputBatchIndex(cid);while(batches.length>8192)batches.shift();
   const inputQuantities=Object.fromEntries(needs.map(x=>[x.resourceId,x.required]));
   const totalInput=needs.reduce((sum,x)=>sum+x.required,0);
   const record={transactionId,countryId:cid,factoryId:fid,factoryType:asset.factoryType||recipe.factoryType||null,
@@ -4969,26 +5104,67 @@ function batchBelongsToBoundFactorySite(rs,batch,sourceSiteId,flowSiteByBatchId,
   if(occurrence===wanted||occurrence.includes(':'+wanted+':'))return true;
   return false;
 }
+function getFactoryInputBatchPositionIndex(countryId,batches){
+  let index=factoryInputBatchIndexCache.get(countryId);
+  if(index&&index.length<=batches.length){
+    const previousLength=index.length;
+    for(let position=previousLength;position<batches.length;position++){
+      insertFactoryInputBatchPosition(index,batches,position);
+      factoryInputIndexStats.batchRowsAddedIncrementally++;
+    }
+    index.length=batches.length;
+    // Resource state transactions clone snapshots but preserve batch order. Batch
+    // identity/resource/createdTurn are immutable; quantities and statuses stay live
+    // on the current row objects addressed by these positions.
+    index.source=batches;
+    index.reuseCount++;
+    factoryInputIndexStats.batchIndexReuseCount++;
+    return keepFactoryInputCountryIndexMostRecent(factoryInputBatchIndexCache,countryId,index);
+  }
+  const previousBuildCount=index?.buildCount||0;
+  index={source:batches,length:0,byResourcePositions:new Map(),buildCount:previousBuildCount+1,reuseCount:0};
+  for(let position=0;position<batches.length;position++){
+    insertFactoryInputBatchPosition(index,batches,position);
+    factoryInputIndexStats.batchRowsIndexed++;
+  }
+  index.length=batches.length;
+  factoryInputIndexStats.batchIndexBuildCount++;
+  return keepFactoryInputCountryIndexMostRecent(factoryInputBatchIndexCache,countryId,index);
+}
+function invalidateFactoryInputBatchIndex(countryId){
+  const cid=canonicalCountry(countryId);
+  if(cid)factoryInputBatchIndexCache.delete(cid);
+}
 function createFactoryInputAvailabilityIndex(countryId){
-  const rs=resourceState(countryId),batchesByResource=new Map(),flowSiteByBatchId=new Map();
-  for(const batch of Array.isArray(rs.batches)?rs.batches:[]){
-    const resourceId=tok(batch?.resourceId||batch?.materialIdentity);
-    if(!resourceId)continue;
-    let rows=batchesByResource.get(resourceId);
-    if(!rows){rows=[];batchesByResource.set(resourceId,rows);}
-    rows.push(batch);
-  }
-  // Preserve the existing oldest-first warehouse allocation order, but sort only once.
-  for(const rows of batchesByResource.values())
-    rows.sort((a,b)=>(num(a?.createdTurn)||0)-(num(b?.createdTurn)||0));
-  const siteRows=Array.isArray(rs.industrialNetwork?.siteFlowLedger)?rs.industrialNetwork.siteFlowLedger:[];
-  for(const row of siteRows){
-    if(row?.batchId&&row?.siteId)flowSiteByBatchId.set(String(row.batchId),String(row.siteId));
-  }
+  const cid=canonicalCountry(countryId),rs=resourceState(cid),
+    batchRows=Array.isArray(rs.batches)?rs.batches:[],
+    siteRows=Array.isArray(rs.industrialNetwork?.siteFlowLedger)?rs.industrialNetwork.siteFlowLedger:[],
+    batchIndex=getFactoryInputBatchPositionIndex(cid,batchRows),
+    siteFlowIndex=getFactoryInputSiteFlowIndex(cid,siteRows);
   return{
-    resourceState:rs,batchesByResource,flowSiteByBatchId,
-    nonTransferable:new Set(['CONSUMED','SOLD','TRANSFERRED_OUT','EXHAUSTED','IN_TRANSIT','RESERVED','DECOMMISSIONED']),
+    resourceState:rs,batchRows,batchesByResource:batchIndex.byResourcePositions,
+    flowSiteByBatchId:siteFlowIndex.flowSiteByBatchId,
+    nonTransferable:NON_TRANSFERABLE_FACTORY_BATCH_STATUSES,
+    // Quantity/availability is deliberately scoped to this pass: warehouse balances,
+    // reservations and batch remaining quantities are dynamic economic state.
     availabilityCache:new Map()
+  };
+}
+function factoryInputAvailabilityIndexDiagnostics(countryId){
+  const cid=countryId==null?null:canonicalCountry(countryId);
+  const batch=cid?factoryInputBatchIndexCache.get(cid):null;
+  const flows=cid?factoryInputSiteFlowIndexCache.get(cid):null;
+  return{
+    countryId:cid,
+    batchIndex:batch?{
+      buildCount:batch.buildCount,reuseCount:batch.reuseCount,indexedRows:batch.length,
+      resourceCount:batch.byResourcePositions.size,incrementalRowsAdded:factoryInputIndexStats.batchRowsAddedIncrementally
+    }:null,
+    siteFlowIndex:flows?{
+      buildCount:flows.buildCount,reuseCount:flows.reuseCount,indexedRows:flows.length,
+      batchCount:flows.flowSiteByBatchId.size,incrementalUpdates:flows.incrementalUpdates||0
+    }:null,
+    counters:{...factoryInputIndexStats}
   };
 }
 function allocateFactoryInputProportionally(rows,availableQuantity){
@@ -5038,10 +5214,15 @@ function factoryInputWarehouseAvailability(countryId,resourceId,recipe,asset=nul
     if(availabilityIndex?.availabilityCache)availabilityIndex.availabilityCache.set(cacheKey,0);
     return 0;
   }
-  const batches=availabilityIndex?.batchesByResource?.get(rid)||
-    (Array.isArray(rs.batches)?rs.batches:[])
-      .filter(batch=>tok(batch?.resourceId||batch?.materialIdentity)===rid)
-      .slice().sort((a,b)=>(num(a?.createdTurn)||0)-(num(b?.createdTurn)||0));
+  const indexedPositions=availabilityIndex?.batchesByResource?.get(rid);
+  const batches=indexedPositions&&Array.isArray(indexedPositions)?{
+    [Symbol.iterator]:function*(){
+      const sourceRows=availabilityIndex.batchRows;
+      for(const position of indexedPositions){const batch=sourceRows[position];if(batch)yield batch;}
+    }
+  }:(Array.isArray(rs.batches)?rs.batches:[])
+    .filter(batch=>tok(batch?.resourceId||batch?.materialIdentity)===rid)
+    .slice().sort((a,b)=>(num(a?.createdTurn)||0)-(num(b?.createdTurn)||0));
   const flowSiteByBatchId=availabilityIndex?.flowSiteByBatchId||new Map(
     (Array.isArray(rs.industrialNetwork?.siteFlowLedger)?rs.industrialNetwork.siteFlowLedger:[])
       .filter(row=>row?.batchId&&row?.siteId).map(row=>[String(row.batchId),String(row.siteId)]));
@@ -7351,7 +7532,7 @@ function evaluateTransportCoverage(countryId){
   };
 }
 function api(){
-  return Object.freeze({VERSION,loadCatalog,runCountryTurn,reconcileProductionPeriod,markProductionPeriodRecovery,loadSiteLogisticsRoutes,getTransportFleet,setTransportFleet,previewSiteTransport,planExtraction,planShipment,dispatchShipment,dispatchFactoryInputShipment,advanceShipments,quoteMineProject,startMineProject,startFactoryProject,startInfrastructureProject,startPadmaCorridorProject,advanceProjects,startTechnologyProject,executeFactoryCycle,executeSitePipeline,diagnostics,gameplayPipelineDiagnostics,factoryCatalogDiagnostics,factoryProductionRequirements,registerStartingFactoryAssets,factoryProductionStatus,decommissionFactory,decommissionMine,setMineOperatingStatus,quoteMineDemolition,destroyMineAssets,startFactoryProductionCycle,transferFactoryInputsFromWarehouse,processPendingFactoryInputs,allocateFactoryInputProportionally,factoryUtilityDiagnostics,factoryConstructionMaterialQuote,reconcileFactoryEmployment,normalizeInfrastructure,candidateFactories,recipeFor,resourceMethod,buildRoute,getTerminalBuyerRoutes,getByProductLifecycle,processByProductLifecycle,reserveBatchesForCommitment,releaseBatchReservation,evaluateTransportCoverage});
+  return Object.freeze({VERSION,loadCatalog,runCountryTurn,reconcileProductionPeriod,markProductionPeriodRecovery,loadSiteLogisticsRoutes,getTransportFleet,setTransportFleet,previewSiteTransport,planExtraction,planShipment,dispatchShipment,dispatchFactoryInputShipment,advanceShipments,quoteMineProject,startMineProject,startFactoryProject,startInfrastructureProject,startPadmaCorridorProject,advanceProjects,startTechnologyProject,executeFactoryCycle,executeSitePipeline,diagnostics,gameplayPipelineDiagnostics,factoryCatalogDiagnostics,factoryProductionRequirements,registerStartingFactoryAssets,factoryProductionStatus,decommissionFactory,decommissionMine,setMineOperatingStatus,quoteMineDemolition,destroyMineAssets,startFactoryProductionCycle,transferFactoryInputsFromWarehouse,processPendingFactoryInputs,factoryInputAvailabilityIndexDiagnostics,allocateFactoryInputProportionally,factoryUtilityDiagnostics,factoryConstructionMaterialQuote,reconcileFactoryEmployment,normalizeInfrastructure,candidateFactories,recipeFor,resourceMethod,buildRoute,getTerminalBuyerRoutes,getByProductLifecycle,processByProductLifecycle,reserveBatchesForCommitment,releaseBatchReservation,evaluateTransportCoverage});
 }
 g.Omega=g.Omega||{};g.Omega.ResourceIndustrialNetwork=api();g.OmegaResourceIndustrialNetwork=g.Omega.ResourceIndustrialNetwork;
 
