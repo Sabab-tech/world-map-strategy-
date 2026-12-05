@@ -249,7 +249,7 @@
         stallWarning:activeElapsedMs>=LIMITS.SLICE_STALL_WARNING_MS}:null,
       lastSlice:lastSlice?{...lastSlice}:null,
       registeredDomains:[...domains.values()].map(row=>({id:row.id,label:row.label,pageId:row.pageId,
-        priority:row.priority,dependencies:row.dependencies,enabled:row.enabled,disabledReason:row.disabledReason})),
+        priority:row.priority,cadenceTurns:row.cadenceTurns,dependencies:row.dependencies,enabled:row.enabled,disabledReason:row.disabledReason})),
       domainCount:domains.size,totalSlices,totalFailures,totalYields,lastPlan:lastPlan?{
         status:lastPlan.status,countryId:lastPlan.countryId,targetTurn:lastPlan.targetTurn,
         processedSlices:lastPlan.processedSlices,elapsedMs:lastPlan.elapsedMs,pending:lastPlan.pending,
