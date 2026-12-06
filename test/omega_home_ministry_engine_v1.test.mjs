@@ -43,12 +43,12 @@ test('cooperative country police baseline bootstrap yields between bounded count
     return setImmediate(() => callback({ didTimeout: false, timeRemaining: () => 10 }));
   };
   try {
-    const result = await api.bootstrapCountryPoliceBaselinesCooperatively(baselineData.countries, { chunkSize: 8 });
+    const result = await api.bootstrapCountryPoliceBaselinesCooperatively(baselineData.countries, { chunkSize: 1 });
     assert.equal(result.ok, true, JSON.stringify(result));
     assert.equal(result.countryCount, baselineData.countries.length);
     assert.equal(result.seededCountries, baselineData.countries.length,
       'all canonical police baselines must still be seeded');
-    assert.ok(yields >= Math.ceil(baselineData.countries.length / 8) - 1,
+    assert.ok(yields >= baselineData.countries.length - 1,
       'country writes must yield at each bounded batch');
     assert.equal(Object.keys(state.interior).length, baselineData.countries.length);
     assert.equal(state.omegaHomePoliceBaselineCountryCount, baselineData.countries.length);

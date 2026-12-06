@@ -731,9 +731,11 @@
       if(!row||!row.code)continue;
       const cid=normalizeCountry(row.code),countryState=root.interior[cid]&&root.interior[cid].police;
       const raw=countryState&&typeof countryState==='object'?countryState:null;
-      const state=mergeState(raw||baseState()),result=applyBaselineToPoliceState(state,row,raw);
+      // mergeState/baseState already create a detached mutable state. Cloning
+      // it again before assignment duplicates the full nested baseline graph.
+      const state=raw?mergeState(raw):baseState(),result=applyBaselineToPoliceState(state,row,raw);
       if(!root.interior[cid]||typeof root.interior[cid]!=='object')root.interior[cid]={};
-      root.interior[cid].police=clone(result.state);
+      root.interior[cid].police=result.state;
       if(result.pristine)context.seeded++;else if(result.refreshedLegacyFleet){context.seeded++;context.migrated++;}else context.existing++;
     }
   }
@@ -774,7 +776,7 @@
   async function bootstrapCountryPoliceBaselinesCooperatively(rows,options){
     const context=preparePoliceBaselineBootstrap(rows);
     if(!context.ok)return context.result;
-    const chunkSize=Math.max(1,Math.floor(num(options&&options.chunkSize)||8));
+    const chunkSize=Math.max(1,Math.floor(num(options&&options.chunkSize)||1));
     for(let start=0;start<rows.length;start+=chunkSize){
       const end=Math.min(rows.length,start+chunkSize);
       applyPoliceBaselineRange(rows,start,end,context);
@@ -1340,35 +1342,76 @@
     if(!Array.isArray(state.vehicleFleet)){state.vehicleFleet=[];changed=true;}
     if(!Number.isFinite(Number(state.nextVehicleUnitId))||Number(state.nextVehicleUnitId)<1){state.nextVehicleUnitId=1;changed=true;}
     state.vehiclesOwned=state.vehiclesOwned&&typeof state.vehiclesOwned==='object'?state.vehiclesOwned:{};
+
+    const fleet=state.vehicleFleet;
+    const countByLevel=new Map();
+    fleet.forEach(function(unit){
+      const level=Number(unit.vehicleLevel);
+      countByLevel.set(level,(countByLevel.get(level)||0)+1);
+    });
     VEHICLES.forEach(function(vehicle){
       const tier=String(vehicle.level);
-      let have=state.vehicleFleet.filter(function(unit){return Number(unit.vehicleLevel)===vehicle.level;}).length;
+      let have=countByLevel.get(vehicle.level)||0;
       let owned=Math.max(0,Math.floor(num(state.vehiclesOwned[tier])||0));
       if(owned<have){state.vehiclesOwned[tier]=have;owned=have;changed=true;}
       while(have<owned){
         const seq=state.nextVehicleUnitId++;
-        state.vehicleFleet.push({id:String(country||'COUNTRY')+'-POLICE-'+String(vehicle.level).padStart(2,'0')+'-'+String(seq).padStart(5,'0'),vehicleLevel:vehicle.level,condition:100,odometerKm:0,nextServiceAtKm:5000,status:'AVAILABLE',acquiredAtTurn:turn(),acquiredAtSimulationMs:simulationTimeMs(),lastEnvironment:null,lastRoadCondition:null,lastMaintenanceSimulationDay:Math.floor(simulationTimeMs()/DAY_MS),maintenanceEvents:0});
-        have++;changed=true;
+        fleet.push({id:String(country||'COUNTRY')+'-POLICE-'+String(vehicle.level).padStart(2,'0')+'-'+String(seq).padStart(5,'0'),vehicleLevel:vehicle.level,condition:100,odometerKm:0,nextServiceAtKm:5000,status:'AVAILABLE',acquiredAtTurn:turn(),acquiredAtSimulationMs:simulationTimeMs(),lastEnvironment:null,lastRoadCondition:null,lastMaintenanceSimulationDay:Math.floor(simulationTimeMs()/DAY_MS),maintenanceEvents:0});
+        have++;
+        countByLevel.set(vehicle.level,have);
+        changed=true;
       }
     });
+
+    const vehicleByLevel=new Map(VEHICLES.map(function(vehicle){return[vehicle.level,vehicle];}));
+    const fleetById=new Map();
+    const availableByLevel=new Map();
+    fleet.forEach(function(unit){
+      if(!fleetById.has(unit.id))fleetById.set(unit.id,unit);
+      const level=Number(unit.vehicleLevel);
+      if(!vehicleByLevel.has(level))return;
+      if(Number(unit.condition)>15&&Number(unit.odometerKm||0)<Number(unit.nextServiceAtKm||5000)){
+        let available=availableByLevel.get(level);
+        if(!available){available=[];availableByLevel.set(level,available);}
+        available.push(unit);
+      }
+    });
+    availableByLevel.forEach(function(available){
+      available.sort(function(a,b){return(Number(b.condition)||0)-(Number(a.condition)||0);});
+    });
+    const availableCursorByLevel=new Map();
     const claimed=new Set();
     state.guardDeployments=Array.isArray(state.guardDeployments)?state.guardDeployments:[];
     state.guardDeployments.forEach(function(deployment){
       if(!Array.isArray(deployment.vehicleIds)){deployment.vehicleIds=[];changed=true;}
-      const vehicle=VEHICLES.find(function(v){return v.level===Number(deployment.vehicleLevel);});
+      const vehicle=vehicleByLevel.get(Number(deployment.vehicleLevel));
       if(!vehicle)return;
-      deployment.vehicleIds=deployment.vehicleIds.filter(function(id){return state.vehicleFleet.some(function(unit){return unit.id===id&&Number(unit.vehicleLevel)===vehicle.level;})&&!claimed.has(id);});
+      deployment.vehicleIds=deployment.vehicleIds.filter(function(id){
+        const unit=fleetById.get(id);
+        return !!unit&&Number(unit.vehicleLevel)===vehicle.level&&!claimed.has(id);
+      });
       deployment.vehicleIds.forEach(function(id){claimed.add(id);});
       const needed=Math.max(0,Math.floor(num(deployment.quantity)||0))-deployment.vehicleIds.length;
       if(needed>0){
-        const available=state.vehicleFleet.filter(function(unit){return Number(unit.vehicleLevel)===vehicle.level&&!claimed.has(unit.id)&&Number(unit.condition)>15&&Number(unit.odometerKm||0)<Number(unit.nextServiceAtKm||5000);}).slice().sort(function(a,b){return(Number(b.condition)||0)-(Number(a.condition)||0);});
-        available.slice(0,needed).forEach(function(unit){deployment.vehicleIds.push(unit.id);claimed.add(unit.id);changed=true;});
+        const available=availableByLevel.get(vehicle.level)||[];
+        let cursor=availableCursorByLevel.get(vehicle.level)||0,assigned=0;
+        while(cursor<available.length&&assigned<needed){
+          const unit=available[cursor++];
+          if(claimed.has(unit.id))continue;
+          deployment.vehicleIds.push(unit.id);
+          claimed.add(unit.id);
+          changed=true;
+          assigned++;
+        }
+        availableCursorByLevel.set(vehicle.level,cursor);
       }
       if(deployment.vehicleIds.length!==Math.max(0,Math.floor(num(deployment.quantity)||0))){
-        deployment.quantity=deployment.vehicleIds.length;deployment.officers=deployment.quantity*vehicle.capacity;changed=true;
+        deployment.quantity=deployment.vehicleIds.length;
+        deployment.officers=deployment.quantity*vehicle.capacity;
+        changed=true;
       }
     });
-    state.vehicleFleet.forEach(function(unit){
+    fleet.forEach(function(unit){
       if(claimed.has(unit.id)){
         if(unit.status!=='DEPLOYED'&&Number(unit.condition)>15&&Number(unit.odometerKm||0)<Number(unit.nextServiceAtKm||5000)){unit.status='DEPLOYED';changed=true;}
         return;
@@ -1378,7 +1421,7 @@
         const next=fleetUnitStatus(unit);if(next!=='AVAILABLE'){unit.status=next;changed=true;}
       }
     });
-    if(state.vehicleFleet.length&&state.nextVehicleUnitId<=state.vehicleFleet.length)state.nextVehicleUnitId=state.vehicleFleet.length+1;
+    if(fleet.length&&state.nextVehicleUnitId<=fleet.length)state.nextVehicleUnitId=fleet.length+1;
     return changed;
   }
   function environmentSpec(environmentId){
@@ -1620,14 +1663,24 @@
     const fromMs=fromDay*DAY_MS,toMs=Math.floor(toDay)*DAY_MS;
     let changed=false;
     const log=function(entry){state.vehicleMaintenanceLog.push(Object.assign({countryId:country,simulationDay:Math.floor(toDay),turn:turn()},entry));changed=true;};
+    const fleet=state.vehicleFleet||[];
+    const vehicleByLevel=new Map(VEHICLES.map(function(row){return[row.level,row];}));
+    const unitById=new Map();
+    fleet.forEach(function(unit){if(!unitById.has(unit.id))unitById.set(unit.id,unit);});
+    const routeAssessmentByKey=new Map();
     const originalDeployments=(state.guardDeployments||[]).slice();
     originalDeployments.forEach(function(deployment){
-      const vehicle=VEHICLES.find(function(row){return row.level===Number(deployment.vehicleLevel);});
+      const vehicle=vehicleByLevel.get(Number(deployment.vehicleLevel));
       const environment=environmentSpec(deployment.environmentId),road=roadSpec(deployment.roadCondition);
-      const use=vehicleUseAssessment(deployment.vehicleLevel,environment.id,road.id,country);
+      const routeKey=String(Number(deployment.vehicleLevel))+'|'+environment.id+'|'+road.id;
+      let use=routeAssessmentByKey.get(routeKey);
+      if(!use){
+        use=vehicleUseAssessment(deployment.vehicleLevel,environment.id,road.id,country);
+        routeAssessmentByKey.set(routeKey,use);
+      }
       const kept=[];
       (deployment.vehicleIds||[]).forEach(function(vehicleId){
-        const unit=state.vehicleFleet.find(function(row){return row.id===vehicleId;});
+        const unit=unitById.get(vehicleId);
         if(!unit)return;
         const startMs=Math.max(fromMs,Number(deployment.deployedAtSimulationMs)||fromMs,Number(unit.acquiredAtSimulationMs)||fromMs);
         const activeDays=Math.max(0,Math.min(elapsedDays,(toMs-startMs)/DAY_MS));
@@ -1649,15 +1702,20 @@
         }else{unit.status='DEPLOYED';kept.push(unit.id);}
       });
       if(kept.length!==(deployment.vehicleIds||[]).length){
-        const removed=(deployment.vehicleIds||[]).filter(function(id){return !kept.includes(id);});
+        const keptIds=new Set(kept);
+        const removed=(deployment.vehicleIds||[]).filter(function(id){return !keptIds.has(id);});
         deployment.vehicleIds=kept;deployment.quantity=kept.length;deployment.officers=kept.length*(vehicle&&vehicle.capacity||0);
         deployment.effectiveness=kept.length?deploymentEffectiveness(state,deployment,country):0;deployment.status=kept.length?'PARTIAL_FORCE_AFTER_MAINTENANCE':'AUTO_STOOD_DOWN_MAINTENANCE';
         log({action:'GUARD_FORCE_REDUCED',deploymentId:deployment.id,missionId:deployment.missionId,sector:deployment.sector,removedVehicleIds:removed,remainingVehicleCount:kept.length,releasedOfficers:removed.length*(vehicle&&vehicle.capacity||0),reason:'VEHICLE_DAMAGED_OR_SERVICE_DUE'});
       }
     });
     state.guardDeployments=state.guardDeployments.filter(function(row){return(row.vehicleIds||[]).length>0;});
-    state.vehicleFleet.forEach(function(unit){
-      if(unit.status==='DEPLOYED'&&(state.guardDeployments||[]).some(function(row){return(row.vehicleIds||[]).includes(unit.id);}))return;
+    const deployedIds=new Set();
+    state.guardDeployments.forEach(function(deployment){
+      (deployment.vehicleIds||[]).forEach(function(id){deployedIds.add(id);});
+    });
+    fleet.forEach(function(unit){
+      if(unit.status==='DEPLOYED'&&deployedIds.has(unit.id))return;
       if(unit.status==='DEPLOYED')unit.status=fleetUnitStatus(unit);
       if(unit.status==='AVAILABLE'){
         const status=fleetUnitStatus(unit);if(status!=='AVAILABLE'){unit.status=status;log({vehicleId:unit.id,vehicleLevel:unit.vehicleLevel,action:status==='MAINTENANCE_DUE'?'SCHEDULED_SERVICE_DUE':'CONDITION_INSPECTION_DUE',condition:unit.condition,odometerKm:unit.odometerKm,nextServiceAtKm:unit.nextServiceAtKm});}
@@ -1815,12 +1873,31 @@
     let total=dailyPayroll(s)+ruleDailyCost(s);
     const policyWearMultiplier=1+clamp(ruleEffectSum(s,'vehicleWearPct'),0,100)/100;
     if(Array.isArray(s.vehicleFleet)&&s.vehicleFleet.length){
+      const vehicleByLevel=new Map(VEHICLES.map(function(vehicle){return[vehicle.level,vehicle];}));
+      const deploymentByVehicleId=new Map();
+      (s.guardDeployments||[]).forEach(function(deployment){
+        if(!Array.isArray(deployment.vehicleIds))return;
+        deployment.vehicleIds.forEach(function(id){
+          if(!deploymentByVehicleId.has(id))deploymentByVehicleId.set(id,deployment);
+        });
+      });
+      const assessmentByDeployment=new Map();
       s.vehicleFleet.forEach(function(unit){
-        const vehicle=VEHICLES.find(function(v){return v.level===Number(unit.vehicleLevel);});if(!vehicle)return;
+        const vehicle=vehicleByLevel.get(Number(unit.vehicleLevel));if(!vehicle)return;
         const condition=clamp(Number(unit.condition)||0,0,100),healthSurcharge=(100-condition)/100*0.6;
-        const deployment=(s.guardDeployments||[]).find(function(row){return Array.isArray(row.vehicleIds)&&row.vehicleIds.includes(unit.id);});
+        const deployment=deploymentByVehicleId.get(unit.id);
         let routeSurcharge=0;
-        if(deployment){const use=vehicleUseAssessment(unit.vehicleLevel,deployment.environmentId,deployment.roadCondition,s.countryId);routeSurcharge=Math.max(0,70-use.fit)/100*0.45+use.road.wearPerDay*0.25;}
+        if(deployment){
+          let byLevel=assessmentByDeployment.get(deployment);
+          if(!byLevel){byLevel=new Map();assessmentByDeployment.set(deployment,byLevel);}
+          const level=Number(unit.vehicleLevel);
+          let use=byLevel.get(level);
+          if(!use){
+            use=vehicleUseAssessment(unit.vehicleLevel,deployment.environmentId,deployment.roadCondition,s.countryId);
+            byLevel.set(level,use);
+          }
+          routeSurcharge=Math.max(0,70-use.fit)/100*0.45+use.road.wearPerDay*0.25;
+        }
         total+=vehicle.maintenancePerDay*(1+healthSurcharge+routeSurcharge)*policyWearMultiplier;
       });
     }else VEHICLES.forEach(function(v){total+=(Math.max(0,num(s.vehiclesOwned[v.level])||0)*v.maintenancePerDay*policyWearMultiplier);});

@@ -165,16 +165,34 @@ function processModel(resourceId){
 function ensureFactoryRecipes(){
  const root=state().economy||{},changed=[];
  for(const [c,econ] of Object.entries(root)){
-   if(!econ||!Array.isArray(econ.productionAssets))continue;let n=0;
-   econ.productionAssets=econ.productionAssets.map(asset=>{const a=clone(asset),rid=tok(a.resourceId||a.inputResourceId||a.inputResource||a.feedstockResourceId||a.feedstock);if(!rid)return a;const m=processModel(rid);
-     if((!a.inputCoefficients||!Object.keys(a.inputCoefficients).length)&&m.inputCoefficient>0){a.inputCoefficients={[rid]:m.inputCoefficient};a.processModelAuthority=m.authority;n++;}
-     if((!a.outputProfile||!Object.keys(a.outputProfile).length)&&Object.keys(m.outputs).length){a.outputProfile=clone(m.outputs);a.processModelAuthority=m.authority;n++;}
-     if(!a.processModel)a.processModel=clone(m);return a;});
+   if(!econ||!Array.isArray(econ.productionAssets))continue;
+   const assets=econ.productionAssets;
+   let nextAssets=null,n=0;
+   for(let index=0;index<assets.length;index++){
+     const original=assets[index];
+     if(!original||typeof original!=='object'||Array.isArray(original))continue;
+     const rid=tok(original.resourceId||original.inputResourceId||original.inputResource||original.feedstockResourceId||original.feedstock);
+     if(!rid)continue;
+     const needsInputs=!original.inputCoefficients||!Object.keys(original.inputCoefficients).length;
+     const needsOutputs=!original.outputProfile||!Object.keys(original.outputProfile).length;
+     const needsModel=!original.processModel;
+     if(!needsInputs&&!needsOutputs&&!needsModel)continue;
+     const model=processModel(rid),hasOutputs=Object.keys(model.outputs).length>0;
+     const addInputs=needsInputs&&model.inputCoefficient>0;
+     const addOutputs=needsOutputs&&hasOutputs;
+     if(!addInputs&&!addOutputs&&!needsModel)continue;
+     const asset=clone(original);
+     if(addInputs){asset.inputCoefficients={[rid]:model.inputCoefficient};asset.processModelAuthority=model.authority;n++;}
+     if(addOutputs){asset.outputProfile=clone(model.outputs);asset.processModelAuthority=model.authority;n++;}
+     if(needsModel)asset.processModel=clone(model);
+     if(!nextAssets)nextAssets=assets.slice();
+     nextAssets[index]=asset;
+   }
+   if(nextAssets)econ.productionAssets=nextAssets;
    if(n)changed.push({countryId:country(c),changed:n});
  }
  return changed;
 }
-
 function logisticsConstraints(p={}){
  const t=Math.max(.1,Math.min(1,num(p.terrainMultiplier??p.terrainFactor)??1)),i=Math.max(.1,Math.min(1,num(p.infrastructureMultiplier??p.infrastructureFactor)??1)),
        border=p.borderOpen===false?0:1,war=Math.max(.1,Math.min(1,num(p.warMultiplier)??(p.atWar===true?.65:1))),

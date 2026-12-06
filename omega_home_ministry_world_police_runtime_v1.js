@@ -39,7 +39,7 @@
       if (!payload || payload.schemaVersion !== '1.0.0' || !Array.isArray(payload.countries) || payload.countries.length < 200)
         throw new Error('POLICE_BASELINE_DATA_INVALID');
       var bootstrap = typeof e.bootstrapCountryPoliceBaselinesCooperatively === 'function'
-        ? e.bootstrapCountryPoliceBaselinesCooperatively(payload.countries, { chunkSize: 8 })
+        ? e.bootstrapCountryPoliceBaselinesCooperatively(payload.countries, { chunkSize: 1 })
         : e.bootstrapCountryPoliceBaselines(payload.countries);
       return Promise.resolve(bootstrap).then(function (result) {
         if (!result || result.ok !== true) throw new Error(result && (result.code || result.reason) || 'POLICE_BASELINE_BOOTSTRAP_FAILED');
