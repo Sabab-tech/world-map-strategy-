@@ -156,8 +156,11 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
   page.on('console', message => {
     const text = message.text();
     if (message.type() === 'error') consoleErrors.push(text);
-    if (text.startsWith('[OMEGA_MMT_E2E_STAGE]') || text.startsWith('[SAB34_PROGRESS] RESOURCE_ECONOMY_') || text.startsWith('[SAB34_PROGRESS] NATIONAL_DEMAND_DETAIL '))
+    if (text.startsWith('[SAB34_PROGRESS] NATIONAL_DEMAND_DETAIL ')) {
+      stageTrace.push(text.slice(0, 6000));
+    } else if (text.startsWith('[OMEGA_MMT_E2E_STAGE]') || text.startsWith('[SAB34_PROGRESS] RESOURCE_ECONOMY_')) {
       stageTrace.push(text.slice(0, 1200));
+    }
     if (/TEMPORARY_SINGLE_MINE_FACTORY_SCOPE_APPLIED|MINE_EXTRACTION_COMMITTED|PIPELINE_TURN_SNAPSHOT|FACTORY_PRODUCTION_WAIT_BEGIN|FACTORY_PRODUCTION_WAIT_END|FINAL_MARKET_REBUILD_AFTER_FINISHED_GOODS|TEMPORARY_PLAYER_COUNTRY_PIPELINE_SCOPE_RESTORED/.test(text))
       milestoneTrace.push(text.slice(0, 3500));
   });
@@ -2116,6 +2119,9 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           resourceYieldMs: Number(row.resourceYieldMs) || 0,
           resourceYieldCount: Number(row.resourceYieldCount) || 0,
           maxResourceRowMs: Number(row.maxResourceRowMs) || 0,
+          maxResourceRowId: String(row.maxResourceRowId || ''),
+          resourcePhaseMs: row.resourcePhaseMs || {},
+          inventoryDebitCount: Number(row.inventoryDebitCount) || 0,
           unknownResourceRows: Number(row.unknownResourceRows) || 0,
           postLoopMs: Number(row.postLoopMs) || 0,
           publicationMs: Number(row.publicationMs) || 0,
@@ -2186,7 +2192,11 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           const key = 'all';
           const aggregate = totals[key] || (totals[key] = {
             resourceRows: 0, setupMs: 0, resourceLoopCpuMs: 0, resourceYieldMs: 0,
-            resourceYieldCount: 0, maxResourceRowMs: 0, postLoopMs: 0,
+            resourceYieldCount: 0, maxResourceRowMs: 0, maxResourceRowId: '',
+            inventoryDebitCount: 0, resourcePhaseMs: {
+              baseline: 0, marketPrice: 0, demandFormula: 0,
+              inventoryDebit: 0, inventoryRefresh: 0, summary: 0
+            }, postLoopMs: 0,
             publicationMs: 0, procurementMs: 0, telemetryPublicationMs: 0, totalMs: 0
           });
           aggregate.resourceRows += row.resourceCount;
@@ -2194,7 +2204,14 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           aggregate.resourceLoopCpuMs += row.resourceLoopCpuMs;
           aggregate.resourceYieldMs += row.resourceYieldMs;
           aggregate.resourceYieldCount += row.resourceYieldCount;
-          aggregate.maxResourceRowMs = Math.max(aggregate.maxResourceRowMs, row.maxResourceRowMs);
+          if (row.maxResourceRowMs > aggregate.maxResourceRowMs) {
+            aggregate.maxResourceRowMs = row.maxResourceRowMs;
+            aggregate.maxResourceRowId = row.maxResourceRowId;
+          }
+          aggregate.inventoryDebitCount += row.inventoryDebitCount;
+          Object.keys(aggregate.resourcePhaseMs).forEach(key => {
+            aggregate.resourcePhaseMs[key] += Number(row.resourcePhaseMs[key]) || 0;
+          });
           aggregate.postLoopMs += row.postLoopMs;
           aggregate.publicationMs += row.publicationMs;
           aggregate.procurementMs += row.procurementMs;
