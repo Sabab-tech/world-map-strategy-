@@ -106,6 +106,7 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
         longTasks: [],
         longAnimationFrames: [],
         scheduledCallbacks: [],
+        schedulerOverrides: [],
         resourceErrors: [],
         runtimeErrors: [],
         rejections: [],
@@ -113,38 +114,66 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
       };
       let callbackSequence = 0;
       function instrumentScheduler(name, kind) {
-        const original = window[name];
-        if (typeof original !== 'function') return;
-        try {
-          window[name] = function (callback, timing) {
-            if (typeof callback !== 'function') return Reflect.apply(original, this, arguments);
-            const id = ++callbackSequence;
-            const scheduledAt = performance.now();
-            const registrationStack = String(new Error('OMEGA_CALLBACK_REGISTERED').stack || '').slice(0, 2600);
-            const args = Array.prototype.slice.call(arguments, 2);
-            const wrapped = function () {
-              const startedAt = performance.now();
-              const record = {
-                id, kind, callbackName: String(callback.name || '(anonymous)'),
-                scheduledAt: Number(scheduledAt.toFixed(2)),
-                startedAt: Number(startedAt.toFixed(2)),
-                delayOrOptions: typeof timing === 'number' ? timing :
-                  (timing && typeof timing === 'object' ? { timeout: Number(timing.timeout || 0) } : null),
-                registrationStack, durationMs: 0
-              };
-              try {
-                return Reflect.apply(callback, this, arguments);
-              } finally {
-                record.durationMs = Number((performance.now() - startedAt).toFixed(2));
-                profile.scheduledCallbacks.push(record);
-                if (profile.scheduledCallbacks.length > 2500) profile.scheduledCallbacks.shift();
-              }
+        const nativeOriginal = window[name];
+        if (typeof nativeOriginal !== 'function') return;
+        let implementation = nativeOriginal;
+        let inWrapperCall = false;
+        const instrumented = function () {
+          // Some runtime modules wrap an existing timer and then call that
+          // captured original. Break that nested delegation at the native layer.
+          if (inWrapperCall) return Reflect.apply(nativeOriginal, this, arguments);
+          const scheduleArgs = Array.prototype.slice.call(arguments);
+          const callback = scheduleArgs[0];
+          if (typeof callback !== 'function') return Reflect.apply(implementation, this, scheduleArgs);
+          const id = ++callbackSequence;
+          const scheduledAt = performance.now();
+          const registrationStack = String(new Error('OMEGA_CALLBACK_REGISTERED').stack || '').slice(0, 2600);
+          const timing = scheduleArgs[1];
+          const wrapped = function () {
+            const startedAt = performance.now();
+            const record = {
+              id, kind, callbackName: String(callback.name || '(anonymous)'),
+              scheduledAt: Number(scheduledAt.toFixed(2)),
+              startedAt: Number(startedAt.toFixed(2)),
+              delayOrOptions: typeof timing === 'number' ? timing :
+                (timing && typeof timing === 'object' ? { timeout: Number(timing.timeout || 0) } : null),
+              registrationStack, durationMs: 0
             };
-            return Reflect.apply(original, this, [wrapped, timing].concat(args));
+            try {
+              return Reflect.apply(callback, this, arguments);
+            } finally {
+              record.durationMs = Number((performance.now() - startedAt).toFixed(2));
+              profile.scheduledCallbacks.push(record);
+              if (profile.scheduledCallbacks.length > 2500) profile.scheduledCallbacks.shift();
+            }
           };
-        } catch (_) {}
+          scheduleArgs[0] = wrapped;
+          inWrapperCall = true;
+          try {
+            return Reflect.apply(implementation, this, scheduleArgs);
+          } finally {
+            inWrapperCall = false;
+          }
+        };
+        try {
+          Object.defineProperty(window, name, {
+            configurable: true, enumerable: true,
+            get: function () { return instrumented; },
+            set: function (next) {
+              if (typeof next !== 'function' || next === instrumented) return;
+              profile.schedulerOverrides.push({
+                kind: kind, assignedFunctionName: String(next.name || '(anonymous)'),
+                registrationStack: String(new Error('OMEGA_SCHEDULER_REPLACED').stack || '').slice(0, 1800)
+              });
+              implementation = next;
+            }
+          });
+        } catch (_) {
+          try { window[name] = instrumented; } catch (_) {}
+        }
       }
       instrumentScheduler('setTimeout', 'setTimeout');
+      instrumentScheduler('setInterval', 'setInterval');
       instrumentScheduler('requestIdleCallback', 'requestIdleCallback');
       const mark = name => {
         if (profile.markers[name] == null) profile.markers[name] = performance.now();
@@ -464,6 +493,7 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
               longTasks: (profile.longTasks || []).length,
               longAnimationFrames: (profile.longAnimationFrames || []).length,
               scheduledCallbacks: (profile.scheduledCallbacks || []).length,
+              schedulerOverrides: (profile.schedulerOverrides || []).length,
               resourceErrors: (profile.resourceErrors || []).length,
               runtimeErrors: (profile.runtimeErrors || []).length,
               unhandledRejections: (profile.rejections || []).length,
@@ -485,6 +515,7 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
             slowScheduledCallbacks: (profile.scheduledCallbacks || [])
               .filter(row => row.durationMs >= 8)
               .sort((a,b) => b.durationMs - a.durationMs).slice(0, 60),
+            schedulerOverrides: (profile.schedulerOverrides || []).slice(0, 80),
             resourceErrors: (profile.resourceErrors || []).slice(0, 100),
             runtimeErrors: (profile.runtimeErrors || []).slice(0, 100),
             unhandledRejections: (profile.rejections || []).slice(0, 100),
