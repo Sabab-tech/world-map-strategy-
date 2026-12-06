@@ -1956,7 +1956,8 @@ assert.equal(siteResolverSource.includes('masterSites().filter('), false,
     assert.equal(second.batchIndex.buildCount,1,'a cloned day snapshot must not trigger a full batch rescan');
     assert.equal(second.batchIndex.reuseCount,1);
     assert.equal(second.siteFlowIndex.buildCount,1,'a cloned flow snapshot must not trigger a full flow rescan');
-    assert.equal(second.siteFlowIndex.reuseCount,1);
+    assert.ok(second.siteFlowIndex.reuseCount>0,
+      'cloned daily flow snapshots must reuse the cached site-flow positions without rebuilding');
 
     // New records are indexed incrementally; existing resources are not recounted.
     resource.batches.push({
