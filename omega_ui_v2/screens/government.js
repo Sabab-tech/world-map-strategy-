@@ -195,6 +195,9 @@
       ['Public debt / GDP', 'debtToGdpPct'], ['Trade balance', 'tradeBalance'], ['FX reserves', 'reserves']
     ];
     var cards = fields.map(function (entry) { return metricCard(entry[0], field(data, entry[1])); }).join('');
+    var behaviorPanel = g.OmegaUIV2CountryBehaviorPanelV1 && typeof g.OmegaUIV2CountryBehaviorPanelV1.renderMarkup === 'function'
+      ? g.OmegaUIV2CountryBehaviorPanelV1.renderMarkup(countryId)
+      : '<div class="omega-v2-note">Country behaviour profile is not available in this UI session.</div>';
     var rows = Array.isArray(ministryRowCache) ? ministryRowCache : ministryRows(countryId, false);
     var shortcutIds = ['trade', 'treasury_finance', 'energy_mining', 'production', 'interior_security', 'foreign_affairs', 'mega_projects'];
     var shortcuts = rows.filter(function (row) { return shortcutIds.indexOf(row.id) >= 0; }).map(function (row) {
@@ -209,6 +212,7 @@
       '<span class="omega-v2-status" data-state="' + (data.status === 'OK' || data.status === 'AVAILABLE' ? 'operational' : 'attention') + '">' + esc(data.status || 'DATA STATUS NOT RECORDED') + '</span></header>' +
       (String(data.countryCode || '').toUpperCase() === 'BGD' ? photoMarkup('bangladesh-parliament', 'Bangladesh parliament building, reference image') : photoMarkup('un-assembly-building', 'United Nations Assembly building, international reference image')) +
       '<h2 class="omega-v2-section-title">National snapshot</h2><div class="omega-v2-kpis">' + cards + '</div>' +
+      behaviorPanel +
       '<h2 class="omega-v2-section-title">Executive priorities and alerts</h2><div class="omega-v2-note">Only alerts and decisions returned by a registered gameplay source should be placed here. This UI foundation does not invent crisis alerts.</div>' +
       '<h2 class="omega-v2-section-title">Government, security, trade, resources and industry</h2><div class="omega-v2-grid">' + shortcuts + '</div>' +
       '<h2 class="omega-v2-section-title">Data coverage & missing fields</h2><div class="omega-v2-card"><div class="omega-v2-card-title">' +

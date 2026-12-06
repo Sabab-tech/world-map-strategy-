@@ -812,6 +812,7 @@
         if (marketHost && marketUI && typeof marketUI.renderMarketDashboard === 'function') {
           var mountResult = marketUI.renderMarketDashboard(marketHost, country, {
             initialView:marketTab === 'transactions' ? 'transactions' : 'intentions',
+            onRegisterCleanup:options.onRegisterCleanup,
             onClose:function () {
               var current = root.__omegaV2MinistryDetailOptions || options;
               scheduleRender(root, Object.assign({}, current, { section:'dashboard' }), 'Returning to Trade & Commerce');

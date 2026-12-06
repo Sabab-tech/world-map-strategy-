@@ -289,6 +289,71 @@
     var credit=item&&item.path===path&&item.author&&item.sourcePageUrl&&item.licenseUrl?'<small class="omega-v2-photo-credit">Photo: <a href="'+esc(item.sourcePageUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(item.author)+'</a> · <a href="'+esc(item.licenseUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(item.licenseShortName||'License')+'</a></small>':'';
     return '<figure class="omega-v2-photo '+(tile?'omega-v2-photo--tile':'omega-v2-photo--hero')+'"><img loading="lazy" decoding="async" width="1280" height="720" src="'+esc(path)+'" alt="'+esc(alt)+'"><figcaption><strong>'+esc(item&&item.path===path&&item.caption||caption)+'</strong><small>Representative reference imagery, not evidence of current ownership or operation.</small>'+credit+'</figcaption></figure>';
   }
+
+  function countryBehaviorPanelMarkup(countryId) {
+    var engine = g.OmegaCountryBehaviorEngine || (g.Omega && g.Omega.CountryBehaviorEngine);
+    var profile = null;
+    try {
+      if (engine && typeof engine.getBehaviorProfile === 'function') profile = engine.getBehaviorProfile(countryId);
+    } catch (_) {}
+    if (!profile) {
+      return '<section class="omega-v2-card omega-v2-country-behavior"><div class="omega-v2-card-header"><div><h2 class="omega-v2-card-title">Country behaviour &amp; AI posture</h2><p class="omega-v2-card-meta">The country behaviour engine has not returned a profile for ' + esc(countryId || 'the selected country') + '.</p></div><span class="omega-v2-status" data-state="unknown">PROFILE UNAVAILABLE</span></div></section>';
+    }
+    var dimensionRows = [
+      ['riskAppetite', 'Risk appetite'],
+      ['diplomaticPreference', 'Diplomatic preference'],
+      ['fiscalDiscipline', 'Fiscal discipline'],
+      ['mobilizationTolerance', 'Mobilization tolerance'],
+      ['strategicTimeHorizon', 'Strategic time horizon'],
+      ['tradeDependence', 'Trade exposure'],
+      ['selfSufficiencyPriority', 'Domestic supply priority'],
+      ['innovationPreference', 'Innovation preference'],
+      ['domesticStabilityPriority', 'Domestic stability priority'],
+      ['escalationTolerance', 'Escalation tolerance'],
+      ['economicCapacity', 'Economic capacity']
+    ];
+    var dimensions = dimensionRows.map(function (entry) {
+      var metric = profile.dimensions && profile.dimensions[entry[0]] || {};
+      var value = metric.value;
+      var parsed = value === null || value === undefined || value === '' ? null : Number(value);
+      var available = parsed !== null && Number.isFinite(parsed);
+      var score = available ? Math.max(0, Math.min(1, parsed)) : null;
+      var scoreLabel = available ? Math.round(score * 100) + ' / 100' : 'Not recorded';
+      var confidence = Number(metric.confidence);
+      var confidenceLabel = Number.isFinite(confidence) && available
+        ? 'Evidence confidence ' + Math.round(Math.max(0, Math.min(1, confidence)) * 100) + ' / 100'
+        : 'Evidence confidence not established';
+      var meter = available
+        ? '<div role="meter" aria-label="' + esc(entry[1]) + ' model index" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(score * 100) + '" style="height:6px;margin-top:7px;border-radius:8px;background:#132b40;overflow:hidden"><span style="display:block;width:' + Math.round(score * 100) + '%;height:100%;border-radius:8px;background:linear-gradient(90deg,#1288aa,#62d9ff)"></span></div>'
+        : '';
+      return '<article class="omega-v2-kpi" data-country-behavior-dimension="' + esc(entry[0]) + '" title="' + esc(metric.interpretation || entry[1]) + '">' +
+        '<span>' + esc(entry[1]) + '</span><strong>' + scoreLabel + '</strong>' + meter +
+        '<small>' + esc(confidenceLabel) + '</small></article>';
+    }).join('');
+    var priorities = Array.isArray(profile.priorityStack) ? profile.priorityStack.slice(0, 3) : [];
+    var priorityMarkup = priorities.length
+      ? '<div class="omega-v2-grid">' + priorities.map(function (row, index) {
+          var rank = Number(row.priority);
+          var rankLabel = Number.isFinite(rank) ? 'Priority ' + rank : 'Priority ' + (index + 1);
+          return '<article class="omega-v2-card"><div class="omega-v2-card-header"><div><h3 class="omega-v2-card-title">' + esc(row.title || row.domain || 'Country decision priority') + '</h3><p class="omega-v2-card-meta">' + esc(row.domain || 'COUNTRY POLICY') + ' · ' + esc(rankLabel) + '</p></div></div>' +
+            (row.basis ? '<p class="omega-v2-card-meta">Basis: ' + esc(row.basis) + '</p>' : '') + '</article>';
+        }).join('') + '</div>'
+      : '<p class="omega-v2-note">No country-specific decision priority is currently recorded.</p>';
+    var status = String(profile.status || 'STATUS NOT RECORDED').replace(/_/g, ' ');
+    var evidenceCount = profile.evidence && Number(profile.evidence.registeredMacroMetricCount);
+    var evidenceLabel = Number.isFinite(evidenceCount) ? evidenceCount + ' registered macro observation(s)' : 'Evidence coverage not recorded';
+    return '<section class="omega-v2-card omega-v2-country-behavior" data-country-behavior-profile="' + esc(profile.countryId || countryId || '') + '">' +
+      '<div class="omega-v2-card-header"><div><div class="omega-v2-eyebrow">COUNTRY BEHAVIOUR ENGINE</div><h2 class="omega-v2-card-title">' + esc(profile.archetype || 'Country strategic posture') + '</h2><p class="omega-v2-card-meta">' + esc(countryId || profile.countryId || 'Selected country') + ' · ' + esc(evidenceLabel) + '</p></div>' +
+      '<span class="omega-v2-status" data-state="' + (profile.status === 'INSUFFICIENT_EVIDENCE' || profile.status === 'ENGINE_ERROR' ? 'attention' : 'operational') + '">' + esc(status) + '</span></div>' +
+      '<h3 class="omega-v2-section-title">Country policy dimensions · model index</h3><div class="omega-v2-kpis">' + dimensions + '</div>' +
+      '<h3 class="omega-v2-section-title">Current AI decision priorities</h3>' + priorityMarkup +
+      '<p class="omega-v2-note">These are evidence-backed gameplay policy modifiers recalculated from the selected country profile and live simulation signals. They are not factual claims about real-world government intentions. Unobserved dimensions remain unrecorded.</p></section>';
+  }
+  g.OmegaUIV2CountryBehaviorPanelV1 = Object.freeze({
+    version:'1.0.0',
+    renderMarkup:countryBehaviorPanelMarkup
+  });
+
   function renderOverview(root,content) {
     var s=stateFor(root),candidate=s.countryId||g.OmegaMinistryViewCountry||(g.CountryIOS&&g.CountryIOS.activeCountry)||(g.Game&&(g.Game.currentActiveCountry||g.Game.selectedCountryId));
     if(candidate&&typeof candidate==='object')candidate=candidate.countryCode||candidate.iso3||candidate.countryId||candidate.code||candidate.name||candidate.id;
@@ -303,6 +368,7 @@
     if(cash==null||cash==='')cash='Not recorded';else if(typeof cash==='number'&&Number.isFinite(cash))cash=cash.toLocaleString('en-US',{maximumFractionDigits:2})+(finance.currencyCode?' '+finance.currencyCode:'');
     content.innerHTML='<section class="omega-v2-shell omega-v2-overview"><header class="omega-v2-heading"><div><div class="omega-v2-eyebrow">ATLAS COMMAND / NATIONAL BRIEFING</div><h1 class="omega-v2-title">Country Overview</h1><p class="omega-v2-subtitle">Country '+esc(country||'Not recorded')+' · sourced indicators and current game state</p></div><span class="omega-v2-status" data-state="'+(snap?'operational':'unknown')+'">'+(snap?'SOURCE LINK CONNECTED':'SOURCE DATA UNAVAILABLE')+'</span></header>'+
     photoMarkup('dhaka-skyline','Urban skyline, representative reference image for national infrastructure','NATIONAL CONTEXT',false)+
+    countryBehaviorPanelMarkup(country)+
     '<div class="omega-v2-kpis"><div class="omega-v2-kpi"><span>GDP</span><strong>'+esc(value('gdp'))+'</strong><small>Source: '+esc(fields.gdp&&(fields.gdp.sourceName||fields.gdp.sourceId)||'Not recorded')+'</small></div><div class="omega-v2-kpi"><span>Population</span><strong>'+esc(value('population'))+'</strong><small>Published indicator only</small></div><div class="omega-v2-kpi"><span>GDP growth</span><strong>'+esc(value('gdpGrowth'))+'</strong><small>Period: '+esc(fields.gdpGrowth&&fields.gdpGrowth.year||'Not recorded')+'</small></div><div class="omega-v2-kpi"><span>Inflation</span><strong>'+esc(value('inflation'))+'</strong><small>Published indicator only</small></div><div class="omega-v2-kpi"><span>Available treasury</span><strong>'+esc(cash)+'</strong><small>Canonical game finance state</small></div><div class="omega-v2-kpi"><span>Recorded indicators</span><strong>'+available+' / '+keys.length+'</strong><small>Missing values remain unrecorded</small></div></div>'+
     '<div class="omega-v2-note">Photographs are illustrative, not proof of ownership or current activity. Published indicators and simulated treasury values are separate sources; absent values are never filled with invented zeros.</div><h2 class="omega-v2-section-title">Continue command</h2><div class="omega-v2-actions"><button type="button" class="omega-v2-button omega-v2-button--primary" data-omega-v2-global-nav="government">Government and ministries</button><button type="button" class="omega-v2-button" data-omega-v2-global-nav="economy">Economy & treasury</button><button type="button" class="omega-v2-button omega-v2-button--quiet" data-omega-v2-global-nav="more">All strategic domains</button></div></section>';
     return{ok:true,route:'overview',countryId:country||null,available:available,registered:keys.length};
@@ -775,6 +841,164 @@
     };
     return output;
   }
+
+  var LIVE_REFRESH_EVENT_NAMES = Object.freeze([
+    'OMEGA_SIMULATION_TURN_COMMITTED',
+    'OMEGA_TRADE_SETTLEMENT_COMPLETED', 'OMEGA_TRADE_SETTLEMENT_FAILED', 'OMEGA_TRADE_SETTLEMENT_WAITING_FOR_FUNDS',
+    'OMEGA_TRADE_REQUEST_CREATED', 'OMEGA_TRADE_REQUEST_ACCEPTED', 'OMEGA_TRADE_REQUEST_REJECTED', 'OMEGA_TRADE_SHIPMENT_CREATED',
+    'OMEGA_RESOURCE_BUYER_ORDER_SETTLED', 'OMEGA_RESOURCE_DOMESTIC_SALE_SETTLED',
+    'OMEGA_RESOURCE_INVENTORY_CHANGED', 'OMEGA_RESOURCE_EXTRACTION_COMPLETED', 'OMEGA_RESOURCE_PROCESSING_COMPLETED',
+    'OMEGA_RESOURCE_FINISHED_GOODS_AVAILABLE', 'OMEGA_RESOURCE_ECONOMY_UPDATED', 'OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED',
+    'OMEGA_MARKET_PRICE_UPDATED', 'OMEGA_FINANCE_STATE_UPDATED', 'OMEGA_GOVERNMENT_BANKING_TRADE_SETTLED',
+    'OMEGA_TRADE_DIPLOMATIC_RELATION_ADJUSTED',
+    'OMEGA_AUTONOMY_DECISION_CREATED', 'OMEGA_AUTONOMY_ACTION_DISPATCHED',
+    'OMEGA_COUNTRY_BEHAVIOR_READY', 'OMEGA_COUNTRY_DATA_REFRESHED', 'OMEGA_COUNTRY_CONTEXT_CHANGED',
+    'OMEGA_TREATY_NEGOTIATION_STARTED', 'OMEGA_PROJECT_CONSTRUCTION_PROGRESS', 'OMEGA_PROJECT_CONSTRUCTION_COMPLETED'
+  ]);
+  function liveRefreshRouteIsOwned(state, main) {
+    if (!state || state.route === 'map' || state.route === 'industry' || state.route === 'resources') return true;
+    if (state.route === 'ministry-detail') {
+      var detail = main && main.__omegaV2MinistryDetailOptions || {};
+      var ministryId = detail.ministryId || state.ministryId;
+      var section = detail.section || state.section;
+      var marketTab = detail.marketTab || state.marketTab;
+      if (ministryId === 'production' || ministryId === 'energy_mining') return true;
+      // The embedded commodity market owns its own refresh subscription and cache invalidation.
+      if (ministryId === 'trade' && section === 'market' && marketTab !== 'black-market') return true;
+    }
+    if (state.route === 'government' && state.governmentView === 'all-ministries') return true;
+    return false;
+  }
+  function liveScreenHasFocusedEditor(main) {
+    var active = g.document && g.document.activeElement;
+    if (!active || !main || typeof main.contains !== 'function' || !main.contains(active) || typeof active.matches !== 'function') return false;
+    try { return active.matches('input:not([type="hidden"]), select, textarea, [contenteditable="true"]'); } catch (_) { return false; }
+  }
+  function captureLiveScreenContext(state, main) {
+    if (!state || !main) return;
+    if (state.route === 'ministry-detail') {
+      var detail = main.__omegaV2MinistryDetailOptions || {};
+      if (detail.ministryId) state.ministryId = detail.ministryId;
+      if (detail.section) state.section = detail.section;
+      if (detail.marketTab === 'black-market' || detail.marketTab === 'transactions' || detail.marketTab === 'commodities') {
+        state.marketTab = detail.marketTab;
+      }
+    } else if (state.route === 'home-affairs') {
+      var home = main.__omegaV2HomeOptions || {};
+      state.section = main.__omegaV2HomeTab || home.tab || state.section || 'dashboard';
+    } else if (state.route === 'government') {
+      var government = main.__omegaV2GovernmentOptions || {};
+      var view = main.__omegaV2GovernmentView || government.view;
+      if (view === 'all-ministries' || view === 'executive-ministry') state.governmentView = view;
+    }
+  }
+  function bindLiveRefreshEvents(root) {
+    if (!root || root.__omegaUIV2LiveRefresh) return false;
+    var state = stateFor(root);
+    if (!state || typeof g.addEventListener !== 'function' || typeof g.setTimeout !== 'function') return false;
+    var binding = {
+      state:state, timer:null, pending:false, pendingEvents:Object.create(null),
+      waitingForFocus:false, waitingForVisibility:false, handlers:[]
+    };
+    function clearPending() {
+      binding.pending = false;
+      binding.pendingEvents = Object.create(null);
+      binding.waitingForFocus = false;
+      binding.waitingForVisibility = false;
+    }
+    function flush() {
+      binding.timer = null;
+      if (stateFor(root) !== binding.state || !binding.pending) return;
+      var current = stateFor(root);
+      var main = root.querySelector && root.querySelector('[data-omega-v2-main]');
+      if (!current || !main) return;
+      captureLiveScreenContext(current, main);
+      if (liveRefreshRouteIsOwned(current, main)) { clearPending(); return; }
+      // Legacy turn listeners are awaited participants. Wait until the runner has
+      // completed every participant and published the final browser event.
+      if (current.navigationPending || g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__) {
+        binding.timer = g.setTimeout(flush, 350);
+        return;
+      }
+      if (g.document && g.document.visibilityState === 'hidden') {
+        binding.waitingForVisibility = true;
+        return;
+      }
+      if (liveScreenHasFocusedEditor(main)) {
+        binding.waitingForFocus = true;
+        return;
+      }
+      var eventNames = Object.keys(binding.pendingEvents);
+      clearPending();
+      var previousScrollTop = Number(main.scrollTop) || 0;
+      var route = current.route;
+      var started = monotonicNow();
+      try {
+        if (route === 'ministry-detail' && g.OmegaUIV2MinistryDetail &&
+            typeof g.OmegaUIV2MinistryDetail.render === 'function' && main.__omegaV2MinistryDetailOptions) {
+          g.OmegaUIV2MinistryDetail.render(main, main.__omegaV2MinistryDetailOptions);
+        } else {
+          renderCurrentScreen(root, current, true);
+        }
+        if (typeof main.scrollTop === 'number') main.scrollTop = previousScrollTop;
+        current.lastLiveRefresh = { route:route, eventNames:eventNames, timestamp:Date.now() };
+        recordScreenDuration(route, monotonicNow() - started);
+      } catch (error) {
+        recordRenderFailure('live-refresh:' + route, error);
+      }
+    }
+    function queue(name) {
+      var current = stateFor(root);
+      if (!current || current !== binding.state) return false;
+      var main = root.querySelector && root.querySelector('[data-omega-v2-main]');
+      if (!main) return false;
+      captureLiveScreenContext(current, main);
+      if (liveRefreshRouteIsOwned(current, main)) return false;
+      binding.pending = true;
+      binding.pendingEvents[name || 'OMEGA_UI_LIVE_STATE_UPDATED'] = true;
+      if (binding.timer === null) binding.timer = g.setTimeout(flush, 180);
+      return true;
+    }
+    LIVE_REFRESH_EVENT_NAMES.forEach(function (name) {
+      var handler = function () {
+        // The adapted participant callback is not the completed day. The final
+        // browser notification is dispatched after the ordered pipeline finishes.
+        if (name === 'OMEGA_SIMULATION_TURN_COMMITTED' && g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__) return;
+        queue(name);
+      };
+      try {
+        g.addEventListener(name, handler);
+        binding.handlers.push({ name:name, handler:handler });
+      } catch (_) {}
+    });
+    binding.onFocusOut = function () {
+      if (binding.pending && binding.waitingForFocus) queue('OMEGA_UI_EDITOR_RELEASED');
+    };
+    binding.onVisibility = function () {
+      if (binding.pending && binding.waitingForVisibility && (!g.document || g.document.visibilityState !== 'hidden')) {
+        queue('OMEGA_UI_VISIBLE_AGAIN');
+      }
+    };
+    try { root.addEventListener('focusout', binding.onFocusOut); } catch (_) {}
+    try { if (g.document && typeof g.document.addEventListener === 'function') g.document.addEventListener('visibilitychange', binding.onVisibility); } catch (_) {}
+    root.__omegaUIV2LiveRefresh = binding;
+    return true;
+  }
+  function unbindLiveRefreshEvents(root) {
+    var binding = root && root.__omegaUIV2LiveRefresh;
+    if (!binding) return false;
+    if (binding.timer !== null && typeof g.clearTimeout === 'function') {
+      try { g.clearTimeout(binding.timer); } catch (_) {}
+    }
+    binding.handlers.forEach(function (row) {
+      try { if (typeof g.removeEventListener === 'function') g.removeEventListener(row.name, row.handler); } catch (_) {}
+    });
+    try { if (typeof root.removeEventListener === 'function' && binding.onFocusOut) root.removeEventListener('focusout', binding.onFocusOut); } catch (_) {}
+    try { if (g.document && typeof g.document.removeEventListener === 'function' && binding.onVisibility) g.document.removeEventListener('visibilitychange', binding.onVisibility); } catch (_) {}
+    delete root.__omegaUIV2LiveRefresh;
+    return true;
+  }
+
   function render(root) {
     var state = stateFor(root);
     if (!root || !state) return { ok:false, code:'UI_V2_NOT_MOUNTED' };
@@ -867,7 +1091,10 @@
         governmentView:item.governmentView === 'all-ministries' ? 'all-ministries' : 'executive-ministry'
       };
     }) : [];
-    if (root.__omegaUIV2State) invalidatePendingRender(root.__omegaUIV2State);
+    if (root.__omegaUIV2State) {
+      unbindLiveRefreshEvents(root);
+      invalidatePendingRender(root.__omegaUIV2State);
+    }
     root.__omegaUIV2State = {
       root:root,
       shellMounted:false,
@@ -888,12 +1115,15 @@
     };
     activeRoot = root;
     publishViewContext(root);
-    return Object.assign({ mounted:true }, render(root));
+    var mountedResult = render(root);
+    bindLiveRefreshEvents(root);
+    return Object.assign({ mounted:true }, mountedResult);
   }
   function unmount(root) {
     if (typeof root === 'string') root = g.document && g.document.querySelector(root);
     if (!root || !root.__omegaUIV2State) return { ok:false, code:'UI_V2_NOT_MOUNTED' };
     var state = root.__omegaUIV2State;
+    unbindLiveRefreshEvents(root);
     disposeCurrentScreen(root, state);
     var main = root.querySelector && root.querySelector('[data-omega-v2-main]');
     var resource = g.OmegaUIV2ResourceMinistry;
@@ -910,5 +1140,10 @@
     return { ok:true };
   }
 
-  g.OmegaUIV2App = Object.freeze({ version:'1.0.0', mount:mount, render:render, navigate:navigate, back:back, openMinistry:openMinistry, getActiveContext:getActiveContext, unmount:unmount, destinations:ROUTES.slice() });
+  g.OmegaUIV2App = Object.freeze({
+    version:'1.1.0', mount:mount, render:render, navigate:navigate, back:back, openMinistry:openMinistry,
+    getActiveContext:getActiveContext, unmount:unmount, destinations:ROUTES.slice(),
+    liveRefreshEventNames:LIVE_REFRESH_EVENT_NAMES,
+    renderCountryBehaviorPanel:countryBehaviorPanelMarkup
+  });
 })(typeof window !== 'undefined' ? window : globalThis);
