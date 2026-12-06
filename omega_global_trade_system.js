@@ -159,6 +159,14 @@
     }catch(_){}
     return null;
   }
+  function logisticsIndexForCountry(country,network){
+    const runtime=g.Omega&&g.Omega.ResourceIndustrialNetwork||g.OmegaResourceIndustrialNetwork;
+    try{return runtime&&typeof runtime.getLogisticsStructuralIndex==='function'
+      ?runtime.getLogisticsStructuralIndex(canonical(country),network):null;}catch(_){return null;}
+  }
+  function logisticsPositions(map,key){
+    return map&&map.get(String(key==null?'':key))||[];
+  }
   function inventory(country,resource){
     const rid=String(resource||'').trim();
     const inv=countryValue(country,'resource.inventory');
@@ -179,27 +187,44 @@
     const c=canonical(country),co=String(companyId||'').trim().toUpperCase(),rid=String(resourceId||'').trim(),
       rs=countryEntry(state()?.resource,c)||null,rows=Array.isArray(rs?.batches)?rs.batches:[],
       lots=rs?.inventoryLots&&typeof rs.inventoryLots==='object'?rs.inventoryLots:{},
-      shipments=Array.isArray(rs?.industrialNetwork?.shipments)?rs.industrialNetwork.shipments:[],
-      batchReservations=Array.isArray(rs?.industrialNetwork?.batchReservations)?rs.industrialNetwork.batchReservations:[],
+      network=rs?.industrialNetwork||{},shipments=Array.isArray(network.shipments)?network.shipments:[],
+      batchReservations=Array.isArray(network.batchReservations)?network.batchReservations:[],
+      logisticsIndex=logisticsIndexForCountry(c,network),
       nonCentral=new Set(['FACTORY_INPUT','CONSUMED','TRANSFERRED_TO_FACTORY','SOLD','TRANSFERRED_OUT','DEPLETED']),
-      inTransit=new Map(),
-      batchLocked=new Map();
+      inTransit=new Map(),batchLocked=new Map();
     if(!c||!rid||!co||!rows.length)return{status:'UNOBSERVED',available:null,sourceBatchIds:[]};
-    shipments.forEach(row=>{
-      if(!row||String(row.status||'').toUpperCase()!=='IN_TRANSIT'||!row.batchId||
-         token(row.resourceId)!==token(rid))return;
-      const key=String(row.batchId);
-      inTransit.set(key,(inTransit.get(key)||0)+Math.max(0,num(row.quantity)||0));
-    });
+    const shipmentPositions=logisticsIndex
+      ?logisticsPositions(logisticsIndex.shipmentPositionsByResourceId,token(rid)):null;
+    if(shipmentPositions){
+      for(const position of shipmentPositions){
+        const row=shipments[position];
+        if(!row||String(row.status||'').toUpperCase()!=='IN_TRANSIT'||!row.batchId)continue;
+        const key=String(row.batchId);
+        inTransit.set(key,(inTransit.get(key)||0)+Math.max(0,num(row.quantity)||0));
+      }
+    }else{
+      shipments.forEach(row=>{
+        if(!row||String(row.status||'').toUpperCase()!=='IN_TRANSIT'||!row.batchId||
+           token(row.resourceId)!==token(rid))return;
+        const key=String(row.batchId);
+        inTransit.set(key,(inTransit.get(key)||0)+Math.max(0,num(row.quantity)||0));
+      });
+    }
     let totalBatchReserved=0;
-    batchReservations.forEach(row=>{
+    const reservationPositions=logisticsIndex
+      ?logisticsPositions(logisticsIndex.reservationPositionsByResourceId,token(rid)).concat(
+        logisticsIndex.reservationUnscopedResourcePositions||[]):null;
+    const applyReservation=row=>{
       if(!row||!['ACTIVE','RESERVED','LOCKED'].includes(String(row.status||'').toUpperCase())||!row.batchId)return;
       if(row.resourceId&&token(row.resourceId)!==token(rid))return;
       const key=String(row.batchId),qLock=Math.max(0,num(row.quantity)||0);
       if(qLock<=1e-9)return;
       batchLocked.set(key,(batchLocked.get(key)||0)+qLock);
       totalBatchReserved+=qLock;
-    });
+    };
+    if(reservationPositions){
+      for(const position of reservationPositions)applyReservation(batchReservations[position]);
+    }else batchReservations.forEach(applyReservation);
     let tracked=0;const sourceBatchIds=[];
     rows.forEach(batch=>{
       if(!batch||token(batch.resourceId||batch.materialIdentity)!==token(rid)||
@@ -869,13 +894,25 @@ function captureStockFlowPeriod(stateTransaction) {
       .filter(row=>String(row.status||'').toUpperCase()==='ACTIVE'&&String(row.requestId||'')!==String(req.requestId||'')&&token(row.resourceId)===token(req.resourceId))
       .reduce((sum,row)=>sum+Math.max(0,num(row.quantity)||0),0);
     const rsTarget=countryEntry(state()?.resource,canonical(req.targetCountryId))||null;
-    const netBatchRes=Array.isArray(rsTarget?.industrialNetwork?.batchReservations)?rsTarget.industrialNetwork.batchReservations:[];
+    const targetNetwork=rsTarget?.industrialNetwork||{};
+    const netBatchRes=Array.isArray(targetNetwork.batchReservations)?targetNetwork.batchReservations:[];
+    const reservationIndex=logisticsIndexForCountry(req.targetCountryId,targetNetwork);
     const tradeCommitPrefix='TRADE:'+String(req.requestId||'');
-    const reservedBatchForOtherDeals=netBatchRes
-      .filter(row=>['ACTIVE','RESERVED','LOCKED'].includes(String(row?.status||'').toUpperCase())&&
+    const candidateReservationPositions=reservationIndex
+      ?logisticsPositions(reservationIndex.reservationPositionsByResourceId,token(req.resourceId)).concat(
+        reservationIndex.reservationUnscopedResourcePositions||[]):null;
+    const reservedBatchForOtherDeals=candidateReservationPositions
+      ?candidateReservationPositions.reduce((sum,position)=>{
+        const row=netBatchRes[position];
+        return row&&['ACTIVE','RESERVED','LOCKED'].includes(String(row.status||'').toUpperCase())&&
+          !String(row.commitmentId||'').startsWith(tradeCommitPrefix)&&
+          (!row.resourceId||token(row.resourceId)===token(req.resourceId))
+          ?sum+Math.max(0,num(row.quantity)||0):sum;
+      },0)
+      :netBatchRes.filter(row=>['ACTIVE','RESERVED','LOCKED'].includes(String(row?.status||'').toUpperCase())&&
         !String(row?.commitmentId||'').startsWith(tradeCommitPrefix)&&
         (!row?.resourceId||token(row.resourceId)===token(req.resourceId)))
-      .reduce((sum,row)=>sum+Math.max(0,num(row?.quantity)||0),0);
+        .reduce((sum,row)=>sum+Math.max(0,num(row?.quantity)||0),0);
     if(inv.stock-reserve-reservedForOtherDeals-reservedBatchForOtherDeals+1e-9<q)
       return{ok:false,reason:reservedBatchForOtherDeals>0&&inv.stock-reserve-reservedForOtherDeals+1e-9>=q?'SELLER_BATCH_RESERVATION_CONFLICT':'SELLER_BLACK_MARKET_TRANSIT_STOCK_RESERVED',
         reserved:reservedForOtherDeals+reservedBatchForOtherDeals,requested:q};
@@ -1003,12 +1040,35 @@ function captureStockFlowPeriod(stateTransaction) {
     // Mirror the Resource Economy inventory authority so trade cannot debit cargo twice.
     const network=clone(ctx.stateTransaction.get('resource.industrialNetwork')||{});
     const siteFlows=Array.isArray(network.siteFlowLedger)?network.siteFlowLedger:[];
-    const flowByBatch=new Map(siteFlows.filter(flow=>flow&&flow.batchId).map(flow=>[String(flow.batchId),flow]));
+    const sellerLogisticsIndex=logisticsIndexForCountry(seller,network);
+    const flowByBatch=new Map();
+    if(sellerLogisticsIndex){
+      for(const batch of rows){
+        const batchId=String(batch?.batchId||'');
+        if(!batchId)continue;
+        const positions=logisticsPositions(sellerLogisticsIndex.siteFlowPositionsByBatchId,batchId);
+        if(positions.length){
+          const flow=siteFlows[positions[positions.length-1]];
+          if(flow)flowByBatch.set(batchId,flow);
+        }
+      }
+    }else siteFlows.forEach(flow=>{if(flow&&flow.batchId)flowByBatch.set(String(flow.batchId),flow);});
     const activeFactoryShipmentStatuses=new Set(['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE','BLOCKED_LEDGER_MISMATCH',
       'BLOCKED_BATCH_LEDGER_MISMATCH','BLOCKED_FACTORY_MISSING']);
     const factoryInTransitByBatch=new Map();
     let mineWarehouseExportFlowChanged=false;
-    (Array.isArray(network.shipments)?network.shipments:[]).forEach(shipment=>{
+    if(sellerLogisticsIndex){
+      const shipmentRows=sellerLogisticsIndex.shipmentRows||[];
+      for(const batch of rows){
+        const batchId=String(batch?.batchId||'').trim();if(!batchId)continue;
+        for(const position of logisticsPositions(sellerLogisticsIndex.shipmentPositionsByBatchId,batchId)){
+          const shipment=shipmentRows[position];
+          if(!shipment||!activeFactoryShipmentStatuses.has(String(shipment.status||''))||
+             !['RAW_TO_FACTORY','WAREHOUSE_TO_FACTORY'].includes(String(shipment.shipmentType||'')))continue;
+          factoryInTransitByBatch.set(batchId,(factoryInTransitByBatch.get(batchId)||0)+Math.max(0,num(shipment.quantity)||0));
+        }
+      }
+    }else (Array.isArray(network.shipments)?network.shipments:[]).forEach(shipment=>{
       const batchId=String(shipment?.batchId||'').trim();
       if(!batchId||!activeFactoryShipmentStatuses.has(String(shipment?.status||''))||
          !['RAW_TO_FACTORY','WAREHOUSE_TO_FACTORY'].includes(String(shipment?.shipmentType||'')))return;
@@ -1105,7 +1165,10 @@ function captureStockFlowPeriod(stateTransaction) {
     const tradeCommitmentPrefix='TRADE:'+String(p.requestId||auth.requestId||'');
     const batchLockedByBatch=new Map();
     let totalNetworkBatchLocked=0;
-    netBatchReservations.forEach(row=>{
+    const reservationPositions=sellerLogisticsIndex
+      ?logisticsPositions(sellerLogisticsIndex.reservationPositionsByResourceId,token(rid)).concat(
+        sellerLogisticsIndex.reservationUnscopedResourcePositions||[]):null;
+    const addBatchReservation=row=>{
       if(!row||!['ACTIVE','RESERVED','LOCKED'].includes(String(row.status||'').toUpperCase()))return;
       if(tradeCommitmentPrefix!=='TRADE:'&&String(row.commitmentId||'').startsWith(tradeCommitmentPrefix))return;
       if(row.resourceId&&token(row.resourceId)!==token(rid))return;
@@ -1113,7 +1176,10 @@ function captureStockFlowPeriod(stateTransaction) {
       if(!bid||qLock<=1e-9)return;
       batchLockedByBatch.set(bid,(batchLockedByBatch.get(bid)||0)+qLock);
       totalNetworkBatchLocked+=qLock;
-    });
+    };
+    if(reservationPositions){
+      for(const position of reservationPositions)addBatchReservation(netBatchReservations[position]);
+    }else netBatchReservations.forEach(addBatchReservation);
     const sumReserved=book=>Object.keys(book||{}).filter(key=>token(key)===token(rid))
       .reduce((sum,key)=>sum+Math.max(0,num(book[key])||0),0);
     const rawReserved=sumReserved(raw.reservedByResource),processedReserved=sumReserved(processed.reservedByResource);
