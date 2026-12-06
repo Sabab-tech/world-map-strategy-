@@ -33,14 +33,25 @@ function createRuntimeContext(options = {}) {
     dispatchCommand(owner, type, countryId, payload) {
       calls.push({ owner, type, countryId, payload });
       const country = worldState.resource[countryId];
-      if (type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY') {
+      if (type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH') {
         const inv = country.inventory;
-        if (!inv || typeof inv !== 'object') return { status: 'APPLIED', result: { accepted: false, reason: 'RESOURCE_INVENTORY_UNAVAILABLE' } };
-        const key = Object.keys(inv).find(k => k.toLowerCase() === String(payload.resourceId).toLowerCase());
-        const amount = key ? Number(inv[key]) : 0;
-        if (amount < payload.quantity) return { status: 'APPLIED', result: { accepted: false, reason: 'RESOURCE_INVENTORY_INSUFFICIENT' } };
-        inv[key] = amount - payload.quantity;
-        return { status: 'APPLIED', result: { accepted: true, consumed: [{ resourceId: payload.resourceId, quantity: payload.quantity }] } };
+        const consumptions = Array.isArray(payload.consumptions) ? payload.consumptions : [];
+        const items = consumptions.map(item => {
+          const key = inv && Object.keys(inv).find(k => k.toLowerCase() === String(item.resourceId).toLowerCase());
+          const amount = key ? Number(inv[key]) : 0;
+          if (amount < item.quantity) return {
+            accepted: false, resourceId: item.resourceId, reason: 'RESOURCE_INVENTORY_INSUFFICIENT'
+          };
+          inv[key] = amount - item.quantity;
+          return { accepted: true, resourceId: item.resourceId, quantity: item.quantity };
+        });
+        const acceptedCount = items.filter(item => item.accepted).length;
+        return {
+          status: acceptedCount ? 'APPLIED' : 'FAILED',
+          result: {
+            accepted: acceptedCount > 0, acceptedCount, rejectedCount: items.length - acceptedCount, items
+          }
+        };
       }
       if (type === 'OMEGA_RESOURCE_ECON_PUBLISH_DEMAND_RUNTIME') {
         if (payload.consumption && Object.keys(payload.consumption).length) {
@@ -153,6 +164,10 @@ test('daily demand reuses country-level financial transmission once and yields b
     'each country/day financial multiplier is read once, not once per resource');
   assert.ok(fixture.uiYieldCount >= 1,
     'the main thread receives a browser task opportunity between resource slices');
+  const batchCalls = fixture.calls.filter(call => call.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH');
+  assert.equal(batchCalls.length, 2, 'eight resource debits are split into two four-item authoritative transactions');
+  assert.ok(batchCalls.every(call => call.payload.consumptions.length <= 4),
+    'no inventory transaction may monopolise the main thread with an unbounded resource set');
   assert.ok(worldState.resource.BGD.demandRuntime.byResource[resourceIds[0]],
     'indexed resource profiles preserve the expected resource summary');
   assert.ok(report.resources.length >= 5);
@@ -213,13 +228,15 @@ test('country demand is updated once per turn, factory inputs are not double-cha
   assert.equal(firstDemand.unmetDemand, 0);
   assert.equal(firstDemand.protectedStock, 20);
   assert.equal(firstDemand.demandThisTurn, 10);
-  assert.ok(calls.some(x => x.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY' && x.payload.resourceId === 'iron_ore'));
+  assert.ok(calls.some(x => x.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH' &&
+    x.payload.consumptions.some(item => item.resourceId === 'iron_ore')),
+    'national demand must debit through the authoritative batch command');
 
-  const callsBeforeReplay = calls.filter(x => x.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY').length;
+  const callsBeforeReplay = calls.filter(x => x.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH').length;
   const replay = await runtime.processCountry('BGD', [{ inputQuantities: { iron_ore: 2 } }]);
   assert.equal(replay.cached, true, 'a repeated call in the same turn returns the persisted decision rather than consuming again');
   assert.equal(worldState.resource.BGD.inventory.iron_ore, stockAfterFirst);
-  assert.equal(calls.filter(x => x.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY').length, callsBeforeReplay);
+  assert.equal(calls.filter(x => x.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH').length, callsBeforeReplay);
 
   worldState.simulation.turn = 2;
   const second = await runtime.processCountry('BGD', [{ inputQuantities: { iron_ore: 2 } }]);
@@ -256,7 +273,7 @@ test('missing inventory remains unknown and never fabricates a debit', async () 
   const report = await context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
   assert.equal(report.status, 'WAITING_FOR_INVENTORY');
   assert.ok(report.resources.some(row => row.resourceId === 'iron_ore' && row.status === 'WAITING_FOR_INVENTORY'));
-  assert.equal(calls.some(row => row.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY'), false);
+  assert.equal(calls.some(row => row.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH'), false);
 });
 
 test('a finite inventory shortfall is recorded as unmet demand rather than negative inventory', async () => {
