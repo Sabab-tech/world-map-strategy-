@@ -20,6 +20,8 @@ const logisticsRuntime=()=>g.Omega?.ResourceIndustrialNetwork||g.OmegaResourceIn
 function logisticsIndexForCountry(countryId,network){
  try{return logisticsRuntime()?.getLogisticsStructuralIndex?.(countryId,network)||null;}catch(_){return null;}
 }
+const logisticsResourceKey=value=>String(value??'').trim().toLowerCase()
+ .replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
 const bank=()=>g.OmegaGovernmentBanking||g.Omega?.GovernmentBanking||null;
 let report={ready:false,registered:0,total:6,errors:[]},sequence=0;
 const OFFER_SCAN_SECRET={};
@@ -571,7 +573,7 @@ function seizeCargoHandler(cmd,ctx){
  const inTransit=new Map();
  const network=ctx.stateTransaction.get('resource.industrialNetwork'),shipments=Array.isArray(network?.shipments)?network.shipments:[],
   logisticsIndex=logisticsIndexForCountry(ctx.countryId,network),
-  shipmentPositions=logisticsIndex?.shipmentPositionsByResourceId?.get(tok(rid))||null;
+  shipmentPositions=logisticsIndex?.shipmentPositionsByResourceId?.get(logisticsResourceKey(rid))||null;
  const addInTransitShipment=row=>{
   if(String(row?.status||'').toUpperCase()!=='IN_TRANSIT'||!row?.batchId||tok(row.resourceId)!==tok(rid))return;
   const batchId=String(row.batchId);inTransit.set(batchId,(inTransit.get(batchId)||0)+Math.max(0,num(row.quantity)||0));
