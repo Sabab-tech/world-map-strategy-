@@ -197,6 +197,8 @@
     return null;
   }
   function loadDataset(path) {
+    var shared = g.OmegaSharedJsonAssetLoader;
+    if (shared && typeof shared.load === 'function') return shared.load(path);
     if (typeof g.fetch !== 'function') return Promise.reject(new Error('FETCH_UNAVAILABLE'));
     return g.fetch(path, { cache: 'no-store' }).then(function (response) {
       if (!response || !response.ok) throw new Error('DATASET_NOT_AVAILABLE:' + path);
