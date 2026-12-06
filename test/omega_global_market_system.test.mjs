@@ -532,4 +532,32 @@ assert.equal(eventDrivenMarketUpdates,1,
 assert.equal(market.quote('steel').bestBidUsd,eventDrivenBidPrice,
   'the same-day player order must affect the newly committed executable market quote');
 assert.equal(market.diagnostics().refreshInFlight,false);
+// A pending interaction refresh is covered by the normal daily market commit;
+// it must not rebuild the same player market twice for one day.
+const beforeTurnMarketRefresh=market.diagnostics().backgroundRefresh;
+let turnMarketUpdates=0;
+const countTurnMarketUpdate=event=>{
+  if(event?.detail?.countryId===refreshPlayerCountryId)turnMarketUpdates+=1;
+};
+globalThis.addEventListener('OMEGA_MARKET_PRICE_UPDATED',countTurnMarketUpdate);
+globalThis.Game.state.simulation.turn+=1;
+globalThis.dispatchEvent(new globalThis.CustomEvent('OMEGA_RESOURCE_INVENTORY_CHANGED',
+  {detail:{countryId:refreshPlayerCountryId}}));
+const coveredTurnRevision=beforeTurnMarketRefresh.requestedRevision+1;
+globalThis.dispatchEvent(new globalThis.CustomEvent('OMEGA_SIMULATION_TURN_COMMITTED',
+  {detail:{countryId:refreshPlayerCountryId,simulationTurn:globalThis.Game.state.simulation.turn}}));
+const turnRefreshDeadline=Date.now()+15000;
+while(Date.now()<turnRefreshDeadline){
+  const progress=market.diagnostics().backgroundRefresh;
+  if(progress.completedRevision>=coveredTurnRevision&&!progress.inFlight&&!progress.scheduled)break;
+  await new Promise(resolve=>globalThis.setTimeout(resolve,25));
+}
+await new Promise(resolve=>globalThis.setTimeout(resolve,250));
+globalThis.removeEventListener('OMEGA_MARKET_PRICE_UPDATED',countTurnMarketUpdate);
+const afterTurnMarketRefresh=market.diagnostics().backgroundRefresh;
+assert.equal(afterTurnMarketRefresh.requestedRevision,coveredTurnRevision,JSON.stringify(afterTurnMarketRefresh));
+assert.equal(afterTurnMarketRefresh.completedRevision,coveredTurnRevision,JSON.stringify(afterTurnMarketRefresh));
+assert.equal(turnMarketUpdates,1,'the daily committed market refresh must absorb an already queued input refresh');
+assert.equal(afterTurnMarketRefresh.scheduled,false);
+assert.equal(afterTurnMarketRefresh.inFlight,false);
 console.log('OMEGA GLOBAL MARKET CLEARING TEST PASSED');
