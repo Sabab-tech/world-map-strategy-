@@ -1017,6 +1017,7 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
       // production logic or removing the Resource Economy turn runner.
       g.__OMEGA_RESOURCE_ECONOMY_PERF__ = true;
       g.__OMEGA_RESOURCE_ECON_PERF__ = true;
+      g.__OMEGA_HOME_MINISTRY_PERF__ = true;
       const finishedStages = new Set(['PROCESSED', 'INTERMEDIATE', 'FINISHED', 'REFINED', 'OUTPUT']);
       const completeStatuses = new Set(['COMPLETED', 'FINISHED', 'PROCESSED', 'AVAILABLE', 'DELIVERED', 'RECEIVED', 'ARRIVED']);
       const originalGlobalMarket = g.Omega.GlobalMarket;
@@ -1336,6 +1337,9 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
         const nationalDemandProfile = g.__OMEGA_RESOURCE_NATIONAL_DEMAND_LAST_PERF__ || null;
         const nationalDemandProfileMatchesTurn = Number(nationalDemandProfile?.turn) === turn &&
           String(nationalDemandProfile?.countryId || '').toUpperCase() === String(seller || '').toUpperCase();
+        const homeMinistryProfile = g.__OMEGA_HOME_MINISTRY_LAST_TURN_PERF__ || null;
+        const homeMinistryProfileMatchesTurn = Number(homeMinistryProfile?.turn) === turn &&
+          String(homeMinistryProfile?.countryId || '').toUpperCase() === String(seller || '').toUpperCase();
         const resourceEconomyPhases = resourceProfileMatchesTurn && Array.isArray(resourceProfile.phases)
           ? resourceProfile.phases.map(row => ({
               label: String(row.label || ''),
@@ -1359,6 +1363,11 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           heapDeltaBytes: heapBeforeBytes === null || heapAfterBytes === null ? null : heapAfterBytes - heapBeforeBytes,
           resourceEconomyTotalMs: resourceProfileMatchesTurn ? Number(resourceProfile.totalMs) || 0 : null,
           resourceEconomyPhases,
+          homeMinistry: homeMinistryProfileMatchesTurn ? {
+            totalMs: Number(homeMinistryProfile.totalMs) || 0,
+            changed: homeMinistryProfile.changed === true,
+            phases: Object.assign({}, homeMinistryProfile.phases || {})
+          } : null,
           nationalDemand: nationalDemandProfileMatchesTurn ? {
             totalMs: Number(nationalDemandProfile.totalMs) || 0,
             setupMs: Number(nationalDemandProfile.setupMs) || 0,
