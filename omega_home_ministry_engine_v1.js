@@ -731,7 +731,7 @@
       if(!row||!row.code)continue;
       const cid=normalizeCountry(row.code),countryState=root.interior[cid]&&root.interior[cid].police;
       const raw=countryState&&typeof countryState==='object'?countryState:null;
-      const state=mergeState(raw||baseState()),result=applyBaselineToPoliceState(state,row,raw);
+      const state=mergeState(raw),result=applyBaselineToPoliceState(state,row,raw);
       if(!root.interior[cid]||typeof root.interior[cid]!=='object')root.interior[cid]={};
       // mergeState() has already detached the authoritative country state.
       // Store that private instance directly instead of cloning it a second time.
