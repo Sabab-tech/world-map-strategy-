@@ -56,18 +56,25 @@ test('canonical static JSON variants share one in-flight request and parsed sess
   assert.strictEqual(economyA,economyB);
   assert.equal(calls.length,4,'economy consumers must share one immutable parsed dataset');
 
+  const [policeA,policeB]=await Promise.all([
+    loader.load('omega_home_ministry_country_police_baseline_v1.json'),
+    loader.load('./omega_home_ministry_country_police_baseline_v1.json?v=omega-police-v1')
+  ]);
+  assert.strictEqual(policeA,policeB);
+  assert.equal(calls.length,5,'Home Ministry baseline consumers must share one parsed dataset');
+
   const [reserveA,reserveB]=await Promise.all([
     loader.load('./resource_site_reserve_simulation_v1.json?v=123'),
     loader.load('resource_site_reserve_simulation_v1.json')
   ]);
   assert.strictEqual(reserveA,reserveB);
-  assert.equal(calls.length,5,'behavior and endowment reserve consumers must share one request');
+  assert.equal(calls.length,6,'behavior and endowment reserve consumers must share one request');
 
   assert.equal(loader.clear('./resources.json?v=changed'),true,
     'clearing a versioned resource URL must invalidate its canonical cache entry');
   const refreshed=await loader.load('resources.json');
   assert.notStrictEqual(refreshed,resourceA);
-  assert.equal(calls.length,6,'an explicit service-worker update must allow one fresh fetch');
+  assert.equal(calls.length,7,'an explicit service-worker update must allow one fresh fetch');
 });
 
 test('failed shared requests are not pinned and can be retried',async()=>{
