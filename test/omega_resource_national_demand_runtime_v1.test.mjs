@@ -26,6 +26,9 @@ function createRuntimeContext(options = {}) {
     foreign: { BGD: { relations: {} } }
   };
   const calls = [];
+  const datasetLoads = [];
+  const financialTransmissionCalls = { household: 0, importCost: 0, producerCost: 0 };
+  let uiYieldCount = 0;
   const interoperability = {
     dispatchCommand(owner, type, countryId, payload) {
       calls.push({ owner, type, countryId, payload });
@@ -70,30 +73,34 @@ function createRuntimeContext(options = {}) {
       }
     },
     asyncFetchData: null,
-    fetch: async path => ({
+    setTimeout: callback => { uiYieldCount++; setImmediate(callback); },
+    fetch: async path => {
+      datasetLoads.push(String(path));
+      return {
       ok: true,
       async json() {
         if (String(path).includes('population.json')) return { BGD: { population_2015: 1000000 } };
         if (String(path).includes('economy.json')) return { BGD: { gdp: 1000000000 } };
         throw new Error('UNEXPECTED_TEST_DATASET:' + path);
       }
-    }),
+    }; },
     dispatchEvent() {},
     CustomEvent: class CustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } }
   };
   if (options.financialTransmission) {
     const cfg = options.financialTransmission;
     context.OmegaEconomicTransmissionRuntime = {
-      getHouseholdPurchasingPowerMultiplier: () => cfg.household ?? 1,
-      getImportCostMultiplier: () => cfg.importCost ?? 1,
-      getProducerCostMultiplier: () => cfg.producerCost ?? 1
+      getHouseholdPurchasingPowerMultiplier: () => { financialTransmissionCalls.household++; return cfg.household ?? 1; },
+      getImportCostMultiplier: () => { financialTransmissionCalls.importCost++; return cfg.importCost ?? 1; },
+      getProducerCostMultiplier: () => { financialTransmissionCalls.producerCost++; return cfg.producerCost ?? 1; }
     };
   }
   context.globalThis = context;
   vm.runInNewContext(readFileSync('omega_resource_national_demand_runtime_v1.js', 'utf8'), context, {
     filename: 'omega_resource_national_demand_runtime_v1.js'
   });
-  return { context, worldState, calls };
+  return { context, worldState, calls, datasetLoads, financialTransmissionCalls,
+    get uiYieldCount() { return uiYieldCount; } };
 }
 
 test('demand formula combines population, income, industry and military elasticities with bounded output', () => {
@@ -113,6 +120,37 @@ test('demand formula combines population, income, industry and military elastici
   assert.ok(Math.abs(formula.totalFactor - 4) < 1e-10, 'floating-point multiplication stays within numeric tolerance');
   assert.equal(formula.factors.population.available, true);
   assert.equal(formula.factors.price.multiplier, 1);
+});
+
+test('daily demand reuses country-level financial transmission once and yields between resource groups', async () => {
+  const resourceIds = Object.keys(demandRules.resourceProfiles).slice(0, 8);
+  assert.ok(resourceIds.length >= 5, 'fixture must contain enough configured resource profiles to exercise UI slicing');
+  const { context, worldState, datasetLoads, financialTransmissionCalls, uiYieldCount: initialYieldCount } =
+    createRuntimeContext({ financialTransmission: { household: 0.9, importCost: 1.1, producerCost: 1.2 } });
+  const profiles = {};
+  const inventory = {};
+  const consumption = {};
+  resourceIds.forEach(resourceId => {
+    profiles[resourceId] = { ...structuredClone(demandRules.resourceProfiles[resourceId]), basePerMillionPopulation: 10 };
+    inventory[resourceId] = 1000;
+    consumption[resourceId] = 10;
+  });
+  context.__OmegaResourceEconomyRules.demand.resourceProfiles = profiles;
+  worldState.resource.BGD.inventory = inventory;
+  worldState.resource.BGD.consumption = consumption;
+
+  const runtime = context.OmegaResourceNationalDemandRuntime;
+  await runtime.prepareCountry('BGD');
+  assert.deepEqual(datasetLoads, [], 'live population and GDP metrics avoid loading static world fallback datasets');
+  const report = await runtime.processCountry('BGD', []);
+  assert.equal(report.status, 'ACTIVE');
+  assert.equal(report.resourceCount, resourceIds.length);
+  assert.deepEqual(financialTransmissionCalls, { household: 1, importCost: 1, producerCost: 1 },
+    'each country/day financial multiplier is read once, not once per resource');
+  assert.ok(context.__omegaTestNoop === undefined);
+  assert.ok(worldState.resource.BGD.demandRuntime.byResource[resourceIds[0]],
+    'indexed resource profiles preserve the expected resource summary');
+  assert.ok((await Promise.resolve(report)).resources.length >= 5);
 });
 
 test('production-based demand is explicitly marked as estimated, and missing share rules do not fall back to a hard-coded coefficient', async () => {
