@@ -305,24 +305,63 @@
     var held=reservedKey===undefined?0:Math.max(0,num(reserved[reservedKey])||0);
     return Math.max(0,onHand-held);
   }
-  function consumptionLedgerMaps(network){
-    var flows=new Map(),flowIndexByBatch=new Map(),reservedByBatch={},factoryInTransitByBatch={},
-      flowRows=Array.isArray(network&&network.siteFlowLedger)?network.siteFlowLedger:[];
+  function logisticsIndexForCountry(countryId,network){
+    var runtime=g.Omega&&g.Omega.ResourceIndustrialNetwork||g.OmegaResourceIndustrialNetwork;
+    try{
+      return runtime&&typeof runtime.getLogisticsStructuralIndex==='function'
+        ?runtime.getLogisticsStructuralIndex(countryId,network):null;
+    }catch(_){return null;}
+  }
+  function indexedPositions(index,key){
+    return index&&index.get(String(key==null?'':key))||[];
+  }
+  function consumptionLedgerMaps(network,countryId,batchRows){
+    var flows=new Map(),flowIndexByBatch=new Map(),reservedByBatch=Object.create(null),factoryInTransitByBatch=Object.create(null),
+      flowRows=Array.isArray(network&&network.siteFlowLedger)?network.siteFlowLedger:[],
+      sourceBatches=Array.isArray(batchRows)?batchRows:[],
+      structural=countryId?logisticsIndexForCountry(countryId,network):null;
+    var activeStatuses=new Set(['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE','BLOCKED_LEDGER_MISMATCH',
+      'BLOCKED_BATCH_LEDGER_MISMATCH','BLOCKED_FACTORY_MISSING']);
+    if(structural){
+      var shipments=structural.shipmentRows||[],reservations=structural.reservationRows||[],seen=new Set();
+      sourceBatches.forEach(function(batch){
+        var batchId=String(batch&&batch.batchId||'').trim();
+        if(!batchId||seen.has(batchId))return;
+        seen.add(batchId);
+        var flowPositions=indexedPositions(structural.siteFlowPositionsByBatchId,batchId);
+        if(flowPositions.length){
+          var flowIndex=flowPositions[flowPositions.length-1],flow=flowRows[flowIndex];
+          if(flow){flows.set(batchId,flow);flowIndexByBatch.set(batchId,flowIndex);}
+        }
+        indexedPositions(structural.shipmentPositionsByBatchId,batchId).forEach(function(position){
+          var shipment=shipments[position],type=String(shipment&&shipment.shipmentType||'');
+          if(!shipment||!activeStatuses.has(String(shipment.status||'')))return;
+          if(!['MINE_TO_WAREHOUSE','RAW_TO_FACTORY','WAREHOUSE_TO_FACTORY'].includes(type)||type==='MINE_TO_WAREHOUSE')return;
+          var quantity=Math.max(0,num(shipment.quantity)||0);
+          reservedByBatch[batchId]=(reservedByBatch[batchId]||0)+quantity;
+          if(type==='RAW_TO_FACTORY'||type==='WAREHOUSE_TO_FACTORY')
+            factoryInTransitByBatch[batchId]=(factoryInTransitByBatch[batchId]||0)+quantity;
+        });
+        indexedPositions(structural.reservationPositionsByBatchId,batchId).forEach(function(position){
+          var res=reservations[position],status=String(res&&res.status||'ACTIVE').toUpperCase();
+          if(!res||!['ACTIVE','RESERVED','LOCKED'].includes(status))return;
+          var quantity=Math.max(0,num(res.quantity)||0);
+          if(quantity>0)reservedByBatch[batchId]=(reservedByBatch[batchId]||0)+quantity;
+        });
+      });
+      return{flowByBatch:flows,flowIndexByBatch:flowIndexByBatch,
+        reservedByBatch:reservedByBatch,factoryInTransitByBatch:factoryInTransitByBatch};
+    }
     flowRows.forEach(function(flow,index){
       if(flow&&flow.batchId){
         var batchId=String(flow.batchId);
         flows.set(batchId,flow);flowIndexByBatch.set(batchId,index);
       }
     });
-    var activeStatuses=new Set(['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE','BLOCKED_LEDGER_MISMATCH',
-      'BLOCKED_BATCH_LEDGER_MISMATCH','BLOCKED_FACTORY_MISSING']);
     (Array.isArray(network&&network.shipments)?network.shipments:[]).forEach(function(shipment){
       var batchId=String(shipment&&shipment.batchId||'').trim(),type=String(shipment&&shipment.shipmentType||'');
       if(!batchId||!activeStatuses.has(String(shipment.status||'')))return;
       if(!['MINE_TO_WAREHOUSE','RAW_TO_FACTORY','WAREHOUSE_TO_FACTORY'].includes(type))return;
-      // A mine-to-warehouse shipment is not warehouse stock yet. Factory-bound legs
-      // remain in the warehouse ledger while reserved, then are removed from on-hand
-      // stock after their delivery status changes to DELIVERED.
       if(type==='MINE_TO_WAREHOUSE')return;
       var quantity=Math.max(0,num(shipment.quantity)||0);
       reservedByBatch[batchId]=(reservedByBatch[batchId]||0)+quantity;
@@ -451,7 +490,7 @@
     // This network snapshot is read-only here. peek() returns the effective
     // state without allocating a deep copy unless this transaction staged child writes.
     var network=ctx.stateTransaction.peek('resource.industrialNetwork')||{},
-      reconciliationMaps=consumptionLedgerMaps(network),flowByBatch=reconciliationMaps.flowByBatch,
+      reconciliationMaps=consumptionLedgerMaps(network,c,bs),flowByBatch=reconciliationMaps.flowByBatch,
       factoryInTransitByBatch=reconciliationMaps.factoryInTransitByBatch;
     var boundaryCheck=boundary()?.validateResourceCollection?.(bs,c);
     if(boundaryCheck&&!boundaryCheck.ok){
@@ -658,7 +697,7 @@
     var pwb=boundary()?.validateWarehouse?.(pwhBefore,c);if(pwb&&!pwb.ok)return{accepted:false,reason:'CROSS_COUNTRY_PROCESSED_WAREHOUSE_BREACH',countryId:c,detail:clone(pwb)};
     if(cur===null||cur<q)return{accepted:false,reason:'RESOURCE_INVENTORY_INSUFFICIENT',resourceId:rid,requested:q,available:cur===null?0:cur};
     var networkBefore=ctx.stateTransaction.peek('resource.industrialNetwork')||{},
-      maps=consumptionLedgerMaps(networkBefore),flowByBatch=maps.flowByBatch,reservedByBatch=maps.reservedByBatch,
+      maps=consumptionLedgerMaps(networkBefore,c,sourceBatches),flowByBatch=maps.flowByBatch,reservedByBatch=maps.reservedByBatch,
       rawBudget=warehouseFreeQuantity(whBefore,rid),processedBudget=warehouseFreeQuantity(pwhBefore,rid);
     var rem=q,used=[],rawDebit=0,processedDebit=0,consumedBySiteBatch={},
       batchesNext=null,lotsNext=null,warehouseNext=null,processedWarehouseNext=null;
@@ -765,7 +804,7 @@
     if(processedBoundary&&!processedBoundary.ok)
       return{accepted:false,reason:'CROSS_COUNTRY_PROCESSED_WAREHOUSE_BREACH',countryId:c,detail:clone(processedBoundary)};
     var networkBefore=ctx.stateTransaction.peek('resource.industrialNetwork')||{},
-      maps=consumptionLedgerMaps(networkBefore),
+      maps=consumptionLedgerMaps(networkBefore,c,sourceBatches),
       flowByBatch=maps.flowByBatch,reservedByBatch=maps.reservedByBatch;
     var batchIndicesByResource=Object.create(null);
     sourceBatches.forEach(function(row,index){
@@ -1021,7 +1060,7 @@
         processedWarehouseBefore=ctx.stateTransaction.peek('resource.processedWarehouse')||null,
         processedWarehouse=cloneWarehouseForMutation(processedWarehouseBefore,{warehouseId:'WH-'+canonical(ctx.countryId)+'-PROCESSED',countryId:canonical(ctx.countryId),type:'SOVEREIGN_FINISHED_GOODS_WAREHOUSE',locationNodeKey:'WAREHOUSE:'+canonical(ctx.countryId)+':PROCESSED',status:'OPERATIONAL',availableByResource:{},storedBatchIds:[],receipts:[]}),
         network=clone(ctx.stateTransaction.peek('resource.industrialNetwork')||{}),
-        maps=consumptionLedgerMaps(network),flowByBatch=maps.flowByBatch,reservedByBatch=maps.reservedByBatch,
+        maps=consumptionLedgerMaps(network,c,working),flowByBatch=maps.flowByBatch,reservedByBatch=maps.reservedByBatch,
         consumed=[],sourceBatchIds=[],inputQuality={},c=canonical(ctx.countryId),siteFlowChanged=false,
         priorLosses=ctx.stateTransaction.peek('resource.stockLossLedger');
     priorLosses=Array.isArray(priorLosses)?priorLosses:[];
@@ -1918,7 +1957,7 @@
     if(value&&Object.prototype.hasOwnProperty.call(value,rid))return rid;
     return index&&index.has(tok(rid))?index.get(tok(rid)):matchingStockKey(value,rid);
   }
-  function buildMarketOfferContext(resourceState,marketPrices,marketPriceMeta){
+  function buildMarketOfferContext(resourceState,marketPrices,marketPriceMeta,countryId){
     var rs=resourceState||{},network=rs.industrialNetwork||{},
       batches=Array.isArray(rs.batches)?rs.batches:[],
       flowRows=Array.isArray(network.siteFlowLedger)?network.siteFlowLedger:[],
@@ -1927,7 +1966,8 @@
       batchesByResource=new Map(),batchById=new Map(),
       firstFlowByBatch=new Map(),firstSiteFlowByBatch=new Map(),
       inTransitReservationsByResource=new Map(),reservationsByResource=new Map(),
-      eventsByTransaction=new Map(),consumptionMaps=consumptionLedgerMaps(network),
+      eventsByTransaction=new Map(),logisticsIndex=logisticsIndexForCountry(countryId,network),
+      consumptionMaps=consumptionLedgerMaps(network,countryId,batches),
       rawBook=rs.warehouse?.availableByResource||{},
       processedBook=rs.processedWarehouse?.availableByResource||{};
     // Preserve source order for FIFO allocation and the original first-match lineage rules.
@@ -1938,22 +1978,55 @@
       batchesByResource.get(resourceKey).push(row);
       if(!batchById.has(batchId))batchById.set(batchId,row);
     });
-    flowRows.forEach(function(flow){
-      if(!flow)return;
-      var batchId=String(flow.batchId||'');
-      if(!firstFlowByBatch.has(batchId))firstFlowByBatch.set(batchId,flow);
-      if((flow.siteId||flow.siteReferenceKey||flow.occurrenceKey)&&!firstSiteFlowByBatch.has(batchId))
-        firstSiteFlowByBatch.set(batchId,flow);
-    });
-    shipments.forEach(function(shipment){
-      if(!shipment||!String(shipment.resourceId||'').trim()||
-         String(shipment.status||'').toUpperCase()!=='IN_TRANSIT'||!shipment.batchId)return;
-      var resourceKey=tok(shipment.resourceId),batchId=String(shipment.batchId);
-      if(!inTransitReservationsByResource.has(resourceKey))
-        inTransitReservationsByResource.set(resourceKey,new Map());
-      var reservations=inTransitReservationsByResource.get(resourceKey);
-      reservations.set(batchId,(reservations.get(batchId)||0)+Math.max(0,num(shipment.quantity)||0));
-    });
+    if(logisticsIndex){
+      batchesByResource.forEach(function(rows,resourceKey){
+        rows.forEach(function(row){
+          var batchId=String(row&&row.batchId||'');
+          if(!batchId)return;
+          var flowPositions=indexedPositions(logisticsIndex.siteFlowPositionsByBatchId,batchId);
+          if(flowPositions.length){
+            var first=flowRows[flowPositions[0]];
+            if(first&&!firstFlowByBatch.has(batchId))firstFlowByBatch.set(batchId,first);
+            if(!firstSiteFlowByBatch.has(batchId)){
+              for(var fp=0;fp<flowPositions.length;fp++){
+                var candidate=flowRows[flowPositions[fp]];
+                if(candidate&&(candidate.siteId||candidate.siteReferenceKey||candidate.occurrenceKey)){
+                  firstSiteFlowByBatch.set(batchId,candidate);break;
+                }
+              }
+            }
+          }
+        });
+        var shipmentPositions=indexedPositions(logisticsIndex.shipmentPositionsByResourceId,resourceKey);
+        for(var sp=0;sp<shipmentPositions.length;sp++){
+          var shipment=shipments[shipmentPositions[sp]];
+          if(!shipment||!String(shipment.resourceId||'').trim()||
+             String(shipment.status||'').toUpperCase()!=='IN_TRANSIT'||!shipment.batchId)continue;
+          var batchId=String(shipment.batchId);
+          if(!inTransitReservationsByResource.has(resourceKey))
+            inTransitReservationsByResource.set(resourceKey,new Map());
+          var reservations=inTransitReservationsByResource.get(resourceKey);
+          reservations.set(batchId,(reservations.get(batchId)||0)+Math.max(0,num(shipment.quantity)||0));
+        }
+      });
+    }else{
+      flowRows.forEach(function(flow){
+        if(!flow)return;
+        var batchId=String(flow.batchId||'');
+        if(!firstFlowByBatch.has(batchId))firstFlowByBatch.set(batchId,flow);
+        if((flow.siteId||flow.siteReferenceKey||flow.occurrenceKey)&&!firstSiteFlowByBatch.has(batchId))
+          firstSiteFlowByBatch.set(batchId,flow);
+      });
+      shipments.forEach(function(shipment){
+        if(!shipment||!String(shipment.resourceId||'').trim()||
+           String(shipment.status||'').toUpperCase()!=='IN_TRANSIT'||!shipment.batchId)return;
+        var resourceKey=tok(shipment.resourceId),batchId=String(shipment.batchId);
+        if(!inTransitReservationsByResource.has(resourceKey))
+          inTransitReservationsByResource.set(resourceKey,new Map());
+        var reservations=inTransitReservationsByResource.get(resourceKey);
+        reservations.set(batchId,(reservations.get(batchId)||0)+Math.max(0,num(shipment.quantity)||0));
+      });
+    }
     batchesByResource.forEach(function(rows,resourceKey){
       var reserved=new Map();
       rows.forEach(function(row){
@@ -2004,7 +2077,7 @@
       procAvailable=procKey===null?0:Math.max(0,num(procBook[procKey])||0),
       rawReserved=rawKey===null?0:Math.max(0,num(raw.reservedByResource?.[rawKey]??raw.reservedByResource?.[rid])||0),
       procReserved=procKey===null?0:Math.max(0,num(processed.reservedByResource?.[procKey]??processed.reservedByResource?.[rid])||0);
-    var maps=marketContext?marketContext.consumptionMaps:consumptionLedgerMaps(rs.industrialNetwork||{}),
+    var maps=marketContext?marketContext.consumptionMaps:consumptionLedgerMaps(rs.industrialNetwork||{},c,Array.isArray(rs.batches)?rs.batches:[]),
       batchesRows=marketContext?(marketContext.batchesByResource.get(tok(rid))||[]):(Array.isArray(rs.batches)?rs.batches:[]);
     var batchHeld=0;
     batchesRows.forEach(function(b){
@@ -2023,7 +2096,7 @@
       batches=marketContext?(marketContext.batchesByResource.get(tok(rid))||[]):(Array.isArray(rs.batches)?rs.batches:[]),
       lots=marketContext?marketContext.lots:(rs.inventoryLots&&typeof rs.inventoryLots==='object'?rs.inventoryLots:{}),
       network=marketContext?marketContext.network:(rs.industrialNetwork||{}),
-      maps=marketContext?marketContext.consumptionMaps:consumptionLedgerMaps(network),
+      maps=marketContext?marketContext.consumptionMaps:consumptionLedgerMaps(network,c,batches),
       reserved=marketContext?(marketContext.reservationsByResource.get(tok(rid))||new Map()):new Map(),
       blockedStages=new Set(['FACTORY_INPUT','CONSUMED','TRANSFERRED_TO_FACTORY','TRANSFERRED_OUT','SOLD','TRANSFERRED','DEPLETED']),
       isFinished=function(stage){return ['PROCESSED','INTERMEDIATE','FINISHED','REFINED','OUTPUT'].includes(String(stage||'').toUpperCase());};
@@ -2143,7 +2216,7 @@
     var inv=invObj(c),prices=read(c,'trade.marketPrice')||{},offers=[],f=num(rules().market.offerFractionOfObservedInventory);if(f===null)f=0.25;f=Math.max(0,Math.min(1,f));
     var min=num(rules().market.minOfferQuantity);if(min===null)min=1;
     var resourceState=bucket(c,'resource')||{},marketIndexStarted=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now(),
-      marketContext=buildMarketOfferContext(resourceState,prices,read(c,'trade.marketPriceMeta')||{}),
+      marketContext=buildMarketOfferContext(resourceState,prices,read(c,'trade.marketPriceMeta')||{},canonical(c)),
       marketIndexEnded=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now(),
       offerResourceIds=new Set(Object.keys(inv));
     if(g.__OMEGA_RESOURCE_ECON_PERF__===true){
@@ -2968,8 +3041,8 @@
     if(processedBoundary&&!processedBoundary.ok)return{accepted:false,reason:'CROSS_COUNTRY_PROCESSED_WAREHOUSE_BREACH',detail:clone(processedBoundary)};
     var raw=rawBefore,processed=processedBefore,
       network=ctx.stateTransaction.peek('resource.industrialNetwork')||{},
-      maps=consumptionLedgerMaps(network),batchesBefore=ctx.stateTransaction.peek('resource.batches'),
-      batches=Array.isArray(batchesBefore)?batchesBefore.slice():[],lotsBefore=ctx.stateTransaction.peek('resource.inventoryLots')||{},
+      batchesBefore=ctx.stateTransaction.peek('resource.batches'),
+      batches=Array.isArray(batchesBefore)?batchesBefore.slice():[],maps=consumptionLedgerMaps(network,c,batches),lotsBefore=ctx.stateTransaction.peek('resource.inventoryLots')||{},
       lots=copyMapShallow(lotsBefore),rawBudget=warehouseFreeQuantity(rawBefore,rid),
       processedBudget=warehouseFreeQuantity(processedBefore,rid),remaining=q,rawDebit=0,processedDebit=0,used=[];
     for(var i=0;i<batches.length&&remaining>1e-9;i++){
