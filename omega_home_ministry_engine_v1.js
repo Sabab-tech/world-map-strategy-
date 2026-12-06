@@ -731,9 +731,11 @@
       if(!row||!row.code)continue;
       const cid=normalizeCountry(row.code),countryState=root.interior[cid]&&root.interior[cid].police;
       const raw=countryState&&typeof countryState==='object'?countryState:null;
-      const state=mergeState(raw||baseState()),result=applyBaselineToPoliceState(state,row,raw);
+      // mergeState/baseState already create a detached mutable state. Cloning
+      // it again before assignment duplicates the full nested baseline graph.
+      const state=raw?mergeState(raw):baseState(),result=applyBaselineToPoliceState(state,row,raw);
       if(!root.interior[cid]||typeof root.interior[cid]!=='object')root.interior[cid]={};
-      root.interior[cid].police=clone(result.state);
+      root.interior[cid].police=result.state;
       if(result.pristine)context.seeded++;else if(result.refreshedLegacyFleet){context.seeded++;context.migrated++;}else context.existing++;
     }
   }
@@ -774,7 +776,7 @@
   async function bootstrapCountryPoliceBaselinesCooperatively(rows,options){
     const context=preparePoliceBaselineBootstrap(rows);
     if(!context.ok)return context.result;
-    const chunkSize=Math.max(1,Math.floor(num(options&&options.chunkSize)||8));
+    const chunkSize=Math.max(1,Math.floor(num(options&&options.chunkSize)||1));
     for(let start=0;start<rows.length;start+=chunkSize){
       const end=Math.min(rows.length,start+chunkSize);
       applyPoliceBaselineRange(rows,start,end,context);

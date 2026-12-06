@@ -21,6 +21,12 @@ test('Home Ministry fleet reconciliation uses bounded per-pass indexes', () => {
   assert.doesNotMatch(reconcile, /state\.vehicleFleet\.filter\(|state\.vehicleFleet\.some\(/,
     'each deployment must not rescan the complete fleet');
   assert.match(reconcile, /availableCursorByLevel/);
+  const baseline = section(home, 'function applyPoliceBaselineRange(rows,start,end,context){', 'function finishPoliceBaselineBootstrap(context)');
+  assert.match(baseline, /const state=raw\?mergeState\(raw\):baseState\(\)/);
+  assert.match(baseline, /root\.interior\[cid\]\.police=result\.state/);
+  assert.doesNotMatch(baseline, /clone\(result\.state\)/,
+    'the already detached country state must not be deep-cloned a second time');
+  assert.match(reconcile, /availableCursorByLevel/);
 });
 
 test('Home Ministry daily fleet advance avoids repeated vehicle and deployment scans', () => {
