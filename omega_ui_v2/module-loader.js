@@ -47,7 +47,6 @@
     else if (route === 'ministry-detail') {
       files.push(
         'omega_ui_v2/screens/government.js',
-        'omega_ui_v2/screens/economy.js',
         'omega_ui_v2/screens/ministry-detail.js'
       );
     }
@@ -110,9 +109,10 @@
 
     function loadModules(files) {
       var rows = unique(Array.isArray(files) ? files : []);
-      return rows.reduce(function (chain, file) {
-        return chain.then(function () { return loadFile(file); });
-      }, Promise.resolve()).then(function () { return rows.slice(); });
+      // Start every required fetch together; async=false on each script keeps
+      // evaluation in manifest order so dependent renderers remain deterministic.
+      return Promise.all(rows.map(function (file) { return loadFile(file); }))
+        .then(function () { return rows.slice(); });
     }
 
     function loadForContext(context) {
