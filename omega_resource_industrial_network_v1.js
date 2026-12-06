@@ -7845,6 +7845,7 @@ function boot(){
     // snapshot whose batch identities differ. Never carry derived positions across it.
     g.addEventListener('OMEGA_READY',()=>{invalidateFactoryInputStructuralIndexes();loadCatalog();const cid=playerSimulationCountryId();if(cid)void loadSiteLogisticsRoutes(cid);});
     g.addEventListener('OMEGA_GAME_SESSION_STARTED',()=>{invalidateFactoryInputStructuralIndexes();loadCatalog();const cid=playerSimulationCountryId();if(cid)void loadSiteLogisticsRoutes(cid);});
+    g.addEventListener('OMEGA_GAME_STATE_LOAD_COMPLETED',()=>{invalidateFactoryInputStructuralIndexes();});
   }
 }
 boot();
