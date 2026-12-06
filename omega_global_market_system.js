@@ -1399,21 +1399,25 @@
     marketRefreshReasons=Object.create(null);
     marketRefreshInFlight=true;
     Promise.resolve().then(()=>{
-      if(g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__){
-        reasons.forEach(name=>{marketRefreshReasons[name]=true;});
-        marketRefreshInFlight=false;
-        queueMarketRefreshRun(MARKET_REFRESH_PIPELINE_RETRY_MS);
-        return {deferred:true};
-      }
+      if(g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__)return {deferred:true};
       return rebuildCountry(selected);
     }).then(result=>{
-      if(result?.deferred)return;
+      if(result?.deferred){
+        reasons.forEach(name=>{marketRefreshReasons[name]=true;});
+        marketRefreshInFlight=false;
+        if(marketRefreshTimer===null)queueMarketRefreshRun(MARKET_REFRESH_PIPELINE_RETRY_MS);
+        return;
+      }
       marketRefreshLastError=result&&['COMPLETED','ALREADY_UPDATED'].includes(result.status)
         ?null:String(result?.reason||result?.status||'MARKET_REFRESH_NOT_COMPLETED');
+      marketRefreshCompletedRevision=Math.max(marketRefreshCompletedRevision,requestedRevision);
+      marketRefreshLastReasons=reasons;
+      marketRefreshLastAt=Date.now();
+      marketRefreshInFlight=false;
+      if(marketRefreshRequestedRevision>marketRefreshCompletedRevision&&marketRefreshTimer===null)
+        queueMarketRefreshRun();
     },error=>{
       marketRefreshLastError=String(error?.message||error||'MARKET_REFRESH_FAILED');
-    }).then(result=>{
-      if(result?.deferred)return;
       marketRefreshCompletedRevision=Math.max(marketRefreshCompletedRevision,requestedRevision);
       marketRefreshLastReasons=reasons;
       marketRefreshLastAt=Date.now();
