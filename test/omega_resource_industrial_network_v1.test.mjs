@@ -1941,7 +1941,8 @@ assert.equal(siteResolverSource.includes('masterSites().filter('), false,
     resource.industrialNetwork.batchReservations=resource.industrialNetwork.batchReservations.map(row=>({...row,status:'RELEASED',quantity:0}));
     const secondLogistics=N.getLogisticsStructuralIndex(countryId,resource.industrialNetwork);
     assert.equal(secondLogistics.stats.buildCount,1,'same-order cloned shipment/reservation arrays reuse their identity indexes');
-    assert.equal(secondLogistics.stats.reuseCount,1);
+    assert.equal(secondLogistics.stats.reuseCount,firstLogistics.stats.reuseCount+1,
+      'one additional snapshot lookup should reuse the same shipment/reservation positions');
     assert.equal(secondLogistics.shipmentRows[0].status,'DELIVERED');
     assert.equal(secondLogistics.shipmentRows[0].quantity,7);
     assert.equal(secondLogistics.reservationRows[0].status,'RELEASED');
