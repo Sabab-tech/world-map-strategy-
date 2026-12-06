@@ -1403,7 +1403,9 @@
     });
   }
   function onTurn(){
-    return scheduleMarketRefresh('OMEGA_SIMULATION_TURN_COMMITTED');
+    const selected=playerSimulationCountryId();
+    if(!selected)return {status:'SKIPPED',reason:'PLAYER_COUNTRY_NOT_SELECTED'};
+    return rebuildCountry(selected);
   }
   function onMarketMutation(event){
     return scheduleMarketRefresh(event?.type||'MARKET_INPUT_CHANGED',event);
