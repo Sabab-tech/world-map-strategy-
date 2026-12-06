@@ -21,11 +21,13 @@
     if (report.ready) return Promise.resolve(Object.assign({}, report));
     if (promise) return promise;
     promise = Promise.resolve().then(function () {
+      var shared = g.OmegaSharedJsonAssetLoader;
+      if (shared && typeof shared.load === 'function') return shared.load(dataUrl());
       if (typeof g.fetch !== 'function') throw new Error('FETCH_UNAVAILABLE');
-      return g.fetch(dataUrl(), { cache: 'no-cache' });
-    }).then(function (response) {
-      if (!response || !response.ok) throw new Error('POLICE_CAPABILITY_RECOMMENDATIONS_FETCH_FAILED');
-      return response.json();
+      return g.fetch(dataUrl(), { cache: 'no-cache' }).then(function (response) {
+        if (!response || !response.ok) throw new Error('POLICE_CAPABILITY_RECOMMENDATIONS_FETCH_FAILED');
+        return response.json();
+      });
     }).then(function (data) {
       if (!data || data.schemaVersion !== '1.0.0' || !Array.isArray(data.countries) || data.countries.length < 200)
         throw new Error('POLICE_CAPABILITY_RECOMMENDATIONS_INVALID');
