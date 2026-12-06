@@ -1168,12 +1168,17 @@
     }
 
     var batchTransactionStartedAt = demandPerfEnabled ? demandNow() : 0;
-    var consumeBatchSize = 4;
+    // Inventory runtime accepts up to 64 resource debits in one atomic command.
+    // Consolidate the daily demand pass so growing batch/shipment indexes are built
+    // once per country-day instead of once for every four resource rows.
+    var consumeBatchSize = 64;
     for (var consumeOffset = 0, consumeBatchIndex = 0;
          consumeOffset < pendingConsumeRows.length;
          consumeOffset += consumeBatchSize, consumeBatchIndex++) {
       var consumeChunk = pendingConsumeRows.slice(consumeOffset, consumeOffset + consumeBatchSize);
-      var batchId = 'NAT-CONSUME-BATCH-' + currentTurn() + '-' + cid + '-' + consumeBatchIndex;
+      // The transaction shape changed from four-row batches to bounded 64-row batches.
+      // Version the command identity to avoid colliding with an older persisted batch-0 payload.
+      var batchId = 'NAT-CONSUME-BATCH-V2-' + currentTurn() + '-' + cid + '-' + consumeBatchIndex;
       var batchStartedAt = demandPerfEnabled ? demandNow() : 0;
       var batchDispatch = dispatch('resource', 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH', cid, {
         consumptions: consumeChunk.map(function (row) { return row.request; }),

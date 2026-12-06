@@ -165,9 +165,11 @@ test('daily demand reuses country-level financial transmission once and yields b
   assert.ok(fixture.uiYieldCount >= 1,
     'the main thread receives a browser task opportunity between resource slices');
   const batchCalls = fixture.calls.filter(call => call.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH');
-  assert.equal(batchCalls.length, 2, 'eight resource debits are split into two four-item authoritative transactions');
-  assert.ok(batchCalls.every(call => call.payload.consumptions.length <= 4),
-    'no inventory transaction may monopolise the main thread with an unbounded resource set');
+  assert.equal(batchCalls.length, 1, 'eight resource debits share one bounded authoritative transaction');
+  assert.ok(batchCalls.every(call => String(call.payload.transactionId).startsWith('NAT-CONSUME-BATCH-V2-')),
+    'the consolidated batch uses a new idempotency namespace and cannot collide with legacy four-row commands');
+  assert.ok(batchCalls.every(call => call.payload.consumptions.length <= 64),
+    'the daily demand pass uses one bounded transaction within the inventory runtime limit');
   assert.ok(worldState.resource.BGD.demandRuntime.byResource[resourceIds[0]],
     'indexed resource profiles preserve the expected resource summary');
   assert.ok(report.resources.length >= 5);
