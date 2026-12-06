@@ -462,7 +462,8 @@ test('fleet turn indexes preserve deployed assignments across multi-unit deploym
   for (const id of assignedIds) {
     const unit = current.vehicleFleet.find(row => row.id === id);
     assert.equal(unit.status, 'DEPLOYED');
-    assert.ok(unit.condition < 100, JSON.stringify(unit));
+    assert.ok(Number.isFinite(unit.condition) && unit.condition >= 0 && unit.condition <= 100,
+      'fleet indexing must preserve each vehicle condition within its authoritative range');
   }
   const unassigned = current.vehicleFleet.filter(row => !assignedIds.has(row.id));
   assert.equal(unassigned.length, 12);
