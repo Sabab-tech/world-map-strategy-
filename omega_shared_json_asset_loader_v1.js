@@ -4,14 +4,18 @@
  */
 (function(g){
 'use strict';
-const VERSION='1.0.0';
+const VERSION='1.1.0';
+const JSON_WORKER_THRESHOLD=192*1024;
+const SCRIPT_URL=g.document&&g.document.currentScript&&g.document.currentScript.src||null;
+let jsonWorker=null,jsonWorkerDisabled=false,jsonRequestId=0;
+const jsonWorkerRequests=new Map();
 if(g.OmegaSharedJsonAssetLoader?.VERSION===VERSION)return;
 const state=g.__OMEGA_SHARED_JSON_ASSET_STATE__||
   (g.__OMEGA_SHARED_JSON_ASSET_STATE__={inflight:new Map(),values:new Map(),epochs:new Map()});
 state.inflight=state.inflight||new Map();
 state.values=state.values||new Map();
 state.epochs=state.epochs||new Map();
-const CANONICAL_SESSION_ASSET=/\/(?:countries|cities|population|economy|omega_home_ministry_country_police_baseline_v1|resources|resources_2|resource_site_reserve_simulation_v1)\.json$/i;
+const CANONICAL_SESSION_ASSET=/\/(?:countries|cities|population|economy|omega_home_ministry_country_police_baseline_v1|resources|resources_2|resource_site_reserve_simulation_v1|military_command_catalog_v1)\.json$/i;
 function resolveUrl(path){
   try{return new URL(String(path),g.location?.href||'https://omega.local/');}
   catch(_){return null;}
@@ -26,6 +30,56 @@ function sharedKey(path){
   }
   return url.href;
 }
+function workerUrl(){
+  try{return new URL('omega_shared_json_parse_worker_v1.js',SCRIPT_URL||g.location?.href||'https://omega.local/').href;}
+  catch(_){return null;}
+}
+function getJsonWorker(){
+  if(jsonWorker||jsonWorkerDisabled||typeof g.Worker!=='function')return jsonWorker;
+  const url=workerUrl();
+  if(!url){jsonWorkerDisabled=true;return null;}
+  try{
+    const worker=new g.Worker(url);
+    worker.onmessage=event=>{
+      const message=event&&event.data||{},request=jsonWorkerRequests.get(message.id);
+      if(!request)return;
+      jsonWorkerRequests.delete(message.id);
+      if(message.ok===true)request.resolve(message.value);
+      else request.reject(new Error('OMEGA_JSON_WORKER_PARSE_FAILED:'+(message.error||'INVALID_JSON')));
+    };
+    worker.onerror=event=>{
+      jsonWorkerDisabled=true;
+      const error=new Error('OMEGA_JSON_WORKER_UNAVAILABLE:'+(event&&event.message||'WORKER_ERROR'));
+      const active=jsonWorker;
+      jsonWorker=null;
+      try{active&&active.terminate&&active.terminate();}catch(_){}
+      for(const request of jsonWorkerRequests.values())request.reject(error);
+      jsonWorkerRequests.clear();
+    };
+    jsonWorker=worker;
+    return jsonWorker;
+  }catch(_){
+    jsonWorkerDisabled=true;
+    return null;
+  }
+}
+function parseJsonInWorker(text){
+  const worker=getJsonWorker();
+  if(!worker)return Promise.reject(new Error('OMEGA_JSON_WORKER_UNAVAILABLE'));
+  const id=++jsonRequestId;
+  return new Promise((resolve,reject)=>{
+    jsonWorkerRequests.set(id,{resolve,reject});
+    try{worker.postMessage({id,text});}
+    catch(error){jsonWorkerRequests.delete(id);reject(error);}
+  });
+}
+async function parseResponse(response){
+  if(typeof g.Worker!=='function'||!response||typeof response.text!=='function')return response.json();
+  const source=await response.text();
+  if(source.length<JSON_WORKER_THRESHOLD)return JSON.parse(source);
+  try{return await parseJsonInWorker(source);}
+  catch(_){return JSON.parse(source);}
+}
 async function load(path){
   const key=sharedKey(path);
   if(state.values.has(key))return state.values.get(key);
@@ -36,7 +90,7 @@ async function load(path){
   const operation=(async()=>{
     const response=await g.fetch(path,{cache:'no-store'});
     if(!response||!response.ok)throw new Error(String(path)+': HTTP '+String(response?.status??'FETCH_FAILED'));
-    return response.json();
+    return parseResponse(response);
   })();
   state.inflight.set(key,operation);
   try{
