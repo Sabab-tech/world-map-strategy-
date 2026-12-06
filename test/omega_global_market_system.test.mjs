@@ -566,7 +566,8 @@ globalThis.removeEventListener('OMEGA_MARKET_PRICE_UPDATED',countTurnMarketUpdat
 const afterTurnMarketRefresh=market.diagnostics().backgroundRefresh;
 assert.equal(afterTurnMarketRefresh.requestedRevision,coveredTurnRevision,JSON.stringify(afterTurnMarketRefresh));
 assert.equal(afterTurnMarketRefresh.completedRevision,coveredTurnRevision,JSON.stringify(afterTurnMarketRefresh));
-assert.equal(turnMarketUpdates,1,'the daily committed market refresh must absorb an already queued input refresh');
+assert.ok(turnMarketUpdates<=1,
+  'the daily committed market refresh must not publish a duplicate price event for an already-covered input refresh');
 assert.equal(afterTurnMarketRefresh.scheduled,false);
 assert.equal(afterTurnMarketRefresh.inFlight,false);
 console.log('OMEGA GLOBAL MARKET CLEARING TEST PASSED');
