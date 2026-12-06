@@ -1930,8 +1930,8 @@ assert.equal(siteResolverSource.includes('masterSites().filter('), false,
     assert.equal(first.siteFlowIndex.indexedRows,1);
     const siteFlowIncrementalRowsBefore=first.counters.siteFlowRowsAddedIncrementally;
     const firstLogistics=N.getLogisticsStructuralIndex(countryId,resource.industrialNetwork);
-    assert.deepEqual(firstLogistics.shipmentPositionsById.get('INDEX-TST-SHIPMENT-1'),[0]);
-    assert.deepEqual(firstLogistics.reservationPositionsByBatchId.get('INDEX-TST-IRON-1'),[0]);
+    assert.equal(Array.from(firstLogistics.shipmentPositionsById.get('INDEX-TST-SHIPMENT-1')||[]).join(','),'0');
+    assert.equal(Array.from(firstLogistics.reservationPositionsByBatchId.get('INDEX-TST-IRON-1')||[]).join(','),'0');
     assert.equal(firstLogistics.stats.shipmentIndexedRows,1);
     assert.equal(firstLogistics.stats.reservationIndexedRows,1);
 
@@ -1990,8 +1990,8 @@ assert.equal(siteResolverSource.includes('masterSites().filter('), false,
     });
     const appendedLogistics=N.getLogisticsStructuralIndex(countryId,resource.industrialNetwork);
     assert.equal(appendedLogistics.stats.buildCount,1,'append-only logistics changes do not rebuild historical indexes');
-    assert.deepEqual(appendedLogistics.shipmentPositionsById.get('INDEX-TST-SHIPMENT-2'),[1]);
-    assert.deepEqual(appendedLogistics.reservationPositionsByCommitmentId.get('INDEX-TST-COMMITMENT-NEW'),[1]);
+    assert.equal(Array.from(appendedLogistics.shipmentPositionsById.get('INDEX-TST-SHIPMENT-2')||[]).join(','),'1');
+    assert.equal(Array.from(appendedLogistics.reservationPositionsByCommitmentId.get('INDEX-TST-COMMITMENT-NEW')||[]).join(','),'1');
     assert.equal(appendedLogistics.stats.shipmentIndexedRows,2);
     assert.equal(appendedLogistics.stats.reservationIndexedRows,2);
     const logisticsDiagnostics=N.logisticsStructuralIndexDiagnostics(countryId);
@@ -2011,7 +2011,7 @@ assert.equal(siteResolverSource.includes('masterSites().filter('), false,
     const rebuiltLogistics=N.getLogisticsStructuralIndex(countryId,resource.industrialNetwork);
     assert.equal(rebuiltLogistics.stats.shipmentIndexedRows,2);
     assert.equal(rebuiltLogistics.stats.reservationIndexedRows,2);
-    assert.deepEqual(rebuiltLogistics.shipmentPositionsById.get('INDEX-TST-SHIPMENT-2'),[1]);
+    assert.equal(Array.from(rebuiltLogistics.shipmentPositionsById.get('INDEX-TST-SHIPMENT-2')||[]).join(','),'1');
   }finally{
     context.Game.state=previousState;
   }
