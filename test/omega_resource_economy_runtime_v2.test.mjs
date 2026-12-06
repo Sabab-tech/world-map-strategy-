@@ -863,7 +863,7 @@ test('national demand batch consumption writes each resource ledger and event on
   assert.equal(saved.status,'APPLIED',JSON.stringify(saved));
   assert.equal(saved.result.acceptedCount,2);
   assert.equal(saved.result.rejectedCount,1);
-  assert.deepEqual(saved.result.items.map(row=>row.accepted),[true,true,false]);
+  assert.equal(Array.from(saved.result.items,row=>row.accepted).join(','),'true,true,false');
   assert.equal(saved.result.items[2].reason,'RESOURCE_INVENTORY_INSUFFICIENT');
 
   assert.equal(resource.inventory.iron_ore,80);
