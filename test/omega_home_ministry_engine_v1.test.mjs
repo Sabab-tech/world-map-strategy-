@@ -58,6 +58,42 @@ test('cooperative country police baseline bootstrap yields between bounded count
   }
 });
 
+test('police baseline commits use detached country states and preserve prior saved state objects', async () => {
+  const state = setup();
+  const row = baselineData.countries.find(item => item.code === 'BD');
+  assert.ok(row, 'the test baseline must contain Bangladesh');
+  const savedPolice = {
+    baselineVersion: 1,
+    baselineSource: 'EXISTING_SAVED_POLICE_STATE',
+    lastUpdatedTurn: 5,
+    policeCount: 1234,
+    vehiclesOwned: { 1: 9 },
+    crimeBaseline: { version: 1, nested: { source: 'saved' } },
+    crimeHistory: [{ turn: 5, incidents: 12 }]
+  };
+  const savedSnapshot = JSON.parse(JSON.stringify(savedPolice));
+  state.interior = { BD: { police: savedPolice } };
+  const previousIdle = globalThis.requestIdleCallback;
+  globalThis.requestIdleCallback = callback => setImmediate(() => callback({ didTimeout: false, timeRemaining: () => 10 }));
+  try {
+    const result = await api.bootstrapCountryPoliceBaselinesCooperatively(baselineData.countries, { chunkSize: 8 });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    const committed = state.interior.BD.police;
+    assert.notStrictEqual(committed, savedPolice, 'the runtime must not store a caller-owned saved object');
+    assert.notStrictEqual(committed.crimeBaseline, savedPolice.crimeBaseline, 'nested saved state must remain detached');
+    assert.deepEqual(savedPolice, savedSnapshot, 'bootstrap must not mutate the prior saved object');
+    assert.equal(committed.policeCount, 1234, 'existing operational police count remains authoritative');
+    const secondCountry = baselineData.countries.find(item => item.code !== 'BD');
+    const secondState = state.interior[secondCountry.code].police;
+    assert.notStrictEqual(committed, secondState, 'country states must never share one mutable object');
+    assert.notStrictEqual(committed.crimeBaseline, secondState.crimeBaseline,
+      'country crime baselines must remain independently owned');
+  } finally {
+    if (previousIdle === undefined) delete globalThis.requestIdleCallback;
+    else globalThis.requestIdleCallback = previousIdle;
+  }
+});
+
 test('180-day police turn catch-up completes with bounded crime history and projected daily records', () => {
   const state = setup(100000000000);
   const countryRows = baselineData.countries;
