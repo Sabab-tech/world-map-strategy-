@@ -723,7 +723,7 @@ test('playable mine extraction feeds a commissioned private factory through prod
   const cashBeforeExtractionFiscal=Number(state.finance.BGD.available)||0;
   const pendingExtractionFiscal=(state.finance.BGD.resourceExtractionFiscalLedger||[]).find(x=>String(x.batchId)===String(run.batchId));
   assert.ok(pendingExtractionFiscal,'extraction must register a fiscal pending row keyed by its real batch');
-  const fiscalProcess=economy.processCountry('BGD');
+  const fiscalProcess=await economy.processCountry('BGD');
   assert.ok(fiscalProcess.extractionFiscal.posted>=1,JSON.stringify(fiscalProcess.extractionFiscal));
   const valuedExtraction=(state.finance.BGD.resourceExtractionFiscalLedger||[]).find(x=>String(x.batchId)===String(run.batchId));
   assert.ok(valuedExtraction?.valuationComplete&&valuedExtraction.cashPosted);
@@ -732,7 +732,7 @@ test('playable mine extraction feeds a commissioned private factory through prod
   assert.ok((state.finance.BGD.resourceFiscalLedger||[]).some(x=>x.receiptId===valuedExtraction.receiptId));
   assert.ok(Number(state.finance.BGD.available)>cashBeforeExtractionFiscal,"the extracted resource royalty/tax must credit its own country treasury");
   const cashAfterExtractionFiscal=Number(state.finance.BGD.available)||0;
-  const repeatFiscalProcess=economy.processCountry('BGD');
+  const repeatFiscalProcess=await economy.processCountry('BGD');
   assert.equal(repeatFiscalProcess.extractionFiscal.posted,0,'reprocessing the same batch must not post extraction fiscal twice');
   assert.equal(Number(state.finance.BGD.available)||0,cashAfterExtractionFiscal,'treasury balance must remain stable on repeated fiscal processing');
 
@@ -768,7 +768,7 @@ test('playable mine extraction feeds a commissioned private factory through prod
   const buyerBefore=JSON.parse(JSON.stringify(state.economy.BGD.companyAccounts?.[buyerCompany]||{
     grossRevenue:0,paymentsReceived:0,paymentsMade:0,cashFlowEntries:[]}));
   advanceOneGameTurn(state);
-  const customerProduction=economy.processCountry('BGD');
+  const customerProduction=await economy.processCountry('BGD');
   assert.ok(customerProduction.factoriesExecuted>=1,JSON.stringify(customerProduction));
   const settledSales=(state.trade.BGD.domesticSales||[]).map(row=>row.sale||row)
     .filter(sale=>sale&&sale.resourceId&&String(sale.resourceId).toLowerCase()==='coal_concentrate'&&
