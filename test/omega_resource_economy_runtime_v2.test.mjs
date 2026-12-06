@@ -882,7 +882,7 @@ test('national demand batch consumption writes each resource ledger and event on
   assert.deepEqual(resource.inventoryLedger.filter(row=>row.type==='INVENTORY_CONSUMED')
     .map(row=>row.resourceId).sort(),['copper.ore','iron_ore']);
   assert.equal(emitted.length,2,'only committed resource debits emit inventory change events');
-  assert.deepEqual(emitted.map(row=>row.payload.payload.resourceId).sort(),['copper.ore','iron_ore']);
+  assert.equal(emitted.map(row=>row.payload.payload.resourceId).sort().join(','),'copper.ore,iron_ore');
 
   const snapshot=JSON.stringify({
     inventory:resource.inventory,batches:resource.batches,lots:resource.inventoryLots,
