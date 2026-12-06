@@ -2026,7 +2026,10 @@ test('market offer publication builds batch, shipment, flow and event indexes on
     tok:value=>String(value??'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_'),
     num:value=>value===null||value===undefined||value===''||typeof value==='boolean'
       ?null:(Number.isFinite(Number(value))?Number(value):null),
-    consumptionLedgerMaps:()=>({reservedByBatch:{BATCH_A:2,BATCH_C:5}})
+    consumptionLedgerMaps:()=>({reservedByBatch:{BATCH_A:2,BATCH_C:5}}),
+    // The isolated source slice intentionally omits the runtime-level structural
+    // logistics cache; return null to exercise the unchanged legacy fallback path.
+    logisticsIndexForCountry:()=>null
   });
   const buildContext=marketHelpers.buildMarketOfferContext;
   const firstBatch={batchId:'BATCH_A',resourceId:'iron_ore',stage:'RAW',quantity:10};
