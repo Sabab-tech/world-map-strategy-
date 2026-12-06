@@ -738,6 +738,198 @@
       processedWarehouseQuantity:processedWarehouseNext?.availableByResource?.[rid]??pwhBefore?.availableByResource?.[rid]??null},'resource');
     return{accepted:true,resourceId:rid,quantity:q,consumed:used};
   }
+  function consumeInventoryBatchHandler(cmd,ctx){
+    var c=canonical(ctx.countryId),p=cmd&&cmd.payload||{},
+      items=Array.isArray(p.consumptions)?p.consumptions:(Array.isArray(p.items)?p.items:[]);
+    if(!items.length||items.length>64)return{accepted:false,reason:'CONSUME_BATCH_INPUT_INVALID',itemCount:items.length};
+    var invBefore=ctx.stateTransaction.peek('resource.inventory')||{},
+      inventoryKeyByToken=Object.create(null),inventoryValues=Object.create(null),
+      inventoryChanges=Object.create(null),inventoryChangeKeys=[];
+    Object.keys(invBefore).forEach(function(key){
+      var normalized=tok(key);
+      if(normalized&&!Object.prototype.hasOwnProperty.call(inventoryKeyByToken,normalized))
+        inventoryKeyByToken[normalized]=key;
+    });
+    var batchesBefore=ctx.stateTransaction.peek('resource.batches'),
+      sourceBatches=Array.isArray(batchesBefore)?batchesBefore:[],
+      lotsBefore=ctx.stateTransaction.peek('resource.inventoryLots')||{},
+      whBefore=ctx.stateTransaction.peek('resource.warehouse')||null,
+      pwhBefore=ctx.stateTransaction.peek('resource.processedWarehouse')||null;
+    var collectionBoundary=boundary()?.validateResourceCollection?.(sourceBatches,c);
+    if(collectionBoundary&&!collectionBoundary.ok)
+      return{accepted:false,reason:'CROSS_COUNTRY_RESOURCE_BREACH',countryId:c,violations:clone(collectionBoundary.violations||[])};
+    var warehouseBoundary=boundary()?.validateWarehouse?.(whBefore,c);
+    if(warehouseBoundary&&!warehouseBoundary.ok)
+      return{accepted:false,reason:'CROSS_COUNTRY_WAREHOUSE_BREACH',countryId:c,detail:clone(warehouseBoundary)};
+    var processedBoundary=boundary()?.validateWarehouse?.(pwhBefore,c);
+    if(processedBoundary&&!processedBoundary.ok)
+      return{accepted:false,reason:'CROSS_COUNTRY_PROCESSED_WAREHOUSE_BREACH',countryId:c,detail:clone(processedBoundary)};
+    var networkBefore=ctx.stateTransaction.peek('resource.industrialNetwork')||{},
+      maps=consumptionLedgerMaps(networkBefore),
+      flowByBatch=maps.flowByBatch,reservedByBatch=maps.reservedByBatch;
+    var batchIndicesByResource=Object.create(null);
+    sourceBatches.forEach(function(row,index){
+      var normalized=tok(row&&(row.resourceId||row.materialIdentity));
+      if(!normalized)return;
+      if(!batchIndicesByResource[normalized])batchIndicesByResource[normalized]=[];
+      batchIndicesByResource[normalized].push(index);
+    });
+    var rawAvailable=whBefore&&whBefore.availableByResource&&typeof whBefore.availableByResource==='object'
+        ?Object.assign({},whBefore.availableByResource):null,
+      processedAvailable=pwhBefore&&pwhBefore.availableByResource&&typeof pwhBefore.availableByResource==='object'
+        ?Object.assign({},pwhBefore.availableByResource):null,
+      rawWarehouseView=whBefore&&rawAvailable?Object.assign({},whBefore,{availableByResource:rawAvailable}):whBefore,
+      processedWarehouseView=pwhBefore&&processedAvailable?Object.assign({},pwhBefore,{availableByResource:processedAvailable}):pwhBefore;
+    var rawWarehouseKeyByToken=Object.create(null),processedWarehouseKeyByToken=Object.create(null);
+    Object.keys(rawAvailable||{}).forEach(function(key){var t=tok(key);if(t&&!rawWarehouseKeyByToken[t])rawWarehouseKeyByToken[t]=key;});
+    Object.keys(processedAvailable||{}).forEach(function(key){var t=tok(key);if(t&&!processedWarehouseKeyByToken[t])processedWarehouseKeyByToken[t]=key;});
+    var batchesNext=null,lotsNext=null,ledgerNext=null,warehouseNext=null,processedWarehouseNext=null,
+      consumedBySiteBatch=Object.create(null),results=[],events=[],acceptedCount=0;
+    var maxLedger=Math.max(1,Math.floor(num(rules().runtime.maxLedgerEntries)||2048));
+    function currentInventory(key){
+      if(Object.prototype.hasOwnProperty.call(inventoryChanges,key))return inventoryChanges[key];
+      if(Object.prototype.hasOwnProperty.call(inventoryValues,key))return inventoryValues[key];
+      var value=num(invBefore[key]);inventoryValues[key]=value;return value;
+    }
+    function debitWarehouse(available,keys,resourceId,quantity){
+      if(!available||quantity<=1e-9)return;
+      var token=tok(resourceId),key=keys[token];
+      if(key===undefined)key=resourceId;
+      if(Object.prototype.hasOwnProperty.call(available,key))
+        available[key]=Math.max(0,(num(available[key])||0)-quantity);
+    }
+    for(var itemIndex=0;itemIndex<items.length;itemIndex++){
+      var item=items[itemIndex]||{},rid=String(item.resourceId||'').trim(),q=num(item.quantity);
+      if(!rid||q===null||q<=0){
+        results.push({accepted:false,resourceId:rid||null,reason:'CONSUME_INPUT_INVALID'});
+        continue;
+      }
+      var normalizedRid=tok(rid),inventoryKey=inventoryKeyByToken[normalizedRid]||rid,
+        cur=currentInventory(inventoryKey);
+      if(cur===null||cur<q){
+        results.push({accepted:false,resourceId:rid,reason:'RESOURCE_INVENTORY_INSUFFICIENT',
+          requested:q,available:cur===null?0:cur});
+        continue;
+      }
+      var rawBudget=warehouseFreeQuantity(rawWarehouseView,rid),
+        processedBudget=warehouseFreeQuantity(processedWarehouseView,rid),
+        remaining=q,itemUsed=[],rawDebit=0,processedDebit=0,
+        itemConsumedBySiteBatch=Object.create(null),itemBatchUpdates=[],itemLotUpdates=[];
+      var indices=batchIndicesByResource[normalizedRid]||[];
+      for(var index=0;index<indices.length&&remaining>1e-9;index++){
+        var batchIndex=indices[index],
+          sourceBatch=batchesNext?batchesNext[batchIndex]:sourceBatches[batchIndex];
+        if(!sourceBatch)continue;
+        var batchId=String(sourceBatch.batchId||''),
+          stage=String(sourceBatch.stage||'RAW').toUpperCase(),
+          isProcessed=['PROCESSED','INTERMEDIATE','FINISHED','REFINED','OUTPUT'].includes(stage),
+          batchRemaining=Math.max(0,num(sourceBatch.remainingQuantity!=null?sourceBatch.remainingQuantity:sourceBatch.quantity)||0),
+          warehouseOnHand=batchInventoryQuantity(sourceBatch,flowByBatch,maps.factoryInTransitByBatch),
+          batchReserved=Math.max(0,num(reservedByBatch[batchId])||0),
+          spendable=Math.max(0,Math.min(batchRemaining,warehouseOnHand-batchReserved));
+        spendable=Math.min(spendable,isProcessed?processedBudget:rawBudget);
+        if(spendable<=1e-9)continue;
+        var take=Math.min(spendable,remaining),remainingAfter=Math.max(0,batchRemaining-take);
+        remaining-=take;
+        if(isProcessed){processedDebit+=take;processedBudget=Math.max(0,processedBudget-take);}
+        else{rawDebit+=take;rawBudget=Math.max(0,rawBudget-take);}
+        if(batchId&&flowByBatch.has(batchId)){
+          var flow=flowByBatch.get(batchId);
+          if(flow&&(flow.mineLogisticsRouteId||flow.mineLogisticsStockDebited===true))
+            itemConsumedBySiteBatch[batchId]=(itemConsumedBySiteBatch[batchId]||0)+take;
+        }
+        itemBatchUpdates.push({index:batchIndex,row:Object.assign({},sourceBatch,{remainingQuantity:remainingAfter}),batchId:batchId});
+        if(batchId&&Object.prototype.hasOwnProperty.call(lotsBefore,batchId)){
+          var priorLot=lotsNext&&Object.prototype.hasOwnProperty.call(lotsNext,batchId)
+            ?lotsNext[batchId]:lotsBefore[batchId];
+          itemLotUpdates.push({batchId:batchId,row:Object.assign({},priorLot,{
+            remainingQuantity:remainingAfter,status:remainingAfter>0?'PARTIALLY_CONSUMED':'CONSUMED',
+            lastMovementTurn:turn(),lastMovementType:'CONSUME'
+          })});
+        }
+        itemUsed.push({batchId:sourceBatch.batchId,quantity:take,stage:stage,
+          ownerCompanyId:sourceBatch.ownerCompanyId,purity:num(sourceBatch.purity),
+          grade:num(sourceBatch.grade!=null?sourceBatch.grade:sourceBatch.gradePercent),
+          quality:num(sourceBatch.quality),qualityState:clone(sourceBatch.qualityState||null)});
+      }
+      if(remaining>1e-9){
+        var legacyRaw=Math.min(rawBudget,remaining);
+        rawDebit+=legacyRaw;rawBudget=Math.max(0,rawBudget-legacyRaw);remaining-=legacyRaw;
+        var legacyProcessed=Math.min(processedBudget,remaining);
+        processedDebit+=legacyProcessed;processedBudget=Math.max(0,processedBudget-legacyProcessed);remaining-=legacyProcessed;
+        var legacyUsed=legacyRaw+legacyProcessed;
+        if(legacyUsed>1e-9)itemUsed.push({batchId:null,quantity:legacyUsed,stage:'LEGACY_UNALLOCATED',ownerCompanyId:'UNKNOWN_SOURCE'});
+      }
+      if(remaining>1e-9){
+        results.push({accepted:false,resourceId:rid,reason:'RESOURCE_INVENTORY_NOT_WAREHOUSE_AVAILABLE',
+          requested:q,available:q-remaining,unavailableOrReserved:remaining});
+        continue;
+      }
+      var nextQuantity=cur-q;
+      inventoryChanges[inventoryKey]=nextQuantity;
+      if(!Object.prototype.hasOwnProperty.call(inventoryValues,inventoryKey))inventoryValues[inventoryKey]=cur;
+      inventoryChangeKeys.push(inventoryKey);
+      if(itemBatchUpdates.length){
+        if(!batchesNext)batchesNext=sourceBatches.slice();
+        itemBatchUpdates.forEach(function(update){batchesNext[update.index]=update.row;});
+      }
+      if(itemLotUpdates.length){
+        if(!lotsNext)lotsNext=copyMapShallow(lotsBefore);
+        itemLotUpdates.forEach(function(update){lotsNext[update.batchId]=update.row;});
+      }
+      Object.keys(itemConsumedBySiteBatch).forEach(function(batchId){
+        consumedBySiteBatch[batchId]=(consumedBySiteBatch[batchId]||0)+itemConsumedBySiteBatch[batchId];
+      });
+      debitWarehouse(rawAvailable,rawWarehouseKeyByToken,rid,rawDebit);
+      debitWarehouse(processedAvailable,processedWarehouseKeyByToken,rid,processedDebit);
+      if(rawDebit>1e-9&&whBefore)warehouseNext=true;
+      if(processedDebit>1e-9&&pwhBefore)processedWarehouseNext=true;
+      if(!ledgerNext){
+        var ledgerBefore=ctx.stateTransaction.peek('resource.inventoryLedger');
+        ledgerNext=Array.isArray(ledgerBefore)?ledgerBefore.slice():[];
+      }
+      ledgerNext.push({type:'INVENTORY_CONSUMED',resourceId:rid,quantity:q,
+        reason:item.reason||p.reason||'PROCESSING_OR_FACTORY_INPUT',turn:turn(),consumed:itemUsed});
+      while(ledgerNext.length>maxLedger)ledgerNext.shift();
+      var eventPayload={resourceId:rid,delta:-q,newQuantity:nextQuantity,
+        rawWarehouseQuantity:whBefore&&whBefore.availableByResource&&whBefore.availableByResource[rid]!=null
+          ?Math.max(0,(num(whBefore.availableByResource[rid])||0)-rawDebit)
+          :(whBefore&&whBefore.availableByResource&&whBefore.availableByResource[rid]===0?0:null),
+        processedWarehouseQuantity:pwhBefore&&pwhBefore.availableByResource&&pwhBefore.availableByResource[rid]!=null
+          ?Math.max(0,(num(pwhBefore.availableByResource[rid])||0)-processedDebit)
+          :(pwhBefore&&pwhBefore.availableByResource&&pwhBefore.availableByResource[rid]===0?0:null)};
+      events.push({payload:eventPayload,correlationId:item.correlationId||item.transactionId||item.decisionId||null});
+      results.push({accepted:true,resourceId:rid,quantity:q,consumed:itemUsed,
+        transactionId:item.transactionId||item.decisionId||null});
+      acceptedCount++;
+    }
+    if(!acceptedCount)return{accepted:false,reason:'NO_INVENTORY_CONSUMPTION_ACCEPTED',items:results};
+    for(var keyIndex=0;keyIndex<inventoryChangeKeys.length;keyIndex++){
+      var changedKey=inventoryChangeKeys[keyIndex];
+      if(!stageInventoryQuantity(ctx,invBefore,changedKey,inventoryChanges[changedKey]))
+        return{accepted:false,reason:'RESOURCE_INVENTORY_KEY_INVALID',resourceId:changedKey};
+    }
+    if(batchesNext)ctx.stateTransaction.set('resource.batches',batchesNext);
+    if(lotsNext)ctx.stateTransaction.set('resource.inventoryLots',lotsNext);
+    if(ledgerNext)ctx.stateTransaction.set('resource.inventoryLedger',ledgerNext);
+    if(warehouseNext&&whBefore)ctx.stateTransaction.set('resource.warehouse',
+      Object.assign({},whBefore,{availableByResource:rawAvailable,lastMovementTurn:turn(),lastMovementType:'CONSUME'}));
+    if(processedWarehouseNext&&pwhBefore)ctx.stateTransaction.set('resource.processedWarehouse',
+      Object.assign({},pwhBefore,{availableByResource:processedAvailable,lastMovementTurn:turn(),lastMovementType:'CONSUME'}));
+    var networkNext=applyMineWarehouseConsumption(networkBefore,maps,consumedBySiteBatch);
+    if(networkNext)ctx.stateTransaction.set('resource.industrialNetwork',networkNext);
+    events.forEach(function(event){
+      try{
+        if(typeof ctx.emitEvent==='function')ctx.emitEvent('OMEGA_RESOURCE_INVENTORY_CHANGED',{
+          countryId:c,payload:clone(event.payload),source:'resource',simulationTurn:turn()
+        },{turn:turn(),correlationId:event.correlationId});
+      }catch(error){
+        throw error;
+      }
+    });
+    return{accepted:true,countryId:c,itemCount:items.length,acceptedCount:acceptedCount,
+      rejectedCount:items.length-acceptedCount,items:results};
+  }
   function applyProductionHandler(cmd,ctx){
     var p=cmd&&cmd.payload||{},inputs=Array.isArray(p.inputs)?p.inputs:[],outputs=Array.isArray(p.outputs)?p.outputs:[],
         inventoryBase=ctx.stateTransaction.peek('resource.inventory')||{},inventoryChanges=Object.create(null),
@@ -3020,6 +3212,7 @@
       ['OMEGA_RESOURCE_ECON_RECONCILE_INVENTORY','resource',reconcileHandler],
       ['OMEGA_RESOURCE_ECON_REGISTER_BATCH','resource',registerBatchHandler],
       ['OMEGA_RESOURCE_ECON_CONSUME_INVENTORY','resource',consumeHandler],
+      ['OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH','resource',consumeInventoryBatchHandler],
       ['OMEGA_RESOURCE_ECON_PUBLISH_DEMAND_RUNTIME','resource',demandRuntimePublishHandler],
       ['OMEGA_RESOURCE_ECON_ADD_INVENTORY','resource',addInventoryHandler],
       ['OMEGA_RESOURCE_ECON_APPLY_PRODUCTION','resource',applyProductionHandler],
