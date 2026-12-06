@@ -1176,7 +1176,9 @@
          consumeOffset < pendingConsumeRows.length;
          consumeOffset += consumeBatchSize, consumeBatchIndex++) {
       var consumeChunk = pendingConsumeRows.slice(consumeOffset, consumeOffset + consumeBatchSize);
-      var batchId = 'NAT-CONSUME-BATCH-' + currentTurn() + '-' + cid + '-' + consumeBatchIndex;
+      // The transaction shape changed from four-row batches to bounded 64-row batches.
+      // Version the command identity to avoid colliding with an older persisted batch-0 payload.
+      var batchId = 'NAT-CONSUME-BATCH-V2-' + currentTurn() + '-' + cid + '-' + consumeBatchIndex;
       var batchStartedAt = demandPerfEnabled ? demandNow() : 0;
       var batchDispatch = dispatch('resource', 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH', cid, {
         consumptions: consumeChunk.map(function (row) { return row.request; }),
