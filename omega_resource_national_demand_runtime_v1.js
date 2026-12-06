@@ -132,12 +132,52 @@
     for (var i = 0; i < keys.length; i++) if (token(keys[i]) === wanted) return keys[i];
     return null;
   }
+  function tokenIndex(map) {
+    var rows = object(map) || {};
+    var normalized = Object.create(null);
+    Object.keys(rows).forEach(function (key) {
+      var normalizedKey = token(key);
+      if (normalizedKey && !Object.prototype.hasOwnProperty.call(normalized, normalizedKey)) {
+        normalized[normalizedKey] = key;
+      }
+    });
+    var lookups = 0;
+    function key(resourceId) {
+      lookups++;
+      if (Object.prototype.hasOwnProperty.call(rows, resourceId)) return resourceId;
+      var matched = normalized[token(resourceId)];
+      return matched === undefined ? null : matched;
+    }
+    return {
+      key: key,
+      get: function (resourceId) {
+        var matched = key(resourceId);
+        return matched === null ? null : rows[matched];
+      },
+      value: function (resourceId) {
+        var matched = key(resourceId);
+        return matched === null ? null : finite(rows[matched]);
+      },
+      lookups: function () { return lookups; },
+      rows: rows
+    };
+  }
+  function yieldToUi() {
+    return new Promise(function (resolve) {
+      if (typeof g.setTimeout === 'function') {
+        g.setTimeout(resolve, 0);
+        return;
+      }
+      Promise.resolve().then(resolve);
+    });
+  }
   function rules() {
     var all = g.__OmegaResourceEconomyRules || {};
     return object(all.demand) || { enabled: false, resourceProfiles: {} };
   }
   function profiles() { return object(rules().resourceProfiles) || {}; }
-  function profileFor(resourceId) {
+  function profileFor(resourceId, lookup) {
+    if (lookup) return lookup.get(resourceId) || null;
     var all = profiles(), wanted = token(resourceId), keys = Object.keys(all);
     for (var i = 0; i < keys.length; i++) if (token(keys[i]) === wanted) return all[keys[i]];
     return null;
@@ -156,6 +196,20 @@
       if (!response || !response.ok) throw new Error('DATASET_NOT_AVAILABLE:' + path);
       return response.json();
     });
+  }
+  function prepareCountry(countryId) {
+    if (prepared) return Promise.resolve(diagnostics());
+    var cid = canonical(countryId);
+    if (!cid) return Promise.resolve(diagnostics());
+    // Static world datasets are a fallback, not mandatory when the active
+    // country's authoritative population and GDP are already present in state.
+    var population = populationMetric(cid);
+    var gdp = gdpMetric(cid, population);
+    if (population.value !== null && population.value > 0 &&
+        gdp.value !== null && gdp.value > 0) {
+      return Promise.resolve(diagnostics());
+    }
+    return prepare();
   }
   function prepare() {
     if (prepared) return Promise.resolve(diagnostics());
@@ -237,8 +291,9 @@
     if (hit.value !== null) return { value: hit.value, source: 'RUNTIME_STATE:defense.' + hit.path };
     return { value: null, source: null };
   }
-  function marketPrice(countryId, resourceId, trade) {
-    var quote = resourceValue(trade && (trade.marketPrice || trade.marketPrices), resourceId);
+  function marketPrice(countryId, resourceId, trade, priceLookup) {
+    var quote = priceLookup ? priceLookup.value(resourceId) :
+      resourceValue(trade && (trade.marketPrice || trade.marketPrices), resourceId);
     if (quote !== null && quote > 0) return { value: quote, source: 'RUNTIME_STATE:trade.marketPrice' };
     var market = g.OmegaGlobalMarket || (g.Omega && g.Omega.GlobalMarket);
     try {
@@ -270,10 +325,10 @@
     }
     return false;
   }
-  function policyMultiplier(resource, resourceId) {
+  function policyMultiplier(resource, resourceId, policyLookup) {
     var policy = object(resource.demandPolicy) || {};
     var perResource = object(policy.multipliers) || object(policy.resourceMultipliers) || {};
-    var specific = resourceValue(perResource, resourceId);
+    var specific = policyLookup ? policyLookup.value(resourceId) : resourceValue(perResource, resourceId);
     var base = finite(policy.globalMultiplier != null ? policy.globalMultiplier : resource.demandPolicyMultiplier);
     if (base === null || base <= 0) base = 1;
     if (specific === null || specific <= 0) specific = 1;
@@ -308,7 +363,7 @@
       simulationOnly:true };
   }
 
-  function activeFactoryInputDailyRates(factoryAssets, resource) {
+  function activeFactoryInputDailyRates(factoryAssets, resource, profileLookup) {
     var rates = {}, sources = {}, units = object(resource && resource.inventoryUnits) || {};
     var stockUnitByRateUnit = object(rules().stockUnitByRateUnit) || {};
     var excluded = ['CLOSED', 'DECOMMISSIONED', 'BLOCKED', 'TECHNOLOGY_LOCKED',
@@ -331,7 +386,7 @@
         if (coefficient === null || coefficient <= 0) return;
         var inventoryKey = resourceKey(units, resourceId);
         var recordedStockUnit = inventoryKey === null ? null : String(units[inventoryKey] || '').trim() || null;
-        var profile = profileFor(resourceId) || {};
+        var profile = profileFor(resourceId, profileLookup) || {};
         var expectedStockUnit = stockUnitByRateUnit[String(profile.unit || '').trim()] || null;
         var sourceUnit = recordedStockUnit || expectedStockUnit;
         var assetUnitKey = resourceKey(assetUnitMap, resourceId);
@@ -358,11 +413,14 @@
     return { rates:rates, sources:sources };
   }
 
-  function protectedStock(resource, resourceId) {
-    var strategic = object(resource.strategicReserve) || {};
-    var map = strategic.availableByResource || strategic.protectedByResource || strategic.minimumByResource ||
-      resource.protectedStockByResource || resource.minimumStockByResource;
-    var value = resourceValue(map, resourceId);
+  function protectedStockMap(resource) {
+    var strategic = object(resource && resource.strategicReserve) || {};
+    return strategic.availableByResource || strategic.protectedByResource || strategic.minimumByResource ||
+      resource && (resource.protectedStockByResource || resource.minimumStockByResource) || {};
+  }
+  function protectedStock(resource, resourceId, protectedLookup) {
+    var value = protectedLookup ? protectedLookup.value(resourceId) :
+      resourceValue(protectedStockMap(resource), resourceId);
     return value !== null && value > 0 ? value : 0;
   }
   function isTerminalImportRequest(row) {
@@ -551,7 +609,7 @@
       }
     };
   }
-  function baselineFor(resourceId, resource, profile, runtime, metrics, factoryInput, activeFactoryInput) {
+  function baselineFor(resourceId, resource, profile, runtime, metrics, factoryInput, activeFactoryInput, lookupIndexes) {
     var map = object(runtime.baselineByResource) || {};
     var existing = map[resourceId];
     if (existing && finite(existing.rate) !== null && finite(existing.rate) >= 0) {
@@ -566,7 +624,8 @@
       return cached;
     }
     var consumption = object(resource.consumption) || {};
-    var observed = resourceValue(consumption, resourceId);
+    var observed = lookupIndexes && lookupIndexes.consumption
+      ? lookupIndexes.consumption.value(resourceId) : resourceValue(consumption, resourceId);
     if (observed !== null && observed > 0) {
       return { rate: observed, source: 'OBSERVED_RESOURCE_CONSUMPTION', provenance: 'OBSERVED', evidencePath: 'resource.consumption', createdTurn: currentTurn() };
     }
@@ -580,7 +639,8 @@
         createdTurn: currentTurn()
       };
     }
-    var produced = resourceValue(resource.production, resourceId);
+    var produced = lookupIndexes && lookupIndexes.production
+      ? lookupIndexes.production.value(resourceId) : resourceValue(resource.production, resourceId);
     var domesticShare = finite(profile && profile.domesticUseShare);
     var domesticShareSource = domesticShare !== null ? 'RESOURCE_PROFILE' : null;
     if (domesticShare === null) {
@@ -747,7 +807,7 @@
     return { accepted: true, status: policy.status, policy: clone(policy) };
   }
 
-  function processCountry(countryId, completedFactoryRows) {
+  async function processCountry(countryId, completedFactoryRows) {
     var cfg = rules();
     if (cfg.enabled !== true) return { countryId: canonical(countryId), status: 'DISABLED', reason: 'DEMAND_RULES_DISABLED' };
     var cid = canonical(countryId), resource = bucket(cid, 'resource'), trade = bucket(cid, 'trade') || {};
@@ -789,21 +849,62 @@
       factoryInputDailyRates[resourceId] = factoryInputs[resourceId] / turnDays;
     });
     var nationalEconomy = bucket(cid, 'economy') || {};
-    var activeFactoryDemand = activeFactoryInputDailyRates(nationalEconomy.productionAssets, resource);
+    var profileMap = profiles();
+    var profileLookup = tokenIndex(profileMap);
+    var nationalProduction = object(resource.production) || {};
+    var allConsumption = object(resource.consumption) || {};
+    var factoryInputsLookup = tokenIndex(factoryInputs);
+    var factoryInputDailyRatesLookup;
+    var activeFactoryDemand = activeFactoryInputDailyRates(nationalEconomy.productionAssets, resource, profileLookup);
     var activeFactoryInputDailyRatesByResource = activeFactoryDemand.rates;
     var activeFactoryInputSourcesByResource = activeFactoryDemand.sources;
-    var allConsumption = object(resource.consumption) || {};
-    var resourceIds = Object.keys(profiles());
-    Object.keys(allConsumption).forEach(function (rid) {
-      if (!resourceIds.some(function (existing) { return token(existing) === token(rid); })) resourceIds.push(rid);
-    });
-    Object.keys(factoryInputs).forEach(function (rid) {
-      if (!resourceIds.some(function (existing) { return token(existing) === token(rid); })) resourceIds.push(rid);
-    });
-    Object.keys(activeFactoryInputDailyRatesByResource).forEach(function (rid) {
-      if (!resourceIds.some(function (existing) { return token(existing) === token(rid); })) resourceIds.push(rid);
-    });
-    var outputConsumption = clone(allConsumption), summaries = [], pendingByResource = {};
+    var activeFactoryInputRatesLookup = tokenIndex(activeFactoryInputDailyRatesByResource);
+    var consumptionLookup = tokenIndex(allConsumption);
+    var productionLookup = tokenIndex(nationalProduction);
+    var inventoryMap = object(resource.inventory);
+    var inventoryLookup = tokenIndex(inventoryMap);
+    var protectedMap = protectedStockMap(resource);
+    var protectedLookup = tokenIndex(protectedMap);
+    var tradePriceMap = trade.marketPrice || trade.marketPrices || {};
+    var tradePriceLookup = tokenIndex(tradePriceMap);
+    var policy = object(resource.demandPolicy) || {};
+    var policyMap = object(policy.multipliers) || object(policy.resourceMultipliers) || {};
+    var policyLookup = tokenIndex(policyMap);
+    var transmission = g.OmegaEconomicTransmissionRuntime || (g.Omega && g.Omega.EconomicTransmission);
+    var purchasingPowerMultiplier = 1, importCostMultiplier = 1, producerCostMultiplier = 1;
+    try {
+      if (transmission && typeof transmission.getHouseholdPurchasingPowerMultiplier === 'function') {
+        var pp = finite(transmission.getHouseholdPurchasingPowerMultiplier(cid));
+        if (pp !== null && pp > 0) purchasingPowerMultiplier = clamp(pp, 0.2, 1.5);
+      }
+      if (transmission && typeof transmission.getImportCostMultiplier === 'function') {
+        var ic = finite(transmission.getImportCostMultiplier(cid));
+        if (ic !== null && ic > 0) importCostMultiplier = clamp(ic, 0.4, 5);
+      }
+      if (transmission && typeof transmission.getProducerCostMultiplier === 'function') {
+        var pc = finite(transmission.getProducerCostMultiplier(cid));
+        if (pc !== null && pc > 0) producerCostMultiplier = clamp(pc, 0.5, 3);
+      }
+    } catch (_) {}
+    var dailyWarActive = warActive(cid);
+    var refPrices = object(runtime.referencePriceByResource) || {};
+    runtime.referencePriceByResource = refPrices;
+    var referencePriceLookup = tokenIndex(refPrices);
+    var resourceIds = [], resourceIdSeen = Object.create(null);
+    function addResourceIds(source) {
+      Object.keys(object(source) || {}).forEach(function (rid) {
+        var normalizedId = token(rid);
+        if (!normalizedId || Object.prototype.hasOwnProperty.call(resourceIdSeen, normalizedId)) return;
+        resourceIdSeen[normalizedId] = true;
+        resourceIds.push(rid);
+      });
+    }
+    addResourceIds(profileMap);
+    addResourceIds(allConsumption);
+    addResourceIds(factoryInputs);
+    addResourceIds(activeFactoryInputDailyRatesByResource);
+    var outputConsumption = clone(allConsumption), outputConsumptionLookup = tokenIndex(outputConsumption);
+    var summaries = [], pendingByResource = {};
     var hasInventoryBook = !!inventory;
     var maxLedger = Math.max(1, Math.floor(finite(cfg.maxLedgerEntries) || 2048));
     var minCoverageDays = Math.max(0, finite(cfg.stockCoverageDays) || finite(cfg.stockCoverageTurns) || 3);
@@ -827,52 +928,40 @@
       }
     });
 
-    resourceIds.forEach(function (rid) {
-      var profile = profileFor(rid) || {};
-      var inputQty = resourceValue(factoryInputs, rid);
+    for (var resourceIndex = 0; resourceIndex < resourceIds.length; resourceIndex++) {
+      var rid = resourceIds[resourceIndex];
+      var profile = profileFor(rid, profileLookup) || {};
+      var inputQty = factoryInputsLookup.value(rid);
       if (inputQty === null) inputQty = 0;
-      var inputDailyRate = resourceValue(factoryInputDailyRates, rid);
+      var inputDailyRate = factoryInputDailyRatesLookup
+        ? factoryInputDailyRatesLookup.value(rid) : 0;
       if (inputDailyRate === null) inputDailyRate = 0;
-      var activeFactoryInputDailyRate = resourceValue(activeFactoryInputDailyRatesByResource, rid);
+      var activeFactoryInputDailyRate = activeFactoryInputRatesLookup.value(rid);
       if (activeFactoryInputDailyRate === null) activeFactoryInputDailyRate = 0;
       var combinedFactoryInputFloor = Math.max(inputDailyRate, activeFactoryInputDailyRate);
       var baseline = baselineFor(rid, resource, profile, runtime, metrics,
-        combinedFactoryInputFloor, activeFactoryInputDailyRate);
+        combinedFactoryInputFloor, activeFactoryInputDailyRate,
+        { consumption: consumptionLookup, production: productionLookup });
       if (!baseline) {
         summaries.push({
           resourceId: rid, status: 'UNKNOWN', source: 'NO_BASELINE_OR_REQUIRED_METRICS',
           demand: null, consumption: null, unmetDemand: null, inventoryObserved: hasInventoryBook
         });
-        return;
+        continue;
       }
       runtime.baselineByResource[rid] = clone(baseline);
-      var transmission = g.OmegaEconomicTransmissionRuntime || (g.Omega && g.Omega.EconomicTransmission);
-      var purchasingPowerMultiplier = 1, importCostMultiplier = 1, producerCostMultiplier = 1;
-      try {
-        if (transmission && typeof transmission.getHouseholdPurchasingPowerMultiplier === 'function') {
-          var pp = finite(transmission.getHouseholdPurchasingPowerMultiplier(cid));
-          if (pp !== null && pp > 0) purchasingPowerMultiplier = clamp(pp, 0.2, 1.5);
-        }
-        if (transmission && typeof transmission.getImportCostMultiplier === 'function') {
-          var ic = finite(transmission.getImportCostMultiplier(cid));
-          if (ic !== null && ic > 0) importCostMultiplier = clamp(ic, 0.4, 5);
-        }
-        if (transmission && typeof transmission.getProducerCostMultiplier === 'function') {
-          var pc = finite(transmission.getProducerCostMultiplier(cid));
-          if (pc !== null && pc > 0) producerCostMultiplier = clamp(pc, 0.5, 3);
-        }
-      } catch (_) {}
-      var refPrices = object(runtime.referencePriceByResource) || {};
-      runtime.referencePriceByResource = refPrices;
-      var rawCurrentPrice = marketPrice(cid, rid, trade);
+      var rawCurrentPrice = marketPrice(cid, rid, trade, tradePriceLookup);
       var currentPrice = {
         value: rawCurrentPrice.value === null ? null : rawCurrentPrice.value * importCostMultiplier,
         source: rawCurrentPrice.source
           ? rawCurrentPrice.source + (importCostMultiplier !== 1 ? ':FINANCIAL_TRANSMISSION_IMPORT_COST' : '')
           : null
       };
-      if (refPrices[rid] == null && currentPrice.value !== null) refPrices[rid] = currentPrice.value;
-      var referencePrice = finite(refPrices[rid]);
+      if (referencePriceLookup.get(rid) == null && currentPrice.value !== null) {
+        refPrices[rid] = currentPrice.value;
+      }
+      var referencePrice = referencePriceLookup.value(rid);
+      if (referencePrice === null && refPrices[rid] != null) referencePrice = finite(refPrices[rid]);
       var factors = calculateDemand({
         config: cfg, profile: profile, baselineRate: baseline.rate,
         reference: metrics.reference, current: {
@@ -883,7 +972,7 @@
         },
         currentPrice: currentPrice.value, referencePrice: referencePrice,
         priceSource: currentPrice.source,
-        policyMultiplier: policyMultiplier(resource, rid), warActive: warActive(cid)
+        policyMultiplier: policyMultiplier(resource, rid, policyLookup), warActive: dailyWarActive
       });
       // Resource demand falls with reduced real household purchasing power; higher import
       // costs also enter the existing price-elasticity formula above. Industry/producer
@@ -906,10 +995,12 @@
       factors.transmittedDemand = demanded;
       var demandThisTurn = demanded * turnDays;
       var consumerDemandThisTurn = (hasActiveFactoryInputSignal ? consumerDemanded : demanded) * turnDays;
-      var consumptionKey = resourceKey(outputConsumption, rid) || rid;
+      var consumptionKey = outputConsumptionLookup.key(rid) || rid;
       outputConsumption[consumptionKey] = hasActiveFactoryInputSignal ? consumerDemanded : demanded;
-      var stock = hasInventoryBook ? (resourceValue(inventory, rid) == null ? 0 : Math.max(0, resourceValue(inventory, rid))) : null;
-      var protectedQty = stock === null ? null : Math.min(stock, protectedStock(resource, rid));
+      var stockValue = hasInventoryBook ? inventoryLookup.value(rid) : null;
+      var stock = stockValue === null && hasInventoryBook ? 0 :
+        (stockValue === null ? null : Math.max(0, stockValue));
+      var protectedQty = stock === null ? null : Math.min(stock, protectedStock(resource, rid, protectedLookup));
       var spendable = stock === null ? null : Math.max(0, stock - protectedQty);
       var nonFactoryDemand = Math.max(0, consumerDemandThisTurn - inputQty);
       var consumeRequest = stock === null ? 0 : Math.min(nonFactoryDemand, spendable);
@@ -927,11 +1018,22 @@
           consumeStatus = (debit && debit.result && debit.result.reason) || (debit && debit.reason) || consumeStatus;
         }
       }
-      var inventoryAfter = hasInventoryBook ? resourceValue((bucket(cid, 'resource') || {}).inventory, rid) : null;
+      var currentResourceState = bucket(cid, 'resource') || resource;
+      var currentInventory = object(currentResourceState.inventory);
+      if (currentInventory !== inventoryMap) {
+        inventoryMap = currentInventory;
+        inventoryLookup = tokenIndex(inventoryMap);
+      }
+      var currentProtectedMap = protectedStockMap(currentResourceState);
+      if (currentProtectedMap !== protectedMap) {
+        protectedMap = currentProtectedMap;
+        protectedLookup = tokenIndex(protectedMap);
+      }
+      var inventoryAfter = hasInventoryBook ? inventoryLookup.value(rid) : null;
       if (hasInventoryBook && inventoryAfter === null) inventoryAfter = 0;
       var fulfilled = stock === null ? null : Math.min(consumerDemandThisTurn, inputQty + consumed);
       var unmet = fulfilled === null ? null : Math.max(0, consumerDemandThisTurn - fulfilled);
-      var remainingSpendable = inventoryAfter === null ? null : Math.max(0, inventoryAfter - protectedStock(bucket(cid, 'resource') || resource, rid));
+      var remainingSpendable = inventoryAfter === null ? null : Math.max(0, inventoryAfter - protectedStock(currentResourceState, rid, protectedLookup));
       var coverage = remainingSpendable === null ? null : (demanded > 0 ? remainingSpendable / demanded : null);
       var pending = pendingByResource[token(rid)] || 0;
       var coverageTarget = playerSupplyWindowActive
@@ -971,7 +1073,10 @@
         formula: factors
       };
       summaries.push(summary);
-    });
+      if ((resourceIndex + 1) % 4 === 0 && resourceIndex + 1 < resourceIds.length) {
+        await yieldToUi();
+      }
+    }
 
     if (playerSupplyWindowActive) {
       var lifelineCfg = playerSupplyLifelineConfig();
@@ -1427,6 +1532,7 @@
   var API = Object.freeze({
     VERSION: VERSION,
     prepare: prepare,
+    prepareCountry: prepareCountry,
     processCountry: processCountry,
     calculateDemand: calculateDemand,
     evaluateDemand: evaluateDemand,
