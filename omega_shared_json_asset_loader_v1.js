@@ -15,7 +15,8 @@ const state=g.__OMEGA_SHARED_JSON_ASSET_STATE__||
 state.inflight=state.inflight||new Map();
 state.values=state.values||new Map();
 state.epochs=state.epochs||new Map();
-const CANONICAL_SESSION_ASSET=/\/(?:countries|cities|population|economy|omega_home_ministry_country_police_baseline_v1|resources|resources_2|resource_site_reserve_simulation_v1|military_command_catalog_v1)\.json$/i;
+const CANONICAL_SESSION_ASSET=/\/(?:countries|cities|population|economy|omega_home_ministry_country_police_baseline_v1|omega_home_ministry_police_capability_recommendations_v1|resources|resources_2|resource_site_reserve_simulation_v1|military_command_catalog_v1)\.json$/i;
+const WORKER_FETCH_ASSET=/\/(?:cities|resources|resources_2|omega_home_ministry_country_police_baseline_v1|omega_home_ministry_police_capability_recommendations_v1|military_command_catalog_v1)\.json$/i;
 function resolveUrl(path){
   try{return new URL(String(path),g.location?.href||'https://omega.local/');}
   catch(_){return null;}
@@ -63,13 +64,13 @@ function getJsonWorker(){
     return null;
   }
 }
-function parseJsonInWorker(text){
+function fetchJsonInWorker(url){
   const worker=getJsonWorker();
   if(!worker)return Promise.reject(new Error('OMEGA_JSON_WORKER_UNAVAILABLE'));
   const id=++jsonRequestId;
   return new Promise((resolve,reject)=>{
     jsonWorkerRequests.set(id,{resolve,reject});
-    try{worker.postMessage({id,text});}
+    try{worker.postMessage({id,url,fetch:true});}
     catch(error){jsonWorkerRequests.delete(id);reject(error);}
   });
 }
@@ -88,6 +89,11 @@ async function load(path){
   if(typeof g.fetch!=='function')throw new Error('OMEGA_SHARED_JSON_FETCH_UNAVAILABLE:'+path);
   const epoch=state.epochs.get(key)||0;
   const operation=(async()=>{
+    const url=resolveUrl(path);
+    if(url&&WORKER_FETCH_ASSET.test(url.pathname)&&typeof g.Worker==='function'){
+      try{return await fetchJsonInWorker(url.href);}
+      catch(_){/* Keep the existing main-thread fetch/parse recovery path. */}
+    }
     const response=await g.fetch(path,{cache:'no-store'});
     if(!response||!response.ok)throw new Error(String(path)+': HTTP '+String(response?.status??'FETCH_FAILED'));
     return parseResponse(response);
