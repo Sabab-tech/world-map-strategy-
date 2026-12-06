@@ -101,21 +101,21 @@ test('offline install precaches the shell but not the large resource registry sh
   assert.ok(requested.some(path=>path.endsWith('/leaflet.js')));
   assert.ok(requested.some(path=>path.endsWith('/omega_global_market_system.js')),
     'company market research queue must be included in the offline app shell');
-  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v169'),
+  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v170'),
     'the new app-shell revision must be installed so existing clients can receive updated UI scripts');
   assert.ok(!requested.some(path=>path.endsWith('/resource_site_master_registry_v1.json')));
   assert.ok(!requested.some(path=>/resource_site_logistics_routes_v1_part_\d+\.json$/.test(path)));
   assert.ok(!requested.some(path=>path.endsWith('/resource_site_country_expansion_v1.json')));
 });
 
-test('successful app-shell update retires the cached v168 UI scripts',async()=>{
+test('successful app-shell update retires the cached v169 UI scripts',async()=>{
   const h=createCacheHarness();
   await h.seedPreviousShell();
   await h.install();
-  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v169'));
+  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v170'));
   await h.activate();
   assert.equal(h.cacheStores.has('omega-offline-atlas-shell-v168'),false,
-    'activation must retire the v168 cache that can serve stale Trade & Commerce scripts');
+    'activation must retire the v169 cache that can serve stale Trade & Commerce scripts');
 });
 
 test('a failed HTML fetch prevents activation and preserves the previous working shell',async()=>{
