@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 
-function createHarness() {
+function createHarness(tab='factories') {
   const listeners = new Map();
   const removed = [];
   const timers = new Map();
@@ -39,7 +39,7 @@ function createHarness() {
   );
   const root = {
     __omegaV2IndustryCountryId:'BGD',
-    __omegaV2IndustryTab:'factories',
+    __omegaV2IndustryTab:tab,
     querySelector(selector) {
       return selector === '.omega-v2-industry-command, .omega-v2-factory-command' ? {} : null;
     }
@@ -47,7 +47,7 @@ function createHarness() {
   const api = sandbox.OmegaUIV2Industry;
   const cleanup = api.bindRuntimeEvents(root, {
     countryId:'BGD',
-    tab:'factories',
+    tab,
     onRegisterCleanup(callback) { cleanups.push(callback); }
   });
   return {api,root,listeners,removed,timers,cleanups,cleanup};
@@ -97,6 +97,24 @@ test('Industry runtime listeners reject another country and are removed with scr
     'the factory coverage listener must be removed with the Industry screen; no hidden UI work may remain');
   h.cleanup();
   assert.equal(h.removed.length, h.api.runtimeEventNames.length);
+});
+
+test('market price and factory completion refresh the mounted Production Lines tab', () => {
+  const h=createHarness('production-lines');
+  const expected=[
+    'OMEGA_MARKET_PRICE_UPDATED',
+    'OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED',
+    'OMEGA_RESOURCE_ECONOMY_UPDATED',
+    'OMEGA_TRADE_SETTLEMENT_COMPLETED'
+  ];
+  for(const eventName of expected){
+    const handler=(h.listeners.get(eventName)||[]).find(row=>row.__omegaIndustryRuntimeRefreshHandler);
+    assert.equal(typeof handler,'function',eventName+' must be connected to the visible Industry screen');
+    handler({detail:{countryId:'BGD'}});
+  }
+  assert.equal(h.timers.size,1,'market and factory changes must coalesce into one bounded UI refresh');
+  assert.deepEqual(Object.keys(h.root.__omegaV2IndustryRefreshEvents).sort(),expected.slice().sort());
+  h.cleanup();
 });
 
 test('Industry runtime updates do not route through navigation scheduling', () => {
