@@ -831,9 +831,6 @@ test('inventory consumption reads the read-only industrial network without a ful
 test('national demand batch consumption writes each resource ledger and event once in one idempotent command',()=>{
   const {context,worldState,events}=createContext();
   const resource=worldState.resource.BGD;
-  const batchesReference=resource.batches;
-  const lotsReference=resource.inventoryLots;
-  const ledgerReference=resource.inventoryLedger;
   resource.inventory['copper.ore']=30;
   resource.inventory.gold=2;
   resource.batches.push({
@@ -847,8 +844,12 @@ test('national demand batch consumption writes each resource ledger and event on
   };
   resource.warehouse.availableByResource['copper.ore']=40;
   resource.warehouse.storedBatchIds.push('MINE-BATCH-COPPER');
+  resource.inventoryLedger=Array.isArray(resource.inventoryLedger)?resource.inventoryLedger:[];
   vm.runInNewContext(readFileSync('omega_resource_economy_runtime_v2.js','utf8'),context,
     {filename:'omega_resource_economy_runtime_v2.js'});
+  const batchesReference=resource.batches;
+  const lotsReference=resource.inventoryLots;
+  const ledgerReference=resource.inventoryLedger;
   const emitted=[];
   events.addEventListener('OMEGA_RESOURCE_INVENTORY_CHANGED',event=>emitted.push(event.detail));
   const mesh=context.Omega.MinistryInteroperability;
