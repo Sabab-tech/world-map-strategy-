@@ -105,11 +105,47 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
         markers: {},
         longTasks: [],
         longAnimationFrames: [],
+        scheduledCallbacks: [],
         resourceErrors: [],
         runtimeErrors: [],
         rejections: [],
         mapProgress: []
       };
+      let callbackSequence = 0;
+      function instrumentScheduler(name, kind) {
+        const original = window[name];
+        if (typeof original !== 'function') return;
+        try {
+          window[name] = function (callback, timing) {
+            if (typeof callback !== 'function') return Reflect.apply(original, this, arguments);
+            const id = ++callbackSequence;
+            const scheduledAt = performance.now();
+            const registrationStack = String(new Error('OMEGA_CALLBACK_REGISTERED').stack || '').slice(0, 2600);
+            const args = Array.prototype.slice.call(arguments, 2);
+            const wrapped = function () {
+              const startedAt = performance.now();
+              const record = {
+                id, kind, callbackName: String(callback.name || '(anonymous)'),
+                scheduledAt: Number(scheduledAt.toFixed(2)),
+                startedAt: Number(startedAt.toFixed(2)),
+                delayOrOptions: typeof timing === 'number' ? timing :
+                  (timing && typeof timing === 'object' ? { timeout: Number(timing.timeout || 0) } : null),
+                registrationStack, durationMs: 0
+              };
+              try {
+                return Reflect.apply(callback, this, arguments);
+              } finally {
+                record.durationMs = Number((performance.now() - startedAt).toFixed(2));
+                profile.scheduledCallbacks.push(record);
+                if (profile.scheduledCallbacks.length > 2500) profile.scheduledCallbacks.shift();
+              }
+            };
+            return Reflect.apply(original, this, [wrapped, timing].concat(args));
+          };
+        } catch (_) {}
+      }
+      instrumentScheduler('setTimeout', 'setTimeout');
+      instrumentScheduler('requestIdleCallback', 'requestIdleCallback');
       const mark = name => {
         if (profile.markers[name] == null) profile.markers[name] = performance.now();
       };
@@ -427,6 +463,7 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
               allResources: resources.length,
               longTasks: (profile.longTasks || []).length,
               longAnimationFrames: (profile.longAnimationFrames || []).length,
+              scheduledCallbacks: (profile.scheduledCallbacks || []).length,
               resourceErrors: (profile.resourceErrors || []).length,
               runtimeErrors: (profile.runtimeErrors || []).length,
               unhandledRejections: (profile.rejections || []).length,
@@ -440,11 +477,14 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
              canonicalAssetRequestCounts: resources.reduce((counts,row)=>{
                let pathname='';
                try{pathname=new URL(row.name).pathname;}catch(_){} 
-               const asset=pathname.match(/\/(countries|cities|resources|resources_2|resource_site_reserve_simulation_v1)\.json$/i)?.[1]?.toLowerCase();
+               const asset=pathname.match(/\/(countries|cities|population|economy|omega_home_ministry_country_police_baseline_v1|resources|resources_2|resource_site_reserve_simulation_v1)\.json$/i)?.[1]?.toLowerCase();
                if(asset)counts[asset]=(counts[asset]||0)+1;
                return counts;
              },{}),
             longestAnimationFrames: slowest(profile.longAnimationFrames || []).slice(0, 15),
+            slowScheduledCallbacks: (profile.scheduledCallbacks || [])
+              .filter(row => row.durationMs >= 8)
+              .sort((a,b) => b.durationMs - a.durationMs).slice(0, 60),
             resourceErrors: (profile.resourceErrors || []).slice(0, 100),
             runtimeErrors: (profile.runtimeErrors || []).slice(0, 100),
             unhandledRejections: (profile.rejections || []).slice(0, 100),
@@ -481,7 +521,7 @@ test('fresh Chromium run reaches OMEGA_READY and records the startup stall sourc
       'ms after OMEGA_READY. Inspect the map loader state, render errors and long-frame attribution.');
     assert.ok((report.profile?.counts?.scriptResources || 0) > 0,
       'The browser did not load any local runtime scripts.');
-     for (const asset of ['countries','cities','resources','resource_site_reserve_simulation_v1']) {
+     for (const asset of ['countries','cities','population','economy','omega_home_ministry_country_police_baseline_v1','resources','resource_site_reserve_simulation_v1']) {
        const count=report.profile?.canonicalAssetRequestCounts?.[asset]||0;
        assert.ok(count<=1, asset+'.json was requested '+count+' times; expected at most one browser request per session.');
      }
