@@ -3241,31 +3241,36 @@
     });
     return{assets,executed,blocked,records:executed,source:'OMEGA_RESOURCE_INDUSTRIAL_NETWORK'};
   }
-  function finalizeCountryProcessing(cid,prod){
+  async function finalizeCountryProcessing(cid,prod){
     var perfEnabled=g.__OMEGA_RESOURCE_ECON_PERF__===true;
     function measureFinalizationPhase(label,work){
       if(!perfEnabled)return work();
       var started=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
-      try{
-        var value=work();
+      function completed(value){
         var ended=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
         try{console.info('[SAB34_PROGRESS] RESOURCE_ECONOMY_FINALIZE_PHASE '+JSON.stringify({
           turn:turn(),countryId:cid,label:label,status:'COMPLETED',durationMs:Number((ended-started).toFixed(2))}));}catch(_){}
         return value;
-      }catch(error){
+      }
+      function failed(error){
         var failedAt=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
         try{console.info('[SAB34_PROGRESS] RESOURCE_ECONOMY_FINALIZE_PHASE '+JSON.stringify({
           turn:turn(),countryId:cid,label:label,status:'FAILED',durationMs:Number((failedAt-started).toFixed(2)),
           error:String(error&&error.message||error)}));}catch(_){}
         throw error;
       }
+      try{
+        var value=work();
+        return value&&typeof value.then==='function'
+          ?value.then(completed,failed):completed(value);
+      }catch(error){return failed(error);}
     }
     var extractionFiscal=valueExtractionFiscalPending(cid),rs=bucket(cid,'resource')||{},
       before=measureFinalizationPhase('inventory-snapshot-before',function(){return cloneInventoryQuantities(rs.inventory||{});}),
       recon=measureFinalizationPhase('inventory-reconcile',function(){return dispatch('resource','OMEGA_RESOURCE_ECON_RECONCILE_INVENTORY',cid,{correlationId:'RECON-'+turn()+'-'+cid});}),
       nationalDemand=null,afterState=null,after=null,delta={},keys={};
     if(g.OmegaResourceNationalDemandRuntime&&typeof g.OmegaResourceNationalDemandRuntime.processCountry==='function'){
-      try{nationalDemand=measureFinalizationPhase('national-demand-process-country',function(){
+      try{nationalDemand=await measureFinalizationPhase('national-demand-process-country',function(){
         return g.OmegaResourceNationalDemandRuntime.processCountry(cid,prod.executed);
       });}
       catch(error){nationalDemand={countryId:cid,turn:turn(),status:'FAILED',reason:String(error&&error.message||error)};emit('OMEGA_RESOURCE_DEMAND_RUNTIME_HEALTH',cid,nationalDemand,'resource-economy');}
@@ -3302,7 +3307,7 @@
     return{countryId:cid,turn:turn(),mineCount:Array.isArray(rs.mines)?rs.mines.length:0,inventoryBefore:before,inventoryAfter:after,inventoryDelta:delta,
       extractionFiscal:extractionFiscal,factoriesExecuted:prod.executed.length,factoriesBlocked:prod.blocked.length,blockedFacilities:prod.blocked,nationalDemand:nationalDemand};
   }
-  function processCountry(c,industrialResult){
+  async function processCountry(c,industrialResult){
     var cid=canonical(c),prod=industrialResult?productionSummaryFromIndustrialResult(cid,industrialResult):executeFactories(cid);
     return finalizeCountryProcessing(cid,prod);
   }
@@ -3314,7 +3319,7 @@
       // Never run the legacy factory executor as a second industrial pass.
       prod=productionSummaryFromIndustrialResult(cid,{factory:{completed:[],blocked:[]}});
     }else prod=await executeFactoriesCooperatively(cid);
-    return finalizeCountryProcessing(cid,prod);
+    return await finalizeCountryProcessing(cid,prod);
   }
   var worldMineStatsCache=null,worldMineStatsByCountry=Object.create(null),
     worldMineStatsDirty=true,worldMineStatsDirtyCountries=new Set();
