@@ -437,6 +437,37 @@ test('deployment rejects severely mismatched vehicles and reserves individually 
   assert.equal(api.serviceVehicle(suited.deployment.vehicleIds[0], 'AAA').reason, 'VEHICLE_STILL_DEPLOYED');
 });
 
+test('fleet turn indexes preserve deployed assignments across multi-unit deployments', () => {
+  const world = setup(1000000000);
+  api.getState('AAA');
+  const police = world.interior.AAA.police;
+  police.vehiclesOwned = { 1: 12, 7: 12 };
+  police.unlockedVehicleLevel = 7;
+  const first = api.deployGuard(1, 6, 'industrial_guard', 'Factory perimeter', 'AAA');
+  const second = api.deployGuard(7, 6, 'border_interdiction', 'Northern border', 'AAA', null, 'border', 'rough');
+  assert.equal(first.ok, true, JSON.stringify(first));
+  assert.equal(second.ok, true, JSON.stringify(second));
+  const assignedIds = new Set([...first.deployment.vehicleIds, ...second.deployment.vehicleIds]);
+  assert.equal(assignedIds.size, 12);
+  police.lastFleetSimulationDay = 0;
+  world.simulation.simulationTimeMs = 5 * DAY;
+  world.simulation.turn = 120;
+  api.processTurn({ detail: { payload: { countryId: 'AAA', turn: 120 } } });
+  const current = api.getState('AAA');
+  const currentIds = new Set(current.vehicleFleet.map(row => row.id));
+  assert.ok([...assignedIds].every(id => currentIds.has(id)), 'every deployed vehicle must remain in the canonical fleet');
+  assert.ok(current.guardDeployments.some(row => row.id === first.deployment.id));
+  assert.ok(current.guardDeployments.some(row => row.id === second.deployment.id));
+  for (const id of assignedIds) {
+    const unit = current.vehicleFleet.find(row => row.id === id);
+    assert.equal(unit.status, 'DEPLOYED');
+    assert.ok(unit.condition < 100, JSON.stringify(unit));
+  }
+  const unassigned = current.vehicleFleet.filter(row => !assignedIds.has(row.id));
+  assert.equal(unassigned.length, 12);
+  assert.ok(unassigned.every(row => row.status === 'AVAILABLE'));
+});
+
 test('wrong-route driving degrades vehicle condition and forces scheduled service before it can be reassigned', () => {
   const state = setup();
   api.getState('AAA');
