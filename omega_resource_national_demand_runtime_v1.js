@@ -979,7 +979,7 @@
           demandPerf.maxResourceRowMs = Math.max(demandPerf.maxResourceRowMs, unknownRowMs);
           demandPerf.unknownResourceRows++;
         }
-        if (resourceIndex + 1 < resourceIds.length && demandNow() - resourceSliceStartedAt >= 8) {
+        if (resourceIndex + 1 < resourceIds.length && demandNow() - resourceSliceStartedAt >= 32) {
           var unknownYieldStartedAt = demandPerfEnabled ? demandNow() : 0;
           await yieldToUi();
           if (demandPerf) {
@@ -1119,7 +1119,7 @@
         demandPerf.resourceLoopCpuMs += resourceRowMs;
         demandPerf.maxResourceRowMs = Math.max(demandPerf.maxResourceRowMs, resourceRowMs);
       }
-      if (resourceIndex + 1 < resourceIds.length && demandNow() - resourceSliceStartedAt >= 8) {
+      if (resourceIndex + 1 < resourceIds.length && demandNow() - resourceSliceStartedAt >= 32) {
         var yieldStartedAt = demandPerfEnabled ? demandNow() : 0;
         await yieldToUi();
         if (demandPerf) {
