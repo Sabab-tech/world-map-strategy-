@@ -825,7 +825,9 @@
     var demandPerf = demandPerfEnabled ? {
       countryId: canonical(countryId), turn: currentTurn(), resourceCount: 0,
       setupMs: 0, resourceLoopCpuMs: 0, resourceYieldMs: 0, resourceYieldCount: 0,
-      maxResourceRowMs: 0, unknownResourceRows: 0, postLoopMs: 0,
+      maxResourceRowMs: 0, maxResourceRowId: null, unknownResourceRows: 0, postLoopMs: 0,
+      resourcePhaseMs: { baseline: 0, marketPrice: 0, demandFormula: 0, inventoryDebit: 0, inventoryRefresh: 0, summary: 0 },
+      inventoryDebitCount: 0,
       publicationMs: 0, procurementMs: 0, telemetryPublicationMs: 0
     } : null;
     var cfg = rules();
@@ -965,9 +967,11 @@
       var activeFactoryInputDailyRate = activeFactoryInputRatesLookup.value(rid);
       if (activeFactoryInputDailyRate === null) activeFactoryInputDailyRate = 0;
       var combinedFactoryInputFloor = Math.max(inputDailyRate, activeFactoryInputDailyRate);
+      var rowStageStartedAt = demandPerfEnabled ? demandNow() : 0;
       var baseline = baselineFor(rid, resource, profile, runtime, metrics,
         combinedFactoryInputFloor, activeFactoryInputDailyRate,
         { consumption: consumptionLookup, production: productionLookup });
+      if (demandPerf) demandPerf.resourcePhaseMs.baseline += demandNow() - rowStageStartedAt;
       if (!baseline) {
         summaries.push({
           resourceId: rid, status: 'UNKNOWN', source: 'NO_BASELINE_OR_REQUIRED_METRICS',
@@ -976,7 +980,10 @@
         if (demandPerf) {
           var unknownRowMs = demandNow() - resourceRowStartedAt;
           demandPerf.resourceLoopCpuMs += unknownRowMs;
-          demandPerf.maxResourceRowMs = Math.max(demandPerf.maxResourceRowMs, unknownRowMs);
+          if (unknownRowMs > demandPerf.maxResourceRowMs) {
+            demandPerf.maxResourceRowMs = unknownRowMs;
+            demandPerf.maxResourceRowId = rid;
+          }
           demandPerf.unknownResourceRows++;
         }
         if (resourceIndex + 1 < resourceIds.length && demandNow() - resourceSliceStartedAt >= 32) {
@@ -991,6 +998,7 @@
         continue;
       }
       runtime.baselineByResource[rid] = clone(baseline);
+      rowStageStartedAt = demandPerfEnabled ? demandNow() : 0;
       var rawCurrentPrice = marketPrice(cid, rid, trade, tradePriceLookup);
       var currentPrice = {
         value: rawCurrentPrice.value === null ? null : rawCurrentPrice.value * importCostMultiplier,
@@ -1003,6 +1011,8 @@
       }
       var referencePrice = referencePriceLookup.value(rid);
       if (referencePrice === null && refPrices[rid] != null) referencePrice = finite(refPrices[rid]);
+      if (demandPerf) demandPerf.resourcePhaseMs.marketPrice += demandNow() - rowStageStartedAt;
+      rowStageStartedAt = demandPerfEnabled ? demandNow() : 0;
       var factors = calculateDemand({
         config: cfg, profile: profile, baselineRate: baseline.rate,
         reference: metrics.reference, current: {
@@ -1015,6 +1025,7 @@
         priceSource: currentPrice.source,
         policyMultiplier: policyMultiplier(resource, rid, policyLookup), warActive: dailyWarActive
       });
+      if (demandPerf) demandPerf.resourcePhaseMs.demandFormula += demandNow() - rowStageStartedAt;
       // Resource demand falls with reduced real household purchasing power; higher import
       // costs also enter the existing price-elasticity formula above. Industry/producer
       // cost pressure is supplied to the strategy telemetry and trade unit-price runtime.
@@ -1047,6 +1058,7 @@
       var consumeRequest = stock === null ? 0 : Math.min(nonFactoryDemand, spendable);
       var consumed = 0, consumeStatus = stock === null ? 'UNKNOWN_INVENTORY' : (consumeRequest > 0 ? 'NOT_ATTEMPTED' : 'NO_DEBIT_REQUIRED');
       if (consumeRequest > 0) {
+        rowStageStartedAt = demandPerfEnabled ? demandNow() : 0;
         var tx = 'NAT-CONSUME-' + currentTurn() + '-' + cid + '-' + token(rid);
         var debit = dispatch('resource', 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY', cid, {
           resourceId: rid, quantity: consumeRequest, reason: 'NATIONAL_DEMAND',
@@ -1058,7 +1070,12 @@
         } else {
           consumeStatus = (debit && debit.result && debit.result.reason) || (debit && debit.reason) || consumeStatus;
         }
+        if (demandPerf) {
+          demandPerf.resourcePhaseMs.inventoryDebit += demandNow() - rowStageStartedAt;
+          demandPerf.inventoryDebitCount++;
+        }
       }
+      rowStageStartedAt = demandPerfEnabled ? demandNow() : 0;
       var currentResourceState = bucket(cid, 'resource') || resource;
       var currentInventory = object(currentResourceState.inventory);
       if (currentInventory !== inventoryMap) {
@@ -1075,6 +1092,8 @@
       var fulfilled = stock === null ? null : Math.min(consumerDemandThisTurn, inputQty + consumed);
       var unmet = fulfilled === null ? null : Math.max(0, consumerDemandThisTurn - fulfilled);
       var remainingSpendable = inventoryAfter === null ? null : Math.max(0, inventoryAfter - protectedStock(currentResourceState, rid, protectedLookup));
+      if (demandPerf) demandPerf.resourcePhaseMs.inventoryRefresh += demandNow() - rowStageStartedAt;
+      rowStageStartedAt = demandPerfEnabled ? demandNow() : 0;
       var coverage = remainingSpendable === null ? null : (demanded > 0 ? remainingSpendable / demanded : null);
       var pending = pendingByResource[token(rid)] || 0;
       var coverageTarget = playerSupplyWindowActive
@@ -1115,9 +1134,13 @@
       };
       summaries.push(summary);
       if (demandPerf) {
+        demandPerf.resourcePhaseMs.summary += demandNow() - rowStageStartedAt;
         var resourceRowMs = demandNow() - resourceRowStartedAt;
         demandPerf.resourceLoopCpuMs += resourceRowMs;
-        demandPerf.maxResourceRowMs = Math.max(demandPerf.maxResourceRowMs, resourceRowMs);
+        if (resourceRowMs > demandPerf.maxResourceRowMs) {
+          demandPerf.maxResourceRowMs = resourceRowMs;
+          demandPerf.maxResourceRowId = rid;
+        }
       }
       if (resourceIndex + 1 < resourceIds.length && demandNow() - resourceSliceStartedAt >= 32) {
         var yieldStartedAt = demandPerfEnabled ? demandNow() : 0;
