@@ -1330,7 +1330,7 @@
       const result=writeProjection(selected,markets);
       const researchResolution=resolveCompanyResearch(selected);
       const marketPriceEventPayload={turn:turn(),resources:Object.keys(markets).length};
-      let marketPriceEventPublished=false,marketPriceEventError=null;
+      let marketPriceEventPublished=false,marketPriceEventFallback=false,marketPriceEventError=null;
       try{
         const mesh=interop();
         if(typeof mesh?.emitEvent==='function'){
@@ -1349,12 +1349,13 @@
               publicationFallback:true
             }}));
             marketPriceEventPublished=true;
+            marketPriceEventFallback=true;
           }
         }catch(error){marketPriceEventError=String(error?.message||error);}
       }
       g.__omegaGlobalMarketEventDiagnostics={
         type:'OMEGA_MARKET_PRICE_UPDATED',countryId:selected,turn:turn(),
-        published:marketPriceEventPublished,publicationFallback:!marketPriceEventError&&marketPriceEventPublished,
+        published:marketPriceEventPublished,publicationFallback:marketPriceEventFallback,
         error:marketPriceEventError
       };
       g.__omegaGlobalMarketProjectedToken=token;
