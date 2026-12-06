@@ -11,7 +11,7 @@ const state=g.__OMEGA_SHARED_JSON_ASSET_STATE__||
 state.inflight=state.inflight||new Map();
 state.values=state.values||new Map();
 state.epochs=state.epochs||new Map();
-const CANONICAL_SESSION_ASSET=/\/(?:countries|cities|resources|resources_2|resource_site_reserve_simulation_v1)\.json$/i;
+const CANONICAL_SESSION_ASSET=/\/(?:countries|cities|population|economy|resources|resources_2|resource_site_reserve_simulation_v1)\.json$/i;
 function resolveUrl(path){
   try{return new URL(String(path),g.location?.href||'https://omega.local/');}
   catch(_){return null;}
