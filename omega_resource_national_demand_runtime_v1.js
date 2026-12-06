@@ -501,12 +501,12 @@
     }
     return null;
   }
-  function dispatch(owner, type, countryId, payload) {
+  function dispatch(owner, type, countryId, payload, commandId) {
     var mesh = g.OmegaMinistryInteroperability || (g.Omega && g.Omega.MinistryInteroperability);
     if (!mesh || typeof mesh.dispatchCommand !== 'function') return { status: 'UNAVAILABLE', reason: 'MINISTRY_INTEROPERABILITY_UNAVAILABLE' };
     try {
       return mesh.dispatchCommand(owner, type, canonical(countryId), payload || {}, {
-        turn: currentTurn(), commandType: type,
+        turn: currentTurn(), commandType: type, commandId: commandId || undefined,
         correlationId: payload && (payload.correlationId || payload.decisionId || payload.transactionId) || null
       });
     } catch (error) {
@@ -1178,7 +1178,7 @@
       var batchDispatch = dispatch('resource', 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH', cid, {
         consumptions: consumeChunk.map(function (row) { return row.request; }),
         reason: 'NATIONAL_DEMAND', transactionId: batchId, correlationId: batchId
-      });
+      }, batchId);
       var batchEndedAt = demandPerfEnabled ? demandNow() : 0;
       var batchItems = batchDispatch && batchDispatch.result && Array.isArray(batchDispatch.result.items)
         ? batchDispatch.result.items : [];
