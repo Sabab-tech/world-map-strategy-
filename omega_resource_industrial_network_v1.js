@@ -2779,11 +2779,11 @@ function dispatchShipment(input={}){
   // lot in transit; processFactory() applies the actual production-capacity limit
   // and retains any unprocessed input batch for later turns.
   const shipmentId='SHIP:'+h32(JSON.stringify({plan,turn:turn(),salt:frac(input.siteId||'')}));
-  const duplicateIndex=getLogisticsStructuralIndex(cid,netState(cid));
+  const duplicateNetwork=netState(cid),duplicateIndex=getLogisticsStructuralIndex(cid,duplicateNetwork);
   const duplicatePositions=duplicateIndex?.shipmentPositionsById?.get(shipmentId)||[];
-  const duplicateShipment=duplicatePositions.length
-    ?netState(cid).shipments[duplicatePositions[0]]
-    :netState(cid).shipments.find(x=>String(x?.shipmentId||'')===shipmentId);
+  const duplicateShipment=duplicateIndex
+    ?(duplicatePositions.length?duplicateNetwork.shipments[duplicatePositions[0]]:null)
+    :duplicateNetwork.shipments.find(x=>String(x?.shipmentId||'')===shipmentId);
   if(duplicateShipment)return{status:'DISPATCHED',shipment:duplicateShipment,idempotent:true};
   const capacityFactor=Math.max(1e-12,num(plan.route?.capacityQuantityFactor)||1);
   const capacityPreview=previewTransportCapacity(cid,plan.route,quantity,capacityFactor);
@@ -2837,16 +2837,23 @@ function dispatchShipment(input={}){
     }
     const dispatchWarehouse=resourceState(cid).warehouse||{};
     if(Array.isArray(dispatchWarehouse.storedBatchIds)){
-      const batchStillHasWarehouseQuantity=Math.max(0,
-        (num(sourceBatch.remainingQuantity!=null?sourceBatch.remainingQuantity:sourceBatch.quantity)||0)-
-        (num(flowForDispatch?.mineHeldQuantity)||0)-
-        (shipmentPositionsForBatch(cid,n,sourceBatchId)||[]).reduce((sum,position)=>{
+      const batchShipmentPositions=shipmentPositionsForBatch(cid,n,sourceBatchId);
+      const inTransitMineQuantity=batchShipmentPositions
+        ?batchShipmentPositions.reduce((sum,position)=>{
           const item=n.shipments[position];
           return item&&['MINE_TO_WAREHOUSE','RAW_TO_FACTORY'].includes(String(item.shipmentType||''))&&
             ['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE','BLOCKED_LEDGER_MISMATCH','BLOCKED_BATCH_LEDGER_MISMATCH',
               'BLOCKED_FACTORY_MISSING'].includes(String(item.status||''))
             ?sum+Math.max(0,num(item.quantity)||0):sum;
-        },0));
+        },0)
+        :n.shipments.filter(item=>String(item.batchId||'')===sourceBatchId&&
+          ['MINE_TO_WAREHOUSE','RAW_TO_FACTORY'].includes(String(item.shipmentType||''))&&
+          ['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE','BLOCKED_LEDGER_MISMATCH','BLOCKED_BATCH_LEDGER_MISMATCH',
+            'BLOCKED_FACTORY_MISSING'].includes(String(item.status||'')))
+          .reduce((sum,item)=>sum+Math.max(0,num(item.quantity)||0),0);
+      const batchStillHasWarehouseQuantity=Math.max(0,
+        (num(sourceBatch.remainingQuantity!=null?sourceBatch.remainingQuantity:sourceBatch.quantity)||0)-
+        (num(flowForDispatch?.mineHeldQuantity)||0)-inTransitMineQuantity);
       if(batchStillHasWarehouseQuantity<=1e-6)
         dispatchWarehouse.storedBatchIds=dispatchWarehouse.storedBatchIds.filter(value=>String(value)!==sourceBatchId);
     }
