@@ -816,6 +816,18 @@
   }
 
   async function processCountry(countryId, completedFactoryRows) {
+    var demandPerfEnabled = g.__OMEGA_RESOURCE_ECON_PERF__ === true;
+    function demandNow() {
+      return typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now() : Date.now();
+    }
+    var demandStartedAt = demandPerfEnabled ? demandNow() : 0;
+    var demandPerf = demandPerfEnabled ? {
+      countryId: canonical(countryId), turn: currentTurn(), resourceCount: 0,
+      setupMs: 0, resourceLoopCpuMs: 0, resourceYieldMs: 0, resourceYieldCount: 0,
+      maxResourceRowMs: 0, unknownResourceRows: 0, postLoopMs: 0,
+      publicationMs: 0, procurementMs: 0, telemetryPublicationMs: 0
+    } : null;
     var cfg = rules();
     if (cfg.enabled !== true) return { countryId: canonical(countryId), status: 'DISABLED', reason: 'DEMAND_RULES_DISABLED' };
     var cid = canonical(countryId), resource = bucket(cid, 'resource'), trade = bucket(cid, 'trade') || {};
@@ -936,7 +948,13 @@
       }
     });
 
+    if (demandPerf) {
+      demandPerf.resourceCount = resourceIds.length;
+      demandPerf.setupMs = Number((demandNow() - demandStartedAt).toFixed(2));
+    }
+    var resourceSliceStartedAt = demandNow();
     for (var resourceIndex = 0; resourceIndex < resourceIds.length; resourceIndex++) {
+      var resourceRowStartedAt = demandPerfEnabled ? demandNow() : 0;
       var rid = resourceIds[resourceIndex];
       var profile = profileFor(rid, profileLookup) || {};
       var inputQty = factoryInputsLookup.value(rid);
@@ -955,6 +973,21 @@
           resourceId: rid, status: 'UNKNOWN', source: 'NO_BASELINE_OR_REQUIRED_METRICS',
           demand: null, consumption: null, unmetDemand: null, inventoryObserved: hasInventoryBook
         });
+        if (demandPerf) {
+          var unknownRowMs = demandNow() - resourceRowStartedAt;
+          demandPerf.resourceLoopCpuMs += unknownRowMs;
+          demandPerf.maxResourceRowMs = Math.max(demandPerf.maxResourceRowMs, unknownRowMs);
+          demandPerf.unknownResourceRows++;
+        }
+        if (resourceIndex + 1 < resourceIds.length && demandNow() - resourceSliceStartedAt >= 8) {
+          var unknownYieldStartedAt = demandPerfEnabled ? demandNow() : 0;
+          await yieldToUi();
+          if (demandPerf) {
+            demandPerf.resourceYieldMs += demandNow() - unknownYieldStartedAt;
+            demandPerf.resourceYieldCount++;
+          }
+          resourceSliceStartedAt = demandNow();
+        }
         continue;
       }
       runtime.baselineByResource[rid] = clone(baseline);
@@ -1081,11 +1114,23 @@
         formula: factors
       };
       summaries.push(summary);
-      if ((resourceIndex + 1) % 4 === 0 && resourceIndex + 1 < resourceIds.length) {
+      if (demandPerf) {
+        var resourceRowMs = demandNow() - resourceRowStartedAt;
+        demandPerf.resourceLoopCpuMs += resourceRowMs;
+        demandPerf.maxResourceRowMs = Math.max(demandPerf.maxResourceRowMs, resourceRowMs);
+      }
+      if (resourceIndex + 1 < resourceIds.length && demandNow() - resourceSliceStartedAt >= 8) {
+        var yieldStartedAt = demandPerfEnabled ? demandNow() : 0;
         await yieldToUi();
+        if (demandPerf) {
+          demandPerf.resourceYieldMs += demandNow() - yieldStartedAt;
+          demandPerf.resourceYieldCount++;
+        }
+        resourceSliceStartedAt = demandNow();
       }
     }
 
+    var postLoopStartedAt = demandPerfEnabled ? demandNow() : 0;
     if (playerSupplyWindowActive) {
       var lifelineCfg = playerSupplyLifelineConfig();
       var lowStockWarningDays = Math.max(0, finite(lifelineCfg.lowStockWarningDays) || 30);
@@ -1141,10 +1186,13 @@
     });
     if (runtime.history.length > maxHistoryTurns) runtime.history.splice(0, runtime.history.length - maxHistoryTurns);
 
+    if (demandPerf) demandPerf.postLoopMs = Number((demandNow() - postLoopStartedAt).toFixed(2));
+    var publishStartedAt = demandPerfEnabled ? demandNow() : 0;
     var publish = dispatch('resource', 'OMEGA_RESOURCE_ECON_PUBLISH_DEMAND_RUNTIME', cid, {
       consumption: outputConsumption, demandRuntime: runtime,
       correlationId: 'DEMAND-' + currentTurn() + '-' + cid
     });
+    if (demandPerf) demandPerf.publicationMs = Number((demandNow() - publishStartedAt).toFixed(2));
     var publishStatus = publish && publish.status || 'UNKNOWN';
     if (!publish || publish.status !== 'APPLIED' || (publish.result && publish.result.accepted === false)) {
       runtime.publishStatus = publish && publish.result && publish.result.reason || publish && publish.reason || publishStatus;
@@ -1154,6 +1202,7 @@
 
     // Rank unmet critical needs and ask the existing autonomy orchestrator to route
     // at most N procurement decisions. It may wait for supplier/price/access evidence.
+    var procurementStartedAt = demandPerfEnabled ? demandNow() : 0;
     var procurement = [];
     var canProcure = autoProcure && !!player &&
       (player !== cid || allowPlayerProcurement || playerSupplyWindowActive) &&
@@ -1228,10 +1277,25 @@
         });
       }
     }
+    var telemetryPublicationStartedAt = demandPerfEnabled ? demandNow() : 0;
     var finalPublish = dispatch('resource', 'OMEGA_RESOURCE_ECON_PUBLISH_DEMAND_RUNTIME', cid, {
       consumption: {}, demandRuntime: clone(runtime),
       correlationId: 'DEMAND-TELEMETRY-' + currentTurn() + '-' + cid
     });
+    if (demandPerf) {
+      demandPerf.telemetryPublicationMs = Number((demandNow() - telemetryPublicationStartedAt).toFixed(2));
+      demandPerf.procurementMs = Number((demandNow() - procurementStartedAt).toFixed(2));
+      demandPerf.totalMs = Number((demandNow() - demandStartedAt).toFixed(2));
+      demandPerf.indexLookups = {
+        profiles: profileLookup.lookups(), completedFactoryInputs: factoryInputsLookup.lookups(),
+        factoryInputDailyRates: factoryInputDailyRatesLookup.lookups(),
+        activeFactoryInputs: activeFactoryInputRatesLookup.lookups(), consumption: consumptionLookup.lookups(),
+        production: productionLookup.lookups(), inventory: inventoryLookup.lookups(),
+        protectedStock: protectedLookup.lookups(), tradePrices: tradePriceLookup.lookups(),
+        policy: policyLookup.lookups(), referencePrices: referencePriceLookup.lookups()
+      };
+      try { console.info('[SAB34_PROGRESS] NATIONAL_DEMAND_DETAIL ' + JSON.stringify(demandPerf)); } catch (_) {}
+    }
     if (finalPublish && finalPublish.status !== 'APPLIED') runtime.telemetryPublishStatus = finalPublish.reason || finalPublish.status;
     try {
       if (typeof g.dispatchEvent === 'function' && typeof g.CustomEvent === 'function') {
