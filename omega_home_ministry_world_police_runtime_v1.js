@@ -20,31 +20,43 @@
     if (report.ready) return Promise.resolve(report);
     if (promise) return promise;
     promise = Promise.resolve().then(function () {
+      var shared = g.OmegaSharedJsonAssetLoader;
+      if (shared && typeof shared.load === 'function') return shared.load(dataUrl());
       if (typeof g.fetch !== 'function') throw new Error('FETCH_UNAVAILABLE');
       return g.fetch(dataUrl(), { cache: 'no-cache' });
     }).then(function (response) {
-      if (!response || !response.ok) throw new Error('POLICE_BASELINE_FETCH_FAILED');
-      return response.json();
+      if (response && typeof response.json === 'function') {
+        if (!response.ok) throw new Error('POLICE_BASELINE_FETCH_FAILED');
+        return response.json();
+      }
+      return response;
     }).then(function (payload) {
       var e = engine();
-      if (!e || typeof e.bootstrapCountryPoliceBaselines !== 'function') throw new Error('HOME_MINISTRY_BASELINE_API_UNAVAILABLE');
+      if (!e || (typeof e.bootstrapCountryPoliceBaselines !== 'function' &&
+          typeof e.bootstrapCountryPoliceBaselinesCooperatively !== 'function')) {
+        throw new Error('HOME_MINISTRY_BASELINE_API_UNAVAILABLE');
+      }
       if (!payload || payload.schemaVersion !== '1.0.0' || !Array.isArray(payload.countries) || payload.countries.length < 200)
         throw new Error('POLICE_BASELINE_DATA_INVALID');
-      var result = e.bootstrapCountryPoliceBaselines(payload.countries);
-      if (!result || result.ok !== true) throw new Error(result && (result.code || result.reason) || 'POLICE_BASELINE_BOOTSTRAP_FAILED');
-      report = {
-        version: VERSION, ready: true, countryCount: result.countryCount || payload.countries.length,
-        seededCountries: result.seededCountries || 0, existingCountryStatesPreserved: result.existingCountryStatesPreserved || 0,
-        migratedLegacyFleetCountries: result.migratedLegacyFleetCountries || 0,
-        populationCoverage: payload.countries.filter(function (r) { return r.population && Number(r.population.value) > 0; }).length,
-        observedHomicideCoverage: payload.countries.filter(function (r) { return r.crime && r.crime.observedHomicide && Number.isFinite(Number(r.crime.observedHomicide.ratePer100k)); }).length,
-        vehicleTypes: Array.isArray(payload.vehicles) ? payload.vehicles.length : 0,
-        globalStartingPoliceEstimate: payload.countries.reduce(function (sum, r) { return sum + Math.max(0, Number(r.baselinePolice && r.baselinePolice.activePersonnel) || 0); }, 0),
-        globalStartingFleetEstimate: payload.countries.reduce(function (sum, r) { return sum + Math.max(0, Number(r.baselineFleet && r.baselineFleet.totalUnits) || 0); }, 0),
-        dataUpdatedAt: payload.generatedAt || null, disclaimer: payload.description || ''
-      };
-      emit('OMEGA_HOME_POLICE_BASELINE_READY', report);
-      return report;
+      var bootstrap = typeof e.bootstrapCountryPoliceBaselinesCooperatively === 'function'
+        ? e.bootstrapCountryPoliceBaselinesCooperatively(payload.countries, { chunkSize: 8 })
+        : e.bootstrapCountryPoliceBaselines(payload.countries);
+      return Promise.resolve(bootstrap).then(function (result) {
+        if (!result || result.ok !== true) throw new Error(result && (result.code || result.reason) || 'POLICE_BASELINE_BOOTSTRAP_FAILED');
+        report = {
+          version: VERSION, ready: true, countryCount: result.countryCount || payload.countries.length,
+          seededCountries: result.seededCountries || 0, existingCountryStatesPreserved: result.existingCountryStatesPreserved || 0,
+          migratedLegacyFleetCountries: result.migratedLegacyFleetCountries || 0,
+          populationCoverage: payload.countries.filter(function (r) { return r.population && Number(r.population.value) > 0; }).length,
+          observedHomicideCoverage: payload.countries.filter(function (r) { return r.crime && r.crime.observedHomicide && Number.isFinite(Number(r.crime.observedHomicide.ratePer100k)); }).length,
+          vehicleTypes: Array.isArray(payload.vehicles) ? payload.vehicles.length : 0,
+          globalStartingPoliceEstimate: payload.countries.reduce(function (sum, r) { return sum + Math.max(0, Number(r.baselinePolice && r.baselinePolice.activePersonnel) || 0); }, 0),
+          globalStartingFleetEstimate: payload.countries.reduce(function (sum, r) { return sum + Math.max(0, Number(r.baselineFleet && r.baselineFleet.totalUnits) || 0); }, 0),
+          dataUpdatedAt: payload.generatedAt || null, disclaimer: payload.description || ''
+        };
+        emit('OMEGA_HOME_POLICE_BASELINE_READY', report);
+        return report;
+      });
     }).catch(function (error) {
       report = { version: VERSION, ready: false, error: String(error && error.message || error), countryCount: 0 };
       emit('OMEGA_HOME_POLICE_BASELINE_FAILED', report);
@@ -55,7 +67,17 @@
   var api = Object.freeze({ VERSION: VERSION, init: init, retry: init, dataUrl: dataUrl, diagnostics: function () { return Object.assign({}, report); } });
   g.OmegaHomePoliceBaselineRuntime = api;
   if (g.document) {
-    var start = function () { init(); };
+    var start = function () {
+      // Do not compete with the first map/cabinet paint. Bootstrap still runs
+      // automatically, but its 249-country writes are yielded in small slices.
+      if (typeof g.requestIdleCallback === 'function') {
+        g.requestIdleCallback(function () { init(); }, { timeout: 1200 });
+      } else if (typeof g.setTimeout === 'function') {
+        g.setTimeout(function () { init(); }, 250);
+      } else {
+        Promise.resolve().then(function () { init(); });
+      }
+    };
     if (g.document.readyState === 'loading') g.document.addEventListener('DOMContentLoaded', start, { once: true });
     else Promise.resolve().then(start);
   }
