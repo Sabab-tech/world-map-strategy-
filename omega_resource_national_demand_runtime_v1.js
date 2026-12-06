@@ -158,6 +158,12 @@
         var matched = key(resourceId);
         return matched === null ? null : finite(rows[matched]);
       },
+      // Demand processing can replace the authoritative inventory object after
+      // each accepted debit, but its resource-key shape is immutable during this pass.
+      rebind: function (nextMap) {
+        rows = object(nextMap) || {};
+        return this;
+      },
       lookups: function () { return lookups; },
       rows: rows
     };
@@ -855,7 +861,6 @@
     var nationalProduction = object(resource.production) || {};
     var allConsumption = object(resource.consumption) || {};
     var factoryInputsLookup = tokenIndex(factoryInputs);
-    var factoryInputDailyRatesLookup;
     var activeFactoryDemand = activeFactoryInputDailyRates(nationalEconomy.productionAssets, resource, profileLookup);
     var activeFactoryInputDailyRatesByResource = activeFactoryDemand.rates;
     var activeFactoryInputSourcesByResource = activeFactoryDemand.sources;
@@ -1023,12 +1028,12 @@
       var currentInventory = object(currentResourceState.inventory);
       if (currentInventory !== inventoryMap) {
         inventoryMap = currentInventory;
-        inventoryLookup = tokenIndex(inventoryMap);
+        inventoryLookup.rebind(inventoryMap);
       }
       var currentProtectedMap = protectedStockMap(currentResourceState);
       if (currentProtectedMap !== protectedMap) {
         protectedMap = currentProtectedMap;
-        protectedLookup = tokenIndex(protectedMap);
+        protectedLookup.rebind(protectedMap);
       }
       var inventoryAfter = hasInventoryBook ? inventoryLookup.value(rid) : null;
       if (hasInventoryBook && inventoryAfter === null) inventoryAfter = 0;
