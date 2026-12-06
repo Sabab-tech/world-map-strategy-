@@ -1895,7 +1895,13 @@ assert.equal(siteResolverSource.includes('masterSites().filter('), false,
       ],
       inventoryLots:{},
       industrialNetwork:{
-        shipments:[],projects:[],deliveries:[],siteFlowLedger:[{
+        shipments:[{
+          shipmentId:'INDEX-TST-SHIPMENT-1',shipmentType:'RAW_TO_FACTORY',factoryId:'FAC-TST-1',
+          batchId:'INDEX-TST-IRON-1',resourceId:'iron_ore',quantity:3,status:'IN_TRANSIT'
+        }],batchReservations:[{
+          reservationId:'INDEX-TST-RESERVATION-1',commitmentId:'INDEX-TST-COMMITMENT-OLD',
+          batchId:'INDEX-TST-IRON-1',resourceId:'iron_ore',quantity:5,status:'ACTIVE'
+        }],projects:[],deliveries:[],siteFlowLedger:[{
           flowId:'INDEX-TST-FLOW-1',batchId:'INDEX-TST-COAL-1',siteId:'SITE-TST-COAL',resourceId:'coal',status:'DELIVERED'
         }],
         factoryInputRequests:[],factoryProductionCycles:{},factoryProductionCycleHistory:[],
@@ -1923,6 +1929,23 @@ assert.equal(siteResolverSource.includes('masterSites().filter('), false,
     assert.equal(first.siteFlowIndex.buildCount,1,'the first daily pass builds one site-flow identity index');
     assert.equal(first.siteFlowIndex.indexedRows,1);
     const siteFlowIncrementalRowsBefore=first.counters.siteFlowRowsAddedIncrementally;
+    const firstLogistics=N.getLogisticsStructuralIndex(countryId,resource.industrialNetwork);
+    assert.deepEqual(firstLogistics.shipmentPositionsById.get('INDEX-TST-SHIPMENT-1'),[0]);
+    assert.deepEqual(firstLogistics.reservationPositionsByBatchId.get('INDEX-TST-IRON-1'),[0]);
+    assert.equal(firstLogistics.stats.shipmentIndexedRows,1);
+    assert.equal(firstLogistics.stats.reservationIndexedRows,1);
+
+    // A saved daily snapshot may replace array/row objects without changing identity.
+    // The position index is reused, but mutable status and quantity always come from live rows.
+    resource.industrialNetwork.shipments=resource.industrialNetwork.shipments.map(row=>({...row,status:'DELIVERED',quantity:7}));
+    resource.industrialNetwork.batchReservations=resource.industrialNetwork.batchReservations.map(row=>({...row,status:'RELEASED',quantity:0}));
+    const secondLogistics=N.getLogisticsStructuralIndex(countryId,resource.industrialNetwork);
+    assert.equal(secondLogistics.stats.buildCount,1,'same-order cloned shipment/reservation arrays reuse their identity indexes');
+    assert.equal(secondLogistics.stats.reuseCount,1);
+    assert.equal(secondLogistics.shipmentRows[0].status,'DELIVERED');
+    assert.equal(secondLogistics.shipmentRows[0].quantity,7);
+    assert.equal(secondLogistics.reservationRows[0].status,'RELEASED');
+    assert.equal(secondLogistics.reservationRows[0].quantity,0);
 
     // The save/runtime layer may clone these arrays every day. Their immutable
     // identities and row order are unchanged, so the structural index is reusable.
@@ -1955,6 +1978,26 @@ assert.equal(siteResolverSource.includes('masterSites().filter('), false,
     assert.equal(third.batchIndex.resourceCount,3);
     assert.equal(third.siteFlowIndex.batchCount,2);
 
+    // Reservation creation updates only the new index entries; shipment append is
+    // picked up incrementally without rebuilding the existing history.
+    const reserved=N.reserveBatchesForCommitment(countryId,'INDEX-TST-COMMITMENT-NEW',[
+      {batchId:'INDEX-TST-IRON-1',resourceId:'iron_ore',quantity:2}
+    ],{purpose:'STRUCTURAL_INDEX_TEST'});
+    assert.equal(reserved.status,'RESERVED');
+    resource.industrialNetwork.shipments.push({
+      shipmentId:'INDEX-TST-SHIPMENT-2',shipmentType:'RAW_TO_FACTORY',factoryId:'FAC-TST-2',
+      batchId:'INDEX-TST-COAL-1',resourceId:'coal',quantity:4,status:'IN_TRANSIT'
+    });
+    const appendedLogistics=N.getLogisticsStructuralIndex(countryId,resource.industrialNetwork);
+    assert.equal(appendedLogistics.stats.buildCount,1,'append-only logistics changes do not rebuild historical indexes');
+    assert.deepEqual(appendedLogistics.shipmentPositionsById.get('INDEX-TST-SHIPMENT-2'),[1]);
+    assert.deepEqual(appendedLogistics.reservationPositionsByCommitmentId.get('INDEX-TST-COMMITMENT-NEW'),[1]);
+    assert.equal(appendedLogistics.stats.shipmentIndexedRows,2);
+    assert.equal(appendedLogistics.stats.reservationIndexedRows,2);
+    const logisticsDiagnostics=N.logisticsStructuralIndexDiagnostics(countryId);
+    assert.ok(logisticsDiagnostics.counters.shipmentRowsAddedIncrementally>=1);
+    assert.ok(logisticsDiagnostics.counters.reservationRowsAddedIncrementally>=1);
+
     // A later save restore may replace the state root with a same-size but different
     // ledger. Its lifecycle hook clears derived indexes before the restored data runs.
     const invalidation=N.invalidateFactoryInputStructuralIndexes(countryId);
@@ -1963,6 +2006,12 @@ assert.equal(siteResolverSource.includes('masterSites().filter('), false,
     const afterRestore=N.factoryInputAvailabilityIndexDiagnostics(countryId);
     assert.equal(afterRestore.batchIndex,null);
     assert.equal(afterRestore.siteFlowIndex,null);
+    assert.equal(N.logisticsStructuralIndexDiagnostics(countryId).shipments,null,
+      'save/load lifecycle invalidation must clear the derived shipment index');
+    const rebuiltLogistics=N.getLogisticsStructuralIndex(countryId,resource.industrialNetwork);
+    assert.equal(rebuiltLogistics.stats.shipmentIndexedRows,2);
+    assert.equal(rebuiltLogistics.stats.reservationIndexedRows,2);
+    assert.deepEqual(rebuiltLogistics.shipmentPositionsById.get('INDEX-TST-SHIPMENT-2'),[1]);
   }finally{
     context.Game.state=previousState;
   }
