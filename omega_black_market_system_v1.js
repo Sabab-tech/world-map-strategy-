@@ -16,6 +16,10 @@ const mesh=()=>g.Omega?.MinistryInteroperability||g.OmegaMinistryInteroperabilit
 const market=()=>g.OmegaGlobalMarket||g.Omega?.GlobalMarket||null;
 const trade=()=>g.OmegaGlobalTrade||g.Omega?.GlobalTrade||null;
 const policy=()=>g.OmegaResourceStrategicPolicyRuntime||g.Omega?.ResourceStrategicPolicyRuntime||null;
+const logisticsRuntime=()=>g.Omega?.ResourceIndustrialNetwork||g.OmegaResourceIndustrialNetwork;
+function logisticsIndexForCountry(countryId,network){
+ try{return logisticsRuntime()?.getLogisticsStructuralIndex?.(countryId,network)||null;}catch(_){return null;}
+}
 const bank=()=>g.OmegaGovernmentBanking||g.Omega?.GovernmentBanking||null;
 let report={ready:false,registered:0,total:6,errors:[]},sequence=0;
 const OFFER_SCAN_SECRET={};
@@ -565,9 +569,15 @@ function seizeCargoHandler(cmd,ctx){
  let processedBudget=processedKey===undefined?0:Math.max(0,(num(processed.availableByResource[processedKey])||0)-(num(processed.reservedByResource[processedKey])||num(processed.reservedByResource[rid])||0));
  const nonCentral=new Set(['FACTORY_INPUT','CONSUMED','TRANSFERRED_TO_FACTORY','SOLD','TRANSFERRED_OUT','DEPLETED','TRANSFERRED']);
  const inTransit=new Map();
- const network=ctx.stateTransaction.get('resource.industrialNetwork'),shipments=Array.isArray(network?.shipments)?network.shipments:[];
- shipments.forEach(row=>{if(String(row?.status||'').toUpperCase()!=='IN_TRANSIT'||!row?.batchId||tok(row.resourceId)!==tok(rid))return;
-  const batchId=String(row.batchId);inTransit.set(batchId,(inTransit.get(batchId)||0)+Math.max(0,num(row.quantity)||0));});
+ const network=ctx.stateTransaction.get('resource.industrialNetwork'),shipments=Array.isArray(network?.shipments)?network.shipments:[],
+  logisticsIndex=logisticsIndexForCountry(ctx.countryId,network),
+  shipmentPositions=logisticsIndex?.shipmentPositionsByResourceId?.get(tok(rid))||null;
+ const addInTransitShipment=row=>{
+  if(String(row?.status||'').toUpperCase()!=='IN_TRANSIT'||!row?.batchId||tok(row.resourceId)!==tok(rid))return;
+  const batchId=String(row.batchId);inTransit.set(batchId,(inTransit.get(batchId)||0)+Math.max(0,num(row.quantity)||0));
+ };
+ if(shipmentPositions){for(const position of shipmentPositions)addInTransitShipment(shipments[position]);}
+ else shipments.forEach(addInTransitShipment);
  let remaining=Math.min(requested,Math.max(0,stockNow)),rawSeized=0,processedSeized=0;const seizedBatches=[];
  for(const batchId of batchIds){
   if(remaining<=1e-8)break;
