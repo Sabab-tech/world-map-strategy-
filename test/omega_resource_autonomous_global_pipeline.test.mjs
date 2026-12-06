@@ -288,7 +288,7 @@ test('every committed deposit event is routed country-by-country through factory
     assert.equal(completion.completedCount,1,JSON.stringify(completion));
     const completedDelivery=(rs.industrialNetwork.deliveries||[]).find(x=>String(x.shipmentId)===String(result.shipmentId));
     assert.equal(completedDelivery?.processingStatus,'PROCESSED','shipment status must reconcile after the cycle commits');
-    economy.processCountry(c);
+    await economy.processCountry(c);
     assert.ok(Number(rs.inventory[f.output])>0,"finished product quantity must increase in its own country's inventory");
     assert.ok(Number(rs.processedWarehouse.availableByResource[f.output])>0,'finished product must be allocated to its own country processed warehouse');
     const flow=rs.industrialNetwork.siteFlowLedger.find(x=>x.batchId===f.batchId);
@@ -523,7 +523,7 @@ test('all expanded deposits receive explicit flow status; active sites dispatch 
   const activeCountryIds=new Set(activeSites.map(site=>String(site.countryId||'').toUpperCase()));
   const offerSourceRootsByCountry=new Map();
   for(const cid of countryIds){
-    economy.processCountry(cid);
+    await economy.processCountry(cid);
     const rs=state.resource[cid],offers=(state.trade[cid]?.offerBook||[]).filter(offer=>
       offer?.source==='OMEGA_RESOURCE_ECON_AUTO_OFFER'&&Number(offer.quantity)>0);
     if(!activeCountryIds.has(cid)){
