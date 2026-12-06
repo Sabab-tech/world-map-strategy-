@@ -101,7 +101,7 @@ test('offline install precaches the shell but not the large resource registry sh
   assert.ok(requested.some(path=>path.endsWith('/leaflet.js')));
   assert.ok(requested.some(path=>path.endsWith('/omega_global_market_system.js')),
     'company market research queue must be included in the offline app shell');
-  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v168'),
+  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v169'),
     'the new app-shell revision must be installed so existing clients can receive updated UI scripts');
   assert.ok(!requested.some(path=>path.endsWith('/resource_site_master_registry_v1.json')));
   assert.ok(!requested.some(path=>/resource_site_logistics_routes_v1_part_\d+\.json$/.test(path)));
