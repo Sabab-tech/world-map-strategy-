@@ -716,21 +716,29 @@
     if(state.lastPayrollDay===null||state.lastPayrollDay===undefined)state.lastPayrollDay=Math.floor(simulationTimeMs()/DAY_MS);
     return{state:state,pristine:pristine,refreshedLegacyFleet:legacyUntouched};
   }
-  function bootstrapCountryPoliceBaselines(rows){
+  function preparePoliceBaselineBootstrap(rows){
     const loaded=loadCountryPoliceBaselines(rows);
-    if(!loaded.ok)return loaded;
-    const root=rootState();if(!root)return{ok:false,code:'AUTHORITATIVE_GAME_STATE_UNAVAILABLE',countryCount:loaded.countryCount};
+    if(!loaded.ok)return{ok:false,result:loaded};
+    const root=rootState();
+    if(!root)return{ok:false,result:{ok:false,code:'AUTHORITATIVE_GAME_STATE_UNAVAILABLE',countryCount:loaded.countryCount}};
     if(!root.interior||typeof root.interior!=='object')root.interior={};
-    let seeded=0,existing=0,migrated=0,playerCountryId=playerCountry();
-    rows.forEach(function(row){
-      if(!row||!row.code)return;
+    return{ok:true,loaded:loaded,root:root,seeded:0,existing:0,migrated:0,playerCountryId:playerCountry()};
+  }
+  function applyPoliceBaselineRange(rows,start,end,context){
+    const root=context.root;
+    for(let index=start;index<end;index++){
+      const row=rows[index];
+      if(!row||!row.code)continue;
       const cid=normalizeCountry(row.code),countryState=root.interior[cid]&&root.interior[cid].police;
       const raw=countryState&&typeof countryState==='object'?countryState:null;
       const state=mergeState(raw||baseState()),result=applyBaselineToPoliceState(state,row,raw);
       if(!root.interior[cid]||typeof root.interior[cid]!=='object')root.interior[cid]={};
       root.interior[cid].police=clone(result.state);
-      if(result.pristine)seeded++;else if(result.refreshedLegacyFleet){seeded++;migrated++;}else existing++;
-    });
+      if(result.pristine)context.seeded++;else if(result.refreshedLegacyFleet){context.seeded++;context.migrated++;}else context.existing++;
+    }
+  }
+  function finishPoliceBaselineBootstrap(context){
+    const root=context.root,loaded=context.loaded,playerCountryId=context.playerCountryId;
     root.omegaHomePoliceBaselineVersion=1;
     root.omegaHomePoliceBaselineCountryCount=loaded.countryCount;
     root.omegaHomePoliceBaselineUpdatedAt=new Date().toISOString();
@@ -739,10 +747,40 @@
       const cid=normalizeCountry(playerBaseline.code);
       getState(cid);
     }
-    const diagnostics=Object.assign({},loaded,{ok:true,seededCountries:seeded,existingCountryStatesPreserved:existing,
-      migratedLegacyFleetCountries:migrated,baselineVersion:1,activeCountry:playerCountryId});
+    const diagnostics=Object.assign({},loaded,{ok:true,seededCountries:context.seeded,existingCountryStatesPreserved:context.existing,
+      migratedLegacyFleetCountries:context.migrated,baselineVersion:1,activeCountry:playerCountryId});
     emit('OMEGA_HOME_POLICE_WORLD_BASELINE_READY',diagnostics);
     return diagnostics;
+  }
+  function bootstrapCountryPoliceBaselines(rows){
+    const context=preparePoliceBaselineBootstrap(rows);
+    if(!context.ok)return context.result;
+    applyPoliceBaselineRange(rows,0,rows.length,context);
+    return finishPoliceBaselineBootstrap(context);
+  }
+  function yieldPoliceBaselineToUi(){
+    return new Promise(function(resolve){
+      if(typeof g.requestIdleCallback==='function'){
+        g.requestIdleCallback(resolve,{timeout:80});
+        return;
+      }
+      if(typeof g.setTimeout==='function'){
+        g.setTimeout(resolve,0);
+        return;
+      }
+      Promise.resolve().then(resolve);
+    });
+  }
+  async function bootstrapCountryPoliceBaselinesCooperatively(rows,options){
+    const context=preparePoliceBaselineBootstrap(rows);
+    if(!context.ok)return context.result;
+    const chunkSize=Math.max(1,Math.floor(num(options&&options.chunkSize)||8));
+    for(let start=0;start<rows.length;start+=chunkSize){
+      const end=Math.min(rows.length,start+chunkSize);
+      applyPoliceBaselineRange(rows,start,end,context);
+      if(end<rows.length)await yieldPoliceBaselineToUi();
+    }
+    return finishPoliceBaselineBootstrap(context);
   }
   function activePolicePolicyRules(state){
     return POLICE_POLICY_RULES.filter(function(rule){return !!(state&&state.policeRules&&state.policeRules[rule.id]);});
@@ -2587,7 +2625,9 @@
     estimateRecruitCost:function(amount,country){const s=getState(country||currentCountry());return Math.max(0,Math.floor(num(amount)||0))*Math.max(0,num(s.recruitmentFeePerOfficerUsd)||POLICE_RECRUITMENT_COST);},
     getPoliceSalaryPerDay:function(country){return Math.max(0,num(getState(country||currentCountry()).dailySalaryPerOfficerUsd)||POLICE_SALARY_PER_DAY);},
     getRecruitmentFeePerOfficer:function(country){return Math.max(0,num(getState(country||currentCountry()).recruitmentFeePerOfficerUsd)||POLICE_RECRUITMENT_COST);},
-    validateCountryPoliceBaselineRows:validateCountryPoliceBaselineRows,loadCountryPoliceBaselines:loadCountryPoliceBaselines,bootstrapCountryPoliceBaselines:bootstrapCountryPoliceBaselines,
+    validateCountryPoliceBaselineRows:validateCountryPoliceBaselineRows,loadCountryPoliceBaselines:loadCountryPoliceBaselines,
+    bootstrapCountryPoliceBaselines:bootstrapCountryPoliceBaselines,
+    bootstrapCountryPoliceBaselinesCooperatively:bootstrapCountryPoliceBaselinesCooperatively,
     getCountryOperatingProfile:getCountryOperatingProfile,getCountryVehicleRecommendations:getCountryVehicleRecommendations,
     getPoliceRulebook:function(country){return normalizePoliceRulebook(getState(country||currentCountry()).policeRulebook);},
     getPoliceRulebookQuality:function(country){return policeRulebookQuality(getState(country||currentCountry()).policeRulebook);},

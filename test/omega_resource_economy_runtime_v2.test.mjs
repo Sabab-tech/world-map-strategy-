@@ -129,7 +129,16 @@ function createContext(){
       }
       const result=item.handler(
         {commandId,commandType:type,payload},
-        {countryId, stateTransaction:stateTx(countryId)}
+        {
+          countryId,
+          stateTransaction:stateTx(countryId),
+          emitEvent(eventType,eventPayload,meta){
+            events.dispatchEvent(new CustomEventMock(eventType,{
+              detail:{eventType,countryId,payload:eventPayload,source:'resource',meta}
+            }));
+            return true;
+          }
+        }
       );
       const row={status:result&&result.accepted===false?'FAILED':'APPLIED',result,commandId};
       commands.set(commandId,{fingerprint,row});
@@ -805,6 +814,89 @@ test('factory input availability event is persisted as an economy runtime event 
   assert.equal(runtime.factoryInputEvents.at(-1).logisticsPlans.length,0,
     'extraction availability must not create a second pre-warehouse shipment plan');
   assert.ok(events.listeners.has('OMEGA_RESOURCE_FACTORY_INPUT_AVAILABLE'));
+});
+
+test('inventory consumption reads the read-only industrial network without a full deep clone',()=>{
+  const source=readFileSync('omega_resource_economy_runtime_v2.js','utf8');
+  const start=source.indexOf('function consumeHandler(cmd,ctx){');
+  const end=source.indexOf('\n  function ',start+40);
+  assert.ok(start>=0&&end>start,'the authoritative inventory consumption handler must exist');
+  const handler=source.slice(start,end);
+  assert.match(handler,/networkBefore=ctx\.stateTransaction\.peek\('resource\.industrialNetwork'\)\|\|\{\}/,
+    'inventory consumption only reads the network and must use the zero-copy transaction peek');
+  assert.doesNotMatch(handler,/stateTransaction\.get\('resource\.industrialNetwork'\)/,
+    'inventory consumption must not deep-clone the complete logistics network per resource debit');
+});
+
+test('national demand batch consumption writes each resource ledger and event once in one idempotent command',()=>{
+  const {context,worldState,events}=createContext();
+  const resource=worldState.resource.BGD;
+  resource.inventory['copper.ore']=30;
+  resource.inventory.gold=2;
+  resource.batches.push({
+    batchId:'MINE-BATCH-COPPER',resourceId:'copper.ore',materialIdentity:'copper.ore',
+    quantity:40,remainingQuantity:40,unit:'TONNES',createdTurn:1,stage:'RAW',
+    ownerCountryCode:'BGD',ownerCompanyId:'COPPER_MINER',qualityState:{purity:0.7}
+  });
+  resource.inventoryLots={
+    'MINE-BATCH-COPPER':{batchId:'MINE-BATCH-COPPER',resourceId:'copper.ore',
+      remainingQuantity:40,status:'AVAILABLE',ownerCompanyId:'COPPER_MINER'}
+  };
+  resource.warehouse.availableByResource['copper.ore']=40;
+  resource.warehouse.storedBatchIds.push('MINE-BATCH-COPPER');
+  vm.runInNewContext(readFileSync('omega_resource_economy_runtime_v2.js','utf8'),context,
+    {filename:'omega_resource_economy_runtime_v2.js'});
+  const emitted=[];
+  events.addEventListener('OMEGA_RESOURCE_INVENTORY_CHANGED',event=>emitted.push(event.detail));
+  const mesh=context.Omega.MinistryInteroperability;
+  const payload={reason:'NATIONAL_DEMAND',transactionId:'NAT-CONSUME-BATCH-1',
+    correlationId:'NAT-CONSUME-BATCH-1',consumptions:[
+      {resourceId:'iron_ore',quantity:20,reason:'NATIONAL_DEMAND',
+        transactionId:'NAT-CONSUME-IRON',correlationId:'NAT-CONSUME-IRON'},
+      {resourceId:'copper.ore',quantity:15,reason:'NATIONAL_DEMAND',
+        transactionId:'NAT-CONSUME-COPPER',correlationId:'NAT-CONSUME-COPPER'},
+      {resourceId:'gold',quantity:5,reason:'NATIONAL_DEMAND',
+        transactionId:'NAT-CONSUME-GOLD',correlationId:'NAT-CONSUME-GOLD'}
+    ]};
+  const saved=mesh.dispatchCommand('resource','OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH','BGD',
+    payload,{commandId:'NATIONAL-DEMAND-BATCH-UNIT-1',turn:1});
+  assert.equal(saved.status,'APPLIED',JSON.stringify(saved));
+  assert.equal(saved.result.acceptedCount,2);
+  assert.equal(saved.result.rejectedCount,1);
+  assert.equal(Array.from(saved.result.items,row=>row.accepted).join(','),'true,true,false');
+  assert.equal(saved.result.items[2].reason,'RESOURCE_INVENTORY_INSUFFICIENT');
+
+  assert.equal(resource.inventory.iron_ore,80);
+  assert.equal(resource.inventory['copper.ore'],15,
+    'dot-containing resource identities remain literal inventory keys');
+  assert.equal(Object.prototype.hasOwnProperty.call(resource.inventory,'copper'),false,
+    'dotted resource identity must not be interpreted as a nested inventory path');
+  assert.equal(resource.inventory.gold,2);
+  assert.equal(resource.batches.find(row=>row.batchId==='MINE-BATCH-1').remainingQuantity,80);
+  assert.equal(resource.batches.find(row=>row.batchId==='MINE-BATCH-COPPER').remainingQuantity,25);
+  assert.equal(resource.inventoryLots['MINE-BATCH-COPPER'].remainingQuantity,25);
+  assert.equal(resource.inventoryLots['MINE-BATCH-COPPER'].status,'PARTIALLY_CONSUMED');
+  assert.equal(resource.warehouse.availableByResource.iron_ore,80);
+  assert.equal(resource.warehouse.availableByResource['copper.ore'],25);
+  assert.equal(resource.inventoryLedger.filter(row=>row.type==='INVENTORY_CONSUMED').length,2);
+  assert.equal(Array.from(resource.inventoryLedger.filter(row=>row.type==='INVENTORY_CONSUMED'),
+    row=>row.resourceId).sort().join(','),'copper.ore,iron_ore');
+  assert.equal(emitted.length,2,'only committed resource debits emit inventory change events');
+  assert.equal(emitted.map(row=>row.payload.payload.resourceId).sort().join(','),'copper.ore,iron_ore');
+
+  const snapshot=JSON.stringify({
+    inventory:resource.inventory,batches:resource.batches,lots:resource.inventoryLots,
+    warehouse:resource.warehouse,ledger:resource.inventoryLedger
+  });
+  const replay=mesh.dispatchCommand('resource','OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH','BGD',
+    payload,{commandId:'NATIONAL-DEMAND-BATCH-UNIT-1',turn:1});
+  assert.equal(replay.status,'APPLIED');
+  assert.equal(replay.idempotentReplay,true);
+  assert.equal(JSON.stringify({
+    inventory:resource.inventory,batches:resource.batches,lots:resource.inventoryLots,
+    warehouse:resource.warehouse,ledger:resource.inventoryLedger
+  }),snapshot,'same batch command must not duplicate inventory debits or ledger writes');
+  assert.equal(emitted.length,2,'idempotent replay must not emit duplicate inventory events');
 });
 
 test('daily inventory reconciliation keeps read-only industrial state zero-copy and indexes legacy batch IDs once',()=>{

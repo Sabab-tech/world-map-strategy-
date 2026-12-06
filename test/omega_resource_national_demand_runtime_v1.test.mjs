@@ -26,18 +26,32 @@ function createRuntimeContext(options = {}) {
     foreign: { BGD: { relations: {} } }
   };
   const calls = [];
+  const datasetLoads = [];
+  const financialTransmissionCalls = { household: 0, importCost: 0, producerCost: 0 };
+  let uiYieldCount = 0;
   const interoperability = {
     dispatchCommand(owner, type, countryId, payload) {
       calls.push({ owner, type, countryId, payload });
       const country = worldState.resource[countryId];
-      if (type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY') {
+      if (type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH') {
         const inv = country.inventory;
-        if (!inv || typeof inv !== 'object') return { status: 'APPLIED', result: { accepted: false, reason: 'RESOURCE_INVENTORY_UNAVAILABLE' } };
-        const key = Object.keys(inv).find(k => k.toLowerCase() === String(payload.resourceId).toLowerCase());
-        const amount = key ? Number(inv[key]) : 0;
-        if (amount < payload.quantity) return { status: 'APPLIED', result: { accepted: false, reason: 'RESOURCE_INVENTORY_INSUFFICIENT' } };
-        inv[key] = amount - payload.quantity;
-        return { status: 'APPLIED', result: { accepted: true, consumed: [{ resourceId: payload.resourceId, quantity: payload.quantity }] } };
+        const consumptions = Array.isArray(payload.consumptions) ? payload.consumptions : [];
+        const items = consumptions.map(item => {
+          const key = inv && Object.keys(inv).find(k => k.toLowerCase() === String(item.resourceId).toLowerCase());
+          const amount = key ? Number(inv[key]) : 0;
+          if (amount < item.quantity) return {
+            accepted: false, resourceId: item.resourceId, reason: 'RESOURCE_INVENTORY_INSUFFICIENT'
+          };
+          inv[key] = amount - item.quantity;
+          return { accepted: true, resourceId: item.resourceId, quantity: item.quantity };
+        });
+        const acceptedCount = items.filter(item => item.accepted).length;
+        return {
+          status: acceptedCount ? 'APPLIED' : 'FAILED',
+          result: {
+            accepted: acceptedCount > 0, acceptedCount, rejectedCount: items.length - acceptedCount, items
+          }
+        };
       }
       if (type === 'OMEGA_RESOURCE_ECON_PUBLISH_DEMAND_RUNTIME') {
         if (payload.consumption && Object.keys(payload.consumption).length) {
@@ -70,30 +84,34 @@ function createRuntimeContext(options = {}) {
       }
     },
     asyncFetchData: null,
-    fetch: async path => ({
+    setTimeout: callback => { uiYieldCount++; setImmediate(callback); },
+    fetch: async path => {
+      datasetLoads.push(String(path));
+      return {
       ok: true,
       async json() {
         if (String(path).includes('population.json')) return { BGD: { population_2015: 1000000 } };
         if (String(path).includes('economy.json')) return { BGD: { gdp: 1000000000 } };
         throw new Error('UNEXPECTED_TEST_DATASET:' + path);
       }
-    }),
+    }; },
     dispatchEvent() {},
     CustomEvent: class CustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } }
   };
   if (options.financialTransmission) {
     const cfg = options.financialTransmission;
     context.OmegaEconomicTransmissionRuntime = {
-      getHouseholdPurchasingPowerMultiplier: () => cfg.household ?? 1,
-      getImportCostMultiplier: () => cfg.importCost ?? 1,
-      getProducerCostMultiplier: () => cfg.producerCost ?? 1
+      getHouseholdPurchasingPowerMultiplier: () => { financialTransmissionCalls.household++; return cfg.household ?? 1; },
+      getImportCostMultiplier: () => { financialTransmissionCalls.importCost++; return cfg.importCost ?? 1; },
+      getProducerCostMultiplier: () => { financialTransmissionCalls.producerCost++; return cfg.producerCost ?? 1; }
     };
   }
   context.globalThis = context;
   vm.runInNewContext(readFileSync('omega_resource_national_demand_runtime_v1.js', 'utf8'), context, {
     filename: 'omega_resource_national_demand_runtime_v1.js'
   });
-  return { context, worldState, calls };
+  return { context, worldState, calls, datasetLoads, financialTransmissionCalls,
+    get uiYieldCount() { return uiYieldCount; } };
 }
 
 test('demand formula combines population, income, industry and military elasticities with bounded output', () => {
@@ -115,6 +133,46 @@ test('demand formula combines population, income, industry and military elastici
   assert.equal(formula.factors.price.multiplier, 1);
 });
 
+test('daily demand reuses country-level financial transmission once and yields between resource groups', async () => {
+  const resourceIds = Object.keys(demandRules.resourceProfiles).slice(0, 8);
+  assert.ok(resourceIds.length >= 5, 'fixture must contain enough configured resource profiles to exercise UI slicing');
+  const fixture = createRuntimeContext({
+    financialTransmission: { household: 0.9, importCost: 1.1, producerCost: 1.2 }
+  });
+  const { context, worldState, datasetLoads, financialTransmissionCalls } = fixture;
+  let deterministicNow = 0;
+  context.performance = { now: () => { deterministicNow += 5; return deterministicNow; } };
+  const profiles = {};
+  const inventory = {};
+  const consumption = {};
+  resourceIds.forEach(resourceId => {
+    profiles[resourceId] = { ...structuredClone(demandRules.resourceProfiles[resourceId]), basePerMillionPopulation: 10 };
+    inventory[resourceId] = 1000;
+    consumption[resourceId] = 10;
+  });
+  context.__OmegaResourceEconomyRules.demand.resourceProfiles = profiles;
+  worldState.resource.BGD.inventory = inventory;
+  worldState.resource.BGD.consumption = consumption;
+
+  const runtime = context.OmegaResourceNationalDemandRuntime;
+  await runtime.prepareCountry('BGD');
+  assert.deepEqual(datasetLoads, [], 'live population and GDP metrics avoid loading static world fallback datasets');
+  const report = await runtime.processCountry('BGD', []);
+  assert.equal(report.status, 'ACTIVE');
+  assert.equal(report.resourceCount, resourceIds.length);
+  assert.deepEqual(financialTransmissionCalls, { household: 1, importCost: 1, producerCost: 1 },
+    'each country/day financial multiplier is read once, not once per resource');
+  assert.ok(fixture.uiYieldCount >= 1,
+    'the main thread receives a browser task opportunity between resource slices');
+  const batchCalls = fixture.calls.filter(call => call.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH');
+  assert.equal(batchCalls.length, 2, 'eight resource debits are split into two four-item authoritative transactions');
+  assert.ok(batchCalls.every(call => call.payload.consumptions.length <= 4),
+    'no inventory transaction may monopolise the main thread with an unbounded resource set');
+  assert.ok(worldState.resource.BGD.demandRuntime.byResource[resourceIds[0]],
+    'indexed resource profiles preserve the expected resource summary');
+  assert.ok(report.resources.length >= 5);
+});
+
 test('production-based demand is explicitly marked as estimated, and missing share rules do not fall back to a hard-coded coefficient', async () => {
   const { context, worldState } = createRuntimeContext({
     inventory: { gypsum: 100 },
@@ -126,7 +184,7 @@ test('production-based demand is explicitly marked as estimated, and missing sha
   };
   const runtime = context.OmegaResourceNationalDemandRuntime;
   await runtime.prepare();
-  runtime.processCountry('BGD', []);
+  await runtime.processCountry('BGD', []);
   const estimated = worldState.resource.BGD.demandRuntime.byResource.gypsum;
   assert.equal(estimated.baselineRate, 15);
   assert.equal(estimated.baselineSource, 'ESTIMATED_PRODUCTION_DOMESTIC_SHARE');
@@ -147,7 +205,7 @@ test('production-based demand is explicitly marked as estimated, and missing sha
   };
   delete second.context.__OmegaResourceEconomyRules.demand.defaultDomesticUseShare;
   await second.context.OmegaResourceNationalDemandRuntime.prepare();
-  const unknownReport = second.context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
+  const unknownReport = await second.context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
   const unknown = unknownReport.resources.find(row => row.resourceId === 'gypsum');
   assert.equal(unknown.status, 'UNKNOWN');
   assert.equal(unknown.demand, null);
@@ -158,7 +216,7 @@ test('country demand is updated once per turn, factory inputs are not double-cha
   const runtime = context.OmegaResourceNationalDemandRuntime;
   await runtime.prepare();
 
-  const first = runtime.processCountry('BGD', [{ inputQuantities: { iron_ore: 2 } }]);
+  const first = await runtime.processCountry('BGD', [{ inputQuantities: { iron_ore: 2 } }]);
   const stockAfterFirst = worldState.resource.BGD.inventory.iron_ore;
   assert.equal(first.status, 'ACTIVE');
   assert.equal(worldState.resource.BGD.consumption.iron_ore, 10);
@@ -170,16 +228,18 @@ test('country demand is updated once per turn, factory inputs are not double-cha
   assert.equal(firstDemand.unmetDemand, 0);
   assert.equal(firstDemand.protectedStock, 20);
   assert.equal(firstDemand.demandThisTurn, 10);
-  assert.ok(calls.some(x => x.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY' && x.payload.resourceId === 'iron_ore'));
+  assert.ok(calls.some(x => x.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH' &&
+    x.payload.consumptions.some(item => item.resourceId === 'iron_ore')),
+    'national demand must debit through the authoritative batch command');
 
-  const callsBeforeReplay = calls.filter(x => x.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY').length;
-  const replay = runtime.processCountry('BGD', [{ inputQuantities: { iron_ore: 2 } }]);
+  const callsBeforeReplay = calls.filter(x => x.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH').length;
+  const replay = await runtime.processCountry('BGD', [{ inputQuantities: { iron_ore: 2 } }]);
   assert.equal(replay.cached, true, 'a repeated call in the same turn returns the persisted decision rather than consuming again');
   assert.equal(worldState.resource.BGD.inventory.iron_ore, stockAfterFirst);
-  assert.equal(calls.filter(x => x.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY').length, callsBeforeReplay);
+  assert.equal(calls.filter(x => x.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH').length, callsBeforeReplay);
 
   worldState.simulation.turn = 2;
-  const second = runtime.processCountry('BGD', [{ inputQuantities: { iron_ore: 2 } }]);
+  const second = await runtime.processCountry('BGD', [{ inputQuantities: { iron_ore: 2 } }]);
   const secondDemand = worldState.resource.BGD.demandRuntime.byResource.iron_ore;
   assert.equal(secondDemand.demand, 10, 'uses the pinned baseline, not last turn demand, so values do not compound');
   assert.equal(secondDemand.nationalConsumption, 8);
@@ -193,7 +253,7 @@ test('hourly simulation steps debit only one twenty-fourth of a daily consumer d
   const { context, worldState } = createRuntimeContext({ inventory: { iron_ore: 100 }, consumption: { iron_ore: 10 } });
   context.Omega.Simulation.clock.stepDurationMs = 3600000;
   await context.OmegaResourceNationalDemandRuntime.prepare();
-  const report = context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
+  const report = await context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
   const row = worldState.resource.BGD.demandRuntime.byResource.iron_ore;
 
   assert.equal(report.status, 'ACTIVE');
@@ -210,17 +270,17 @@ test('missing inventory remains unknown and never fabricates a debit', async () 
   const { context, worldState, calls } = createRuntimeContext({ inventory: undefined });
   worldState.resource.BGD.inventory = undefined;
   await context.OmegaResourceNationalDemandRuntime.prepare();
-  const report = context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
+  const report = await context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
   assert.equal(report.status, 'WAITING_FOR_INVENTORY');
   assert.ok(report.resources.some(row => row.resourceId === 'iron_ore' && row.status === 'WAITING_FOR_INVENTORY'));
-  assert.equal(calls.some(row => row.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY'), false);
+  assert.equal(calls.some(row => row.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH'), false);
 });
 
 test('a finite inventory shortfall is recorded as unmet demand rather than negative inventory', async () => {
   const { context, worldState } = createRuntimeContext({ inventory: { iron_ore: 5 }, consumption: { iron_ore: 10 } });
   worldState.resource.BGD.strategicReserve.availableByResource.iron_ore = 0;
   await context.OmegaResourceNationalDemandRuntime.prepare();
-  const report = context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
+  const report = await context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
   const row = worldState.resource.BGD.demandRuntime.byResource.iron_ore;
   assert.equal(worldState.resource.BGD.inventory.iron_ore, 0);
   assert.equal(row.demand, 10);
@@ -244,7 +304,7 @@ test('daily demand remains stable over 365 turns and keeps bounded history witho
 
   for (let day = 1; day <= 365; day++) {
     worldState.simulation.turn = day;
-    const report = runtime.processCountry('BGD', []);
+    const report = await runtime.processCountry('BGD', []);
     assert.equal(report.status, 'ACTIVE');
     assert.equal(worldState.resource.BGD.demandRuntime.byResource.iron_ore.demandPerDay, 10);
     assert.equal(worldState.resource.BGD.consumption.iron_ore, 10);
@@ -268,7 +328,7 @@ test('opponent procurement is evidence-routed, rate-limited, and never auto-issu
     }
   };
   await context.OmegaResourceNationalDemandRuntime.prepare();
-  const opponentReport = context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
+  const opponentReport = await context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
   assert.equal(decisions.length, 2, 'the per-country per-turn procurement cap is obeyed');
   assert.ok(decisions.every(x => x.decision.countryId === 'BGD'));
   assert.ok(decisions.every(x => x.decision.runtimeMeasurement.gap > 0));
@@ -278,7 +338,7 @@ test('opponent procurement is evidence-routed, rate-limited, and never auto-issu
   worldState.simulation.turn = 2;
   worldState.simulation.session.playerCountryId = 'BGD';
   const before = decisions.length;
-  const playerReport = context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
+  const playerReport = await context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
   assert.equal(decisions.length, before, 'player-country automatic procurement is disabled by default');
   assert.equal(playerReport.procurement.length, 0);
 });
@@ -314,7 +374,7 @@ test('active recipe inputs create forecast demand before the first factory cycle
 
   const runtime = context.OmegaResourceNationalDemandRuntime;
   await runtime.prepare();
-  const report = runtime.processCountry('BGD', []);
+  const report = await runtime.processCountry('BGD', []);
   const row = worldState.resource.BGD.demandRuntime.byResource.gypsum;
   assert.equal(report.status, 'ACTIVE');
   assert.equal(row.baselineSource, 'ACTIVE_FACTORY_INPUT_REQUIREMENT_PROXY');
@@ -359,7 +419,7 @@ test('active factory input demand is ignored when no declared unit bridge exists
 
   const runtime = context.OmegaResourceNationalDemandRuntime;
   await runtime.prepare();
-  runtime.processCountry('BGD', []);
+  await runtime.processCountry('BGD', []);
   const row = worldState.resource.BGD.demandRuntime.byResource.gypsum;
   assert.equal(row.status, 'UNKNOWN',
     'unknown unit conversion cannot manufacture a demand rate');
@@ -391,7 +451,7 @@ test('active factory demand remains unknown when national stock unit is not reco
 
   const runtime = context.OmegaResourceNationalDemandRuntime;
   await runtime.prepare();
-  runtime.processCountry('BGD', []);
+  await runtime.processCountry('BGD', []);
   const row = worldState.resource.BGD.demandRuntime.byResource.gypsum;
   assert.equal(row.status, 'UNKNOWN',
     'factory input unit cannot substitute for an unrecorded national stock unit');
@@ -449,7 +509,7 @@ test('100-day target counts confirmed inbound goods but not undecided trade requ
   await runtime.prepare();
   const approved = runtime.authorizePlayerSupplyLifeline('BGD');
   assert.equal(approved.accepted, true);
-  const report = runtime.processCountry('BGD', []);
+  const report = await runtime.processCountry('BGD', []);
   const row = worldState.resource.BGD.demandRuntime.byResource.iron_ore;
 
   assert.equal(row.stockCoverageTargetDays, 100);
@@ -487,7 +547,7 @@ test('player 100-day supply lifeline needs explicit consent, targets 100 days, a
   assert.equal(approved.policy.termDays, 100);
   assert.equal(approved.policy.automaticRenewal, false);
 
-  const dayOne = runtime.processCountry('BGD', []);
+  const dayOne = await runtime.processCountry('BGD', []);
   const row = worldState.resource.BGD.demandRuntime.byResource.iron_ore;
   assert.equal(dayOne.status, 'ACTIVE');
   assert.equal(row.stockCoverageTargetDays, 100);
@@ -503,7 +563,7 @@ test('player 100-day supply lifeline needs explicit consent, targets 100 days, a
   const stockAfterFirstDay = worldState.resource.BGD.inventory.iron_ore;
 
   worldState.simulation.turn = 2;
-  runtime.processCountry('BGD', []);
+  await runtime.processCountry('BGD', []);
   const dayTwoPolicy = runtime.getPlayerSupplyLifeline('BGD');
   assert.equal(dayTwoPolicy.alerts.filter(x => x.type === 'LOW_STOCK_COVERAGE').length, 1,
     'repeated low-stock observations must not duplicate the same alert');
@@ -511,7 +571,7 @@ test('player 100-day supply lifeline needs explicit consent, targets 100 days, a
   worldState.resource.BGD.demandRuntime = JSON.parse(JSON.stringify(worldState.resource.BGD.demandRuntime));
 
   worldState.simulation.turn = 101;
-  const day101 = runtime.processCountry('BGD', []);
+  const day101 = await runtime.processCountry('BGD', []);
   const policy = runtime.getPlayerSupplyLifeline('BGD');
   assert.equal(policy.status, 'EXPIRED');
   assert.equal(policy.elapsedGameDays, 100);
@@ -549,12 +609,12 @@ test('player lifeline approval is scoped to the active player country and schedu
   assert.equal(runtime.authorizePlayerSupplyLifeline('BGD').accepted, false);
   context.Omega.Simulation.getPlayerCountryId = () => 'BGD';
   worldState.simulation.session.playerCountryId = 'BGD';
-  runtime.processCountry('BGD', []);
+  await runtime.processCountry('BGD', []);
   const approved = runtime.authorizePlayerSupplyLifeline('BGD');
   assert.equal(approved.accepted, true);
   assert.equal(approved.status, 'SCHEDULED');
   worldState.simulation.turn = 2;
-  runtime.processCountry('BGD', []);
+  await runtime.processCountry('BGD', []);
   assert.equal(runtime.getPlayerSupplyLifeline('BGD').status, 'ACTIVE');
 });
 
@@ -602,7 +662,7 @@ test('economic transmission reduces resource demand when household purchasing po
     financialTransmission: { household: 0.5, importCost: 1.8, producerCost: 1.4 }
   });
   await context.OmegaResourceNationalDemandRuntime.prepare();
-  const report = context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
+  const report = await context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
   const row = worldState.resource.BGD.demandRuntime.byResource.iron_ore;
   assert.equal(report.status, 'ACTIVE');
   assert.ok(Math.abs(row.demandPerDay - 5) < 1e-8,

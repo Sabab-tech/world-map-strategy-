@@ -85,6 +85,11 @@ test('site binding sync avoids resource-mutation bootstrap and repeated whole-ca
   assert.doesNotMatch(sync, /findIndex\(/,
     'the canonical site array must not be linearly searched for every incoming site');
 
+  const normalize = section('function normalizeBoundSiteForRuntime(input={})', 'function mergeBoundSiteIntoCanonical(input={},syncContext=null)');
+  assert.match(normalize, /const source=input&&typeof input==='object'\?input:\{\}/,
+    'normalization must read the source row directly and detach retained fields only once at the field boundary');
+  assert.doesNotMatch(normalize, /const source=clone\(input/,
+    'normalization must not deep-clone the full canonical site tree before field normalization');
   const merge = section('function mergeBoundSiteIntoCanonical(input={},syncContext=null)', 'async function syncBoundSiteRegistry');
   assert.match(merge, /if\(syncContext\)syncContext\.indexesChanged=true/);
   assert.match(merge, /syncContext\?\.dataSiteIndex instanceof Map/);
