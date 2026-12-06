@@ -1168,7 +1168,10 @@
     }
 
     var batchTransactionStartedAt = demandPerfEnabled ? demandNow() : 0;
-    var consumeBatchSize = 4;
+    // Inventory runtime accepts up to 64 resource debits in one atomic command.
+    // Consolidate the daily demand pass so growing batch/shipment indexes are built
+    // once per country-day instead of once for every four resource rows.
+    var consumeBatchSize = 64;
     for (var consumeOffset = 0, consumeBatchIndex = 0;
          consumeOffset < pendingConsumeRows.length;
          consumeOffset += consumeBatchSize, consumeBatchIndex++) {
