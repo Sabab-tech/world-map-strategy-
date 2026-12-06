@@ -62,6 +62,11 @@ function createCacheHarness(){
     listeners.get('install')({waitUntil(promise){pending=promise;}});
     await pending;
   }
+  async function activate(){
+    let pending;
+    listeners.get('activate')({waitUntil(promise){pending=promise;}});
+    await pending;
+  }
   async function request(url,options={}){
     let pending;
     const waits=[];
@@ -72,7 +77,7 @@ function createCacheHarness(){
     return options.waitForBackground===false?{response,background}:response;
   }
   return{
-    install,request,networkRequests,cacheStores,
+    install,activate,request,networkRequests,cacheStores,
     setOffline(value){offline=value;},
     setDeleted(value){deleted=value;},
     setServerError(value){serverError=value;},
@@ -81,8 +86,9 @@ function createCacheHarness(){
     setMissingShellAsset(value){missingShellAsset=value;},
     didSkipWaiting(){return skipWaitingCalled;},
     async seedPreviousShell(){
-      const previous=await caches.open('omega-offline-atlas-shell-v165');
-      await previous.put('https://omega.test/game/previous-working-shell.js',new Response('previous shell'));
+      const previous=await caches.open('omega-offline-atlas-shell-v166');
+      await previous.put('https://omega.test/game/omega_resource_command_center_ui_v1.js',new Response('stale Trade & Commerce UI'));
+      await previous.put('https://omega.test/game/omega_ui_v2/screens/ministry-detail.js',new Response('stale ministry screen'));
     },
     advanceTime(ms){clockNow+=ms;}
   };
@@ -95,9 +101,21 @@ test('offline install precaches the shell but not the large resource registry sh
   assert.ok(requested.some(path=>path.endsWith('/leaflet.js')));
   assert.ok(requested.some(path=>path.endsWith('/omega_global_market_system.js')),
     'company market research queue must be included in the offline app shell');
+  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v168'),
+    'the new app-shell revision must be installed so existing clients can receive updated UI scripts');
   assert.ok(!requested.some(path=>path.endsWith('/resource_site_master_registry_v1.json')));
   assert.ok(!requested.some(path=>/resource_site_logistics_routes_v1_part_\d+\.json$/.test(path)));
   assert.ok(!requested.some(path=>path.endsWith('/resource_site_country_expansion_v1.json')));
+});
+
+test('successful app-shell update retires the cached v166 UI scripts',async()=>{
+  const h=createCacheHarness();
+  await h.seedPreviousShell();
+  await h.install();
+  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v168'));
+  await h.activate();
+  assert.equal(h.cacheStores.has('omega-offline-atlas-shell-v166'),false,
+    'activation must retire the v166 cache that can serve stale Trade & Commerce scripts');
 });
 
 test('a failed HTML fetch prevents activation and preserves the previous working shell',async()=>{
@@ -106,7 +124,7 @@ test('a failed HTML fetch prevents activation and preserves the previous working
   h.setMissingShellAsset('index.html');
   await assert.rejects(h.install(),/OMEGA_APP_SHELL_HTML_UNAVAILABLE/);
   assert.equal(h.didSkipWaiting(),false,'an unavailable app entry point must never activate');
-  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v165'),
+  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v166'),
     'the previous working shell must remain available after a failed update');
 });
 
@@ -116,7 +134,7 @@ test('a missing HTML-referenced boot script prevents activation and preserves th
   h.setMissingShellAsset('boot.js');
   await assert.rejects(h.install(),/OMEGA_APP_SHELL_INCOMPLETE:boot\.js/);
   assert.equal(h.didSkipWaiting(),false,'an incomplete boot shell must not replace the active worker');
-  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v165'),
+  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v166'),
     'a transient script fetch failure must not retire the previous shell');
 });
 

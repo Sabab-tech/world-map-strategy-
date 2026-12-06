@@ -3907,8 +3907,9 @@ test('market presentation keeps raw, factory-role and food lanes separate and us
     'the market must not display permanently disabled pseudo-actions');
   assert.match(market,/Country Intentions/);
   assert.match(market,/data-market-intent-response/);
-  assert.match(market,/WANTS TO BUY/);
-  assert.match(market,/HAS SURPLUS TO SELL/);
+  assert.match(market,/'I WANT ' : 'I HAVE '/);
+  assert.doesNotMatch(market,/Quantity wanted|Quantity available to sell|quantityText\(row\.quantity/,
+    'the national-intention screen must show needs and surpluses without quantities');
   assert.doesNotMatch(market,/esc\(row\.productType === 'RAW_RESOURCE'/,
     'the commodity row must not render raw-resource or factory-product labels below names');
   assert.match(market,/'<span class="omega-market-product-copy"><strong>' \+ esc\(row\.name \|\| row\.id\) \+ '<\/strong><\/span>'/,
