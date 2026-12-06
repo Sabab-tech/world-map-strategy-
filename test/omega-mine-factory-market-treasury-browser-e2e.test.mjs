@@ -2118,6 +2118,9 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           resourceLoopCpuMs: Number(row.resourceLoopCpuMs) || 0,
           resourceYieldMs: Number(row.resourceYieldMs) || 0,
           resourceYieldCount: Number(row.resourceYieldCount) || 0,
+          inventoryDebitBatchCount: Number(row.inventoryDebitBatchCount) || 0,
+          batchTransactionMs: Number(row.batchTransactionMs) || 0,
+          totalBatchDebitMs: Number(row.totalBatchDebitMs) || 0,
           maxResourceRowMs: Number(row.maxResourceRowMs) || 0,
           maxResourceRowId: String(row.maxResourceRowId || ''),
           resourcePhaseMs: row.resourcePhaseMs || {},
@@ -2192,7 +2195,9 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           const key = 'all';
           const aggregate = totals[key] || (totals[key] = {
             resourceRows: 0, setupMs: 0, resourceLoopCpuMs: 0, resourceYieldMs: 0,
-            resourceYieldCount: 0, maxResourceRowMs: 0, maxResourceRowId: '',
+            resourceYieldCount: 0, inventoryDebitBatchCount: 0,
+            batchTransactionMs: 0, totalBatchDebitMs: 0,
+            maxResourceRowMs: 0, maxResourceRowId: '',
             inventoryDebitCount: 0, resourcePhaseMs: {
               baseline: 0, marketPrice: 0, demandFormula: 0,
               inventoryDebit: 0, inventoryRefresh: 0, summary: 0
@@ -2204,6 +2209,9 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           aggregate.resourceLoopCpuMs += row.resourceLoopCpuMs;
           aggregate.resourceYieldMs += row.resourceYieldMs;
           aggregate.resourceYieldCount += row.resourceYieldCount;
+          aggregate.inventoryDebitBatchCount += row.inventoryDebitBatchCount;
+          aggregate.batchTransactionMs += row.batchTransactionMs;
+          aggregate.totalBatchDebitMs += row.totalBatchDebitMs;
           if (row.maxResourceRowMs > aggregate.maxResourceRowMs) {
             aggregate.maxResourceRowMs = row.maxResourceRowMs;
             aggregate.maxResourceRowId = row.maxResourceRowId;
