@@ -502,8 +502,10 @@ tradeCountry.importRequests.push({
   unitPrice:eventDrivenBidPrice,status:'SENT'
 });
 let eventDrivenMarketUpdates=0;
+const eventDrivenMarketUpdateDetails=[];
 const countEventDrivenMarketUpdate=event=>{
-  if(event?.detail?.countryId===refreshPlayerCountryId)eventDrivenMarketUpdates+=1;
+  eventDrivenMarketUpdates+=1;
+  eventDrivenMarketUpdateDetails.push(event?.detail||null);
 };
 globalThis.addEventListener('OMEGA_MARKET_PRICE_UPDATED',countEventDrivenMarketUpdate);
 const eventDrivenInputs=[
@@ -530,8 +532,12 @@ for(const reason of eventDrivenInputs){
     'the coalesced refresh must retain the '+reason+' trigger');
 }
 assert.equal(afterBackgroundRefresh.lastError,null,JSON.stringify(afterBackgroundRefresh));
-assert.equal(eventDrivenMarketUpdates,1,
-  'one coalesced market-price publication should follow the order, stock and factory event burst');
+assert.equal(eventDrivenMarketUpdates,1,JSON.stringify({
+  message:'one coalesced market-price publication should follow the order, stock and factory event burst',
+  eventDrivenMarketUpdateDetails,
+  diagnostics:globalThis.__omegaGlobalMarketEventDiagnostics||null,
+  interopEvents:globalThis.Omega?.MinistryInteroperability?.diagnostics?.()||null
+}));
 assert.equal(market.quote('steel').bestBidUsd,eventDrivenBidPrice,
   'the same-day player order must affect the newly committed executable market quote');
 assert.equal(market.diagnostics().refreshInFlight,false);
