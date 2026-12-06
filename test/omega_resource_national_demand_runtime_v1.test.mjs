@@ -125,8 +125,10 @@ test('demand formula combines population, income, industry and military elastici
 test('daily demand reuses country-level financial transmission once and yields between resource groups', async () => {
   const resourceIds = Object.keys(demandRules.resourceProfiles).slice(0, 8);
   assert.ok(resourceIds.length >= 5, 'fixture must contain enough configured resource profiles to exercise UI slicing');
-  const { context, worldState, datasetLoads, financialTransmissionCalls, uiYieldCount: initialYieldCount } =
-    createRuntimeContext({ financialTransmission: { household: 0.9, importCost: 1.1, producerCost: 1.2 } });
+  const fixture = createRuntimeContext({
+    financialTransmission: { household: 0.9, importCost: 1.1, producerCost: 1.2 }
+  });
+  const { context, worldState, datasetLoads, financialTransmissionCalls } = fixture;
   const profiles = {};
   const inventory = {};
   const consumption = {};
@@ -147,10 +149,11 @@ test('daily demand reuses country-level financial transmission once and yields b
   assert.equal(report.resourceCount, resourceIds.length);
   assert.deepEqual(financialTransmissionCalls, { household: 1, importCost: 1, producerCost: 1 },
     'each country/day financial multiplier is read once, not once per resource');
-  assert.ok(context.__omegaTestNoop === undefined);
+  assert.ok(fixture.uiYieldCount >= 1,
+    'the main thread receives a browser task opportunity between resource slices');
   assert.ok(worldState.resource.BGD.demandRuntime.byResource[resourceIds[0]],
     'indexed resource profiles preserve the expected resource summary');
-  assert.ok((await Promise.resolve(report)).resources.length >= 5);
+  assert.ok(report.resources.length >= 5);
 });
 
 test('production-based demand is explicitly marked as estimated, and missing share rules do not fall back to a hard-coded coefficient', async () => {
