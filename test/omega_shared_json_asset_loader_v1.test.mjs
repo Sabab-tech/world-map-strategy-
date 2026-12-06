@@ -95,3 +95,30 @@ test('failed shared requests are not pinned and can be retried',async()=>{
   assert.equal(result.ok,true);
   assert.equal(calls,2);
 });
+
+test('large canonical JSON assets use the dedicated worker parser and preserve parsed values',async()=>{
+  const sourceText=JSON.stringify({dataset:'large-fixture',payload:'x'.repeat(300000)});
+  const workers=[];
+  class FakeWorker{
+    constructor(url){this.url=String(url);workers.push(this);}
+    postMessage(message){
+      setImmediate(()=>{
+        try{this.onmessage({data:{id:message.id,ok:true,value:JSON.parse(message.text)}});}
+        catch(error){this.onmessage({data:{id:message.id,ok:false,error:String(error&&error.message||error)}});}
+      });
+    }
+    terminate(){this.terminated=true;}
+  }
+  const sandbox={
+    URL,Worker:FakeWorker,
+    location:{href:'https://omega.test/game/index.html'},
+    fetch:async()=>({ok:true,status:200,text:async()=>sourceText})
+  };
+  sandbox.globalThis=sandbox;
+  vm.runInNewContext(source,sandbox,{filename:'omega_shared_json_asset_loader_v1.js'});
+  const result=await sandbox.OmegaSharedJsonAssetLoader.load('resources.json');
+  assert.equal(result.dataset,'large-fixture');
+  assert.equal(result.payload.length,300000);
+  assert.equal(workers.length,1,'large JSON should be parsed by one reusable worker');
+  assert.ok(workers[0].url.endsWith('omega_shared_json_parse_worker_v1.js'));
+});
