@@ -2973,13 +2973,26 @@ function dispatchFactoryInputShipment(input={}){
   const sourceRemaining=Math.max(0,num(sourceBatch.remainingQuantity!=null?sourceBatch.remainingQuantity:sourceBatch.quantity)||0);
   const sourceLot=rs.inventoryLots?.[batchId]||null;
   const lotRemaining=sourceLot?Math.max(0,num(sourceLot.remainingQuantity!=null?sourceLot.remainingQuantity:sourceLot.quantity)||0):sourceRemaining;
-  const priorShipment=network.shipments.find(row=>String(row?.batchId||'')===batchId&&String(row?.shipmentType||'')==='FACTORY_INPUT'&&
-    ['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(row?.status||'')));
+  const logisticsIndex=getLogisticsStructuralIndex(cid,network);
+  const batchShipmentPositions=logisticsIndex?.shipmentPositionsByBatchId?.get(batchId)||[];
+  const priorShipment=batchShipmentPositions.length
+    ?batchShipmentPositions.map(position=>network.shipments[position]).find(row=>String(row?.shipmentType||'')==='FACTORY_INPUT'&&
+      ['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(row?.status||'')))
+    :network.shipments.find(row=>String(row?.batchId||'')===batchId&&String(row?.shipmentType||'')==='FACTORY_INPUT'&&
+      ['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(row?.status||'')));
   if(priorShipment)return{status:'BLOCKED',reason:'SOURCE_BATCH_ALREADY_IN_TRANSIT',shipmentId:priorShipment.shipmentId,batchId};
   const currentStock=Math.max(0,num(factory.inputInventory?.[rid])||0);
-  const inbound=network.shipments.filter(row=>String(row?.shipmentType||'')==='FACTORY_INPUT'&&String(row?.factoryId||'')===factoryId&&
-    tok(row?.resourceId)===rid&&['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(row?.status||'')))
-    .reduce((sum,row)=>sum+Math.max(0,num(row?.targetQuantity)||0),0);
+  const inboundPositions=logisticsIndex?.shipmentPositionsByFactoryResource?.get(JSON.stringify([factoryId,rid]))||null;
+  const inbound=inboundPositions
+    ?inboundPositions.reduce((sum,position)=>{
+      const row=network.shipments[position];
+      return row&&String(row.shipmentType||'')==='FACTORY_INPUT'&&
+        ['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(row.status||''))
+        ?sum+Math.max(0,num(row.targetQuantity)||0):sum;
+    },0)
+    :network.shipments.filter(row=>String(row?.shipmentType||'')==='FACTORY_INPUT'&&String(row?.factoryId||'')===factoryId&&
+      tok(row?.resourceId)===rid&&['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(row?.status||'')))
+      .reduce((sum,row)=>sum+Math.max(0,num(row?.targetQuantity)||0),0);
   const dailyCapacity=Math.max(0,num(factory.capacityPerDay??factory.capacity??factory.productionCapacity??factory.throughput)||0);
   const demand=Math.max(0,dailyCapacity*coefficient-currentStock-inbound);
   const requestedTarget=num(input.targetQuantity);
@@ -5450,16 +5463,39 @@ function factoryInputWarehouseAvailability(countryId,resourceId,recipe,asset=nul
 function planFactoryInputRequests(countryId,plans){
   const cid=canonicalCountry(countryId),network=netState(cid),groups=new Map();
   network.factoryInputRequests=Array.isArray(network.factoryInputRequests)?network.factoryInputRequests:[];
-  // Index in-transit factory inputs once for this requisition pass. Filtering the
-  // full shipment history separately for every factory/resource pair scales badly.
-  const inboundByFactoryResource=new Map();
-  for(const shipment of Array.isArray(network.shipments)?network.shipments:[]){
-    if(String(shipment?.shipmentType||'')!=='FACTORY_INPUT'||
-       !['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(shipment?.status||'')))continue;
-    const factoryId=String(shipment?.factoryId||''),resourceId=tok(shipment?.resourceId);
-    if(!factoryId||!resourceId)continue;
-    const key=JSON.stringify([factoryId,resourceId]);
-    inboundByFactoryResource.set(key,(inboundByFactoryResource.get(key)||0)+Math.max(0,num(shipment?.targetQuantity)||0));
+  // Only inspect indexed shipment positions for factory/resource pairs needed by
+  // this pass. The cache stores positions, while every status/quantity is read live.
+  const logisticsIndex=getLogisticsStructuralIndex(cid,network);
+  const inboundByFactoryResource=new Map(),neededFactoryResources=new Set();
+  for(const plan of plans||[]){
+    const factoryId=String(plan?.factoryId||'');
+    for(const rawId of Object.keys(plan?.recipe?.inputs||{})){
+      const resourceId=tok(rawId);
+      if(factoryId&&resourceId)neededFactoryResources.add(JSON.stringify([factoryId,resourceId]));
+    }
+  }
+  if(logisticsIndex){
+    for(const key of neededFactoryResources){
+      const positions=logisticsIndex.shipmentPositionsByFactoryResource.get(key)||[];
+      let inbound=0;
+      for(const position of positions){
+        const shipment=network.shipments[position];
+        if(shipment&&String(shipment.shipmentType||'')==='FACTORY_INPUT'&&
+           ['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(shipment.status||'')))
+          inbound+=Math.max(0,num(shipment.targetQuantity)||0);
+      }
+      inboundByFactoryResource.set(key,inbound);
+    }
+  }else{
+    for(const shipment of Array.isArray(network.shipments)?network.shipments:[]){
+      if(String(shipment?.shipmentType||'')!=='FACTORY_INPUT'||
+         !['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(shipment?.status||'')))continue;
+      const factoryId=String(shipment?.factoryId||''),resourceId=tok(shipment?.resourceId);
+      if(!factoryId||!resourceId)continue;
+      const key=JSON.stringify([factoryId,resourceId]);
+      if(!neededFactoryResources.has(key))continue;
+      inboundByFactoryResource.set(key,(inboundByFactoryResource.get(key)||0)+Math.max(0,num(shipment?.targetQuantity)||0));
+    }
   }
   // Preserve the first matching request when old saves contain duplicate IDs,
   // matching Array.findIndex semantics without a repeated linear search.
@@ -5539,7 +5575,12 @@ function reconcileWarehouseFactoryInputShipmentReceipt(countryId,shipment){
     if(String(request.factoryId||'')!==String(shipment.factoryId||'')||
       tok(request.resourceId)!==tok(shipment.resourceId)||
       !(Array.isArray(request.transferIds)&&request.transferIds.some(id=>String(id)===String(shipment.shipmentId))))continue;
-    const related=(request.transferIds||[]).map(id=>network.shipments.find(row=>String(row.shipmentId||'')===String(id))).filter(Boolean);
+    const logisticsIndex=getLogisticsStructuralIndex(countryId,network);
+    const related=(request.transferIds||[]).map(id=>{
+      const positions=logisticsIndex?.shipmentPositionsById?.get(String(id))||[];
+      return positions.length?network.shipments[positions[0]]:
+        network.shipments.find(row=>String(row.shipmentId||'')===String(id));
+    }).filter(Boolean);
     const delivered=related.filter(row=>String(row.status||'')==='DELIVERED');
     const pending=related.filter(row=>['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE','BLOCKED_LEDGER_MISMATCH','BLOCKED_BATCH_LEDGER_MISMATCH'].includes(String(row.status||'')));
     const fulfilled=Number(delivered.reduce((sum,row)=>sum+Math.max(0,num(row.targetQuantity??row.quantity)||0),0).toFixed(6));
@@ -7581,7 +7622,11 @@ function reserveBatchesForCommitment(countryId,commitmentId,batchAllocations,met
   const cid=canonicalCountry(countryId),net=netState(cid);
   if(!cid||!commitmentId||!Array.isArray(batchAllocations))return{status:'BLOCKED',reason:'BATCH_RESERVATION_INVALID'};
   if(!Array.isArray(net.batchReservations))net.batchReservations=[];
-  const existing=net.batchReservations.filter(x=>String(x?.commitmentId||'')===String(commitmentId)&&String(x?.status||'').toUpperCase()==='ACTIVE');
+  const logisticsIndex=getLogisticsStructuralIndex(cid,net);
+  const existingPositions=logisticsIndex?.reservationPositionsByCommitmentId?.get(String(commitmentId))||null;
+  const existing=existingPositions
+    ?existingPositions.map(position=>net.batchReservations[position]).filter(row=>String(row?.status||'').toUpperCase()==='ACTIVE')
+    :net.batchReservations.filter(x=>String(x?.commitmentId||'')===String(commitmentId)&&String(x?.status||'').toUpperCase()==='ACTIVE');
   if(existing.length)return{status:'RESERVED',idempotent:true,reservations:clone(existing)};
   const rs=resourceState(cid),batches=Array.isArray(rs.batches)?rs.batches:[];
   const created=[];
@@ -7591,9 +7636,15 @@ function reserveBatchesForCommitment(countryId,commitmentId,batchAllocations,met
     const batch=batches.find(b=>String(b?.batchId||'')===bid);
     if(!batch)return{status:'BLOCKED',reason:'BATCH_NOT_FOUND',batchId:bid};
     const rem=Math.max(0,num(batch.remainingQuantity!=null?batch.remainingQuantity:batch.quantity)||0);
-    const alreadyLocked=net.batchReservations
-      .filter(r=>String(r?.batchId||'')===bid&&['ACTIVE','RESERVED','LOCKED'].includes(String(r?.status||'').toUpperCase()))
-      .reduce((s,r)=>s+(num(r.quantity)||0),0);
+    const reservationPositions=logisticsIndex?.reservationPositionsByBatchId?.get(bid)||null;
+    const alreadyLocked=reservationPositions
+      ?reservationPositions.reduce((sum,position)=>{
+        const reservation=net.batchReservations[position];
+        return reservation&&['ACTIVE','RESERVED','LOCKED'].includes(String(reservation.status||'').toUpperCase())
+          ?sum+(num(reservation.quantity)||0):sum;
+      },0)
+      :net.batchReservations.filter(r=>String(r?.batchId||'')===bid&&['ACTIVE','RESERVED','LOCKED'].includes(String(r?.status||'').toUpperCase()))
+        .reduce((sum,r)=>sum+(num(r.quantity)||0),0);
     if(alreadyLocked+qty>rem+1e-6){
       return{status:'BLOCKED',reason:'BATCH_ALREADY_RESERVED_EXCEEDS_AVAILABLE',batchId:bid,available:Math.max(0,rem-alreadyLocked),requested:qty};
     }
