@@ -2027,6 +2027,17 @@
       }
       this.status=String(snapshot.status||this.world.state.simulation?.session?.status||'READY');
       this.lastError=null;
+      // Derived indexes belong to runtime memory, never to the persisted world.
+      // Announce only after the authoritative root, clock and runtime ledgers are restored.
+      try{
+        if(typeof global.dispatchEvent==='function'&&typeof global.CustomEvent==='function'){
+          global.dispatchEvent(new global.CustomEvent('OMEGA_GAME_STATE_LOAD_COMPLETED',{detail:{
+            restored:true,turn:this.clock.turn,
+            playerCountryId:String(this.world.state.simulation?.session?.playerCountryId||'').toUpperCase(),
+            integrity:this.lastLoadIntegrity
+          }}));
+        }
+      }catch(_){}
       return this.diagnostics();
     }
 
