@@ -5,7 +5,7 @@
  */
 (function(g){
   'use strict';
-  const VERSION='1.1.0',MAX_ORDERS=2048,MAX_MARKET_HISTORY=128;
+  const VERSION='1.2.0',MAX_ORDERS=2048,MAX_MARKET_HISTORY=128;
   const clone=(v,seen=new WeakMap())=>{
     if(v===null||typeof v!=='object')return v;
     if(seen.has(v))return seen.get(v);
@@ -83,6 +83,26 @@
   let marketSnapshotIndexCache=null,marketSnapshotCacheHits=0,marketSnapshotCacheBuilds=0;
   let productIndexCache=null,productIndexCacheSources=null,productIndexCacheHits=0,productIndexCacheBuilds=0;
   const MARKET_REFRESH_SLICE_MS=6;
+  const MARKET_REFRESH_DEBOUNCE_MS=180,MARKET_REFRESH_PIPELINE_RETRY_MS=350;
+  const MARKET_REFRESH_GLOBAL_EVENTS=new Set([
+    'OMEGA_TRADE_REQUEST_CREATED','OMEGA_TRADE_REQUEST_ACCEPTED','OMEGA_TRADE_REQUEST_REJECTED',
+    'OMEGA_TRADE_COUNTER_OFFERED','OMEGA_TRADE_REQUEST_RETRY_CREATED','OMEGA_TRADE_REQUEST_RETRY_SCHEDULED',
+    'OMEGA_TRADE_SHIPMENT_CREATED','OMEGA_TRADE_SETTLEMENT_COMPLETED','OMEGA_TRADE_SETTLEMENT_FAILED',
+    'OMEGA_RESOURCE_BUYER_ORDER_CREATED','OMEGA_RESOURCE_BUYER_ORDER_SETTLED'
+  ]);
+  const MARKET_REFRESH_EVENTS=Object.freeze([
+    ...MARKET_REFRESH_GLOBAL_EVENTS,
+    'OMEGA_RESOURCE_BATCH_CREATED','OMEGA_RESOURCE_INVENTORY_CHANGED','OMEGA_RESOURCE_INVENTORY_RECONCILED',
+    'OMEGA_RESOURCE_FACTORY_INPUT_AVAILABLE','OMEGA_RESOURCE_EXTRACTION_COMPLETED','OMEGA_RESOURCE_PROCESSING_COMPLETED',
+    'OMEGA_RESOURCE_FINISHED_GOODS_AVAILABLE','OMEGA_RESOURCE_DELIVERY_COMPLETED',
+    'OMEGA_RESOURCE_MINE_WAREHOUSE_RECEIPT_POSTED','OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED',
+    'OMEGA_FACTORY_CAPACITY_CHANGED','OMEGA_RESOURCE_DOMESTIC_SALE_SETTLED',
+    'OMEGA_RESOURCE_ECONOMY_UPDATED','OMEGA_INDUSTRIAL_PRODUCTION_COMPLETED'
+  ]);
+  let marketRefreshTimer=null,marketRefreshInFlight=false;
+  let marketRefreshRequestedRevision=0,marketRefreshCompletedRevision=0;
+  let marketRefreshReasons=Object.create(null),marketRefreshLastReasons=[];
+  let marketRefreshLastError=null,marketRefreshLastAt=null;
   function sameDomainKeys(source,expected){
     if(!source||typeof source!=='object')return!expected||expected.length===0;
     if(!Array.isArray(expected))return false;
@@ -1100,6 +1120,7 @@
     const result=mesh.dispatchCommand('trade','OMEGA_MARKET_SET_SELLER_ASK',cid,
       {resourceId:rid,unitPrice:price,requestId},
       {turn:turn(),commandType:'OMEGA_MARKET_SET_SELLER_ASK',correlationId:requestId});
+    if(result?.status==='APPLIED')scheduleMarketRefresh('OMEGA_MARKET_SELLER_ASK_UPDATED');
     return result&&result.status==='APPLIED'&&result.result?result.result:result;
   }
   function requestCompanyResearch(countryId,payload={}){
@@ -1308,7 +1329,35 @@
       const markets=await rebuildCooperatively({playerCountryId:selected});
       const result=writeProjection(selected,markets);
       const researchResolution=resolveCompanyResearch(selected);
-      try{interop()?.emitEvent?.('OMEGA_MARKET_PRICE_UPDATED',selected,'trade',{turn:turn(),resources:Object.keys(markets).length},{turn:turn(),correlationId:'MARKET-'+turn()+'-'+selected});}catch(_){}
+      const marketPriceEventPayload={turn:turn(),resources:Object.keys(markets).length};
+      let marketPriceEventPublished=false,marketPriceEventFallback=false,marketPriceEventError=null;
+      try{
+        const mesh=interop();
+        if(typeof mesh?.emitEvent==='function'){
+          const event=mesh.emitEvent('OMEGA_MARKET_PRICE_UPDATED',selected,'trade',
+            marketPriceEventPayload,{turn:turn(),correlationId:'MARKET-'+turn()+'-'+selected});
+          marketPriceEventPublished=!!event&&!event.browserEventError;
+          if(event?.browserEventError)marketPriceEventError=String(event.browserEventError);
+        }
+      }catch(error){marketPriceEventError=String(error?.message||error);}
+      if(!marketPriceEventPublished){
+        try{
+          if(typeof g.dispatchEvent==='function'&&typeof g.CustomEvent==='function'){
+            g.dispatchEvent(new g.CustomEvent('OMEGA_MARKET_PRICE_UPDATED',{detail:{
+              eventType:'OMEGA_MARKET_PRICE_UPDATED',countryId:selected,
+              sourceMinistryId:'trade',simulationTurn:turn(),payload:marketPriceEventPayload,
+              publicationFallback:true
+            }}));
+            marketPriceEventPublished=true;
+            marketPriceEventFallback=true;
+          }
+        }catch(error){marketPriceEventError=String(error?.message||error);}
+      }
+      g.__omegaGlobalMarketEventDiagnostics={
+        type:'OMEGA_MARKET_PRICE_UPDATED',countryId:selected,turn:turn(),
+        published:marketPriceEventPublished,publicationFallback:marketPriceEventFallback,
+        error:marketPriceEventError
+      };
       g.__omegaGlobalMarketProjectedToken=token;
       return{status:'COMPLETED',countryId:selected,turn:turn(),resourceCount:Object.keys(markets).length,
         projection:result,researchResolution,refresh:clone(g.__omegaGlobalMarketRefreshDiagnostics||null)};
@@ -1317,14 +1366,126 @@
     try{return await task;}
     finally{if(rebuildCountryInFlight?.promise===task)rebuildCountryInFlight=null;}
   }
+  function queueMarketRefreshRun(delay=MARKET_REFRESH_DEBOUNCE_MS){
+    if(marketRefreshTimer!==null)return false;
+    if(typeof g.setTimeout==='function'){
+      marketRefreshTimer=g.setTimeout(runScheduledMarketRefresh,delay);
+    }else{
+      Promise.resolve().then(runScheduledMarketRefresh);
+    }
+    return true;
+  }
+  function marketEventCountry(event){
+    let detail=event?.detail??null;
+    if(detail&&detail.payload&&typeof detail.payload==='object'&&
+       !detail.countryId&&!detail.playerCountryId&&!detail.sourceCountryId)detail=detail.payload;
+    const value=detail?.countryId||detail?.playerCountryId||detail?.sourceCountryId||
+      detail?.buyerCountryId||detail?.sellerCountryId||'';
+    return value?canonical(value):'';
+  }
+  function scheduleMarketRefresh(reason,event){
+    const selected=playerSimulationCountryId();
+    if(!selected||g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__===true)return false;
+    const name=String(reason||event?.type||'MARKET_INPUT_CHANGED');
+    if(name!=='OMEGA_SIMULATION_TURN_COMMITTED'&&name!=='OMEGA_GAME_SESSION_STARTED'&&
+       !MARKET_REFRESH_GLOBAL_EVENTS.has(name)){
+      const sourceCountry=marketEventCountry(event);
+      if(sourceCountry&&sourceCountry!==selected)return false;
+    }
+    marketRefreshRequestedRevision+=1;
+    marketRefreshReasons[name]=true;
+    if(marketRefreshTimer===null&&!marketRefreshInFlight)queueMarketRefreshRun();
+    return true;
+  }
+  function runScheduledMarketRefresh(){
+    marketRefreshTimer=null;
+    if(marketRefreshInFlight)return;
+    if(g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__){
+      queueMarketRefreshRun(MARKET_REFRESH_PIPELINE_RETRY_MS);
+      return;
+    }
+    if(rebuildCountryInFlight){
+      marketRefreshInFlight=true;
+      const pending=rebuildCountryInFlight.promise;
+      Promise.resolve(pending).catch(()=>null).then(()=>{
+        marketRefreshInFlight=false;
+        if(marketRefreshRequestedRevision>marketRefreshCompletedRevision&&marketRefreshTimer===null)
+          queueMarketRefreshRun();
+      });
+      return;
+    }
+    const selected=playerSimulationCountryId();
+    const requestedRevision=marketRefreshRequestedRevision;
+    if(!selected){
+      marketRefreshCompletedRevision=requestedRevision;
+      marketRefreshReasons=Object.create(null);
+      return;
+    }
+    const expectedToken=String(turn())+':'+selected;
+    if(g.__omegaGlobalMarketProjectedToken===expectedToken)g.__omegaGlobalMarketProjectedToken=null;
+    const reasons=Object.keys(marketRefreshReasons);
+    marketRefreshReasons=Object.create(null);
+    marketRefreshInFlight=true;
+    Promise.resolve().then(()=>{
+      if(g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__)return {deferred:true};
+      return rebuildCountry(selected);
+    }).then(result=>{
+      if(result?.deferred){
+        reasons.forEach(name=>{marketRefreshReasons[name]=true;});
+        marketRefreshInFlight=false;
+        if(marketRefreshTimer===null)queueMarketRefreshRun(MARKET_REFRESH_PIPELINE_RETRY_MS);
+        return;
+      }
+      marketRefreshLastError=result&&['COMPLETED','ALREADY_UPDATED'].includes(result.status)
+        ?null:String(result?.reason||result?.status||'MARKET_REFRESH_NOT_COMPLETED');
+      marketRefreshCompletedRevision=Math.max(marketRefreshCompletedRevision,requestedRevision);
+      marketRefreshLastReasons=reasons;
+      marketRefreshLastAt=Date.now();
+      marketRefreshInFlight=false;
+      if(marketRefreshRequestedRevision>marketRefreshCompletedRevision&&marketRefreshTimer===null)
+        queueMarketRefreshRun();
+    },error=>{
+      marketRefreshLastError=String(error?.message||error||'MARKET_REFRESH_FAILED');
+      marketRefreshCompletedRevision=Math.max(marketRefreshCompletedRevision,requestedRevision);
+      marketRefreshLastReasons=reasons;
+      marketRefreshLastAt=Date.now();
+      marketRefreshInFlight=false;
+      if(marketRefreshRequestedRevision>marketRefreshCompletedRevision&&marketRefreshTimer===null)
+        queueMarketRefreshRun();
+    });
+  }
   function onTurn(){
     const selected=playerSimulationCountryId();
     if(!selected)return {status:'SKIPPED',reason:'PLAYER_COUNTRY_NOT_SELECTED'};
-    return rebuildCountry(selected);
+    if(marketRefreshTimer!==null&&typeof g.clearTimeout==='function'){
+      try{g.clearTimeout(marketRefreshTimer);}catch(_){}
+    }
+    marketRefreshTimer=null;
+    const coveredRevision=marketRefreshRequestedRevision;
+    const coveredReasons=Object.keys(marketRefreshReasons);
+    marketRefreshReasons=Object.create(null);
+    return Promise.resolve(rebuildCountry(selected)).then(result=>{
+      marketRefreshCompletedRevision=Math.max(marketRefreshCompletedRevision,coveredRevision);
+      if(coveredReasons.length){
+        marketRefreshLastReasons=['OMEGA_SIMULATION_TURN_COMMITTED'].concat(coveredReasons);
+        marketRefreshLastAt=Date.now();
+        marketRefreshLastError=null;
+      }
+      if(marketRefreshRequestedRevision>marketRefreshCompletedRevision&&
+         !marketRefreshInFlight&&marketRefreshTimer===null)queueMarketRefreshRun();
+      return result;
+    });
+  }
+  function onMarketMutation(event){
+    return scheduleMarketRefresh(event?.type||'MARKET_INPUT_CHANGED',event);
   }
   function diagnostics(){
     const markets=g.__OmegaMarketBooks||{},rows=Object.values(markets),catalogRows=productCatalog();
     return{version:VERSION,handlerInstalled:!!interop()?.commandHandlers?.has?.('OMEGA_MARKET_PUBLISH_PROJECTION'),resourceMarkets:rows.length,clearedMarkets:rows.filter(x=>x.clearing?.status==='CLEARED').length,marketOrderCount:rows.reduce((s,x)=>s+(x.orders?.bids?.length||0)+(x.orders?.asks?.length||0),0),rawResourceProducts:catalogRows.filter(x=>x.productType==='RAW_RESOURCE').length,factoryProducts:catalogRows.filter(x=>x.productType==='FACTORY_PRODUCT').length,lastCountryRefresh:clone(g.__omegaGlobalMarketRefreshDiagnostics||null),refreshInFlight:!!rebuildCountryInFlight,
+      backgroundRefresh:{requestedRevision:marketRefreshRequestedRevision,completedRevision:marketRefreshCompletedRevision,
+        pending:marketRefreshRequestedRevision>marketRefreshCompletedRevision,scheduled:marketRefreshTimer!==null,
+        inFlight:marketRefreshInFlight,lastReasons:marketRefreshLastReasons.slice(),lastAt:marketRefreshLastAt,
+        lastError:marketRefreshLastError,debounceMs:MARKET_REFRESH_DEBOUNCE_MS},
       snapshotIndexCacheHits:marketSnapshotCacheHits,snapshotIndexCacheBuilds:marketSnapshotCacheBuilds,
       productIndexCacheHits:productIndexCacheHits,productIndexCacheBuilds:productIndexCacheBuilds,
       numeraire:'USD',settlementAuthority:'PRICE_DISCOVERY_ONLY'};
@@ -1337,8 +1498,13 @@
       const invalidateMarketIndexes=function(){
         marketSnapshotIndexCache=null;productIndexCache=null;productIndexCacheSources=null;
       };
+      MARKET_REFRESH_EVENTS.forEach(function(eventName){
+        g.addEventListener?.(eventName,onMarketMutation);
+      });
       g.addEventListener?.('OMEGA_READY',function(){invalidateMarketIndexes();install();});
-      g.addEventListener?.('OMEGA_GAME_SESSION_STARTED',function(){invalidateMarketIndexes();install();});
+      g.addEventListener?.('OMEGA_GAME_SESSION_STARTED',function(){
+        invalidateMarketIndexes();install();scheduleMarketRefresh('OMEGA_GAME_SESSION_STARTED');
+      });
     }
     if(state()?.simulation?.turn!==undefined)rebuild();
     return diagnostics();

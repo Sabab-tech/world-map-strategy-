@@ -21,7 +21,7 @@ globalThis.Game={state:{
   foreign:{BDG:{relations:{SAU:{trade_agreement:true}}},SAU:{relations:{BDG:{trade_agreement:true}}}}
 }};
 globalThis.CustomEvent=globalThis.CustomEvent||class{constructor(type,init={}){this.type=String(type);this.detail=init.detail;}};
-if(typeof globalThis.dispatchEvent!=='function'){const t=new EventTarget();globalThis.dispatchEvent=t.dispatchEvent.bind(t);globalThis.addEventListener=t.addEventListener.bind(t);}
+if(typeof globalThis.dispatchEvent!=='function'){const t=new EventTarget();globalThis.dispatchEvent=t.dispatchEvent.bind(t);globalThis.addEventListener=t.addEventListener.bind(t);globalThis.removeEventListener=t.removeEventListener.bind(t);}
 
 await import('../omega_universal_entity_identity_engine.js');
 await import('../omega_country_semantic_bridge.js');
@@ -492,4 +492,82 @@ assert.equal(proxyCacheHit.status,'COMPLETED',JSON.stringify(proxyCacheHit));
 assert.equal(foreignDomainKeyScans,0,
   'a stable domain source must not trigger a full country-key validation scan on the next game day');
 
+// Real order, stock and factory mutations must invalidate the same-turn market
+// projection once per coalesced event burst, then publish fresh executable prices.
+const beforeBackgroundRefresh=market.diagnostics().backgroundRefresh;
+const eventDrivenBidPrice=999999;
+tradeCountry.importRequests=Array.isArray(tradeCountry.importRequests)?tradeCountry.importRequests:[];
+tradeCountry.importRequests.push({
+  requestId:'EVENT-DRIVEN-MARKET-BID-001',resourceId:'steel',quantity:25,
+  unitPrice:eventDrivenBidPrice,status:'SENT'
+});
+let eventDrivenMarketUpdates=0;
+const eventDrivenMarketUpdateDetails=[];
+const countEventDrivenMarketUpdate=event=>{
+  eventDrivenMarketUpdates+=1;
+  eventDrivenMarketUpdateDetails.push(event?.detail||null);
+};
+globalThis.addEventListener('OMEGA_MARKET_PRICE_UPDATED',countEventDrivenMarketUpdate);
+const eventDrivenInputs=[
+  'OMEGA_TRADE_REQUEST_CREATED',
+  'OMEGA_RESOURCE_INVENTORY_CHANGED',
+  'OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED'
+];
+for(const eventName of eventDrivenInputs){
+  globalThis.dispatchEvent(new globalThis.CustomEvent(eventName,{detail:{countryId:refreshPlayerCountryId}}));
+}
+const eventDrivenTarget=beforeBackgroundRefresh.requestedRevision+eventDrivenInputs.length;
+const eventDrivenDeadline=Date.now()+15000;
+while(Date.now()<eventDrivenDeadline){
+  const progress=market.diagnostics().backgroundRefresh;
+  if(progress.completedRevision>=eventDrivenTarget&&!progress.inFlight&&!progress.scheduled)break;
+  await new Promise(resolve=>globalThis.setTimeout(resolve,25));
+}
+globalThis.removeEventListener('OMEGA_MARKET_PRICE_UPDATED',countEventDrivenMarketUpdate);
+const afterBackgroundRefresh=market.diagnostics().backgroundRefresh;
+assert.equal(afterBackgroundRefresh.requestedRevision,eventDrivenTarget,JSON.stringify(afterBackgroundRefresh));
+assert.equal(afterBackgroundRefresh.completedRevision,eventDrivenTarget,JSON.stringify(afterBackgroundRefresh));
+for(const reason of eventDrivenInputs){
+  assert.ok(afterBackgroundRefresh.lastReasons.includes(reason),
+    'the coalesced refresh must retain the '+reason+' trigger');
+}
+assert.equal(afterBackgroundRefresh.lastError,null,JSON.stringify(afterBackgroundRefresh));
+assert.equal(eventDrivenMarketUpdates,1,JSON.stringify({
+  message:'one coalesced market-price publication should follow the order, stock and factory event burst',
+  eventDrivenMarketUpdateDetails,
+  diagnostics:globalThis.__omegaGlobalMarketEventDiagnostics||null,
+  interopEvents:globalThis.Omega?.MinistryInteroperability?.diagnostics?.()||null
+}));
+assert.equal(market.quote('steel').bestBidUsd,eventDrivenBidPrice,
+  'the same-day player order must affect the newly committed executable market quote');
+assert.equal(market.diagnostics().refreshInFlight,false);
+// A pending interaction refresh is covered by the normal daily market commit;
+// it must not rebuild the same player market twice for one day.
+const beforeTurnMarketRefresh=market.diagnostics().backgroundRefresh;
+let turnMarketUpdates=0;
+const countTurnMarketUpdate=event=>{
+  if(event?.detail?.countryId===refreshPlayerCountryId)turnMarketUpdates+=1;
+};
+globalThis.addEventListener('OMEGA_MARKET_PRICE_UPDATED',countTurnMarketUpdate);
+globalThis.Game.state.simulation.turn+=1;
+globalThis.dispatchEvent(new globalThis.CustomEvent('OMEGA_RESOURCE_INVENTORY_CHANGED',
+  {detail:{countryId:refreshPlayerCountryId}}));
+const coveredTurnRevision=beforeTurnMarketRefresh.requestedRevision+1;
+globalThis.dispatchEvent(new globalThis.CustomEvent('OMEGA_SIMULATION_TURN_COMMITTED',
+  {detail:{countryId:refreshPlayerCountryId,simulationTurn:globalThis.Game.state.simulation.turn}}));
+const turnRefreshDeadline=Date.now()+15000;
+while(Date.now()<turnRefreshDeadline){
+  const progress=market.diagnostics().backgroundRefresh;
+  if(progress.completedRevision>=coveredTurnRevision&&!progress.inFlight&&!progress.scheduled)break;
+  await new Promise(resolve=>globalThis.setTimeout(resolve,25));
+}
+await new Promise(resolve=>globalThis.setTimeout(resolve,250));
+globalThis.removeEventListener('OMEGA_MARKET_PRICE_UPDATED',countTurnMarketUpdate);
+const afterTurnMarketRefresh=market.diagnostics().backgroundRefresh;
+assert.equal(afterTurnMarketRefresh.requestedRevision,coveredTurnRevision,JSON.stringify(afterTurnMarketRefresh));
+assert.equal(afterTurnMarketRefresh.completedRevision,coveredTurnRevision,JSON.stringify(afterTurnMarketRefresh));
+assert.ok(turnMarketUpdates<=1,
+  'the daily committed market refresh must not publish a duplicate price event for an already-covered input refresh');
+assert.equal(afterTurnMarketRefresh.scheduled,false);
+assert.equal(afterTurnMarketRefresh.inFlight,false);
 console.log('OMEGA GLOBAL MARKET CLEARING TEST PASSED');
