@@ -3521,7 +3521,10 @@ function batchFromExtraction(x,record){
     return q;
   }
   function normalizeBoundSiteForRuntime(input={}){
-    const source=clone(input||{}),raw=source.sourceSiteRecord||source.resourceJsonReference||source.rawSiteReference||{};
+    // This normalization path only reads the incoming row. Every value retained in
+    // the canonical result is detached at the field boundary below, so cloning the
+    // entire multi-layer site here would duplicate the same large tree before merge.
+    const source=input&&typeof input==='object'?input:{},raw=source.sourceSiteRecord||source.resourceJsonReference||source.rawSiteReference||{};
     const identity=source.identity||{},real=source.real||{};
     const resourceId=rid(real.resourceId||identity.resourceTypeId||source.resourceId||source.resourceTypeId||
       raw.resourceId||raw.resourceTypeId||raw.resourceTypeKey||raw.resId||'');
