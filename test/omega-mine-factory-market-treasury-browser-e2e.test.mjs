@@ -2102,6 +2102,37 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
     }, { setup, production, sale });
 
     const finalizePhasePrefix = '[SAB34_PROGRESS] RESOURCE_ECONOMY_FINALIZE_PHASE ';
+    const nationalDemandDetailPrefix = '[SAB34_PROGRESS] NATIONAL_DEMAND_DETAIL ';
+    const nationalDemandDetails = stageTrace.flatMap((entry) => {
+      if (!entry.startsWith(nationalDemandDetailPrefix)) return [];
+      try {
+        const row = JSON.parse(entry.slice(nationalDemandDetailPrefix.length));
+        return [{
+          countryId: String(row.countryId || ''),
+          turn: Number(row.turn) || null,
+          resourceCount: Number(row.resourceCount) || 0,
+          setupMs: Number(row.setupMs) || 0,
+          resourceLoopCpuMs: Number(row.resourceLoopCpuMs) || 0,
+          resourceYieldMs: Number(row.resourceYieldMs) || 0,
+          resourceYieldCount: Number(row.resourceYieldCount) || 0,
+          maxResourceRowMs: Number(row.maxResourceRowMs) || 0,
+          unknownResourceRows: Number(row.unknownResourceRows) || 0,
+          postLoopMs: Number(row.postLoopMs) || 0,
+          publicationMs: Number(row.publicationMs) || 0,
+          procurementMs: Number(row.procurementMs) || 0,
+          telemetryPublicationMs: Number(row.telemetryPublicationMs) || 0,
+          totalMs: Number(row.totalMs) || 0,
+          indexLookups: row.indexLookups || {}
+        }];
+      } catch (_) { return []; }
+    });
+    const legacyTurnListeners = await page.evaluate(() =>
+      (window.__OMEGA_LEGACY_TURN_LISTENER_DIAGNOSTICS__ || []).map(row => ({
+        id: row.id, listenerName: row.listenerName,
+        registrationScript: row.registrationScript || null,
+        registrationStack: String(row.registrationStack || '').slice(0, 1800)
+      }))
+    ).catch(() => []);
     const finalizationPhases = stageTrace.flatMap((entry) => {
       if (!entry.startsWith(finalizePhasePrefix)) return [];
       try {
@@ -2145,10 +2176,33 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
       logistics: { mineWarehouseReceipt: production.mineWarehouseReceipt, shipments: production.shipments },
       marketAndTreasury: sale,
       persistence,
+      legacyTurnListeners,
       performance: {
         measurement: 'SIMULATION_ADVANCE_TURN_ONLY',
         note: 'Per-day wall time and Chromium long-task/long-animation-frame observations measured around each real advanceTurns(1) call; this pipeline run stops when the selected factory output is ready.',
         ...production.turnTimingSummary,
+        nationalDemandDetails,
+        nationalDemandDetailTotals: Object.values(nationalDemandDetails.reduce((totals, row) => {
+          const key = 'all';
+          const aggregate = totals[key] || (totals[key] = {
+            resourceRows: 0, setupMs: 0, resourceLoopCpuMs: 0, resourceYieldMs: 0,
+            resourceYieldCount: 0, maxResourceRowMs: 0, postLoopMs: 0,
+            publicationMs: 0, procurementMs: 0, telemetryPublicationMs: 0, totalMs: 0
+          });
+          aggregate.resourceRows += row.resourceCount;
+          aggregate.setupMs += row.setupMs;
+          aggregate.resourceLoopCpuMs += row.resourceLoopCpuMs;
+          aggregate.resourceYieldMs += row.resourceYieldMs;
+          aggregate.resourceYieldCount += row.resourceYieldCount;
+          aggregate.maxResourceRowMs = Math.max(aggregate.maxResourceRowMs, row.maxResourceRowMs);
+          aggregate.postLoopMs += row.postLoopMs;
+          aggregate.publicationMs += row.publicationMs;
+          aggregate.procurementMs += row.procurementMs;
+          aggregate.telemetryPublicationMs += row.telemetryPublicationMs;
+          aggregate.totalMs += row.totalMs;
+          return totals;
+        }, {})).map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
+          [key, Number(value.toFixed(3))]))),
         finalizationPhases,
         finalizationPhaseTotals: Object.values(finalizationPhases.reduce((totals, phase) => {
           const row = totals[phase.label] || (totals[phase.label] = {
