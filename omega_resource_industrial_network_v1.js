@@ -1153,7 +1153,7 @@ function addLogisticsCollectionRow(collection,kind,row,position){
     logisticsStructuralIndexStats.reservationRowsIndexed++;
   }
 }
-function getLogisticsStructuralIndex(countryId,networkOverride){
+function getLogisticsStructuralIndex(countryId,networkOverride,options={}){
   const cid=canonicalCountry(countryId);
   if(!cid)return null;
   const network=networkOverride&&typeof networkOverride==='object'?networkOverride:netState(cid);
@@ -1162,6 +1162,7 @@ function getLogisticsStructuralIndex(countryId,networkOverride){
   const reservationRows=Array.isArray(network.batchReservations)?network.batchReservations:[];
   const siteFlowIndex=getFactoryInputSiteFlowIndex(cid,flowRows);
   let index=logisticsStructuralIndexCache.get(cid),rebuild=!index;
+  if(rebuild&&options&&options.createIfMissing===false)return null;
   if(index){
     for(const [kind,rows] of [['shipments',shipmentRows],['batchReservations',reservationRows]]){
       const collection=index.collections[kind];
