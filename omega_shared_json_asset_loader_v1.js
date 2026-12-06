@@ -44,9 +44,39 @@ function getJsonWorker(){
     worker.onmessage=event=>{
       const message=event&&event.data||{},request=jsonWorkerRequests.get(message.id);
       if(!request)return;
-      jsonWorkerRequests.delete(message.id);
-      if(message.ok===true)request.resolve(message.value);
-      else request.reject(new Error('OMEGA_JSON_WORKER_PARSE_FAILED:'+(message.error||'INVALID_JSON')));
+      if(message.ok===true&&message.chunked===true){
+        request.chunked=true;
+        request.value=message.rootType==='array'?[]:{};
+        return;
+      }
+      if(message.ok===true&&message.chunk===true){
+        const path=Array.isArray(message.path)?message.path:[];
+        let target=request.value;
+        for(let index=0;index<path.length-1;index++){
+          const segment=path[index],key=String(segment.key);
+          if(!Object.prototype.hasOwnProperty.call(target,key)){
+            Object.defineProperty(target,key,{value:segment.containerType==='array'?[]:{},enumerable:true,configurable:true,writable:true});
+          }
+          target=target[key];
+        }
+        if(path.length){
+          const leaf=path[path.length-1];
+          Object.defineProperty(target,String(leaf.key),{value:message.value,enumerable:true,configurable:true,writable:true});
+        }else request.value=message.value;
+        return;
+      }
+      if(message.ok===true&&message.done===true){
+        jsonWorkerRequests.delete(message.id);
+        request.resolve(request.value);
+        return;
+      }
+      if(message.ok===true){
+        jsonWorkerRequests.delete(message.id);
+        request.resolve(message.value);
+      }else{
+        jsonWorkerRequests.delete(message.id);
+        request.reject(new Error('OMEGA_JSON_WORKER_PARSE_FAILED:'+(message.error||'INVALID_JSON')));
+      }
     };
     worker.onerror=event=>{
       jsonWorkerDisabled=true;
