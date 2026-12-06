@@ -300,6 +300,19 @@ test('optional semantic bootstrap cannot invalidate authoritative resource JSON 
 });
 
 
+test('Trade & Commerce refreshes on new orders, factory output and market-price publication', () => {
+  const start=ui.indexOf('var marketRuntimeEvents = [');
+  const end=ui.indexOf('var marketRefreshTimer',start);
+  assert.ok(start>=0&&end>start,'the shared market must own one scoped runtime refresh subscription');
+  const events=ui.slice(start,end);
+  for(const eventName of [
+    'OMEGA_TRADE_REQUEST_CREATED','OMEGA_TRADE_COUNTER_OFFERED',
+    'OMEGA_RESOURCE_BUYER_ORDER_CREATED','OMEGA_RESOURCE_INVENTORY_CHANGED',
+    'OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED','OMEGA_RESOURCE_ECONOMY_UPDATED',
+    'OMEGA_MARKET_PRICE_UPDATED'
+  ]) assert.ok(events.includes("'" + eventName + "'"),eventName+' must refresh the mounted market');
+});
+
 test('the Global Commodity Market is moved into the Trade & Commerce ministry', () => {
   assert.ok(ui.includes('function renderMarketDashboard(root, country, options)'));
   assert.ok(ui.includes('renderMarketDashboard,'));
