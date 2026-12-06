@@ -780,11 +780,44 @@
         ?Object.assign({},pwhBefore.availableByResource):null,
       rawWarehouseView=whBefore&&rawAvailable?Object.assign({},whBefore,{availableByResource:rawAvailable}):whBefore,
       processedWarehouseView=pwhBefore&&processedAvailable?Object.assign({},pwhBefore,{availableByResource:processedAvailable}):pwhBefore;
-    var rawWarehouseKeyByToken=Object.create(null),processedWarehouseKeyByToken=Object.create(null);
-    Object.keys(rawAvailable||{}).forEach(function(key){var t=tok(key);if(t&&!rawWarehouseKeyByToken[t])rawWarehouseKeyByToken[t]=key;});
-    Object.keys(processedAvailable||{}).forEach(function(key){var t=tok(key);if(t&&!processedWarehouseKeyByToken[t])processedWarehouseKeyByToken[t]=key;});
-    var batchesNext=null,lotsNext=null,ledgerNext=null,warehouseNext=null,processedWarehouseNext=null,
+    var rawWarehouseKeyByToken=Object.create(null),processedWarehouseKeyByToken=Object.create(null),
+      rawWarehouseReservedKeyByToken=Object.create(null),processedWarehouseReservedKeyByToken=Object.create(null);
+    function indexWarehouseKeys(source,target){
+      Object.keys(source||{}).forEach(function(key){
+        var normalized=tok(key);
+        if(normalized&&!Object.prototype.hasOwnProperty.call(target,normalized))target[normalized]=key;
+      });
+    }
+    indexWarehouseKeys(rawAvailable,rawWarehouseKeyByToken);
+    indexWarehouseKeys(processedAvailable,processedWarehouseKeyByToken);
+    indexWarehouseKeys(whBefore&&whBefore.reservedByResource,rawWarehouseReservedKeyByToken);
+    indexWarehouseKeys(pwhBefore&&pwhBefore.reservedByResource,processedWarehouseReservedKeyByToken);
+    var batchUpdatesByIndex=Object.create(null),batchUpdateIndices=[],
+      lotUpdatesByBatchId=Object.create(null),lotUpdateIds=[],ledgerEntries=[],
+      warehouseNext=false,processedWarehouseNext=false,
       consumedBySiteBatch=Object.create(null),results=[],events=[],acceptedCount=0;
+    function queueBatchUpdate(index,row){
+      var key=String(index);
+      if(!Object.prototype.hasOwnProperty.call(batchUpdatesByIndex,key))batchUpdateIndices.push(index);
+      batchUpdatesByIndex[key]=row;
+    }
+    function queueLotUpdate(batchId,row){
+      if(!Object.prototype.hasOwnProperty.call(lotUpdatesByBatchId,batchId))lotUpdateIds.push(batchId);
+      lotUpdatesByBatchId[batchId]=row;
+    }
+    function warehouseFreeQuantityIndexed(warehouse,availableKeys,reservedKeys,resourceId){
+      var available=warehouse&&warehouse.availableByResource||{},
+        reserved=warehouse&&warehouse.reservedByResource||{},
+        normalized=tok(resourceId),availableKey=availableKeys[normalized],
+        reservedKey=reservedKeys[normalized];
+      if(availableKey===undefined)return 0;
+      var onHand=Math.max(0,num(available[availableKey])||0),
+        held=reservedKey===undefined?0:Math.max(0,num(reserved[reservedKey])||0);
+      return Math.max(0,onHand-held);
+    }
+    function canUseNestedKey(key){
+      return !!key&&key.indexOf('.')<0&&key!=='__proto__'&&key!=='constructor';
+    }
     var maxLedger=Math.max(1,Math.floor(num(rules().runtime.maxLedgerEntries)||2048));
     function currentInventory(key){
       if(Object.prototype.hasOwnProperty.call(inventoryChanges,key))return inventoryChanges[key];
@@ -811,14 +844,15 @@
           requested:q,available:cur===null?0:cur});
         continue;
       }
-      var rawBudget=warehouseFreeQuantity(rawWarehouseView,rid),
-        processedBudget=warehouseFreeQuantity(processedWarehouseView,rid),
+      var rawBudget=warehouseFreeQuantityIndexed(rawWarehouseView,rawWarehouseKeyByToken,rawWarehouseReservedKeyByToken,rid),
+        processedBudget=warehouseFreeQuantityIndexed(processedWarehouseView,processedWarehouseKeyByToken,processedWarehouseReservedKeyByToken,rid),
         remaining=q,itemUsed=[],rawDebit=0,processedDebit=0,
         itemConsumedBySiteBatch=Object.create(null),itemBatchUpdates=[],itemLotUpdates=[];
       var indices=batchIndicesByResource[normalizedRid]||[];
       for(var index=0;index<indices.length&&remaining>1e-9;index++){
-        var batchIndex=indices[index],
-          sourceBatch=batchesNext?batchesNext[batchIndex]:sourceBatches[batchIndex];
+        var batchIndex=indices[index],batchIndexKey=String(batchIndex),
+          sourceBatch=Object.prototype.hasOwnProperty.call(batchUpdatesByIndex,batchIndexKey)
+            ?batchUpdatesByIndex[batchIndexKey]:sourceBatches[batchIndex];
         if(!sourceBatch)continue;
         var batchId=String(sourceBatch.batchId||''),
           stage=String(sourceBatch.stage||'RAW').toUpperCase(),
@@ -840,8 +874,8 @@
         }
         itemBatchUpdates.push({index:batchIndex,row:Object.assign({},sourceBatch,{remainingQuantity:remainingAfter}),batchId:batchId});
         if(batchId&&Object.prototype.hasOwnProperty.call(lotsBefore,batchId)){
-          var priorLot=lotsNext&&Object.prototype.hasOwnProperty.call(lotsNext,batchId)
-            ?lotsNext[batchId]:lotsBefore[batchId];
+          var priorLot=Object.prototype.hasOwnProperty.call(lotUpdatesByBatchId,batchId)
+            ?lotUpdatesByBatchId[batchId]:lotsBefore[batchId];
           itemLotUpdates.push({batchId:batchId,row:Object.assign({},priorLot,{
             remainingQuantity:remainingAfter,status:remainingAfter>0?'PARTIALLY_CONSUMED':'CONSUMED',
             lastMovementTurn:turn(),lastMovementType:'CONSUME'
@@ -869,14 +903,8 @@
       inventoryChanges[inventoryKey]=nextQuantity;
       if(!Object.prototype.hasOwnProperty.call(inventoryValues,inventoryKey))inventoryValues[inventoryKey]=cur;
       inventoryChangeKeys.push(inventoryKey);
-      if(itemBatchUpdates.length){
-        if(!batchesNext)batchesNext=sourceBatches.slice();
-        itemBatchUpdates.forEach(function(update){batchesNext[update.index]=update.row;});
-      }
-      if(itemLotUpdates.length){
-        if(!lotsNext)lotsNext=copyMapShallow(lotsBefore);
-        itemLotUpdates.forEach(function(update){lotsNext[update.batchId]=update.row;});
-      }
+      itemBatchUpdates.forEach(function(update){queueBatchUpdate(update.index,update.row);});
+      itemLotUpdates.forEach(function(update){queueLotUpdate(update.batchId,update.row);});
       Object.keys(itemConsumedBySiteBatch).forEach(function(batchId){
         consumedBySiteBatch[batchId]=(consumedBySiteBatch[batchId]||0)+itemConsumedBySiteBatch[batchId];
       });
@@ -884,13 +912,8 @@
       debitWarehouse(processedAvailable,processedWarehouseKeyByToken,rid,processedDebit);
       if(rawDebit>1e-9&&whBefore)warehouseNext=true;
       if(processedDebit>1e-9&&pwhBefore)processedWarehouseNext=true;
-      if(!ledgerNext){
-        var ledgerBefore=ctx.stateTransaction.peek('resource.inventoryLedger');
-        ledgerNext=Array.isArray(ledgerBefore)?ledgerBefore.slice():[];
-      }
-      ledgerNext.push({type:'INVENTORY_CONSUMED',resourceId:rid,quantity:q,
+      ledgerEntries.push({type:'INVENTORY_CONSUMED',resourceId:rid,quantity:q,
         reason:item.reason||p.reason||'PROCESSING_OR_FACTORY_INPUT',turn:turn(),consumed:itemUsed});
-      while(ledgerNext.length>maxLedger)ledgerNext.shift();
       var rawEventKey=rawWarehouseKeyByToken[normalizedRid]||rid,
         processedEventKey=processedWarehouseKeyByToken[normalizedRid]||rid;
       var eventPayload={resourceId:rid,delta:-q,newQuantity:nextQuantity,
@@ -906,15 +929,73 @@
     if(!acceptedCount)return{accepted:false,reason:'NO_INVENTORY_CONSUMPTION_ACCEPTED',items:results};
     if(!stageInventoryQuantities(ctx,invBefore,inventoryChanges))
       return{accepted:false,reason:'RESOURCE_INVENTORY_KEY_INVALID'};
-    if(batchesNext)ctx.stateTransaction.set('resource.batches',batchesNext);
-    if(lotsNext)ctx.stateTransaction.set('resource.inventoryLots',lotsNext);
-    if(ledgerNext)ctx.stateTransaction.set('resource.inventoryLedger',ledgerNext);
-    if(warehouseNext&&whBefore)ctx.stateTransaction.set('resource.warehouse',
-      Object.assign({},whBefore,{availableByResource:rawAvailable,lastMovementTurn:turn(),lastMovementType:'CONSUME'}));
-    if(processedWarehouseNext&&pwhBefore)ctx.stateTransaction.set('resource.processedWarehouse',
-      Object.assign({},pwhBefore,{availableByResource:processedAvailable,lastMovementTurn:turn(),lastMovementType:'CONSUME'}));
-    var networkNext=applyMineWarehouseConsumption(networkBefore,maps,consumedBySiteBatch);
-    if(networkNext)ctx.stateTransaction.set('resource.industrialNetwork',networkNext);
+    // Stage only the batch rows that changed. Replacing the entire growing
+    // collection made transaction conflict checks and commit fingerprints scale
+    // with every historical batch instead of the small set consumed this turn.
+    batchUpdateIndices.forEach(function(index){
+      ctx.stateTransaction.set('resource.batches.'+index,batchUpdatesByIndex[String(index)]);
+    });
+    if(lotUpdateIds.length){
+      var hasUnsafeLotKey=lotUpdateIds.some(function(batchId){return !canUseNestedKey(String(batchId));});
+      if(hasUnsafeLotKey){
+        var nextLots=copyMapShallow(lotsBefore);
+        lotUpdateIds.forEach(function(batchId){nextLots[batchId]=lotUpdatesByBatchId[batchId];});
+        ctx.stateTransaction.set('resource.inventoryLots',nextLots);
+      }else{
+        lotUpdateIds.forEach(function(batchId){
+          ctx.stateTransaction.set('resource.inventoryLots.'+batchId,lotUpdatesByBatchId[batchId]);
+        });
+      }
+    }
+    if(ledgerEntries.length){
+      var ledgerBeforeValue=ctx.stateTransaction.peek('resource.inventoryLedger'),
+        ledgerBefore=Array.isArray(ledgerBeforeValue)?ledgerBeforeValue:[];
+      if(!Array.isArray(ledgerBeforeValue)||ledgerBefore.length+ledgerEntries.length>maxLedger){
+        var nextLedger=ledgerBefore.slice();
+        ledgerEntries.forEach(function(entry){nextLedger.push(entry);});
+        if(nextLedger.length>maxLedger)nextLedger.splice(0,nextLedger.length-maxLedger);
+        ctx.stateTransaction.set('resource.inventoryLedger',nextLedger);
+      }else{
+        ledgerEntries.forEach(function(entry,index){
+          ctx.stateTransaction.set('resource.inventoryLedger.'+(ledgerBefore.length+index),entry);
+        });
+      }
+    }
+    function stageWarehouse(path,warehouse,available){
+      var original=warehouse&&warehouse.availableByResource||{},
+        changedKeys=Object.keys(available||{}).filter(function(key){return !Object.is(available[key],original[key]);}),
+        hasUnsafeKey=changedKeys.some(function(key){return !canUseNestedKey(String(key));});
+      if(hasUnsafeKey){
+        // Resource identities containing dots are literal map keys, not state paths.
+        // Keep the complete (small) resource map as the compatibility fallback.
+        ctx.stateTransaction.set(path+'.availableByResource',available);
+      }else{
+        changedKeys.forEach(function(key){
+          ctx.stateTransaction.set(path+'.availableByResource.'+key,available[key]);
+        });
+      }
+      ctx.stateTransaction.set(path+'.lastMovementTurn',turn());
+      ctx.stateTransaction.set(path+'.lastMovementType','CONSUME');
+    }
+    if(warehouseNext&&whBefore)stageWarehouse('resource.warehouse',whBefore,rawAvailable);
+    if(processedWarehouseNext&&pwhBefore)stageWarehouse('resource.processedWarehouse',pwhBefore,processedAvailable);
+
+    // Update only the affected site-flow rows. The map was built once for the
+    // complete bounded command; do not replace the entire logistics network.
+    var flowRows=Array.isArray(networkBefore.siteFlowLedger)?networkBefore.siteFlowLedger:[];
+    Object.keys(consumedBySiteBatch).forEach(function(batchId){
+      var flowIndex=maps.flowIndexByBatch&&maps.flowIndexByBatch.get(String(batchId));
+      if(flowIndex===undefined||flowIndex<0||flowIndex>=flowRows.length)return;
+      var prior=flowRows[flowIndex];
+      if(!prior||!(prior.mineLogisticsRouteId||prior.mineLogisticsStockDebited===true))return;
+      var quantity=Math.max(0,num(consumedBySiteBatch[batchId])||0);
+      if(quantity<=0)return;
+      ctx.stateTransaction.set('resource.industrialNetwork.siteFlowLedger.'+flowIndex,
+        Object.assign({},prior,{
+          mineWarehouseConsumedQuantity:Math.max(0,num(prior.mineWarehouseConsumedQuantity)||0)+quantity,
+          lastMineWarehouseConsumptionTurn:turn()
+        }));
+    });
     events.forEach(function(event){
       try{
         if(typeof ctx.emitEvent==='function')ctx.emitEvent('OMEGA_RESOURCE_INVENTORY_CHANGED',{
