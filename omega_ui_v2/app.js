@@ -961,9 +961,8 @@
     }
     LIVE_REFRESH_EVENT_NAMES.forEach(function (name) {
       var handler = function () {
-        // The adapted participant callback is not the completed day. The final
-        // browser notification is dispatched after the ordered pipeline finishes.
-        if (name === 'OMEGA_SIMULATION_TURN_COMMITTED' && g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__) return;
+        // Turn-commit listeners are invoked as ordered participants. Queue now;
+        // flush() waits until the complete participant pipeline has released the state.
         queue(name);
       };
       try {

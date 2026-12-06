@@ -2670,7 +2670,9 @@
     }
     function scheduleMarketDashboardRefresh(name) {
       if (marketRefreshDisposed || !root.__omegaMarketDashboardOptions) return false;
-      if (name === 'OMEGA_SIMULATION_TURN_COMMITTED' && g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__) return false;
+      // The simulation runtime invokes this listener as an awaited participant.
+      // Keep the pending refresh and let flushMarketDashboardRefresh wait for the
+      // pipeline to finish; the bridge suppresses a second invocation afterwards.
       marketPendingEvents[name || 'OMEGA_MARKET_STATE_UPDATED'] = true;
       if (marketRefreshTimer === null) marketRefreshTimer = g.setTimeout(flushMarketDashboardRefresh, 180);
       return true;

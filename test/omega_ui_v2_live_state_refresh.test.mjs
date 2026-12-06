@@ -54,6 +54,9 @@ test('UI v2 refreshes passive sections only after completed turns and live domai
     'OMEGA_COUNTRY_BEHAVIOR_READY'
   ]) assert.ok(source.includes("'" + eventName + "'"), eventName + ' must trigger UI refresh');
   assert.match(source, /__OMEGA_SIMULATION_PIPELINE_ACTIVE__/);
+  assert.match(source, /while.*participant pipeline|waits? until.*pipeline/i);
+  const binding = source.slice(source.indexOf('function bindLiveRefreshEvents(root)'), source.indexOf('function unbindLiveRefreshEvents(root)'));
+  assert.doesNotMatch(binding, /name === 'OMEGA_SIMULATION_TURN_COMMITTED'.*__OMEGA_SIMULATION_PIPELINE_ACTIVE__.*return/);
   assert.match(source, /bindLiveRefreshEvents\(root\)/);
   assert.match(source, /unbindLiveRefreshEvents\(root\)/);
   assert.match(source, /liveRefreshRouteIsOwned/);
@@ -74,6 +77,8 @@ test('embedded market refreshes its read model on purchases, settlements and tur
   assert.match(source, /getWorldActivity\(\{ limit:249, perCountry:12, refresh:true \}\)/);
   assert.match(source, /renderEmbedded\(\)/);
   assert.match(source, /cleanupMarketDashboardRefresh/);
+  const marketBinding = source.slice(source.indexOf('function scheduleMarketDashboardRefresh'), source.indexOf('function marketFocusOut'));
+  assert.doesNotMatch(marketBinding, /name === 'OMEGA_SIMULATION_TURN_COMMITTED'.*__OMEGA_SIMULATION_PIPELINE_ACTIVE__.*return false/);
   assert.match(source, /options\.onRegisterCleanup/);
   assert.doesNotMatch(source.slice(source.indexOf('function flushMarketDashboardRefresh'), source.indexOf('if (!root.__omegaMarketDashboardBound)')),
     /market\.rebuild\(/, 'the UI must not rebuild the authoritative global market');
