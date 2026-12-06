@@ -733,7 +733,9 @@
       const raw=countryState&&typeof countryState==='object'?countryState:null;
       const state=mergeState(raw||baseState()),result=applyBaselineToPoliceState(state,row,raw);
       if(!root.interior[cid]||typeof root.interior[cid]!=='object')root.interior[cid]={};
-      root.interior[cid].police=clone(result.state);
+      // mergeState() has already detached the authoritative country state.
+      // Store that private instance directly instead of cloning it a second time.
+      root.interior[cid].police=result.state;
       if(result.pristine)context.seeded++;else if(result.refreshedLegacyFleet){context.seeded++;context.migrated++;}else context.existing++;
     }
   }
@@ -1209,7 +1211,8 @@
   }
   function baseState(){const s=clone(DEFAULT_STATE);s.lastPayrollDay=Math.floor(simulationTimeMs()/DAY_MS);return s;}
   function mergeState(raw){
-    const d=clone(DEFAULT_STATE);if(!raw||typeof raw!=='object')return baseState();
+    if(!raw||typeof raw!=='object')return baseState();
+    const d=clone(DEFAULT_STATE);
     const s=Object.assign(d,clone(raw));
     s.homeBudgetPlan=normalizeHomeBudgetPlan(raw.homeBudgetPlan);
     s.policeRules=Object.assign(clone(DEFAULT_POLICE_POLICY_STATE),raw.policeRules||{});
