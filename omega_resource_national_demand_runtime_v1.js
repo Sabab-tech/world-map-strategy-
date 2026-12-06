@@ -838,6 +838,7 @@
     var demandPerf = demandPerfEnabled ? {
       countryId: canonical(countryId), turn: currentTurn(), resourceCount: 0,
       setupMs: 0, resourceLoopCpuMs: 0, resourceYieldMs: 0, resourceYieldCount: 0,
+      inventoryDebitBatchCount: 0, batchTransactionMs: 0, totalBatchDebitMs: 0,
       maxResourceRowMs: 0, maxResourceRowId: null, unknownResourceRows: 0, postLoopMs: 0,
       resourcePhaseMs: { baseline: 0, marketPrice: 0, demandFormula: 0, inventoryDebit: 0, inventoryRefresh: 0, summary: 0 },
       inventoryDebitCount: 0,
@@ -939,7 +940,7 @@
     addResourceIds(factoryInputs);
     addResourceIds(activeFactoryInputDailyRatesByResource);
     var outputConsumption = clone(allConsumption), outputConsumptionLookup = tokenIndex(outputConsumption);
-    var summaries = [], pendingByResource = {};
+    var summaries = [], pendingByResource = {}, pendingConsumeRows = [];
     var hasInventoryBook = !!inventory;
     var maxLedger = Math.max(1, Math.floor(finite(cfg.maxLedgerEntries) || 2048));
     var minCoverageDays = Math.max(0, finite(cfg.stockCoverageDays) || finite(cfg.stockCoverageTurns) || 3);
@@ -1069,24 +1070,23 @@
       var spendable = stock === null ? null : Math.max(0, stock - protectedQty);
       var nonFactoryDemand = Math.max(0, consumerDemandThisTurn - inputQty);
       var consumeRequest = stock === null ? 0 : Math.min(nonFactoryDemand, spendable);
-      var consumed = 0, consumeStatus = stock === null ? 'UNKNOWN_INVENTORY' : (consumeRequest > 0 ? 'NOT_ATTEMPTED' : 'NO_DEBIT_REQUIRED');
+      var consumed = 0, pendingConsumeIndex = -1;
+      var consumeStatus = stock === null ? 'UNKNOWN_INVENTORY' : (consumeRequest > 0 ? 'QUEUED_FOR_BATCH' : 'NO_DEBIT_REQUIRED');
       if (consumeRequest > 0) {
-        rowStageStartedAt = demandPerfEnabled ? demandNow() : 0;
         var tx = 'NAT-CONSUME-' + currentTurn() + '-' + cid + '-' + token(rid);
-        var debit = dispatch('resource', 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY', cid, {
-          resourceId: rid, quantity: consumeRequest, reason: 'NATIONAL_DEMAND',
-          decisionId: tx, transactionId: tx, correlationId: tx
+        pendingConsumeIndex = pendingConsumeRows.length;
+        pendingConsumeRows.push({
+          request: {
+            resourceId: rid, quantity: consumeRequest, reason: 'NATIONAL_DEMAND',
+            decisionId: tx, transactionId: tx, correlationId: tx
+          },
+          summary: null,
+          consumerDemandThisTurn: consumerDemandThisTurn,
+          inputQty: inputQty,
+          demanded: demanded,
+          stock: stock
         });
-        consumeStatus = debit && debit.status || 'UNKNOWN';
-        if (debit && debit.status === 'APPLIED' && !(debit.result && debit.result.accepted === false)) {
-          consumed = consumeRequest;
-        } else {
-          consumeStatus = (debit && debit.result && debit.result.reason) || (debit && debit.reason) || consumeStatus;
-        }
-        if (demandPerf) {
-          demandPerf.resourcePhaseMs.inventoryDebit += demandNow() - rowStageStartedAt;
-          demandPerf.inventoryDebitCount++;
-        }
+        if (demandPerf) demandPerf.inventoryDebitCount++;
       }
       rowStageStartedAt = demandPerfEnabled ? demandNow() : 0;
       var currentResourceState = bucket(cid, 'resource') || resource;
@@ -1146,6 +1146,7 @@
         formula: factors
       };
       summaries.push(summary);
+      if (pendingConsumeIndex >= 0) pendingConsumeRows[pendingConsumeIndex].summary = summary;
       if (demandPerf) {
         demandPerf.resourcePhaseMs.summary += demandNow() - rowStageStartedAt;
         var resourceRowMs = demandNow() - resourceRowStartedAt;
@@ -1166,6 +1167,98 @@
       }
     }
 
+    var batchTransactionStartedAt = demandPerfEnabled ? demandNow() : 0;
+    var consumeBatchSize = 4;
+    for (var consumeOffset = 0, consumeBatchIndex = 0;
+         consumeOffset < pendingConsumeRows.length;
+         consumeOffset += consumeBatchSize, consumeBatchIndex++) {
+      var consumeChunk = pendingConsumeRows.slice(consumeOffset, consumeOffset + consumeBatchSize);
+      var batchId = 'NAT-CONSUME-BATCH-' + currentTurn() + '-' + cid + '-' + consumeBatchIndex;
+      var batchStartedAt = demandPerfEnabled ? demandNow() : 0;
+      var batchDispatch = dispatch('resource', 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH', cid, {
+        consumptions: consumeChunk.map(function (row) { return row.request; }),
+        reason: 'NATIONAL_DEMAND', transactionId: batchId, correlationId: batchId
+      });
+      var batchEndedAt = demandPerfEnabled ? demandNow() : 0;
+      var batchItems = batchDispatch && batchDispatch.result && Array.isArray(batchDispatch.result.items)
+        ? batchDispatch.result.items : [];
+      if (demandPerf) {
+        demandPerf.batchTransactionMs += batchEndedAt - batchStartedAt;
+        demandPerf.inventoryDebitBatchCount++;
+      }
+      for (var consumeResultIndex = 0; consumeResultIndex < consumeChunk.length; consumeResultIndex++) {
+        var pendingConsume = consumeChunk[consumeResultIndex];
+        var itemResult = batchItems[consumeResultIndex] || {};
+        var accepted = itemResult.accepted === true;
+        var actualConsumed = accepted ? (finite(itemResult.quantity) || pendingConsume.request.quantity) : 0;
+        var targetSummary = pendingConsume.summary;
+        if (!targetSummary) continue;
+        targetSummary.nationalConsumption = actualConsumed;
+        targetSummary.consumeStatus = accepted ? 'APPLIED' :
+          (itemResult.reason || batchDispatch && (batchDispatch.reason ||
+            batchDispatch.result && batchDispatch.result.reason) || batchDispatch && batchDispatch.status || 'FAILED');
+      }
+      if (consumeOffset + consumeBatchSize < pendingConsumeRows.length) {
+        var batchYieldStartedAt = demandPerfEnabled ? demandNow() : 0;
+        await yieldToUi();
+        if (demandPerf) {
+          demandPerf.resourceYieldMs += demandNow() - batchYieldStartedAt;
+          demandPerf.resourceYieldCount++;
+        }
+      }
+    }
+    var postBatchResourceState = bucket(cid, 'resource') || resource;
+    var postBatchInventory = object(postBatchResourceState.inventory);
+    if (hasInventoryBook && postBatchInventory && postBatchInventory !== inventoryMap) {
+      inventoryMap = postBatchInventory;
+      inventoryLookup.rebind(inventoryMap);
+    }
+    var postBatchProtected = protectedStockMap(postBatchResourceState);
+    if (postBatchProtected !== protectedMap) {
+      protectedMap = postBatchProtected;
+      protectedLookup.rebind(protectedMap);
+    }
+    pendingConsumeRows.forEach(function (pendingConsume) {
+      var summary = pendingConsume.summary;
+      if (!summary) return;
+      var rid = summary.resourceId;
+      var inventoryAfterValue = hasInventoryBook ? inventoryLookup.value(rid) : null;
+      if (hasInventoryBook && inventoryAfterValue === null) inventoryAfterValue = 0;
+      var protectedAfter = pendingConsume.stock === null ? null :
+        Math.min(inventoryAfterValue, protectedStock(postBatchResourceState, rid, protectedLookup));
+      var remainingSpendable = inventoryAfterValue === null ? null :
+        Math.max(0, inventoryAfterValue - (protectedAfter || 0));
+      var fulfilled = pendingConsume.stock === null ? null :
+        Math.min(pendingConsume.consumerDemandThisTurn,
+          pendingConsume.inputQty + (finite(summary.nationalConsumption) || 0));
+      var unmet = fulfilled === null ? null :
+        Math.max(0, pendingConsume.consumerDemandThisTurn - fulfilled);
+      var coverage = remainingSpendable === null ? null :
+        (pendingConsume.demanded > 0 ? remainingSpendable / pendingConsume.demanded : null);
+      var targetDays = finite(summary.stockCoverageTargetDays) || 0;
+      var lowStockCoverage = coverage !== null && pendingConsume.demanded > 0 && coverage < targetDays;
+      var shortagePressure = unmet !== null && pendingConsume.consumerDemandThisTurn > 0
+        ? clamp(unmet / pendingConsume.consumerDemandThisTurn, 0, 1) : 0;
+      var coveragePressure = coverage !== null && targetDays > 0
+        ? clamp((targetDays - coverage) / targetDays, 0, 1) : 0;
+      summary.fulfilledDemand = fulfilled;
+      summary.unmetDemand = unmet;
+      summary.inventoryAfter = inventoryAfterValue;
+      summary.protectedStock = protectedAfter;
+      summary.spendableStockAfter = remainingSpendable;
+      summary.stockCoverageDays = coverage;
+      summary.stockCoverageTurns = coverage;
+      summary.lowStockCoverage = lowStockCoverage;
+      summary.procurementScore = Math.max(shortagePressure, lowStockCoverage ? coveragePressure : 0) *
+        (finite(summary.priority) || 1);
+      summary.status = pendingConsume.stock === null ? 'WAITING_FOR_INVENTORY' :
+        (unmet > 1e-9 ? 'SHORTAGE' : (lowStockCoverage ? 'LOW_COVERAGE' : 'BALANCED'));
+    });
+    if (demandPerf) {
+      demandPerf.batchTransactionMs = Number(demandPerf.batchTransactionMs.toFixed(2));
+      demandPerf.resourcePhaseMs.inventoryDebit = demandPerf.batchTransactionMs;
+      demandPerf.totalBatchDebitMs = Number((demandNow() - batchTransactionStartedAt).toFixed(2));
+    }
     var postLoopStartedAt = demandPerfEnabled ? demandNow() : 0;
     if (playerSupplyWindowActive) {
       var lifelineCfg = playerSupplyLifelineConfig();
