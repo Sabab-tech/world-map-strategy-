@@ -831,6 +831,9 @@ test('inventory consumption reads the read-only industrial network without a ful
 test('national demand batch consumption writes each resource ledger and event once in one idempotent command',()=>{
   const {context,worldState,events}=createContext();
   const resource=worldState.resource.BGD;
+  const batchesReference=resource.batches;
+  const lotsReference=resource.inventoryLots;
+  const ledgerReference=resource.inventoryLedger;
   resource.inventory['copper.ore']=30;
   resource.inventory.gold=2;
   resource.batches.push({
@@ -876,6 +879,12 @@ test('national demand batch consumption writes each resource ledger and event on
   assert.equal(resource.batches.find(row=>row.batchId==='MINE-BATCH-COPPER').remainingQuantity,25);
   assert.equal(resource.inventoryLots['MINE-BATCH-COPPER'].remainingQuantity,25);
   assert.equal(resource.inventoryLots['MINE-BATCH-COPPER'].status,'PARTIALLY_CONSUMED');
+  assert.equal(resource.batches,batchesReference,
+    'consumption must update only changed batch rows without replacing the growing batch ledger');
+  assert.equal(resource.inventoryLots,lotsReference,
+    'consumption must update only changed lot records without copying the full lot map');
+  assert.equal(resource.inventoryLedger,ledgerReference,
+    'appending below the ledger cap must not clone and replace the retained ledger');
   assert.equal(resource.warehouse.availableByResource.iron_ore,80);
   assert.equal(resource.warehouse.availableByResource['copper.ore'],25);
   assert.equal(resource.inventoryLedger.filter(row=>row.type==='INVENTORY_CONSUMED').length,2);
