@@ -1329,7 +1329,34 @@
       const markets=await rebuildCooperatively({playerCountryId:selected});
       const result=writeProjection(selected,markets);
       const researchResolution=resolveCompanyResearch(selected);
-      try{interop()?.emitEvent?.('OMEGA_MARKET_PRICE_UPDATED',selected,'trade',{turn:turn(),resources:Object.keys(markets).length},{turn:turn(),correlationId:'MARKET-'+turn()+'-'+selected});}catch(_){}
+      const marketPriceEventPayload={turn:turn(),resources:Object.keys(markets).length};
+      let marketPriceEventPublished=false,marketPriceEventError=null;
+      try{
+        const mesh=interop();
+        if(typeof mesh?.emitEvent==='function'){
+          const event=mesh.emitEvent('OMEGA_MARKET_PRICE_UPDATED',selected,'trade',
+            marketPriceEventPayload,{turn:turn(),correlationId:'MARKET-'+turn()+'-'+selected});
+          marketPriceEventPublished=!!event&&!event.browserEventError;
+          if(event?.browserEventError)marketPriceEventError=String(event.browserEventError);
+        }
+      }catch(error){marketPriceEventError=String(error?.message||error);}
+      if(!marketPriceEventPublished){
+        try{
+          if(typeof g.dispatchEvent==='function'&&typeof g.CustomEvent==='function'){
+            g.dispatchEvent(new g.CustomEvent('OMEGA_MARKET_PRICE_UPDATED',{detail:{
+              eventType:'OMEGA_MARKET_PRICE_UPDATED',countryId:selected,
+              sourceMinistryId:'trade',simulationTurn:turn(),payload:marketPriceEventPayload,
+              publicationFallback:true
+            }}));
+            marketPriceEventPublished=true;
+          }
+        }catch(error){marketPriceEventError=String(error?.message||error);}
+      }
+      g.__omegaGlobalMarketEventDiagnostics={
+        type:'OMEGA_MARKET_PRICE_UPDATED',countryId:selected,turn:turn(),
+        published:marketPriceEventPublished,publicationFallback:!marketPriceEventError&&marketPriceEventPublished,
+        error:marketPriceEventError
+      };
       g.__omegaGlobalMarketProjectedToken=token;
       return{status:'COMPLETED',countryId:selected,turn:turn(),resourceCount:Object.keys(markets).length,
         projection:result,researchResolution,refresh:clone(g.__omegaGlobalMarketRefreshDiagnostics||null)};
