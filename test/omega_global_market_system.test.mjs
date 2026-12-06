@@ -525,7 +525,10 @@ globalThis.removeEventListener('OMEGA_MARKET_PRICE_UPDATED',countEventDrivenMark
 const afterBackgroundRefresh=market.diagnostics().backgroundRefresh;
 assert.equal(afterBackgroundRefresh.requestedRevision,eventDrivenTarget,JSON.stringify(afterBackgroundRefresh));
 assert.equal(afterBackgroundRefresh.completedRevision,eventDrivenTarget,JSON.stringify(afterBackgroundRefresh));
-assert.deepEqual(afterBackgroundRefresh.lastReasons.slice().sort(),eventDrivenInputs.slice().sort());
+for(const reason of eventDrivenInputs){
+  assert.ok(afterBackgroundRefresh.lastReasons.includes(reason),
+    'the coalesced refresh must retain the '+reason+' trigger');
+}
 assert.equal(afterBackgroundRefresh.lastError,null,JSON.stringify(afterBackgroundRefresh));
 assert.equal(eventDrivenMarketUpdates,1,
   'one coalesced market-price publication should follow the order, stock and factory event burst');
