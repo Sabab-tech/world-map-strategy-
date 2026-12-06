@@ -21,6 +21,10 @@
   const canonical=v=>{try{const r=registry()?.resolveCountry?.(v);if(r?.id)return id(r.id);}catch(_){}return id(v);};
   const interop=()=>g.Omega?.MinistryInteroperability||g.OmegaMinistryInteroperability||null;
   const turn=()=>n(state()?.simulation?.turn??state()?.turn??state()?.simulationTurn??g.Omega?.Simulation?.clock?.turn)??0;
+  function logisticsIndexForCountry(countryId,network){
+    const runtime=g.Omega?.ResourceIndustrialNetwork||g.OmegaResourceIndustrialNetwork;
+    try{return runtime?.getLogisticsStructuralIndex?.(countryId,network,{createIfMissing:false})||null;}catch(_){return null;}
+  }
   function marketNow(){
     try{const value=Number(g.performance?.now?.());if(Number.isFinite(value))return value;}catch(_){}
     return Date.now();
@@ -824,13 +828,17 @@
       if(buyerBlockade?.blocked||sellerBlockade?.blocked)continue;
       const rs=countryValue(c,'resource'),rows=Array.isArray(rs?.batches)?rs.batches:[],
         lots=rs?.inventoryLots&&typeof rs.inventoryLots==='object'?rs.inventoryLots:{},
-        shipments=Array.isArray(rs?.industrialNetwork?.shipments)?rs.industrialNetwork.shipments:[],
+        network=rs?.industrialNetwork||{},shipments=Array.isArray(network.shipments)?network.shipments:[],
         reserve=rs?.strategicReserve?.availableByResource||{};
-      const reserved=new Map();
-      shipments.forEach(row=>{
+      const reserved=new Map(),logisticsIndex=logisticsIndexForCountry(c,network),
+        shipmentPositions=logisticsIndex?.shipmentPositionsByResourceId?.get(token(rid))||null;
+      const addInTransitShipment=row=>{
         if(!row||String(row.status||'').toUpperCase()!=='IN_TRANSIT'||!row.batchId||token(row.resourceId)!==token(rid))return;
         const id=String(row.batchId);reserved.set(id,(reserved.get(id)||0)+Math.max(0,n(row.quantity)||0));
-      });
+      };
+      if(shipmentPositions){
+        for(const position of shipmentPositions)addInTransitShipment(shipments[position]);
+      }else shipments.forEach(addInTransitShipment);
       const buckets=Object.create(null);
       rows.forEach(batch=>{
         if(!batch||token(batch.resourceId||batch.materialIdentity)!==token(rid))return;
