@@ -2609,6 +2609,94 @@
       root.innerHTML = rendered;
     }
 
+
+    var marketRuntimeEvents = [
+      'OMEGA_SIMULATION_TURN_COMMITTED', 'OMEGA_TRADE_SETTLEMENT_COMPLETED', 'OMEGA_TRADE_SETTLEMENT_FAILED',
+      'OMEGA_TRADE_SETTLEMENT_WAITING_FOR_FUNDS', 'OMEGA_TRADE_REQUEST_CREATED', 'OMEGA_TRADE_REQUEST_ACCEPTED',
+      'OMEGA_TRADE_REQUEST_REJECTED', 'OMEGA_TRADE_SHIPMENT_CREATED', 'OMEGA_TRADE_DIPLOMATIC_RELATION_ADJUSTED',
+      'OMEGA_RESOURCE_BUYER_ORDER_SETTLED', 'OMEGA_RESOURCE_DOMESTIC_SALE_SETTLED',
+      'OMEGA_RESOURCE_INVENTORY_CHANGED', 'OMEGA_RESOURCE_EXTRACTION_COMPLETED',
+      'OMEGA_RESOURCE_PROCESSING_COMPLETED', 'OMEGA_RESOURCE_FINISHED_GOODS_AVAILABLE',
+      'OMEGA_MARKET_PRICE_UPDATED', 'OMEGA_FINANCE_STATE_UPDATED', 'OMEGA_GOVERNMENT_BANKING_TRADE_SETTLED'
+    ];
+    var marketRefreshTimer = null;
+    var marketRefreshDisposed = false;
+    var marketPendingEvents = Object.create(null);
+    var marketRuntimeHandlers = [];
+    function cleanupMarketDashboardRefresh() {
+      if (marketRefreshDisposed) return false;
+      marketRefreshDisposed = true;
+      if (marketRefreshTimer !== null && typeof g.clearTimeout === 'function') {
+        try { g.clearTimeout(marketRefreshTimer); } catch (_) {}
+        marketRefreshTimer = null;
+      }
+      marketRuntimeHandlers.forEach(function (row) {
+        try { if (typeof g.removeEventListener === 'function') g.removeEventListener(row.name, row.handler); } catch (_) {}
+      });
+      try { if (root.removeEventListener) root.removeEventListener('focusout', marketFocusOut); } catch (_) {}
+      if (root.__omegaMarketDashboardRefreshCleanup === cleanupMarketDashboardRefresh) {
+        delete root.__omegaMarketDashboardRefreshCleanup;
+      }
+      return true;
+    }
+    function flushMarketDashboardRefresh() {
+      marketRefreshTimer = null;
+      if (marketRefreshDisposed) return;
+      if (root.isConnected === false) { cleanupMarketDashboardRefresh(); return; }
+      if (g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__) {
+        marketRefreshTimer = g.setTimeout(flushMarketDashboardRefresh, 350);
+        return;
+      }
+      var active = g.document && g.document.activeElement;
+      if (active && root.contains && root.contains(active) && active.matches &&
+          active.matches('input:not([type="hidden"]), select, textarea, [contenteditable="true"]')) return;
+      var pending = Object.keys(marketPendingEvents);
+      marketPendingEvents = Object.create(null);
+      if (pending.some(function (name) {
+        return name.indexOf('OMEGA_TRADE_') === 0 ||
+          name === 'OMEGA_RESOURCE_BUYER_ORDER_SETTLED' ||
+          name === 'OMEGA_RESOURCE_DOMESTIC_SALE_SETTLED' ||
+          name === 'OMEGA_FINANCE_STATE_UPDATED' ||
+          name === 'OMEGA_GOVERNMENT_BANKING_TRADE_SETTLED';
+      })) {
+        var trade = g.OmegaGlobalTrade || (g.Omega && g.Omega.GlobalTrade);
+        if (trade && typeof trade.getWorldActivity === 'function') {
+          try { trade.getWorldActivity({ limit:249, perCountry:12, refresh:true }); } catch (_) {}
+        }
+      }
+      // Render the latest authoritative market/settlement state; do not rebuild
+      // the global market or create a second transaction ledger from the UI.
+      renderEmbedded();
+    }
+    function scheduleMarketDashboardRefresh(name) {
+      if (marketRefreshDisposed || !root.__omegaMarketDashboardOptions) return false;
+      // The simulation runtime invokes this listener as an awaited participant.
+      // Keep the pending refresh and let flushMarketDashboardRefresh wait for the
+      // pipeline to finish; the bridge suppresses a second invocation afterwards.
+      marketPendingEvents[name || 'OMEGA_MARKET_STATE_UPDATED'] = true;
+      if (marketRefreshTimer === null) marketRefreshTimer = g.setTimeout(flushMarketDashboardRefresh, 180);
+      return true;
+    }
+    function marketFocusOut() {
+      if (Object.keys(marketPendingEvents).length && marketRefreshTimer === null) {
+        marketRefreshTimer = g.setTimeout(flushMarketDashboardRefresh, 120);
+      }
+    }
+    marketRuntimeEvents.forEach(function (name) {
+      var handler = function () { scheduleMarketDashboardRefresh(name); };
+      try {
+        if (typeof g.addEventListener === 'function') {
+          g.addEventListener(name, handler);
+          marketRuntimeHandlers.push({ name:name, handler:handler });
+        }
+      } catch (_) {}
+    });
+    try { if (root.addEventListener) root.addEventListener('focusout', marketFocusOut); } catch (_) {}
+    root.__omegaMarketDashboardRefreshCleanup = cleanupMarketDashboardRefresh;
+    if (typeof options.onRegisterCleanup === 'function') {
+      try { options.onRegisterCleanup(cleanupMarketDashboardRefresh); } catch (_) {}
+    }
+
     if (!root.__omegaMarketDashboardBound) {
       root.addEventListener('click', function (event) {
         const target = event.target && event.target.closest ? event.target.closest('button') : null;
@@ -2730,6 +2818,7 @@
         }
         if (action === 'close') {
           if (event.preventDefault) event.preventDefault();
+          if (typeof root.__omegaMarketDashboardRefreshCleanup === 'function') root.__omegaMarketDashboardRefreshCleanup();
           const current = root.__omegaMarketDashboardOptions || {};
           if (typeof current.onClose === 'function') current.onClose();
           else root.innerHTML = '';
