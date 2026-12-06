@@ -3314,9 +3314,18 @@ function batchFromExtraction(x,record){
     if(runtimeValueMissing(current))return clone(fallback);
     if(Array.isArray(current))return current.length?clone(current):clone(fallback);
     if(current&&fallback&&typeof current==='object'&&typeof fallback==='object'&&!Array.isArray(current)&&!Array.isArray(fallback)){
-      const out=clone(current);
-      for(const [key,value] of Object.entries(fallback)){
-        out[key]=Object.prototype.hasOwnProperty.call(out,key)?fillRuntimeMissing(out[key],value):clone(value);
+      // Clone each retained branch once. The previous clone(current) followed
+      // by recursive fillRuntimeMissing() cloned every overlapping branch twice.
+      const out={};
+      for(const key of Object.keys(current)){
+        if(key==='__proto__'||key==='constructor'||typeof current[key]==='function')continue;
+        out[key]=Object.prototype.hasOwnProperty.call(fallback,key)
+          ?fillRuntimeMissing(current[key],fallback[key])
+          :clone(current[key]);
+      }
+      for(const key of Object.keys(fallback)){
+        if(key==='__proto__'||key==='constructor'||Object.prototype.hasOwnProperty.call(out,key))continue;
+        out[key]=clone(fallback[key]);
       }
       return out;
     }
