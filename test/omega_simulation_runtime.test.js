@@ -225,6 +225,11 @@ test('save and load restores the canonical session without creating a second sta
 
   state.simulation.turn=999;
   sandbox.Omega.GameSession.loadState(saved);
+  const restoredEvent=events.find(event=>event.type==='OMEGA_GAME_STATE_LOAD_COMPLETED');
+  assert.ok(restoredEvent,'loading the canonical snapshot must notify derived runtime caches after restoration');
+  assert.equal(restoredEvent.detail.restored,true);
+  assert.equal(restoredEvent.detail.turn,3);
+  assert.equal(restoredEvent.detail.integrity,'VERIFIED');
 
   assert.equal(state.simulation.turn,3);
   assert.equal(sandbox.Omega.GameSession.clock.turn,3);
