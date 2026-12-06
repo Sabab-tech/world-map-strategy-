@@ -34,6 +34,30 @@ test('15 fixed vehicle tiers have unique names, SVG identities and progressive s
   assert.ok(api.VEHICLES.every(v => v.specialFeatures.length >= 3 && v.strengths && v.tradeoff));
 });
 
+test('cooperative country police baseline bootstrap yields between bounded country batches', async () => {
+  const state = setup();
+  let yields = 0;
+  const oldIdleCallback = globalThis.requestIdleCallback;
+  globalThis.requestIdleCallback = callback => {
+    yields++;
+    return setImmediate(() => callback({ didTimeout: false, timeRemaining: () => 10 }));
+  };
+  try {
+    const result = await api.bootstrapCountryPoliceBaselinesCooperatively(baselineData.countries, { chunkSize: 8 });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.countryCount, baselineData.countries.length);
+    assert.equal(result.seededCountries, baselineData.countries.length,
+      'all canonical police baselines must still be seeded');
+    assert.ok(yields >= Math.ceil(baselineData.countries.length / 8) - 1,
+      'country writes must yield at each bounded batch');
+    assert.equal(Object.keys(state.interior).length, baselineData.countries.length);
+    assert.equal(state.omegaHomePoliceBaselineCountryCount, baselineData.countries.length);
+  } finally {
+    if (oldIdleCallback === undefined) delete globalThis.requestIdleCallback;
+    else globalThis.requestIdleCallback = oldIdleCallback;
+  }
+});
+
 test('180-day police turn catch-up completes with bounded crime history and projected daily records', () => {
   const state = setup(100000000000);
   const countryRows = baselineData.countries;
