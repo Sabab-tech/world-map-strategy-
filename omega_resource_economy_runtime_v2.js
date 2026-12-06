@@ -891,24 +891,21 @@
       ledgerNext.push({type:'INVENTORY_CONSUMED',resourceId:rid,quantity:q,
         reason:item.reason||p.reason||'PROCESSING_OR_FACTORY_INPUT',turn:turn(),consumed:itemUsed});
       while(ledgerNext.length>maxLedger)ledgerNext.shift();
+      var rawEventKey=rawWarehouseKeyByToken[normalizedRid]||rid,
+        processedEventKey=processedWarehouseKeyByToken[normalizedRid]||rid;
       var eventPayload={resourceId:rid,delta:-q,newQuantity:nextQuantity,
-        rawWarehouseQuantity:whBefore&&whBefore.availableByResource&&whBefore.availableByResource[rid]!=null
-          ?Math.max(0,(num(whBefore.availableByResource[rid])||0)-rawDebit)
-          :(whBefore&&whBefore.availableByResource&&whBefore.availableByResource[rid]===0?0:null),
-        processedWarehouseQuantity:pwhBefore&&pwhBefore.availableByResource&&pwhBefore.availableByResource[rid]!=null
-          ?Math.max(0,(num(pwhBefore.availableByResource[rid])||0)-processedDebit)
-          :(pwhBefore&&pwhBefore.availableByResource&&pwhBefore.availableByResource[rid]===0?0:null)};
+        rawWarehouseQuantity:rawAvailable&&Object.prototype.hasOwnProperty.call(rawAvailable,rawEventKey)
+          ?Math.max(0,num(rawAvailable[rawEventKey])||0):null,
+        processedWarehouseQuantity:processedAvailable&&Object.prototype.hasOwnProperty.call(processedAvailable,processedEventKey)
+          ?Math.max(0,num(processedAvailable[processedEventKey])||0):null};
       events.push({payload:eventPayload,correlationId:item.correlationId||item.transactionId||item.decisionId||null});
       results.push({accepted:true,resourceId:rid,quantity:q,consumed:itemUsed,
         transactionId:item.transactionId||item.decisionId||null});
       acceptedCount++;
     }
     if(!acceptedCount)return{accepted:false,reason:'NO_INVENTORY_CONSUMPTION_ACCEPTED',items:results};
-    for(var keyIndex=0;keyIndex<inventoryChangeKeys.length;keyIndex++){
-      var changedKey=inventoryChangeKeys[keyIndex];
-      if(!stageInventoryQuantity(ctx,invBefore,changedKey,inventoryChanges[changedKey]))
-        return{accepted:false,reason:'RESOURCE_INVENTORY_KEY_INVALID',resourceId:changedKey};
-    }
+    if(!stageInventoryQuantities(ctx,invBefore,inventoryChanges))
+      return{accepted:false,reason:'RESOURCE_INVENTORY_KEY_INVALID'};
     if(batchesNext)ctx.stateTransaction.set('resource.batches',batchesNext);
     if(lotsNext)ctx.stateTransaction.set('resource.inventoryLots',lotsNext);
     if(ledgerNext)ctx.stateTransaction.set('resource.inventoryLedger',ledgerNext);
