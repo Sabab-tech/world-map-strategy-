@@ -20,7 +20,7 @@ test('canonical static JSON variants share one in-flight request and parsed sess
   sandbox.globalThis=sandbox;
   vm.runInNewContext(source,sandbox,{filename:'omega_shared_json_asset_loader_v1.js'});
   const loader=sandbox.OmegaSharedJsonAssetLoader;
-  assert.equal(loader.VERSION,'1.0.0');
+  assert.equal(loader.VERSION,'1.1.0');
 
   const [resourceA,resourceB,resourceC]=await Promise.all([
     loader.load('resources.json'),
@@ -96,29 +96,52 @@ test('failed shared requests are not pinned and can be retried',async()=>{
   assert.equal(calls,2);
 });
 
-test('large canonical JSON assets use the dedicated worker parser and preserve parsed values',async()=>{
-  const sourceText=JSON.stringify({dataset:'large-fixture',payload:'x'.repeat(300000)});
+test('large canonical JSON assets are fetched and parsed inside the dedicated worker',async()=>{
   const workers=[];
   class FakeWorker{
-    constructor(url){this.url=String(url);workers.push(this);}
+    constructor(url){this.url=String(url);this.message=null;workers.push(this);}
     postMessage(message){
-      setImmediate(()=>{
-        try{this.onmessage({data:{id:message.id,ok:true,value:JSON.parse(message.text)}});}
-        catch(error){this.onmessage({data:{id:message.id,ok:false,error:String(error&&error.message||error)}});}
-      });
+      this.message=message;
+      setImmediate(()=>this.onmessage({data:{id:message.id,ok:true,value:{dataset:'large-fixture',payloadLength:300000}}}));
     }
     terminate(){this.terminated=true;}
   }
+  let mainThreadFetches=0;
   const sandbox={
     URL,Worker:FakeWorker,
     location:{href:'https://omega.test/game/index.html'},
-    fetch:async()=>({ok:true,status:200,text:async()=>sourceText})
+    fetch:async()=>{mainThreadFetches++;throw new Error('large asset should be fetched by the worker');}
   };
   sandbox.globalThis=sandbox;
   vm.runInNewContext(source,sandbox,{filename:'omega_shared_json_asset_loader_v1.js'});
   const result=await sandbox.OmegaSharedJsonAssetLoader.load('resources.json');
   assert.equal(result.dataset,'large-fixture');
-  assert.equal(result.payload.length,300000);
-  assert.equal(workers.length,1,'large JSON should be parsed by one reusable worker');
+  assert.equal(result.payloadLength,300000);
+  assert.equal(workers.length,1,'large assets should reuse one worker instance');
+  assert.equal(mainThreadFetches,0,'the 4MB response body must not be materialized on the UI thread');
+  assert.equal(workers[0].message.url,'https://omega.test/game/resources.json');
+  assert.equal(workers[0].message.fetch,true);
   assert.ok(workers[0].url.endsWith('omega_shared_json_parse_worker_v1.js'));
+});
+
+test('worker fetch failures fall back to the existing main-thread JSON path',async()=>{
+  class FailingWorker{
+    constructor(){}
+    postMessage(message){setImmediate(()=>this.onerror({message:'worker unavailable'}));}
+    terminate(){}
+  }
+  let calls=0;
+  const sandbox={
+    URL,Worker:FailingWorker,
+    location:{href:'https://omega.test/game/index.html'},
+    fetch:async()=>{
+      calls++;
+      return{ok:true,status:200,json:async()=>({fallback:true})};
+    }
+  };
+  sandbox.globalThis=sandbox;
+  vm.runInNewContext(source,sandbox,{filename:'omega_shared_json_asset_loader_v1.js'});
+  const result=await sandbox.OmegaSharedJsonAssetLoader.load('resources.json');
+  assert.equal(result.fallback,true);
+  assert.equal(calls,1);
 });
