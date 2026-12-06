@@ -2012,6 +2012,8 @@ assert.equal(siteResolverSource.includes('masterSites().filter('), false,
       'the post-load event must clear the derived shipment index');
     assert.equal(N.logisticsStructuralIndexDiagnostics(countryId).batchReservations,null,
       'the post-load event must clear the derived reservation index');
+    assert.equal(N.getLogisticsStructuralIndex(countryId,resource.industrialNetwork,{createIfMissing:false}),null,
+      'read-only market sweeps must not populate a cold 197-country logistics cache');
     const rebuiltLogistics=N.getLogisticsStructuralIndex(countryId,resource.industrialNetwork);
     assert.equal(rebuiltLogistics.stats.shipmentIndexedRows,2);
     assert.equal(rebuiltLogistics.stats.reservationIndexedRows,2);
