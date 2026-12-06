@@ -1998,16 +1998,18 @@ assert.equal(siteResolverSource.includes('masterSites().filter('), false,
     assert.ok(logisticsDiagnostics.counters.shipmentRowsAddedIncrementally>=1);
     assert.ok(logisticsDiagnostics.counters.reservationRowsAddedIncrementally>=1);
 
-    // A later save restore may replace the state root with a same-size but different
-    // ledger. Its lifecycle hook clears derived indexes before the restored data runs.
-    const invalidation=N.invalidateFactoryInputStructuralIndexes(countryId);
-    assert.equal(invalidation.status,'INVALIDATED');
-    assert.equal(invalidation.countryId,countryId);
+    // The canonical Simulation.loadState hook fires this after replacing the
+    // authoritative root, so even a same-length restored ledger cannot reuse old positions.
+    context.dispatchEvent(new context.CustomEvent('OMEGA_GAME_STATE_LOAD_COMPLETED',{detail:{
+      restored:true,turn:3,playerCountryId:countryId,integrity:'VERIFIED'
+    }}));
     const afterRestore=N.factoryInputAvailabilityIndexDiagnostics(countryId);
     assert.equal(afterRestore.batchIndex,null);
     assert.equal(afterRestore.siteFlowIndex,null);
     assert.equal(N.logisticsStructuralIndexDiagnostics(countryId).shipments,null,
-      'save/load lifecycle invalidation must clear the derived shipment index');
+      'the post-load event must clear the derived shipment index');
+    assert.equal(N.logisticsStructuralIndexDiagnostics(countryId).batchReservations,null,
+      'the post-load event must clear the derived reservation index');
     const rebuiltLogistics=N.getLogisticsStructuralIndex(countryId,resource.industrialNetwork);
     assert.equal(rebuiltLogistics.stats.shipmentIndexedRows,2);
     assert.equal(rebuiltLogistics.stats.reservationIndexedRows,2);
