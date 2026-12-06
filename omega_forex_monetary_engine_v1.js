@@ -223,9 +223,9 @@
   function getProfileId(profile) {
     return normalizeCode(profile && (profile.countryCode || profile.code || profile.iso2 || profile.iso3));
   }
-  function getEconomyRecord(profile) {
+  function getEconomyRecord(profile, rootOverride) {
     if (!profile || !profile.economyKey) return null;
-    const root = rootState();
+    const root = rootOverride || rootState();
     if (isObject(root.economy) && isObject(root.economy[profile.economyKey])) return root.economy[profile.economyKey];
     return null;
   }
@@ -238,8 +238,8 @@
     const id = root && root.simulation && (root.simulation.session && root.simulation.session.playerCountryId || root.simulation.playerCountryId);
     return profileByCode.get(normalizeCode(id)) || profileByCode.get('BD') || profiles[0] || null;
   }
-  function getMacro(profile, financeState) {
-    const e = getEconomyRecord(profile) || {};
+  function getMacro(profile, financeState, rootOverride) {
+    const e = getEconomyRecord(profile, rootOverride) || {};
     const ind = isObject(profile && profile.indicators) ? profile.indicators : {};
     const src = sourceValues(profile);
     const gdp = finite(e.gdp) ?? finite(ind.gdpCurrentUsd) ?? finite(src.gdp);
@@ -920,8 +920,10 @@
     const dt = clamp(finite(durationMs) ?? DAY_MS, 0, 30 * DAY_MS);
     const years = dt / YEAR_MS;
     if (years <= 0) return { ok: true, turn: turnNumber, processed: 0 };
+    const economicRoot = rootState();
+    const bankState = economicRoot.governmentBanking || {};
     const usAnchor = anchorByCurrency.get('USD');
-    const usMacro = usAnchor ? getMacro(usAnchor.profile) : {};
+    const usMacro = usAnchor ? getMacro(usAnchor.profile, undefined, economicRoot) : {};
     const usInflation = finite(usMacro.inflation) ?? 2;
     const usGrowth = finite(usMacro.growth) ?? 2;
     const usPolicyRate = finite(usMacro.policyRatePct) ?? 3;
@@ -933,14 +935,13 @@
       const rateItem = state.simulationRates[code];
       const oldRate = finite(rateItem && rateItem.localPerUsd);
       if (!profile || oldRate === null || oldRate <= 0) return;
-      const macro = getMacro(profile);
+      const macro = getMacro(profile, undefined, economicRoot);
       const policy = currencyPolicy(code);
       const localInflation = finite(macro.inflation) ?? 3;
       const localPolicyRate = finite(macro.policyRatePct) ?? 3;
       const localGrowth = finite(macro.growth) ?? 0;
       const hash = code.split('').reduce(function (sum, ch) { return sum + ch.charCodeAt(0); }, 0);
       const shock = Math.sin((turnNumber + hash) * 1.61803398875) * 0.35;
-      const bankState = rootState().governmentBanking || {};
       const monetaryStress = (bankState.monetaryStressByCurrency && bankState.monetaryStressByCurrency[code])
         || (global.OmegaEconomicTransmissionRuntime && global.OmegaEconomicTransmissionRuntime.getMonetaryStress
           ? global.OmegaEconomicTransmissionRuntime.getMonetaryStress(code) : null) || {};
@@ -969,7 +970,7 @@
           const reserveDemand = Math.max(0, finite(macro.reserves) || 0);
           if (reserveDemand > 0) {
             const cost = Math.min(reserveDemand, reserveDemand * Math.min(0.10, excess / Math.max(upper, 0.0001)));
-            const e = getEconomyRecord(profile);
+            const e = getEconomyRecord(profile, economicRoot);
             if (e) e.reserves = Math.max(0, reserveDemand - cost);
             nextRate = reserveDemand - cost > 0 ? upper : nextRate;
           }
@@ -981,7 +982,7 @@
         localPerUsd: nextRate, source: 'OMEGA_MONETARY_MODEL',
         updatedTurn: turnNumber, annualDriftPct: drift
       });
-      const econ = getEconomyRecord(profile);
+      const econ = getEconomyRecord(profile, economicRoot);
       if (econ) {
         const updatedInflation = evolveInflation({
           currentInflationPct: localInflation,
