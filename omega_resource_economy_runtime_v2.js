@@ -1070,8 +1070,9 @@
         processedWarehouseBefore=ctx.stateTransaction.peek('resource.processedWarehouse')||null,
         processedWarehouse=cloneWarehouseForMutation(processedWarehouseBefore,{warehouseId:'WH-'+canonical(ctx.countryId)+'-PROCESSED',countryId:canonical(ctx.countryId),type:'SOVEREIGN_FINISHED_GOODS_WAREHOUSE',locationNodeKey:'WAREHOUSE:'+canonical(ctx.countryId)+':PROCESSED',status:'OPERATIONAL',availableByResource:{},storedBatchIds:[],receipts:[]}),
         network=clone(ctx.stateTransaction.peek('resource.industrialNetwork')||{}),
+        c=canonical(ctx.countryId),
         maps=consumptionLedgerMaps(network,c,working),flowByBatch=maps.flowByBatch,reservedByBatch=maps.reservedByBatch,
-        consumed=[],sourceBatchIds=[],inputQuality={},c=canonical(ctx.countryId),siteFlowChanged=false,
+        consumed=[],sourceBatchIds=[],inputQuality={},siteFlowChanged=false,
         priorLosses=ctx.stateTransaction.peek('resource.stockLossLedger');
     priorLosses=Array.isArray(priorLosses)?priorLosses:[];
     if(!inputs.length||!outputs.length)return{accepted:false,reason:'PRODUCTION_TRANSACTION_SHAPE_INVALID'};
