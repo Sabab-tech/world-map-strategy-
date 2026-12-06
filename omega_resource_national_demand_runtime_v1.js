@@ -170,6 +170,16 @@
   }
   function yieldToUi() {
     return new Promise(function (resolve) {
+      // Prefer a frame boundary: unlike a zero-delay timer this lets Chromium
+      // paint the queued ministry updates without timer-clamping delay.
+      if (typeof g.requestAnimationFrame === 'function') {
+        g.requestAnimationFrame(function () { resolve(); });
+        return;
+      }
+      if (typeof g.scheduler === 'object' && typeof g.scheduler.yield === 'function') {
+        g.scheduler.yield().then(resolve, resolve);
+        return;
+      }
       if (typeof g.setTimeout === 'function') {
         g.setTimeout(resolve, 0);
         return;
