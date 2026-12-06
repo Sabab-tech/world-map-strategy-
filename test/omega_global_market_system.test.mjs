@@ -492,4 +492,44 @@ assert.equal(proxyCacheHit.status,'COMPLETED',JSON.stringify(proxyCacheHit));
 assert.equal(foreignDomainKeyScans,0,
   'a stable domain source must not trigger a full country-key validation scan on the next game day');
 
+// Real order, stock and factory mutations must invalidate the same-turn market
+// projection once per coalesced event burst, then publish fresh executable prices.
+const beforeBackgroundRefresh=market.diagnostics().backgroundRefresh;
+const eventDrivenBidPrice=999999;
+tradeCountry.importRequests=Array.isArray(tradeCountry.importRequests)?tradeCountry.importRequests:[];
+tradeCountry.importRequests.push({
+  requestId:'EVENT-DRIVEN-MARKET-BID-001',resourceId:'steel',quantity:25,
+  unitPrice:eventDrivenBidPrice,status:'SENT'
+});
+let eventDrivenMarketUpdates=0;
+const countEventDrivenMarketUpdate=event=>{
+  if(event?.detail?.countryId===refreshPlayerCountryId)eventDrivenMarketUpdates+=1;
+};
+globalThis.addEventListener('OMEGA_MARKET_PRICE_UPDATED',countEventDrivenMarketUpdate);
+const eventDrivenInputs=[
+  'OMEGA_TRADE_REQUEST_CREATED',
+  'OMEGA_RESOURCE_INVENTORY_CHANGED',
+  'OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED'
+];
+for(const eventName of eventDrivenInputs){
+  globalThis.dispatchEvent(new globalThis.CustomEvent(eventName,{detail:{countryId:refreshPlayerCountryId}}));
+}
+const eventDrivenTarget=beforeBackgroundRefresh.requestedRevision+eventDrivenInputs.length;
+const eventDrivenDeadline=Date.now()+15000;
+while(Date.now()<eventDrivenDeadline){
+  const progress=market.diagnostics().backgroundRefresh;
+  if(progress.completedRevision>=eventDrivenTarget&&!progress.inFlight&&!progress.scheduled)break;
+  await new Promise(resolve=>globalThis.setTimeout(resolve,25));
+}
+globalThis.removeEventListener('OMEGA_MARKET_PRICE_UPDATED',countEventDrivenMarketUpdate);
+const afterBackgroundRefresh=market.diagnostics().backgroundRefresh;
+assert.equal(afterBackgroundRefresh.requestedRevision,eventDrivenTarget,JSON.stringify(afterBackgroundRefresh));
+assert.equal(afterBackgroundRefresh.completedRevision,eventDrivenTarget,JSON.stringify(afterBackgroundRefresh));
+assert.deepEqual(afterBackgroundRefresh.lastReasons.slice().sort(),eventDrivenInputs.slice().sort());
+assert.equal(afterBackgroundRefresh.lastError,null,JSON.stringify(afterBackgroundRefresh));
+assert.equal(eventDrivenMarketUpdates,1,
+  'one coalesced market-price publication should follow the order, stock and factory event burst');
+assert.equal(market.quote('steel').bestBidUsd,eventDrivenBidPrice,
+  'the same-day player order must affect the newly committed executable market quote');
+assert.equal(market.diagnostics().refreshInFlight,false);
 console.log('OMEGA GLOBAL MARKET CLEARING TEST PASSED');
