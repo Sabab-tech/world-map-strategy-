@@ -842,6 +842,7 @@
       maxResourceRowMs: 0, maxResourceRowId: null, unknownResourceRows: 0, postLoopMs: 0,
       resourcePhaseMs: { baseline: 0, marketPrice: 0, demandFormula: 0, inventoryDebit: 0, inventoryRefresh: 0, summary: 0 },
       inventoryDebitCount: 0,
+      transmissionReadMs: 0, transmissionReadMode: 'NOT_READ',
       publicationMs: 0, procurementMs: 0, telemetryPublicationMs: 0
     } : null;
     var cfg = rules();
@@ -870,7 +871,10 @@
     if (!object(runtime.baselineByResource)) runtime.baselineByResource = {};
     if (!Array.isArray(runtime.history)) runtime.history = [];
     if (!Array.isArray(runtime.procurementDecisions)) runtime.procurementDecisions = [];
-    var priorByResource = clone(object(runtime.byResource) || {});
+    // runtime is already a private deep clone of savedRuntime. Keep this
+    // immutable previous-turn view by reference; cloning it again duplicates
+    // every resource summary without adding isolation or changing authority.
+    var priorByResource = object(runtime.byResource) || {};
     var player = playerCountryId();
     var lifeline = advancePlayerSupplyLifeline(runtime, cid, turnDays);
     var playerSupplyWindowActive = !!(player === cid && lifeline && lifeline.approved === true && lifeline.status === 'ACTIVE');
@@ -908,20 +912,38 @@
     var policyLookup = tokenIndex(policyMap);
     var transmission = g.OmegaEconomicTransmissionRuntime || (g.Omega && g.Omega.EconomicTransmission);
     var purchasingPowerMultiplier = 1, importCostMultiplier = 1, producerCostMultiplier = 1;
+    var transmissionReadStartedAt = demandPerfEnabled ? demandNow() : 0;
     try {
-      if (transmission && typeof transmission.getHouseholdPurchasingPowerMultiplier === 'function') {
-        var pp = finite(transmission.getHouseholdPurchasingPowerMultiplier(cid));
+      if (transmission && typeof transmission.getDemandMultipliers === 'function') {
+        // The combined read returns only three scalar values and never clones
+        // transmission history. Keep legacy getters as a compatibility path.
+        var demandMultipliers = transmission.getDemandMultipliers(cid) || {};
+        var pp = finite(demandMultipliers.householdPurchasingPowerMultiplier);
+        var ic = finite(demandMultipliers.importCostMultiplier);
+        var pc = finite(demandMultipliers.producerCostMultiplier);
         if (pp !== null && pp > 0) purchasingPowerMultiplier = clamp(pp, 0.2, 1.5);
-      }
-      if (transmission && typeof transmission.getImportCostMultiplier === 'function') {
-        var ic = finite(transmission.getImportCostMultiplier(cid));
         if (ic !== null && ic > 0) importCostMultiplier = clamp(ic, 0.4, 5);
-      }
-      if (transmission && typeof transmission.getProducerCostMultiplier === 'function') {
-        var pc = finite(transmission.getProducerCostMultiplier(cid));
         if (pc !== null && pc > 0) producerCostMultiplier = clamp(pc, 0.5, 3);
+        if (demandPerf) demandPerf.transmissionReadMode = 'BUNDLED_SCALAR_READ';
+      } else {
+        if (transmission && typeof transmission.getHouseholdPurchasingPowerMultiplier === 'function') {
+          var legacyPp = finite(transmission.getHouseholdPurchasingPowerMultiplier(cid));
+          if (legacyPp !== null && legacyPp > 0) purchasingPowerMultiplier = clamp(legacyPp, 0.2, 1.5);
+        }
+        if (transmission && typeof transmission.getImportCostMultiplier === 'function') {
+          var legacyIc = finite(transmission.getImportCostMultiplier(cid));
+          if (legacyIc !== null && legacyIc > 0) importCostMultiplier = clamp(legacyIc, 0.4, 5);
+        }
+        if (transmission && typeof transmission.getProducerCostMultiplier === 'function') {
+          var legacyPc = finite(transmission.getProducerCostMultiplier(cid));
+          if (legacyPc !== null && legacyPc > 0) producerCostMultiplier = clamp(legacyPc, 0.5, 3);
+        }
+        if (demandPerf) demandPerf.transmissionReadMode = transmission ? 'LEGACY_MULTIPLIER_GETTERS' : 'BASELINE_NO_TRANSMISSION';
       }
-    } catch (_) {}
+    } catch (_) {
+      if (demandPerf) demandPerf.transmissionReadMode = 'READ_FAILED_DEFAULTS';
+    }
+    if (demandPerf) demandPerf.transmissionReadMs = Number((demandNow() - transmissionReadStartedAt).toFixed(2));
     var dailyWarActive = warActive(cid);
     var refPrices = object(runtime.referencePriceByResource) || {};
     runtime.referencePriceByResource = refPrices;
