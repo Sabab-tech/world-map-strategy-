@@ -74,6 +74,16 @@ function fetchJsonInWorker(url){
     catch(error){jsonWorkerRequests.delete(id);reject(error);}
   });
 }
+function parseJsonInWorker(text){
+  const worker=getJsonWorker();
+  if(!worker)return Promise.reject(new Error('OMEGA_JSON_WORKER_UNAVAILABLE'));
+  const id=++jsonRequestId;
+  return new Promise((resolve,reject)=>{
+    jsonWorkerRequests.set(id,{resolve,reject});
+    try{worker.postMessage({id,text});}
+    catch(error){jsonWorkerRequests.delete(id);reject(error);}
+  });
+}
 async function parseResponse(response){
   if(typeof g.Worker!=='function'||!response||typeof response.text!=='function')return response.json();
   const source=await response.text();
