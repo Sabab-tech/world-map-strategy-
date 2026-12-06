@@ -390,7 +390,7 @@ function dispatchMineToWarehouse(countryId,site,flow,sourceBatch,routeProfile){
   const rs=resourceState(cid),network=netState(cid),batchId=String(sourceBatch?.batchId||flow?.batchId||'');
   if(!batchId||!Array.isArray(rs.batches)||!rs.batches.some(batch=>String(batch?.batchId||'')===batchId))
     return{status:'BLOCKED',reason:'SOURCE_BATCH_NOT_FOUND',batchId};
-  const active=network.shipments.find(item=>String(item?.batchId||'')===batchId&&item.shipmentType==='MINE_TO_WAREHOUSE'&&
+  const active=findShipmentForBatch(cid,network,batchId,item=>item.shipmentType==='MINE_TO_WAREHOUSE'&&
     ['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(item?.status||'')));
   if(active)return{status:'DISPATCHED',shipment:active,idempotent:true};
   const siteRuntime=siteLogisticsState(cid,siteId,routeProfile);
@@ -1226,6 +1226,24 @@ function noteLogisticsRowsAppended(countryId,kind,rows,previousLength,truncated=
     else if(kind==='batchReservations')logisticsStructuralIndexStats.reservationRowsAddedIncrementally++;
   }
   collection.length=rows.length;collection.source=rows;
+}
+function shipmentPositionsForBatch(countryId,network,batchId){
+  const index=getLogisticsStructuralIndex(countryId,network);
+  if(!index)return null;
+  const positions=index.shipmentPositionsByBatchId.get(String(batchId||'').trim());
+  return positions||[];
+}
+function findShipmentForBatch(countryId,network,batchId,predicate){
+  const rows=Array.isArray(network?.shipments)?network.shipments:[];
+  const positions=shipmentPositionsForBatch(countryId,network,batchId);
+  if(positions){
+    for(const position of positions){
+      const shipment=rows[position];
+      if(shipment&&(!predicate||predicate(shipment)))return shipment;
+    }
+    return null;
+  }
+  return rows.find(row=>String(row?.batchId||'')===String(batchId||'')&&(!predicate||predicate(row)))||null;
 }
 function logisticsStructuralIndexDiagnostics(countryId=null){
   const cid=countryId==null?null:canonicalCountry(countryId);
@@ -2712,7 +2730,8 @@ function dispatchShipment(input={}){
   const shipmentType=warehouseShipment?'WAREHOUSE_TO_FACTORY':'RAW_TO_FACTORY';
   const requestedFactoryId=String(input.factoryId||'').trim();
   if(cid&&sourceBatchId){
-    const inTransit=netState(cid).shipments.find(x=>String(x?.batchId||'')===sourceBatchId&&
+    const existingNetwork=netState(cid);
+    const inTransit=findShipmentForBatch(cid,existingNetwork,sourceBatchId,x=>
       String(x?.status||'')==='IN_TRANSIT'&&String(x?.shipmentType||'')===shipmentType&&
       (!requestedFactoryId||String(x?.factoryId||'')===requestedFactoryId));
     if(inTransit)return{status:'DISPATCHED',shipment:inTransit,idempotent:true};
@@ -2731,7 +2750,8 @@ function dispatchShipment(input={}){
   const sourceBatch=sourceBatchId?
     (Array.isArray(resourceState(cid).batches)?resourceState(cid).batches.find(x=>String(x?.batchId||'')===sourceBatchId):null):null;
   if(sourceBatchId){
-    const inTransit=netState(cid).shipments.find(x=>String(x?.batchId||'')===sourceBatchId&&
+    const existingNetwork=netState(cid);
+    const inTransit=findShipmentForBatch(cid,existingNetwork,sourceBatchId,x=>
       String(x?.status||'')==='IN_TRANSIT'&&String(x?.shipmentType||'')===shipmentType&&
       String(x?.factoryId||'')===String(plan.factoryId||''));
     if(inTransit)return{status:'DISPATCHED',shipment:inTransit,idempotent:true};
@@ -2759,7 +2779,11 @@ function dispatchShipment(input={}){
   // lot in transit; processFactory() applies the actual production-capacity limit
   // and retains any unprocessed input batch for later turns.
   const shipmentId='SHIP:'+h32(JSON.stringify({plan,turn:turn(),salt:frac(input.siteId||'')}));
-  const duplicateShipment=netState(cid).shipments.find(x=>String(x?.shipmentId||'')===shipmentId);
+  const duplicateIndex=getLogisticsStructuralIndex(cid,netState(cid));
+  const duplicatePositions=duplicateIndex?.shipmentPositionsById?.get(shipmentId)||[];
+  const duplicateShipment=duplicatePositions.length
+    ?netState(cid).shipments[duplicatePositions[0]]
+    :netState(cid).shipments.find(x=>String(x?.shipmentId||'')===shipmentId);
   if(duplicateShipment)return{status:'DISPATCHED',shipment:duplicateShipment,idempotent:true};
   const capacityFactor=Math.max(1e-12,num(plan.route?.capacityQuantityFactor)||1);
   const capacityPreview=previewTransportCapacity(cid,plan.route,quantity,capacityFactor);
@@ -2816,11 +2840,13 @@ function dispatchShipment(input={}){
       const batchStillHasWarehouseQuantity=Math.max(0,
         (num(sourceBatch.remainingQuantity!=null?sourceBatch.remainingQuantity:sourceBatch.quantity)||0)-
         (num(flowForDispatch?.mineHeldQuantity)||0)-
-        n.shipments.filter(item=>String(item.batchId||'')===sourceBatchId&&
-          ['MINE_TO_WAREHOUSE','RAW_TO_FACTORY'].includes(String(item.shipmentType||''))&&
-          ['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE','BLOCKED_LEDGER_MISMATCH','BLOCKED_BATCH_LEDGER_MISMATCH',
-            'BLOCKED_FACTORY_MISSING'].includes(String(item.status||'')))
-          .reduce((sum,item)=>sum+Math.max(0,num(item.quantity)||0),0));
+        (shipmentPositionsForBatch(cid,n,sourceBatchId)||[]).reduce((sum,position)=>{
+          const item=n.shipments[position];
+          return item&&['MINE_TO_WAREHOUSE','RAW_TO_FACTORY'].includes(String(item.shipmentType||''))&&
+            ['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE','BLOCKED_LEDGER_MISMATCH','BLOCKED_BATCH_LEDGER_MISMATCH',
+              'BLOCKED_FACTORY_MISSING'].includes(String(item.status||''))
+            ?sum+Math.max(0,num(item.quantity)||0):sum;
+        },0));
       if(batchStillHasWarehouseQuantity<=1e-6)
         dispatchWarehouse.storedBatchIds=dispatchWarehouse.storedBatchIds.filter(value=>String(value)!==sourceBatchId);
     }
@@ -5657,11 +5683,21 @@ function transferFactoryInputsFromWarehouse(countryId,asset,recipe,allocationTar
     const rid=tok(rawId),coefficient=num(rawCoefficient);
     if(!rid||coefficient===null||coefficient<=0){blocked.push({resourceId:rid||rawId,reason:'FACTORY_RECIPE_COEFFICIENT_INVALID'});continue;}
     const currentKey=quantityObjectKey(stock,rid),current=currentKey===null?0:Math.max(0,num(stock[currentKey])||0);
-    const inTransit=n.shipments.filter(row=>
-      ['FACTORY_INPUT','WAREHOUSE_TO_FACTORY','RAW_TO_FACTORY'].includes(String(row?.shipmentType||''))&&
-      String(row?.factoryId||'')===String(asset.id||asset.assetId||asset.projectId)&&tok(row?.resourceId)===rid&&
-      ['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE','BLOCKED_LEDGER_MISMATCH','BLOCKED_BATCH_LEDGER_MISMATCH'].includes(String(row?.status||'')))
-      .reduce((sum,row)=>sum+Math.max(0,num(row?.targetQuantity??row?.quantity)||0),0);
+    const logisticsIndex=getLogisticsStructuralIndex(cid,n);
+    const inputShipmentPositions=logisticsIndex?.shipmentPositionsByFactoryResource?.get(
+      JSON.stringify([String(asset.id||asset.assetId||asset.projectId),rid]))||null;
+    const inTransit=inputShipmentPositions
+      ?inputShipmentPositions.reduce((sum,position)=>{
+        const row=n.shipments[position];
+        return row&&['FACTORY_INPUT','WAREHOUSE_TO_FACTORY','RAW_TO_FACTORY'].includes(String(row.shipmentType||''))&&
+          ['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE','BLOCKED_LEDGER_MISMATCH','BLOCKED_BATCH_LEDGER_MISMATCH'].includes(String(row.status||''))
+          ?sum+Math.max(0,num(row.targetQuantity??row.quantity)||0):sum;
+      },0)
+      :n.shipments.filter(row=>
+        ['FACTORY_INPUT','WAREHOUSE_TO_FACTORY','RAW_TO_FACTORY'].includes(String(row?.shipmentType||''))&&
+        String(row?.factoryId||'')===String(asset.id||asset.assetId||asset.projectId)&&tok(row?.resourceId)===rid&&
+        ['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE','BLOCKED_LEDGER_MISMATCH','BLOCKED_BATCH_LEDGER_MISMATCH'].includes(String(row?.status||'')))
+        .reduce((sum,row)=>sum+Math.max(0,num(row?.targetQuantity??row?.quantity)||0),0);
     const hasAllocation=allocationTargets&&Object.prototype.hasOwnProperty.call(allocationTargets,rid);
     const target=hasAllocation?
       Math.max(0,num(allocationTargets[rid])||0)+inTransit:Math.max(0,capacity*coefficient-current);
@@ -5913,7 +5949,8 @@ function completeFactoryProductionCycle(countryId,asset,cycle,result){
       addFlowStage(row,'PROCESSING','COMPLETED',{transactionId:result.transactionId,inputQuantity:result.inputQuantity,productionCycleId:cycle.cycleId});
       addFlowStage(row,'FINISHED_GOODS','AVAILABLE',{transactionId:result.transactionId,createdBatchIds:result.createdBatchIds||[],outputQuantities:result.outputQuantities||{},productionCycleId:cycle.cycleId});
     });
-    for(const shipment of n.shipments.filter(row=>String(row.batchId||'')===sourceBatchId)){
+    const cycleShipmentPositions=shipmentPositionsForBatch(cid,n,sourceBatchId)||[];
+    for(const shipment of cycleShipmentPositions.map(position=>n.shipments[position]).filter(Boolean)){
       shipment.processingStatus='PROCESSED';shipment.processingTransactionId=result.transactionId;
       shipment.processing=clone(result);shipment.processedTurn=turn();
       shipment.createdBatchIds=[...new Set([...(shipment.createdBatchIds||[]),...(result.createdBatchIds||[])])];
@@ -6407,9 +6444,12 @@ async function executeSitePipeline(input={}){
   }
   const batch=record.producedBatch,quantity=Math.max(0,num(record.approvedQuantity)||num(batch.quantity)||num(record.quantity)||0);
   if(quantity<=0)return{status:'BLOCKED',reason:'EXTRACTION_BATCH_QUANTITY_INVALID',siteId:site.siteId,occurrenceKey:record.occurrenceKey};
-  const existingFlow=siteFlowRows(cid).find(flow=>String(flow.batchId||'')===String(batch.batchId||''));
+  const network=netState(cid),logisticsIndex=getLogisticsStructuralIndex(cid,network),
+    flowPositions=logisticsIndex?.siteFlowPositionsByBatchId?.get(String(batch.batchId||''))||[];
+  const existingFlow=flowPositions.length?siteFlowRows(cid)[flowPositions[0]]:
+    siteFlowRows(cid).find(flow=>String(flow.batchId||'')===String(batch.batchId||''));
   if(existingFlow?.mineLogisticsRouteId){
-    const network=netState(cid),mineShipment=network.shipments.find(shipment=>String(shipment.batchId||'')===String(batch.batchId||'')&&
+    const mineShipment=findShipmentForBatch(cid,network,String(batch.batchId||''),shipment=>
       shipment.shipmentType==='MINE_TO_WAREHOUSE'&&['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE'].includes(String(shipment.status||'')));
     const currentCandidates=candidateFactories(cid,rid,site.siteId);
     const currentCandidateIds=new Set(currentCandidates.map(({asset})=>String(
