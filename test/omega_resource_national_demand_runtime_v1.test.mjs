@@ -129,6 +129,8 @@ test('daily demand reuses country-level financial transmission once and yields b
     financialTransmission: { household: 0.9, importCost: 1.1, producerCost: 1.2 }
   });
   const { context, worldState, datasetLoads, financialTransmissionCalls } = fixture;
+  let deterministicNow = 0;
+  context.performance = { now: () => { deterministicNow += 5; return deterministicNow; } };
   const profiles = {};
   const inventory = {};
   const consumption = {};
