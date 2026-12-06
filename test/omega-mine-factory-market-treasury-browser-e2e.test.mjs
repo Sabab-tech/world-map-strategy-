@@ -2218,8 +2218,15 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           aggregate.telemetryPublicationMs += row.telemetryPublicationMs;
           aggregate.totalMs += row.totalMs;
           return totals;
-        }, {})).map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
-          [key, Number(value.toFixed(3))]))),
+        }, {})).map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [
+          key,
+          typeof value === 'number' ? Number(value.toFixed(3)) :
+            value && typeof value === 'object'
+              ? Object.fromEntries(Object.entries(value).map(([nestedKey, nestedValue]) => [
+                  nestedKey, typeof nestedValue === 'number' ? Number(nestedValue.toFixed(3)) : nestedValue
+                ]))
+              : value
+        ]))),
         finalizationPhases,
         finalizationPhaseTotals: Object.values(finalizationPhases.reduce((totals, phase) => {
           const row = totals[phase.label] || (totals[phase.label] = {
