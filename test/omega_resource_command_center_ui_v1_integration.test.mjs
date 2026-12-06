@@ -281,23 +281,32 @@ test('industrial panel refreshes its first open when the shared factory catalog 
 });
 
 
-test('optional semantic bootstrap cannot invalidate authoritative resource JSON readiness', () => {
+test('optional semantic graph bootstrap is request-driven and cannot block canonical resource readiness', () => {
   const source = fs.readFileSync('resource_ministry_engine.js', 'utf8');
-  const start = source.indexOf('async init()');
-  const end = source.indexOf('_mergeRuntimeDeposits(rows, sourceDatasetId)', start);
-  assert.ok(start >= 0 && end > start, 'the Resource Ministry init implementation must exist');
-  const init = source.slice(start, end);
-  const ready = init.indexOf('this.isReady = true;');
-  const bootstrap = init.indexOf('semanticEngine.bootstrap(semanticInput)');
-  assert.ok(ready >= 0 && bootstrap > ready,
-    'canonical resource data becomes ready before the optional semantic graph is built');
-  assert.match(init, /requestIdleCallback\(runSemanticBootstrap, \{ timeout: 5000 \}\)/,
-    'the legacy world-state bootstrap must be deferred to browser idle time when supported');
-  assert.match(init, /Optional semantic bootstrap failed; canonical Resource Ministry data remains ready/,
-    'an auxiliary semantic failure must be reported without changing canonical engine readiness');
-  assert.match(init, /GSRSK_MASTER_ENGINE_BOOTSTRAP_COMPLETE/,
-    'dependent integrations can observe completion of the deferred semantic bootstrap');
+  const initStart = source.indexOf('async init()');
+  const initEnd = source.indexOf('_mergeRuntimeDeposits(rows, sourceDatasetId)', initStart);
+  assert.ok(initStart >= 0 && initEnd > initStart, 'the Resource Ministry init implementation must exist');
+  const init = source.slice(initStart, initEnd);
+  const methodStart = source.indexOf('async bootstrapOptionalSemanticGraph()');
+  const methodEnd = source.indexOf('async init()', methodStart);
+  assert.ok(methodStart >= 0 && methodEnd > methodStart, 'the optional graph request method must exist');
+  const optionalBootstrap = source.slice(methodStart, methodEnd);
+  assert.ok(init.indexOf('this.isReady = true;') >= 0,
+    'canonical resource data becomes ready independently of the optional graph');
+  assert.match(init, /status: semanticAvailable \? 'DEFERRED' : 'NOT_AVAILABLE'/,
+    'the optional graph remains available but is not automatically scheduled during startup');
+  assert.match(init, /GSRSK_MASTER_ENGINE_BOOTSTRAP_REQUESTED/,
+    'integrations can request the optional graph explicitly');
+  assert.doesNotMatch(init, /requestIdleCallback\(runSemanticBootstrap|setTimeout\(runSemanticBootstrap/,
+    'startup must not schedule the expensive optional graph on the main thread');
+  assert.match(optionalBootstrap, /semanticEngine\.bootstrap\(semanticInput\)/,
+    'the existing optional graph capability remains callable on demand');
+  assert.match(optionalBootstrap, /GSRSK_MASTER_ENGINE_BOOTSTRAP_COMPLETE/,
+    'dependent integrations can still observe completion after requesting the graph');
+  assert.match(optionalBootstrap, /Optional semantic bootstrap failed; canonical Resource Ministry data remains ready/,
+    'an auxiliary semantic failure must not change canonical engine readiness');
 });
+
 
 
 test('the Global Commodity Market is moved into the Trade & Commerce ministry', () => {
