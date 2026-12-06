@@ -170,14 +170,17 @@
   }
   function yieldToUi() {
     return new Promise(function (resolve) {
-      // Prefer a frame boundary: unlike a zero-delay timer this lets Chromium
-      // paint the queued ministry updates without timer-clamping delay.
+      // Yield a task without waiting for a whole additional animation frame.
+      // The browser can paint/respond between tasks, while this avoids the
+      // frame-cadence wall-time tax seen when many resources are processed.
+      if (typeof g.scheduler === 'object' && typeof g.scheduler.yield === 'function') {
+        try {
+          g.scheduler.yield().then(resolve, resolve);
+          return;
+        } catch (_) {}
+      }
       if (typeof g.requestAnimationFrame === 'function') {
         g.requestAnimationFrame(function () { resolve(); });
-        return;
-      }
-      if (typeof g.scheduler === 'object' && typeof g.scheduler.yield === 'function') {
-        g.scheduler.yield().then(resolve, resolve);
         return;
       }
       if (typeof g.setTimeout === 'function') {
