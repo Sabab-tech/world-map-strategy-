@@ -807,6 +807,18 @@ test('factory input availability event is persisted as an economy runtime event 
   assert.ok(events.listeners.has('OMEGA_RESOURCE_FACTORY_INPUT_AVAILABLE'));
 });
 
+test('inventory consumption reads the read-only industrial network without a full deep clone',()=>{
+  const source=readFileSync('omega_resource_economy_runtime_v2.js','utf8');
+  const start=source.indexOf('function consumeHandler(cmd,ctx){');
+  const end=source.indexOf('\n  function ',start+40);
+  assert.ok(start>=0&&end>start,'the authoritative inventory consumption handler must exist');
+  const handler=source.slice(start,end);
+  assert.match(handler,/networkBefore=ctx\.stateTransaction\.peek\('resource\.industrialNetwork'\)\|\|\{\}/,
+    'inventory consumption only reads the network and must use the zero-copy transaction peek');
+  assert.doesNotMatch(handler,/stateTransaction\.get\('resource\.industrialNetwork'\)/,
+    'inventory consumption must not deep-clone the complete logistics network per resource debit');
+});
+
 test('daily inventory reconciliation keeps read-only industrial state zero-copy and indexes legacy batch IDs once',()=>{
   const source=readFileSync('omega_resource_economy_runtime_v2.js','utf8');
   const start=source.indexOf('function reconcileHandler(cmd,ctx){');
