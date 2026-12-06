@@ -1317,15 +1317,25 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           row.startTime >= turnStartedPerformance && row.startTime < turnCompletedPerformance);
         const participantRows = (g.__omegaMineMarketTreasuryParticipantTrace || [])
           .slice(participantTraceStart)
-          .map(row => ({
-            id: String(row.id || ''),
-            status: String(row.status || ''),
-            durationMs: Number(row.durationMs) || 0
-          }));
+          .map(row => {
+            const id = String(row.id || '');
+            const identity = legacyListenerRows.find(item => String(item.id || '') === id) || null;
+            return {
+              id,
+              status: String(row.status || ''),
+              durationMs: Number(row.durationMs) || 0,
+              listenerName: identity && identity.listenerName || null,
+              registrationScript: identity && identity.registrationScript || null,
+              registrationStack: identity ? String(identity.registrationStack || '').slice(0, 1400) : null
+            };
+          });
         const heapAfterBytes = Number(g.performance?.memory?.usedJSHeapSize) || null;
         const resourceProfile = g.__OMEGA_RESOURCE_ECONOMY_LAST_TURN_PROFILE || null;
         const resourceProfileMatchesTurn = Number(resourceProfile?.turn) === turn &&
           String(resourceProfile?.countryId || '').toUpperCase() === String(seller || '').toUpperCase();
+        const nationalDemandProfile = g.__OMEGA_RESOURCE_NATIONAL_DEMAND_LAST_PERF__ || null;
+        const nationalDemandProfileMatchesTurn = Number(nationalDemandProfile?.turn) === turn &&
+          String(nationalDemandProfile?.countryId || '').toUpperCase() === String(seller || '').toUpperCase();
         const resourceEconomyPhases = resourceProfileMatchesTurn && Array.isArray(resourceProfile.phases)
           ? resourceProfile.phases.map(row => ({
               label: String(row.label || ''),
@@ -1349,6 +1359,18 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           heapDeltaBytes: heapBeforeBytes === null || heapAfterBytes === null ? null : heapAfterBytes - heapBeforeBytes,
           resourceEconomyTotalMs: resourceProfileMatchesTurn ? Number(resourceProfile.totalMs) || 0 : null,
           resourceEconomyPhases,
+          nationalDemand: nationalDemandProfileMatchesTurn ? {
+            totalMs: Number(nationalDemandProfile.totalMs) || 0,
+            setupMs: Number(nationalDemandProfile.setupMs) || 0,
+            resourceLoopCpuMs: Number(nationalDemandProfile.resourceLoopCpuMs) || 0,
+            resourceYieldMs: Number(nationalDemandProfile.resourceYieldMs) || 0,
+            resourceYieldCount: Number(nationalDemandProfile.resourceYieldCount) || 0,
+            transmissionReadMs: Number(nationalDemandProfile.transmissionReadMs) || 0,
+            transmissionReadMode: String(nationalDemandProfile.transmissionReadMode || 'UNKNOWN'),
+            maxResourceRowMs: Number(nationalDemandProfile.maxResourceRowMs) || 0,
+            maxResourceRowId: nationalDemandProfile.maxResourceRowId || null,
+            resourcePhaseMs: Object.assign({}, nationalDemandProfile.resourcePhaseMs || {})
+          } : null,
           participants: participantRows
         };
         turnTimings.push(turnTiming);
