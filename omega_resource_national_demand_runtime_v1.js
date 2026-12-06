@@ -1445,7 +1445,12 @@
         protectedStock: protectedLookup.lookups(), tradePrices: tradePriceLookup.lookups(),
         policy: policyLookup.lookups(), referencePrices: referencePriceLookup.lookups()
       };
-      try { console.info('[SAB34_PROGRESS] NATIONAL_DEMAND_DETAIL ' + JSON.stringify(demandPerf)); } catch (_) {}
+      try {
+        // Expose the most recent measured row to the Chromium E2E artifact.
+        // This is diagnostics-only and exists only when the perf flag is enabled.
+        g.__OMEGA_RESOURCE_NATIONAL_DEMAND_LAST_PERF__ = demandPerf;
+        console.info('[SAB34_PROGRESS] NATIONAL_DEMAND_DETAIL ' + JSON.stringify(demandPerf));
+      } catch (_) {}
     }
     if (finalPublish && finalPublish.status !== 'APPLIED') runtime.telemetryPublishStatus = finalPublish.reason || finalPublish.status;
     try {
