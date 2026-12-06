@@ -848,6 +848,7 @@
     Object.keys(factoryInputs).forEach(function (resourceId) {
       factoryInputDailyRates[resourceId] = factoryInputs[resourceId] / turnDays;
     });
+    var factoryInputDailyRatesLookup = tokenIndex(factoryInputDailyRates);
     var nationalEconomy = bucket(cid, 'economy') || {};
     var profileMap = profiles();
     var profileLookup = tokenIndex(profileMap);
