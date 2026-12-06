@@ -167,6 +167,9 @@
   function logisticsPositions(map,key){
     return map&&map.get(String(key==null?'':key))||[];
   }
+  function logisticsResourceKey(value){
+    return String(value??'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
+  }
   function inventory(country,resource){
     const rid=String(resource||'').trim();
     const inv=countryValue(country,'resource.inventory');
@@ -194,7 +197,7 @@
       inTransit=new Map(),batchLocked=new Map();
     if(!c||!rid||!co||!rows.length)return{status:'UNOBSERVED',available:null,sourceBatchIds:[]};
     const shipmentPositions=logisticsIndex
-      ?logisticsPositions(logisticsIndex.shipmentPositionsByResourceId,token(rid)):null;
+      ?logisticsPositions(logisticsIndex.shipmentPositionsByResourceId,logisticsResourceKey(rid)):null;
     if(shipmentPositions){
       for(const position of shipmentPositions){
         const row=shipments[position];
@@ -212,7 +215,7 @@
     }
     let totalBatchReserved=0;
     const reservationPositions=logisticsIndex
-      ?logisticsPositions(logisticsIndex.reservationPositionsByResourceId,token(rid)).concat(
+      ?logisticsPositions(logisticsIndex.reservationPositionsByResourceId,logisticsResourceKey(rid)).concat(
         logisticsIndex.reservationUnscopedResourcePositions||[]):null;
     const applyReservation=row=>{
       if(!row||!['ACTIVE','RESERVED','LOCKED'].includes(String(row.status||'').toUpperCase())||!row.batchId)return;
@@ -899,7 +902,7 @@ function captureStockFlowPeriod(stateTransaction) {
     const reservationIndex=logisticsIndexForCountry(req.targetCountryId,targetNetwork);
     const tradeCommitPrefix='TRADE:'+String(req.requestId||'');
     const candidateReservationPositions=reservationIndex
-      ?logisticsPositions(reservationIndex.reservationPositionsByResourceId,token(req.resourceId)).concat(
+      ?logisticsPositions(reservationIndex.reservationPositionsByResourceId,logisticsResourceKey(req.resourceId)).concat(
         reservationIndex.reservationUnscopedResourcePositions||[]):null;
     const reservedBatchForOtherDeals=candidateReservationPositions
       ?candidateReservationPositions.reduce((sum,position)=>{
@@ -1166,7 +1169,7 @@ function captureStockFlowPeriod(stateTransaction) {
     const batchLockedByBatch=new Map();
     let totalNetworkBatchLocked=0;
     const reservationPositions=sellerLogisticsIndex
-      ?logisticsPositions(sellerLogisticsIndex.reservationPositionsByResourceId,token(rid)).concat(
+      ?logisticsPositions(sellerLogisticsIndex.reservationPositionsByResourceId,logisticsResourceKey(rid)).concat(
         sellerLogisticsIndex.reservationUnscopedResourcePositions||[]):null;
     const addBatchReservation=row=>{
       if(!row||!['ACTIVE','RESERVED','LOCKED'].includes(String(row.status||'').toUpperCase()))return;
