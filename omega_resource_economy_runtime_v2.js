@@ -349,6 +349,16 @@
           if(quantity>0)reservedByBatch[batchId]=(reservedByBatch[batchId]||0)+quantity;
         });
       });
+      // Preserve the legacy object-shaped reservation contract used by older saves.
+      var legacyReservations=network&&network.batchReservations;
+      if(!Array.isArray(legacyReservations)&&legacyReservations&&typeof legacyReservations==='object'){
+        Object.keys(legacyReservations).forEach(function(batchId){
+          var entry=legacyReservations[batchId],quantity=typeof entry==='number'?num(entry):num(entry&&entry.quantity),
+            status=entry&&typeof entry==='object'?String(entry.status||'ACTIVE').toUpperCase():'ACTIVE';
+          if(quantity!==null&&quantity>0&&['ACTIVE','RESERVED','LOCKED'].includes(status))
+            reservedByBatch[String(batchId)]=(reservedByBatch[String(batchId)]||0)+quantity;
+        });
+      }
       return{flowByBatch:flows,flowIndexByBatch:flowIndexByBatch,
         reservedByBatch:reservedByBatch,factoryInTransitByBatch:factoryInTransitByBatch};
     }
