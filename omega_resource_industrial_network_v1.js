@@ -1201,6 +1201,7 @@ function getLogisticsStructuralIndex(countryId,networkOverride){
   const shipments=index.collections.shipments,reservations=index.collections.batchReservations;
   return{
     countryId:cid,siteFlowRows:flowRows,siteFlowPositionsByBatchId:siteFlowIndex.positionsByBatchId,
+    siteFlowSiteByBatchId:siteFlowIndex.flowSiteByBatchId,
     siteFlowPositionsByFlowId:siteFlowIndex.positionByFlowId,
     shipmentRows,shipmentPositionsByBatchId:shipments.byBatchId,
     shipmentPositionsById:shipments.byShipmentId,shipmentPositionsByResourceId:shipments.byResourceId,
@@ -5682,15 +5683,16 @@ function transferFactoryInputsFromWarehouse(countryId,asset,recipe,allocationTar
   const batches=Array.isArray(rs.batches)?rs.batches:[];
   const nonTransferable=new Set(['CONSUMED','SOLD','TRANSFERRED_OUT','EXHAUSTED','IN_TRANSIT','RESERVED','DECOMMISSIONED','TRANSFERRED_TO_FACTORY']);
   const boundSourceSiteId=String(asset?.sourceSiteId||asset?.siteId||'').trim();
-  const siteFlowRows=Array.isArray(rs.industrialNetwork?.siteFlowLedger)?rs.industrialNetwork.siteFlowLedger:[];
-  const siteFlowBatchIds=new Set(siteFlowRows.filter(row=>row?.batchId).map(row=>String(row.batchId)));
-  const flowSiteByBatchId=new Map(siteFlowRows.filter(row=>row?.batchId&&row?.siteId)
-    .map(row=>[String(row.batchId),String(row.siteId)]));
+  const logisticsIndex=getLogisticsStructuralIndex(cid,n);
+  const siteFlowRows=Array.isArray(n.siteFlowLedger)?n.siteFlowLedger:[];
+  const siteFlowBatchIds=logisticsIndex?.siteFlowPositionsByBatchId||
+    new Set(siteFlowRows.filter(row=>row?.batchId).map(row=>String(row.batchId)));
+  const flowSiteByBatchId=logisticsIndex?.siteFlowSiteByBatchId||
+    new Map(siteFlowRows.filter(row=>row?.batchId&&row?.siteId).map(row=>[String(row.batchId),String(row.siteId)]));
   for(const [rawId,rawCoefficient] of Object.entries(recipe?.inputs||{})){
     const rid=tok(rawId),coefficient=num(rawCoefficient);
     if(!rid||coefficient===null||coefficient<=0){blocked.push({resourceId:rid||rawId,reason:'FACTORY_RECIPE_COEFFICIENT_INVALID'});continue;}
     const currentKey=quantityObjectKey(stock,rid),current=currentKey===null?0:Math.max(0,num(stock[currentKey])||0);
-    const logisticsIndex=getLogisticsStructuralIndex(cid,n);
     const inputShipmentPositions=logisticsIndex?.shipmentPositionsByFactoryResource?.get(
       JSON.stringify([String(asset.id||asset.assetId||asset.projectId),rid]))||null;
     const inTransit=inputShipmentPositions
