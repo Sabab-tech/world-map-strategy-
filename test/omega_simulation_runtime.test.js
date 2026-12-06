@@ -206,7 +206,7 @@ test('frame scheduler advances one calendar day per fifteen-second driver interv
 });
 
 test('save and load restores the canonical session without creating a second state root',async()=>{
-  const {sandbox,state}=makeSandbox();
+  const {sandbox,state,events}=makeSandbox();
   loadScript('omega_simulation_runtime.js',sandbox);
 
   let steps=0;
