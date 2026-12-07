@@ -765,6 +765,7 @@ test('constrained-device periodic autosave avoids a detached world clone and hol
   };
   const { lifecycle } = attachLifecycle(win, sim, new Map(), ControlledDate);
   await lifecycle.restore();
+  lifecycle.stopAllBackgroundRuns();
 
   let releaseSave;
   let notifySaveStarted;
@@ -786,31 +787,42 @@ test('constrained-device periodic autosave avoids a detached world clone and hol
     return delayedSave;
   };
 
-  controlledNow += 61000;
-  assert.equal(lifecycle.startAllBackgroundRuns(), true);
-  const firstDay = sim.frame(STEP_MS);
-  const didStart = await Promise.race([
-    saveStarted.then(() => true),
-    new Promise(resolve => setTimeout(() => resolve(false), 250))
-  ]);
-  await firstDay;
-  assert.equal(didStart, true, 'the 60-second periodic checkpoint must start at the committed day boundary');
-  assert.equal(saveOptions.detachedSnapshot, false,
-    'constrained devices must not allocate a second full-world detached snapshot');
-  assert.equal(sim.clock.turn, 1, 'Day 1 must commit before its boundary checkpoint is persisted');
+  let firstDay = null;
+  let nextDay = null;
+  try {
+    controlledNow += 61000;
+    // Use the canonical paused/manual path so the test owns every day boundary
+    // and cannot leave a background game-loop timer running after an assertion.
+    firstDay = sim.advance(1, { yieldEvery: 1 });
+    const didStart = await Promise.race([
+      saveStarted.then(() => true),
+      new Promise(resolve => setTimeout(() => resolve(false), 250))
+    ]);
+    assert.equal(didStart, true,
+      'the 60-second periodic checkpoint must start at the committed day boundary');
+    const first = await firstDay;
+    assert.equal(first.steps, 1);
+    assert.equal(sim.clock.turn, 1, 'Day 1 must commit before its boundary checkpoint is persisted');
+    assert.equal(saveOptions.detachedSnapshot, false,
+      'constrained devices must not allocate a second full-world detached snapshot');
 
-  const nextDay = sim.step();
-  const outcome = await Promise.race([
-    nextDay.then(() => 'COMPLETED'),
-    new Promise(resolve => setTimeout(() => resolve('BLOCKED_BY_CHECKPOINT'), 25))
-  ]);
-  assert.equal(outcome, 'BLOCKED_BY_CHECKPOINT',
-    'Day 2 must wait while the live-world checkpoint is being persisted');
-  assert.equal(sim.clock.turn, 1,
-    'the authoritative world must remain at Day 1 while its save is in progress');
+    nextDay = sim.advance(1, { yieldEvery: 1 });
+    const outcome = await Promise.race([
+      nextDay.then(() => 'COMPLETED'),
+      new Promise(resolve => setTimeout(() => resolve('BLOCKED_BY_CHECKPOINT'), 25))
+    ]);
+    assert.equal(outcome, 'BLOCKED_BY_CHECKPOINT',
+      'Day 2 must wait while the live-world checkpoint is being persisted');
+    assert.equal(sim.clock.turn, 1,
+      'the authoritative world must remain at Day 1 while its save is in progress');
+  } finally {
+    // Always release the fake IndexedDB write, even when an assertion fails.
+    if (releaseSave) releaseSave();
+    if (firstDay) await firstDay.catch(() => {});
+    if (nextDay) await nextDay.catch(() => {});
+    lifecycle.stopAllBackgroundRuns();
+  }
 
-  releaseSave();
-  await nextDay;
   assert.equal(sim.clock.turn, 2,
     'Day 2 must resume after the checkpoint has been persisted');
 });
