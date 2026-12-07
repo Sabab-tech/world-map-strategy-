@@ -296,3 +296,18 @@ test("UI v2 only stops bubbling for navigation controls owned by the app host", 
   assert.doesNotMatch(clickHandler, /target\.closest\('button,a\[href\],\[role="button"\],summary'\)/,
     "ordinary screen buttons and tabs must be allowed to reach document-level delegated actions");
 });
+
+
+test("same-screen section refresh preserves the visible screen and records timing diagnostics", () => {
+  const app = read("omega_ui_v2/app.js");
+  const start = app.indexOf("function scheduleDeferredTransition(root, label, callback, replaceMain)");
+  const end = app.indexOf("function scheduleNavigationRender(root)", start);
+  assert.ok(start >= 0 && end > start);
+  const transition = app.slice(start, end);
+  assert.ok(transition.includes("if (replaceMain) main.innerHTML = renderLoadingMarkup"));
+  assert.ok(transition.includes("navigationEvents"));
+  assert.ok(transition.includes("queueWaitMs"));
+  assert.ok(transition.includes("callbackDurationMs"));
+  assert.ok(transition.includes("recordNavigationTiming('COMPLETED')"));
+  assert.ok(transition.includes("recordNavigationTiming('FAILED')"));
+});

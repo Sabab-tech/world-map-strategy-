@@ -131,3 +131,46 @@ test('Industry runtime updates do not route through navigation scheduling', () =
     'the application must not keep an always-on Industry coverage listener');
   assert.equal(typeof h.api.scheduleRuntimeRefresh, 'function');
 });
+
+
+test('Factory Types runtime summary reports actual output and operation blockers by type', () => {
+  const h = createHarness('factories');
+  const summarize = h.api.summarizeFactoryRuntimeByType;
+  assert.equal(typeof summarize, 'function');
+  const summary = summarize([
+    {
+      type:'STEEL_MILL', status:'OPERATIONAL',
+      cycle:{status:'IN_PROGRESS',productionQuantity:120,cycleDays:2},
+      raw:{status:'OPERATIONAL',productionHealth:{status:'RUNNING',actualOutputPerDay:60,outputUnit:'tonnes/day',outputResourceId:'STEEL'}}
+    },
+    {
+      type:'STEEL_MILL', status:'OPERATIONAL',
+      cycle:{status:'STOPPED'},
+      raw:{status:'OPERATIONAL',productionHealth:{status:'STOPPED',reason:'FACTORY_INPUT_SHORTAGE'}}
+    },
+    {
+      type:'TEXTILE_MILL', status:'OPERATIONAL',
+      raw:{status:'OPERATIONAL',productionHealth:{status:'STOPPED',reason:'NO_FACTORY_INPUTS'}}
+    }
+  ]);
+  assert.equal(summary.STEEL_MILL.total,2);
+  assert.equal(summary.STEEL_MILL.running,1);
+  assert.equal(summary.STEEL_MILL.stopped,1);
+  assert.equal(summary.STEEL_MILL.unrecorded,0);
+  assert.equal(summary.STEEL_MILL.outputRows.length,1);
+  assert.equal(summary.STEEL_MILL.outputRows[0].productId,'STEEL');
+  assert.equal(summary.STEEL_MILL.outputRows[0].valuePerDay,60);
+  assert.equal(summary.STEEL_MILL.topBlocker,'FACTORY_INPUT_SHORTAGE');
+  assert.equal(summary.TEXTILE_MILL.stopped,1);
+  assert.equal(summary.TEXTILE_MILL.topBlocker,'NO_FACTORY_INPUTS');
+  assert.equal(summary.STEEL_MILL.outputs,undefined);
+});
+
+test('Factory Types lightweight view reads active cycles without materializing the cycle list', () => {
+  const source = fs.readFileSync(new URL('../omega_ui_v2/screens/industry.js', import.meta.url), 'utf8');
+  assert.ok(source.includes("var cycles = (!optimizedFactoryRead || lightweightTypeView)"));
+  assert.ok(source.includes("cycle:cycles[id] && typeof cycles[id] === 'object' ? cycles[id] : null"));
+  assert.ok(source.includes("var cyclesList = lightweightTypeView ? [] : Object.keys(cycles)"));
+  assert.ok(source.includes("factoryRuntimeByType: factoryRuntimeByType"));
+  assert.ok(source.includes("data-factory-runtime-summary"));
+});

@@ -725,7 +725,9 @@
     stopScreenRotation(main);
     if (main) {
       if (main.setAttribute) main.setAttribute('aria-busy', 'true');
-      main.innerHTML = renderLoadingMarkup(state, label || ('Opening ' + navigationLabel(state)));
+      // A section/tab refresh is not a route transition. Keep the current DOM
+      // visible until its replacement is ready; only route changes show this loader.
+      if (replaceMain) main.innerHTML = renderLoadingMarkup(state, label || ('Opening ' + navigationLabel(state)));
     }
     state.navigationPending = true;
     if (root.setAttribute) root.setAttribute('data-omega-v2-navigation-pending', 'true');
@@ -740,7 +742,36 @@
         })
       : null;
     state.navigationProgressHandle = progressHandle;
+    var navigationStartedAt = monotonicNow();
+    var navigationCallbackStartedAt = null;
+    var navigationTimingRecorded = false;
+    function recordNavigationTiming(status) {
+      if (navigationTimingRecorded) return;
+      navigationTimingRecorded = true;
+      var finishedAt = monotonicNow();
+      var diagnostics = g.__OMEGA_UI_V2_DIAGNOSTICS || {};
+      var callbackStartedAt = navigationCallbackStartedAt === null ? finishedAt : navigationCallbackStartedAt;
+      var event = {
+        route:String(state.route || ''),
+        label:String(label || navigationLabel(state)),
+        status:String(status || 'COMPLETED'),
+        queueWaitMs:Math.round(Math.max(0, callbackStartedAt - navigationStartedAt) * 10) / 10,
+        callbackDurationMs:Math.round(Math.max(0, finishedAt - callbackStartedAt) * 10) / 10,
+        totalDurationMs:Math.round(Math.max(0, finishedAt - navigationStartedAt) * 10) / 10,
+        timestamp:Date.now()
+      };
+      diagnostics.navigationEvents = Array.isArray(diagnostics.navigationEvents) ? diagnostics.navigationEvents : [];
+      diagnostics.navigationEvents.push(event);
+      if (diagnostics.navigationEvents.length > 20) diagnostics.navigationEvents.splice(0, diagnostics.navigationEvents.length - 20);
+      diagnostics.lastNavigation = event;
+      if (event.totalDurationMs >= 1000) {
+        diagnostics.slowNavigationCount = (Number(diagnostics.slowNavigationCount) || 0) + 1;
+        diagnostics.lastSlowNavigation = event;
+      }
+      g.__OMEGA_UI_V2_DIAGNOSTICS = diagnostics;
+    }
     function completeProgress(result) {
+      recordNavigationTiming('COMPLETED');
       if (stateFor(root) === state && state.navigationProgressHandle === progressHandle && progressHandle) {
         state.navigationProgressHandle = null;
         if (result && result.code === 'SCREEN_RENDER_FAILED') {
@@ -752,6 +783,7 @@
       return result;
     }
     function failProgress(error) {
+      recordNavigationTiming('FAILED');
       if (stateFor(root) === state && state.navigationProgressHandle === progressHandle && progressHandle) {
         state.navigationProgressHandle = null;
         progressHandle.fail(error, 'The screen could not finish rendering.');
@@ -765,6 +797,7 @@
       return callback();
     }
     queueAfterPaint(root, state, generation, function () {
+      navigationCallbackStartedAt = monotonicNow();
       var loader = g.OmegaUIV2ModuleLoader;
       // Keep the established synchronous transition path for legacy hosts and
       // already-loaded screen modules. Only a missing route module makes this

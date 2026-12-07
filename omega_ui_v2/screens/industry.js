@@ -880,7 +880,7 @@
     var technologyTransfers = !optimizedFactoryRead && activeTab === 'research' ? (Array.isArray(resource.technologyTransfers) ? resource.technologyTransfers : []) : [];
     var technologyCapabilities = !optimizedFactoryRead && activeTab === 'research' ? (Array.isArray(resource.technologyCapabilities) ? resource.technologyCapabilities : []) : [];
     var technologyContracts = !optimizedFactoryRead && activeTab === 'research' ? (Array.isArray(industrial.technologyContracts) ? industrial.technologyContracts : []) : [];
-    var cycles = !optimizedFactoryRead && !lightweightTypeView && (activeTab === 'factories' || activeTab === 'production-lines') && industrial.factoryProductionCycles && typeof industrial.factoryProductionCycles === 'object' ? industrial.factoryProductionCycles : {};
+    var cycles = (!optimizedFactoryRead || lightweightTypeView) && (activeTab === 'factories' || activeTab === 'production-lines') && industrial.factoryProductionCycles && typeof industrial.factoryProductionCycles === 'object' ? industrial.factoryProductionCycles : {};
     var runs = !optimizedFactoryRead && !lightweightTypeView && activeTab !== 'production-lines' && industrial.factoryRuntime && typeof industrial.factoryRuntime === 'object' ? industrial.factoryRuntime : {};
     var profiles = catalog.factoryProfiles && typeof catalog.factoryProfiles === 'object' ? catalog.factoryProfiles : {};
     var recipeCatalog = catalog.downstreamFactoryRecipes && typeof catalog.downstreamFactoryRecipes === 'object' ? catalog.downstreamFactoryRecipes : {};
@@ -895,9 +895,11 @@
       var capacityPerDay = num(asset.capacityPerDay !== undefined ? asset.capacityPerDay :
         asset.capacity !== undefined ? asset.capacity : asset.productionCapacity);
       if (capacityPerDay === null) capacityPerDay = num(profile.defaultCapacityPerDay);
-      return { id:String(asset.id || asset.assetId || asset.projectId || ''), type:type || 'Not recorded',
+      var id = String(asset.id || asset.assetId || asset.projectId || '');
+      return { id:id, type:type || 'Not recorded',
         status:String(asset.status || 'NOT_RECORDED'), capacityPerDay:capacityPerDay,
         recipeId:String(asset.recipeId || profile.defaultRecipeId || ''), lastRun:asset.lastRun || null,
+        cycle:cycles[id] && typeof cycles[id] === 'object' ? cycles[id] : null,
         raw:asset, name:String(asset.name || asset.factoryName || profile.name || type || 'Factory') };
     }).filter(function (factory) { return !/^(DECOMMISSIONED|DESTROYED|UNDER_CONSTRUCTION)$/.test(String(factory.status || '').trim().toUpperCase()); }) : activeTab === 'national-inventory' ? viewAssets.map(function (asset) {
       asset = asset && typeof asset === 'object' ? asset : {};
@@ -1117,7 +1119,10 @@
     }).filter(Boolean).sort(function (a, b) {
       return a.category.localeCompare(b.category) || a.name.localeCompare(b.name);
     });
-    var cyclesList = Object.keys(cycles).map(function (id) { return Object.assign({ factoryId: id }, cycles[id] || {}); });
+    // The lightweight Factory Types view links each asset to its current cycle but
+    // avoids materializing a second array of every cycle record.
+    var cyclesList = lightweightTypeView ? [] : Object.keys(cycles).map(function (id) { return Object.assign({ factoryId: id }, cycles[id] || {}); });
+    var factoryRuntimeByType = lightweightTypeView ? summarizeFactoryRuntimeByType(mappedAssets) : Object.create(null);
 
     var lineActivity = [], lineCommittedShipmentCount = 0, lineInputRequests = [], lineWarehouseDispatches = [];
     if (activeTab === 'production-lines') {
@@ -1344,6 +1349,7 @@
       factoryCount: factoryCount,
       factoryTypeCounts: factoryTypeCounts,
       factoryTypeCatalog: factoryTypeCatalog,
+      factoryRuntimeByType: factoryRuntimeByType,
       canonicalResourceIds: canonicalResourceIds,
       factories: mappedAssets,
       factoryNames: mappedAssets.map(function (row) { return row.name; }),
@@ -1606,6 +1612,61 @@
     return { key: 'unknown', label: 'Output not recorded', reason: reason };
   }
 
+
+  function summarizeFactoryRuntimeByType(factories) {
+    var summary = Object.create(null);
+    var rows = Array.isArray(factories) ? factories : [];
+    rows.forEach(function (factory) {
+      if (!factory || typeof factory !== 'object') return;
+      var type = String(factory.type || factory.raw && (factory.raw.factoryType || factory.raw.type) || 'NOT_RECORDED').trim().toUpperCase();
+      if (!type) type = 'NOT_RECORDED';
+      var row = summary[type] || (summary[type] = {
+        type:type, total:0, running:0, reduced:0, stopped:0, unrecorded:0,
+        outputs:Object.create(null), blockers:Object.create(null), topBlocker:null, topBlockerCount:0
+      });
+      row.total++;
+      var productionState = factoryProductionState(factory);
+      if (productionState.key === 'running') row.running++;
+      else if (productionState.key === 'reduced') row.reduced++;
+      else if (productionState.key === 'stopped') row.stopped++;
+      else row.unrecorded++;
+
+      var output = factoryDailyOutput(factory);
+      if (output && Number.isFinite(Number(output.value)) && Number(output.value) > 0) {
+        var productId = String(output.product || '').trim() || 'NOT_RECORDED';
+        var unit = String(output.unit || '').trim();
+        var outputKey = productId + '|' + unit;
+        var outputRow = row.outputs[outputKey] || (row.outputs[outputKey] = {
+          productId:productId, unit:unit, valuePerDay:0, factoryCount:0
+        });
+        outputRow.valuePerDay += Number(output.value);
+        outputRow.factoryCount++;
+      }
+
+      var raw = factory.raw && typeof factory.raw === 'object' ? factory.raw : {};
+      var health = raw.productionHealth && typeof raw.productionHealth === 'object' ? raw.productionHealth : {};
+      var cycle = factory.cycle && typeof factory.cycle === 'object' ? factory.cycle : {};
+      var reason = String(health.reason || health.detail && health.detail.reason ||
+        cycle.blockedReason || cycle.reason || raw.blockedReason || factory.healthReason || '').trim().toUpperCase();
+      if (!reason && productionState.key === 'stopped') reason = 'PRODUCTION_STOPPED_REASON_NOT_RECORDED';
+      if (reason && productionState.key !== 'running') row.blockers[reason] = (Number(row.blockers[reason]) || 0) + 1;
+    });
+    Object.keys(summary).forEach(function (type) {
+      var row = summary[type];
+      row.outputRows = Object.keys(row.outputs).map(function (key) { return row.outputs[key]; })
+        .sort(function (a,b) { return b.valuePerDay - a.valuePerDay; });
+      var blockers = Object.keys(row.blockers).map(function (reason) {
+        return { reason:reason, count:row.blockers[reason] };
+      }).sort(function (a,b) { return b.count - a.count || a.reason.localeCompare(b.reason); });
+      if (blockers.length) {
+        row.topBlocker = blockers[0].reason;
+        row.topBlockerCount = blockers[0].count;
+      }
+      delete row.outputs;
+      delete row.blockers;
+    });
+    return summary;
+  }
 
   function panelProductLabel(model, productId) {
     var wanted = String(productId || '').trim().toLowerCase();
@@ -4089,6 +4150,33 @@
       ? '<div class="fp-card-front-focus">' +
           factoryProductIdentityMarkup(focusProduct, panelProductLabel(model, focusProduct)) + '</div>'
       : '<div class="fp-card-front-focus fp-card-front-focus--empty"><small>PRODUCTION ROUTE</small><strong>Not recorded</strong></div>';
+    var runtime = model.factoryRuntimeByType && model.factoryRuntimeByType[type] || null;
+    var runtimeMarkup = '';
+    if (Number(ownedCount) > 0 || runtime) {
+      if (!runtime || !runtime.total) {
+        runtimeMarkup = '<div class="fp-type-runtime" data-factory-runtime-summary data-state="unknown">' +
+          '<strong>Live operation</strong><small>Current production records are not available for this factory group.</small></div>';
+      } else {
+        var outputMarkup = runtime.outputRows && runtime.outputRows.length
+          ? runtime.outputRows.slice(0, 2).map(function (row) {
+              var productLabel = row.productId === 'NOT_RECORDED' ? 'Product not recorded' : panelProductLabel(model, row.productId);
+              var unitLabel = row.unit ? ' ' + esc(row.unit) : '';
+              return '<span class="fp-type-runtime-output"><b>' + fmt(row.valuePerDay) + esc(unitLabel) +
+                '</b><small>Actual ' + esc(productLabel) + ' · per game day</small></span>';
+            }).join('')
+          : '<small class="fp-type-runtime-empty">Actual output has not been recorded yet.</small>';
+        var blockerMarkup = runtime.topBlocker
+          ? '<small class="fp-type-runtime-blocker">Main blocker: ' + esc(readableIdentifier(runtime.topBlocker)) +
+            (runtime.topBlockerCount > 1 ? ' · ' + fmt(runtime.topBlockerCount) + ' factories' : '') + '</small>'
+          : '';
+        var runtimeState = runtime.running > 0 ? 'running' : runtime.reduced > 0 ? 'reduced' : runtime.stopped > 0 ? 'stopped' : 'unknown';
+        runtimeMarkup = '<div class="fp-type-runtime" data-factory-runtime-summary data-state="' + runtimeState + '">' +
+          '<div class="fp-type-runtime-head"><strong>Live operation</strong><span>' + fmt(runtime.running) + ' producing</span></div>' +
+          '<small>Reduced ' + fmt(runtime.reduced) + ' · Stopped ' + fmt(runtime.stopped) +
+          ' · Unrecorded ' + fmt(runtime.unrecorded) + '</small>' +
+          '<div class="fp-type-runtime-outputs">' + outputMarkup + '</div>' + blockerMarkup + '</div>';
+      }
+    }
     var flippedClass = state.expandedKey === cardKey ? ' fp-card--flipped' : '';
     return '<article class="omega-v2-factory-type-card omega-v2-factory-type-card--' + presence + flippedClass +
       '" data-omega-v2-factory-type-card data-factory-type="' + esc(type) +
@@ -4097,7 +4185,7 @@
       '<section class="fp-card-face fp-card-face--front" aria-label="' + esc(item.name || type) + ' factory overview">' +
         header +
         '<div class="fp-card-type-category">' + esc(readableIdentifier(item.category || 'Industry')) + '</div>' +
-        focus +
+        focus + runtimeMarkup +
         '<div class="fp-card-route-summary"><span>Inputs <b>' + fmt(inputCount) + '</b></span><span>Outputs <b>' + fmt(outputCount) + '</b></span><span>Byproducts <b>' + fmt(byProductCount) + '</b></span></div>' +
         '<div class="fp-type-card-actions">' +
           '<button type="button" class="omega-v2-factory-button omega-v2-factory-button--build" data-omega-v2-factory-build-details data-omega-v2-factory-build="CATALOG" data-factory-card-key="' +
@@ -5449,6 +5537,7 @@
     bindRuntimeEvents:bindIndustryRuntimeEvents,
     scheduleRuntimeRefresh:scheduleIndustryRuntimeRefresh,
     runtimeEventNames:Object.keys(INDUSTRY_RUNTIME_EVENT_TABS),
+    summarizeFactoryRuntimeByType:summarizeFactoryRuntimeByType,
     recordFactoryInputCoverage:updateFactoryInputCoverageSnapshotV1,
     resourceIconPath:factoryResourceIconPath,
     formatFactoryDetailAmount:factoryDetailFormatAmount,

@@ -6926,3 +6926,39 @@
     max-width:68%;
   }
 }
+
+
+/* Live factory operation summary. Catalog recipes remain distinct from
+   actual cycles, committed output and runtime blocking information. */
+.omega-v2-industry--factory-home .fp-type-runtime {
+  display:grid;gap:5px;min-width:0;margin:9px 0 2px;padding:8px 9px;
+  border:1px solid rgba(91,170,204,.28);border-radius:8px;
+  background:rgba(4,18,31,.72);color:#b8d1df;
+}
+.omega-v2-industry--factory-home .fp-type-runtime-head {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;
+}
+.omega-v2-industry--factory-home .fp-type-runtime-head strong {
+  color:#cfe9f5;font-size:10px;letter-spacing:.04em;text-transform:uppercase;
+}
+.omega-v2-industry--factory-home .fp-type-runtime-head span {
+  color:#82dfbd;font-size:10px;font-weight:800;white-space:nowrap;
+}
+.omega-v2-industry--factory-home .fp-type-runtime[data-state="stopped"] .fp-type-runtime-head span {color:#f0a6a6}
+.omega-v2-industry--factory-home .fp-type-runtime[data-state="reduced"] .fp-type-runtime-head span {color:#efc477}
+.omega-v2-industry--factory-home .fp-type-runtime>small,
+.omega-v2-industry--factory-home .fp-type-runtime-empty {
+  color:#8da9bb;font-size:9px;line-height:1.4;
+}
+.omega-v2-industry--factory-home .fp-type-runtime-outputs {display:flex;flex-wrap:wrap;gap:6px}
+.omega-v2-industry--factory-home .fp-type-runtime-output {
+  display:flex;flex-direction:column;gap:2px;min-width:0;padding:5px 7px;
+  border-radius:6px;background:rgba(26,76,91,.34);
+}
+.omega-v2-industry--factory-home .fp-type-runtime-output b {
+  color:#9be4c8;font-size:11px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.omega-v2-industry--factory-home .fp-type-runtime-output small {
+  color:#90acbd;font-size:8px;overflow-wrap:anywhere;
+}
+.omega-v2-industry--factory-home .fp-type-runtime-blocker {color:#f0bd88!important;overflow-wrap:anywhere}
