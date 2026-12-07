@@ -497,6 +497,19 @@
       !(sim.clock && sim.clock.paused));
   }
 
+  // A detached checkpoint briefly duplicates the full authoritative world.
+  // Avoid that second object graph on constrained devices; saveSlot then keeps
+  // its normal barrier active while the bounded serializer persists the live root.
+  function isConstrainedSaveDevice() {
+    var nav = g.navigator || {};
+    var userAgent = String(nav.userAgent || '');
+    var memory = number(nav.deviceMemory);
+    var cores = number(nav.hardwareConcurrency);
+    return /Android|Mobile|iPhone|iPad/i.test(userAgent) ||
+      (memory !== null && memory <= 4) ||
+      (cores !== null && cores <= 4);
+  }
+
   function writeSnapshotNow(options) {
     options = options || {};
     var sim = runtime();
@@ -949,9 +962,13 @@
       }
       stateSaveFirstAt = 0;
       // While the clock is running, this timer fires between committed turns.
-      // Capture a detached checkpoint so routine mutation saves cannot install
-      // a barrier that stalls the next day on IndexedDB/compression latency.
-      saveNow({ detachedSnapshot: isSimulationRunning(current) });
+      // Standard devices detach a checkpoint and persist it in the background.
+      // On constrained devices, stream from the authoritative root instead:
+      // the canonical save barrier delays the next day but avoids a second
+      // full-world object graph at the Day 4 periodic checkpoint.
+      saveNow({
+        detachedSnapshot: isSimulationRunning(current) && !isConstrainedSaveDevice()
+      });
     }, Math.max(0, dueAt - now));
   }
 
