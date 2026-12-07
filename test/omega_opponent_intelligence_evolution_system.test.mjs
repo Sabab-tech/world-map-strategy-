@@ -42,5 +42,6 @@ const pressure=mesh.dispatchCommand('intelligence','OMEGA_INTELLIGENCE_RECORD_PR
 assert.equal(pressure.status,'APPLIED');
 assert.equal(pressure.stateChanged,true);
 assert.ok(pressure.transaction.operations.some(operation=>operation.path==='intelligence.receivedPressureSignals'));
-assert.equal(globalThis.Game.state.intelligence.BD.receivedPressureSignals.USA.count,1);
+assert.equal(pressure.result.sourceCountryId,'US','USA must resolve to the canonical ISO-2 country identity');
+assert.equal(globalThis.Game.state.intelligence.BD.receivedPressureSignals.US.count,1);
 console.log('OMEGA INTELLIGENCE EVOLUTION TEST PASSED');
