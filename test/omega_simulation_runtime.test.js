@@ -135,8 +135,8 @@ test('turn participant failure stops the rest of the turn and preserves the firs
   assert.equal(sim.status, 'ERROR');
   assert.equal(downstreamCalls, 0,
     'a failed turn must not run later participants against partially updated state');
-  assert.match(sim.lastError,
-    /TURN_PARTICIPANT_FAILED:test\\.day-four-failure:TEST_DAY_FOUR_FAILURE/);
+  assert.equal(sim.lastError,
+    'TURN_PARTICIPANT_FAILED:test.day-four-failure:TEST_DAY_FOUR_FAILURE');
   assert.equal(state.simulation.session.failedParticipant, 'test.day-four-failure');
   const participantRows = sim.diagnostics().lastTurnParticipantResults;
   assert.equal(participantRows.length, 1);
