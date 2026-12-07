@@ -1887,9 +1887,17 @@
 
   function diagnostics(){
     const rt=g.Omega?.OpponentCountryRuntime?.instance;
+    const bilateral=g.Omega?.BilateralTradeAgreementV1||g.OmegaBilateralTradeAgreementV1||null;
+    let bilateralDiagnostics=null;
+    try{bilateralDiagnostics=bilateral?.diagnostics?.()||null;}catch(_){}
+    const counterpartyResponse=!!(bilateral&&typeof bilateral.processCountry==='function'&&
+      bilateralDiagnostics?.handlersInstalled===true&&bilateralDiagnostics?.schedulerRegistered===true);
     return{
       version:VERSION,
       queueBridgeInstalled:!!rt?.__omegaAutonomyQueueBridgeV1,
+      opponentRulesInitialized:!!rt?.initialized,
+      opponentDecisionHandlerCount:rt?.bound?.size||0,
+      opponentRulesLastError:rt?.lastError||null,
       canonicalIdentityAvailable:!!(g.OmegaCanonicalIdentityRegistry||g.OmegaCountrySemanticBridge),
       ministryRegistryAvailable:!!(g.OmegaMinistryRegistry||g.Omega?.MinistryRegistry),
       stateProviderAvailable:!!(g.Omega?.MinistryStateProvider||g.OmegaMinistryStateProvider),
@@ -1903,7 +1911,8 @@
       militaryTrainingExecutor:true,
       militaryEquipmentExecutor:true,
       treatyInitiator:true,
-      counterpartyResponse:false,
+      counterpartyResponse,
+      counterpartyResponseSchedulerRegistered:!!bilateralDiagnostics?.schedulerRegistered,
       threatFusion:true,
       reservationLedger:true,
       decisionWeights:clone(DECISION_WEIGHTS),
