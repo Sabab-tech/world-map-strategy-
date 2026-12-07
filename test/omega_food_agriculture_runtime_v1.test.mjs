@@ -38,22 +38,24 @@ test('food domain owns a separate inventory/ledger and reconciles daily crop-gro
   assert.ok(run.period.consumedTonnes>0);
   assert.equal(run.period.shortageTonnes,0);
   const dashboard=api.getDashboard('BGD');
+  const foodCountryId=dashboard.countryId;
   assert.equal(dashboard.lastProcessedTurn,1);
   assert.equal(dashboard.crops.length,5);
   assert.ok(dashboard.ledgerCount>=10);
   assert.equal(h.state.resource.BGD.inventory.iron_ore,500,'food processing must not modify raw resource inventory');
   assert.equal(h.state.warehouses.BGD.raw.iron_ore,500,'food processing must not modify raw warehouse authority');
-  assert.ok(h.state.food.BGD.agricultureRuntimeV1.inventoryTonnes.cereals>0);
+  assert.ok(h.state.food[foodCountryId].agricultureRuntimeV1.inventoryTonnes.cereals>0);
   assert.ok(h.events.some(event=>event.type==='OMEGA_FOOD_AGRICULTURE_UPDATED'));
 });
 test('food periods are idempotent across retries and save/load checkpoints',async()=>{
   const h=harness();const api=h.api;
   const input={countryId:'BGD',sessionId:'FOOD-SESSION-1',periodTurn:1,simulation:h.context.Omega.Simulation};
   await api.runCountryDay(input);
-  const before=JSON.stringify(h.state.food.BGD.agricultureRuntimeV1);
+  const foodCountryId=api.getDashboard('BGD').countryId;
+  const before=JSON.stringify(h.state.food[foodCountryId].agricultureRuntimeV1);
   const duplicate=await api.runCountryDay(input);
   assert.equal(duplicate.duplicate,true);
-  assert.equal(JSON.stringify(h.state.food.BGD.agricultureRuntimeV1),before);
+  assert.equal(JSON.stringify(h.state.food[foodCountryId].agricultureRuntimeV1),before);
   const resumed=harness({population:1000000});
   resumed.state.food=h.state.food;
   const p=resumed.api.getProgress({countryId:'BGD',sessionId:'FOOD-SESSION-1',targetTurn:2});
@@ -69,7 +71,8 @@ test('legacy saves without food checkpoints start at the current turn rather tha
   const progress=h.api.getProgress({countryId:'BGD',sessionId:'FOOD-SESSION-1',targetTurn:120});
   assert.equal(progress.lastProcessedTurn,120);
   assert.equal(progress.pendingDays,0);
-  assert.equal(h.state.food.BGD.agricultureRuntimeV1.sessions['$FOOD-SESSION-1'].baselineSource,'LEGACY_SAVE_MIGRATION');
+  const foodCountryId=h.api.getDashboard('BGD').countryId;
+  assert.equal(h.state.food[foodCountryId].agricultureRuntimeV1.sessions['$FOOD-SESSION-1'].baselineSource,'LEGACY_SAVE_MIGRATION');
 });
 test('food records do not invent production or consumption when population evidence is unavailable',async()=>{
   const h=harness({population:0});delete h.state.population.BGD;
@@ -79,6 +82,7 @@ test('food records do not invent production or consumption when population evide
   assert.equal(result.status,'COMPLETED');
   assert.equal(result.unobserved,true);
   assert.equal(result.period.status,'UNOBSERVED');
-  assert.equal(h.state.food.BGD.agricultureRuntimeV1.inventoryInitialized,false);
-  assert.equal(h.state.food.BGD.agricultureRuntimeV1.ledger.length,0);
+  const foodCountryId=h.api.getDashboard('BGD').countryId;
+  assert.equal(h.state.food[foodCountryId].agricultureRuntimeV1.inventoryInitialized,false);
+  assert.equal(h.state.food[foodCountryId].agricultureRuntimeV1.ledger.length,0);
 });
