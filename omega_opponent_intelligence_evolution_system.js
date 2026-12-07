@@ -86,15 +86,43 @@
     return{accepted:true,sourceCountryId:source,signal:row};
   }
 
+  let handlerInstallReport={ready:false,registered:0,total:2,errors:[],actionWarnings:[]};
   function install(){
-    const m=interop();if(!m?.registerCommandHandler)return false;
-    try{
-      m.registerAction?.('OMEGA_INTELLIGENCE_RECORD_ASSESSMENT',{actionId:'OMEGA_INTELLIGENCE_RECORD_ASSESSMENT',stateOwnerMinistry:'intelligence',authority:'OMEGA_INTELLIGENCE_EVOLUTION'});
-      m.registerAction?.('OMEGA_INTELLIGENCE_RECORD_PRESSURE',{actionId:'OMEGA_INTELLIGENCE_RECORD_PRESSURE',stateOwnerMinistry:'intelligence',authority:'OMEGA_INTELLIGENCE_EVOLUTION'});
-      m.registerCommandHandler('OMEGA_INTELLIGENCE_RECORD_ASSESSMENT','intelligence',recordHandler);
-      m.registerCommandHandler('OMEGA_INTELLIGENCE_RECORD_PRESSURE','intelligence',pressureHandler);
-      return true;
-    }catch(_){return false;}
+    const m=interop();
+    if(!m?.registerCommandHandler){
+      handlerInstallReport={ready:false,registered:0,total:2,errors:['MINISTRY_INTEROPERABILITY_UNAVAILABLE'],actionWarnings:[]};
+      return false;
+    }
+    const instance=m.instance||m;
+    const ids=Array.isArray(instance.ids)?instance.ids:[];
+    if((!ids.length||!ids.includes('intelligence'))&&typeof m.configure==='function'){
+      try{m.configure({});}catch(e){
+        handlerInstallReport.errors.push('MINISTRY_REGISTRY_CONFIGURE:'+String(e?.message||e));
+      }
+    }
+    const errors=[];
+    const currentIds=Array.isArray(instance.ids)?instance.ids:[];
+    if(!currentIds.includes('intelligence'))errors.push('INTELLIGENCE_MINISTRY_NOT_REGISTERED');
+    const actionDefinitions=[
+      ['OMEGA_INTELLIGENCE_RECORD_ASSESSMENT',{actionId:'OMEGA_INTELLIGENCE_RECORD_ASSESSMENT',stateOwnerMinistry:'intelligence',authority:'OMEGA_INTELLIGENCE_EVOLUTION'}],
+      ['OMEGA_INTELLIGENCE_RECORD_PRESSURE',{actionId:'OMEGA_INTELLIGENCE_RECORD_PRESSURE',stateOwnerMinistry:'intelligence',authority:'OMEGA_INTELLIGENCE_EVOLUTION'}]
+    ];
+    const actionWarnings=[];
+    for(const [actionId,definition] of actionDefinitions){
+      try{m.registerAction?.(actionId,definition);}
+      catch(e){actionWarnings.push({actionId,reason:String(e?.message||e)});}
+    }
+    const handlers=[
+      ['OMEGA_INTELLIGENCE_RECORD_ASSESSMENT',recordHandler],
+      ['OMEGA_INTELLIGENCE_RECORD_PRESSURE',pressureHandler]
+    ];
+    let registered=0;
+    for(const [commandType,handler] of handlers){
+      try{m.registerCommandHandler(commandType,'intelligence',handler);registered++;}
+      catch(e){errors.push({commandType,reason:String(e?.message||e)});}
+    }
+    handlerInstallReport={ready:registered===handlers.length,registered,total:handlers.length,errors,actionWarnings};
+    return handlerInstallReport.ready;
   }
   function onPressure(e){
     const d=e?.detail||{},p=d.payload||d,source=canonical(p.countryId),target=canonical(p.targetCountryId),level=num(p.level);
@@ -112,7 +140,7 @@
   function diagnostics(){
     let countries=0,beliefs=0;
     for(const c of Object.keys(state()?.intelligence||{})){countries++;beliefs+=Object.keys(state().intelligence[c]?.opponentBeliefs||{}).length;}
-    return{version:VERSION,handlerInstalled:true,countries,beliefs};
+    return{version:VERSION,handlerInstalled:handlerInstallReport.ready,handlerRegistration:clone(handlerInstallReport),countries,beliefs};
   }
   function init(){install();if(!g.__omegaIntelHook){g.__omegaIntelHook=true;g.addEventListener?.('OMEGA_THREAT_ASSESSMENT_CREATED',onThreat);g.addEventListener?.('OMEGA_READY',install);g.addEventListener?.('OMEGA_GAME_SESSION_STARTED',install);}return diagnostics();}
   const API=Object.freeze({VERSION,diagnostics,belief,fuse});

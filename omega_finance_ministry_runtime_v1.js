@@ -1,8 +1,8 @@
-/* OMEGA GLOBAL FINANCE MINISTRY + MACROECONOMIC RUNTIME v1.3.0 */
+/* OMEGA GLOBAL FINANCE MINISTRY + MACROECONOMIC RUNTIME v1.4.0 */
 (function(global){
   'use strict';
-  if(global.OmegaFinanceMinistry&&global.OmegaFinanceMinistry.VERSION==='1.3.0')return;
-  const VERSION='1.3.0', YEAR_MS=31536000000, DAY_MS=86400000;
+  if(global.OmegaFinanceMinistry&&global.OmegaFinanceMinistry.VERSION==='1.4.0')return;
+  const VERSION='1.4.0', YEAR_MS=31536000000, DAY_MS=86400000;
   const BASE_RULES={annualizationMs:YEAR_MS,simulationTurnDurationMs:DAY_MS,startingTreasuryPercentOfGDP:2,
     defaultTaxRatePct:18,defaultPolicyInterestRatePct:3,defaultDeficitPercentOfGDPWhenUnobserved:3,
     minimumTaxRatePct:0,maximumTaxRatePct:60,minimumPolicyInterestRatePct:0,maximumPolicyInterestRatePct:40,
@@ -411,6 +411,138 @@
       (account.openingBalanceQuality==='MODELLED'?'MODELLED_RECONCILED':'GAME_STATE_RECONCILED'):'UNRECONCILED');
     account.status=account.reconciliationStatus;
     return account;
+  }
+  function financeCalendarDateForTurn(turnNumber,stepMs,root){
+    const clock=global.Omega?.Simulation?.clock||{};
+    const dt=Math.max(1,finite(stepMs)??finite(clock.stepDurationMs)??Number(rules.simulationTurnDurationMs||DAY_MS));
+    let start=finite(clock.startEpochMs);
+    if(start===null){
+      const observed=Date.parse(root?.simulation?.date||'');
+      const observedTurn=Math.max(0,Math.floor(finite(root?.simulation?.turn)??currentTurn()));
+      if(Number.isFinite(observed))start=observed-Math.max(0,observedTurn-1)*dt;
+    }
+    if(start===null)start=Date.UTC(Number(rules.baselineYear||2015),0,1);
+    return new Date(start+Math.max(0,Math.floor(finite(turnNumber)||0)-1)*dt);
+  }
+  function financeMonthKey(date){
+    return String(date.getUTCFullYear())+'-'+String(date.getUTCMonth()+1).padStart(2,'0');
+  }
+  function financeMonthOrdinal(date){return date.getUTCFullYear()*12+date.getUTCMonth();}
+  function newMonthlyFiscalAccount(profile,date,turnNumber,openingBalance,openingSource,coverage){
+    const year=date.getUTCFullYear(),month=date.getUTCMonth()+1;
+    return{
+      periodKey:financeMonthKey(date),year,month,periodLabel:date.toLocaleString('en-US',{month:'long',timeZone:'UTC'})+' '+year,
+      startDate:date.toISOString().slice(0,10),lastProcessedDate:null,startTurn:turnNumber,
+      lastProcessedTurn:turnNumber-1,processedTurns:0,processedDateKeys:[],gapTurns:0,
+      openingBalanceUsd:finite(openingBalance),openingBalanceSource:String(openingSource||'OBSERVED_FINANCE_RUNTIME_BALANCE'),
+      closingBalanceUsd:finite(openingBalance),taxRevenueUsd:0,interestPaidUsd:0,
+      ledgerTransactionCount:0,ledgerTransactionIds:[],calendarCoverageStatus:String(coverage||'PARTIAL_FROM_FIRST_RECORDED_TURN'),
+      countryCode:profile.countryCode,updatedTurn:turnNumber-1
+    };
+  }
+  function pushMonthlyFiscalHistory(store,row){
+    store.history=Array.isArray(store.history)?store.history:[];
+    store.history.push(row);
+    const limit=Math.max(12,Math.floor(finite(rules.maximumMonthlyFiscalCloseHistory)||60));
+    if(store.history.length>limit)store.history.splice(0,store.history.length-limit);
+    store.lastClosedPeriodKey=row.periodKey;
+    store.revision=(finite(store.revision)||0)+1;
+  }
+  function closeMonthlyFiscalAccount(model,profile,account,closingBalance,closingTurn){
+    if(!isObject(account))return null;
+    const year=Number(account.year),month=Number(account.month),daysInMonth=new Date(Date.UTC(year,month,0)).getUTCDate();
+    const lastDate=account.lastProcessedDate?new Date(account.lastProcessedDate+'T00:00:00.000Z'):null;
+    const dates=Array.isArray(account.processedDateKeys)?account.processedDateKeys:[];
+    const fullCalendarMonth=account.startDate===String(year)+'-'+String(month).padStart(2,'0')+'-01'&&
+      !!lastDate&&lastDate.getUTCDate()===daysInMonth&&dates.length===daysInMonth&&
+      Math.max(0,Math.floor(finite(account.gapTurns)||0))===0;
+    const startTurn=Math.max(0,Math.floor(finite(account.startTurn)||0));
+    const endTurn=Math.max(startTurn-1,Math.floor(finite(account.lastProcessedTurn)??closingTurn??startTurn-1));
+    const ledger=Array.isArray(model.ledger)?model.ledger:[];
+    const entries=ledger.filter(row=>Number.isFinite(Number(row?.turn))&&Number(row.turn)>=startTurn&&Number(row.turn)<=endTurn);
+    const ledgerIds=entries.map(row=>String(row.transactionId||'')).filter(Boolean).slice(-100);
+    const oldestRetainedTurn=ledger.length?finite(ledger[0]?.turn):null;
+    const ledgerCoverage=entries.length===0?'NO_POSTED_LEDGER_ENTRIES_OBSERVED':
+      oldestRetainedTurn!==null&&oldestRetainedTurn<=startTurn?'RETAINED_WINDOW_INCLUDES_PERIOD_START':'POSSIBLY_TRUNCATED_LEDGER_WINDOW';
+    return{
+      schemaVersion:1,periodKey:account.periodKey,year,month,periodLabel:account.periodLabel,
+      startDate:account.startDate,endDate:account.lastProcessedDate||null,startTurn,endTurn,
+      processedTurns:Math.max(0,Math.floor(finite(account.processedTurns)||0)),
+      processedCalendarDays:dates.length,gapTurns:Math.max(0,Math.floor(finite(account.gapTurns)||0)),
+      openingBalanceUsd:finite(account.openingBalanceUsd),closingBalanceUsd:finite(closingBalance),
+      netTreasuryChangeUsd:finite(account.openingBalanceUsd)!==null&&finite(closingBalance)!==null?
+        Number((closingBalance-account.openingBalanceUsd).toFixed(2)):null,
+      taxRevenueUsd:Number((finite(account.taxRevenueUsd)||0).toFixed(2)),
+      interestPaidUsd:Number((finite(account.interestPaidUsd)||0).toFixed(2)),
+      ledgerTransactionCount:entries.length,ledgerTransactionIds:ledgerIds,ledgerCoverage,
+      status:fullCalendarMonth?'CLOSED':'PARTIAL',
+      calendarCoverageStatus:fullCalendarMonth?'FULL_CALENDAR_MONTH':'INCOMPLETE_CALENDAR_COVERAGE',
+      reconciliationStatus:'OBSERVED_ONLY_NO_TREASURY_REPOST',
+      treasuryPosting:false,
+      authority:'OMEGA_FINANCE_MINISTRY_RUNTIME',
+      source:'CALENDAR_MONTH_BOUNDARY'
+    };
+  }
+  function prepareMonthlyFiscalPeriod(model,profile,turnNumber,stepMs,root){
+    if(!isObject(model.monthlyFiscalCloseV1)){
+      model.monthlyFiscalCloseV1={schemaVersion:1,history:[],current:null,lastClosedPeriodKey:null,revision:0};
+    }
+    const store=model.monthlyFiscalCloseV1;
+    if(!Array.isArray(store.history))store.history=[];
+    const date=financeCalendarDateForTurn(turnNumber,stepMs,root),key=financeMonthKey(date);
+    if(!isObject(store.current)){
+      store.current=newMonthlyFiscalAccount(profile,date,turnNumber,model.treasuryBalanceUsd,
+        model.treasurySource,'PARTIAL_FROM_FIRST_RECORDED_TURN');
+      return store.current;
+    }
+    if(store.current.periodKey!==key){
+      const previous=store.current;
+      const skipped=Math.max(0,Math.floor(finite(turnNumber)||0)-1-Math.floor(finite(previous.lastProcessedTurn)||0));
+      if(skipped>0)previous.gapTurns=(finite(previous.gapTurns)||0)+skipped;
+      const closed=closeMonthlyFiscalAccount(model,profile,previous,model.treasuryBalanceUsd,turnNumber-1);
+      if(closed)pushMonthlyFiscalHistory(store,closed);
+      const previousDate=new Date(Date.UTC(Number(previous.year),Number(previous.month)-1,1));
+      const difference=Math.max(1,financeMonthOrdinal(date)-financeMonthOrdinal(previousDate));
+      for(let offset=1;offset<difference;offset++){
+        const missingDate=new Date(Date.UTC(Number(previous.year),Number(previous.month)-1+offset,1));
+        const missingKey=financeMonthKey(missingDate);
+        pushMonthlyFiscalHistory(store,{
+          schemaVersion:1,periodKey:missingKey,year:missingDate.getUTCFullYear(),month:missingDate.getUTCMonth()+1,
+          periodLabel:missingDate.toLocaleString('en-US',{month:'long',timeZone:'UTC'})+' '+missingDate.getUTCFullYear(),
+          startDate:missingKey+'-01',endDate:null,startTurn:null,endTurn:null,processedTurns:0,
+          processedCalendarDays:0,gapTurns:0,openingBalanceUsd:null,closingBalanceUsd:null,
+          netTreasuryChangeUsd:null,taxRevenueUsd:null,interestPaidUsd:null,ledgerTransactionCount:0,
+          ledgerTransactionIds:[],ledgerCoverage:'NO_FINANCE_TURNS_OBSERVED',status:'GAP',
+          calendarCoverageStatus:'NO_FINANCE_TURNS_OBSERVED',reconciliationStatus:'UNOBSERVED_PERIOD',
+          treasuryPosting:false,authority:'OMEGA_FINANCE_MINISTRY_RUNTIME',source:'MISSED_CALENDAR_MONTH'
+        });
+      }
+      store.current=newMonthlyFiscalAccount(profile,date,turnNumber,model.treasuryBalanceUsd,
+        'OBSERVED_AT_CALENDAR_PERIOD_ENTRY',difference>1?'NEW_PERIOD_AFTER_GAP':'PARTIAL_FROM_PERIOD_ENTRY');
+    }
+    const current=store.current;
+    const lastTurn=Math.floor(finite(current.lastProcessedTurn)||0);
+    if(turnNumber>lastTurn+1){
+      current.gapTurns=(finite(current.gapTurns)||0)+(turnNumber-lastTurn-1);
+      current.calendarCoverageStatus='GAP_DETECTED';
+    }
+    return current;
+  }
+  function recordMonthlyFiscalTurn(model,turnNumber,stepMs,income,interest,root){
+    const store=model.monthlyFiscalCloseV1,current=store?.current;
+    if(!isObject(current)||turnNumber<=Math.floor(finite(current.lastProcessedTurn)||0))return false;
+    const date=financeCalendarDateForTurn(turnNumber,stepMs,root);
+    const dateKey=date.toISOString().slice(0,10);
+    current.processedTurns=Math.max(0,Math.floor(finite(current.processedTurns)||0))+1;
+    current.processedDateKeys=Array.isArray(current.processedDateKeys)?current.processedDateKeys:[];
+    if(!current.processedDateKeys.includes(dateKey))current.processedDateKeys.push(dateKey);
+    current.lastProcessedDate=dateKey;current.lastProcessedTurn=turnNumber;
+    current.taxRevenueUsd=(finite(current.taxRevenueUsd)||0)+(finite(income)||0);
+    current.interestPaidUsd=(finite(current.interestPaidUsd)||0)+(finite(interest)||0);
+    current.closingBalanceUsd=finite(model.treasuryBalanceUsd);
+    current.updatedTurn=turnNumber;
+    current.periodKey=financeMonthKey(date);
+    return true;
   }
   function automaticNationalReserveRisk(profile) {
     const metrics = modelProfileIndicators(profile, getEconomyRecord(profile) || {});
@@ -1327,6 +1459,7 @@
     const externalTreasuryChanged=reconcileExternalTreasury(p,fm,root,turnNumber,dt);
     const gdpBefore=finite(e.gdp)??finite(p.indicators?.gdpCurrentUsd);
     if(gdpBefore===null||gdpBefore<=0)return{processed:0,unavailable:true,duplicate:false,externalTreasuryChanged};
+    prepareMonthlyFiscalPeriod(fm,p,turnNumber,dt,root);
     const growth=clamp(finite(e.gdp_growth)??finite(p.indicators?.gdpGrowthPct)??0,-99,100);
     const gdpAfter=Math.max(0,gdpBefore*Math.pow(1+growth/100,years));e.gdp=gdpAfter;
     const debtBefore=Math.max(0,finite(e.debt)??finite(p.indicators?.publicDebtUsd)??0);
@@ -1348,6 +1481,7 @@
     recalculateFiscal(p,fm,e);
     const income=(finite(fm.fiscalModel.annualRevenueUsd)||0)*years;
     fm.treasuryBalanceUsd=Math.max(0,(finite(fm.treasuryBalanceUsd)||0)+income-interest);
+    recordMonthlyFiscalTurn(fm,turnNumber,dt,income,interest,root);
     fm.cumulativeRevenueUsd=(finite(fm.cumulativeRevenueUsd)||0)+income;
     fm.cumulativeInterestUsd=(finite(fm.cumulativeInterestUsd)||0)+interest;
     fm.currentYearTaxRevenueUsd=(finite(fm.currentYearTaxRevenueUsd)||0)+income;
@@ -1568,6 +1702,22 @@
     }
     return out;
   }
+  function renderMonthlyFiscalCloseSection(fm){
+    const state=isObject(fm?.monthlyFiscalCloseV1)?fm.monthlyFiscalCloseV1:{};
+    const current=state.current||null,history=Array.isArray(state.history)?state.history.slice(-12).reverse():[];
+    const rowHtml=(row,isOpen)=>'<tr><td>'+escapeHTML(row.periodLabel||row.periodKey||'—')+'</td>'+
+      '<td>'+escapeHTML(row.status|| (isOpen?'OPEN':'—'))+'</td>'+
+      '<td>'+escapeHTML(String(row.processedCalendarDays??row.processedTurns??0))+'</td>'+
+      '<td>'+escapeHTML(fmtMoney(row.taxRevenueUsd))+'</td><td>'+escapeHTML(fmtMoney(row.interestPaidUsd))+'</td>'+
+      '<td>'+escapeHTML(fmtMoney(row.openingBalanceUsd))+'</td><td>'+escapeHTML(fmtMoney(row.closingBalanceUsd))+'</td></tr>';
+    const rows=(current?[rowHtml(current,true)]:[]).concat(history.map(row=>rowHtml(row,false))).join('')||
+      '<tr><td colspan="7" class="ofm-empty">No monthly period has been processed yet.</td></tr>';
+    return '<section class="ofm-section"><div class="ofm-section-heading"><h3>Calendar-month fiscal close</h3>'+
+      '<span>Persisted monthly snapshots · no duplicate Treasury posting</span></div>'+
+      '<div class="ofm-table-scroll"><table class="ofm-table"><thead><tr><th>Period</th><th>Status</th><th>Days</th>'+
+      '<th>Tax revenue</th><th>Interest</th><th>Opening Treasury</th><th>Closing Treasury</th></tr></thead><tbody>'+rows+
+      '</tbody></table></div><p class="ofm-data-note">Monthly closes aggregate recorded Finance runtime values. Treasury remains authoritative in the existing Finance ledger; monthly close records are read-only and never post cash a second time. GAP/PARTIAL periods indicate missing or incomplete turn coverage.</p></section>';
+  }
   function renderReportsTab(p,m,fm,rows,editable,root){
     const cells=[
       ['GDP (current baseline)',fmtMoney(m.gdpCurrentUsd)],['Annual GDP growth',fmtPct(m.gdpGrowthPct)],
@@ -1581,7 +1731,7 @@
     ];
     return '<section class="ofm-section"><div class="ofm-section-heading"><h3>Country economic indicators</h3><span>Baseline data and runtime estimates are separated</span></div><div class="ofm-indicator-grid">'+
       cells.map(x=>'<div class="ofm-indicator"><span>'+escapeHTML(x[0])+'</span><strong>'+escapeHTML(x[1])+'</strong></div>').join('')+
-      '</div><p class="ofm-data-note">The baseline dataset is a game reference, not a live market feed. Derived and custom indices are labelled accordingly.</p></section>'+
+      '</div><p class="ofm-data-note">The baseline dataset is a game reference, not a live market feed. Derived and custom indices are labelled accordingly.</p></section>'+renderMonthlyFiscalCloseSection(fm)+
       '<section class="ofm-section"><div class="ofm-section-heading"><h3>Financial transaction ledger</h3><span>Most recent 20 transactions</span></div>'+
       '<div class="ofm-table-scroll"><table class="ofm-table"><thead><tr><th>Turn</th><th>Action</th><th>Sector / owner</th><th>Amount</th><th>Category / note</th></tr></thead><tbody>'+renderLedgerRows(fm)+'</tbody></table></div></section>'+
       '<details class="ofm-section ofm-world-register" id="ofm-world-register"><summary>GLOBAL ECONOMIC REGISTER · '+profiles.length+' COUNTRY / AREA PROFILES</summary>'+
@@ -1790,6 +1940,7 @@
     dataUnavailable:profiles.filter(p=>p.profileStatus==='UNAVAILABLE').length,playerCountryCode:getPlayerCode(),simulationTurn:currentTurn(),
     activeCountryCode:selectedCountryCode,schedulerHandlerRegistered:typeof unregisterSchedulerHandler==='function',hasAuthoritativeEconomy:isObject(root.economy),hasFinanceState:isObject(root.finance),
     transactionTypes:['set-tax-rate','set-interest-rate','set-allocation','transfer-budget','spend-budget','borrow'],
+    monthlyFiscalClose:{enabled:true,authority:'READ_ONLY_CALENDAR_MONTH_AGGREGATION',history:finite(rules.maximumMonthlyFiscalCloseHistory)||60},
     automaticNationalReserve:clone(rules.automaticNationalReserve||{})};}
   function applySimulationAction(action){
     const type=String(action&&action.type||'').toLowerCase().replace(/_/g,'-');
@@ -1837,6 +1988,8 @@
       syncEconomyRecord(p,fm,root);
     }return clone(fm);},
     getSectorJournal,
+    getMonthlyFiscalClose:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;
+      const fm=ensureFinanceState(p,rootState());return clone(fm.monthlyFiscalCloseV1||{schemaVersion:1,history:[],current:null,lastClosedPeriodKey:null,revision:0});},
     selectCountry:function(v){
       const p=resolveProfile(v);if(!p)return {ok:false,code:'COUNTRY_NOT_FOUND'};
       selectedCountryCode=p.countryCode;global.OmegaMinistryViewCountry=p.countryCode;

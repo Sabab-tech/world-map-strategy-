@@ -6,6 +6,18 @@ import vm from 'node:vm';
 const engineSource = await readFile(new URL('../omega_autonomous_national_trade_decision_engine_v1.js', import.meta.url), 'utf8');
 const rules = JSON.parse(await readFile(new URL('../omega_autonomous_national_trade_decision_rules_v1.json', import.meta.url), 'utf8'));
 
+test('production rollout enables the three bounded autonomous trade stages together', () => {
+  assert.equal(rules.enabled, true);
+  assert.equal(rules.autonomousProposals, true);
+  assert.equal(rules.autonomousCounteroffers, true);
+  assert.equal(rules.marketIntelligenceSyncEnabled, true);
+  assert.equal(rules.scheduler.existingSchedulerOnly, true);
+  assert.equal(rules.scheduler.playerCountryAutomation, false);
+  assert.equal(rules.limits.maxCandidates, 3);
+  assert.equal(rules.limits.maxProposalsPerCountryTurn, 1);
+  assert.equal(rules.limits.maxCounterofferEvaluationsPerCountryTurn, 1);
+});
+
 function createRuntime(options = {}) {
   const state = {
     simulation: { turn: 1, session: { playerCountryId: 'USA' } },

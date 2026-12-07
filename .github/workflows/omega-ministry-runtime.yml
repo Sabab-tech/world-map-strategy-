@@ -205,6 +205,7 @@ jobs:
             'omega_resource_production_model_v2.js',
             'omega_resource_endowment_runtime.js',
             'omega_resource_logistics_runtime_v1.js',
+            'omega_food_agriculture_runtime_v1.js',
             'omega_resource_economy_runtime_v2.js',
             'omega_opponent_treaty_lifecycle_system.js',
             'omega_opponent_second_order_consequence_system.js',
@@ -216,10 +217,28 @@ jobs:
           ]) {
             if (!html.includes(required)) throw new Error('Canonical script missing from production HTML: '+required);
           }
+          const foodRulesResponse = await fetch('http://127.0.0.1:31337/food_agriculture_rules_v1.json');
+          if (!foodRulesResponse.ok) throw new Error('Food & Agriculture rules asset is not served');
+          const foodRules = await foodRulesResponse.json();
+          if (!Array.isArray(foodRules.crops) || foodRules.crops.length === 0) {
+            throw new Error('Food & Agriculture rules asset is invalid');
+          }
           const status = JSON.parse(await fs.readFile('/tmp/omega-ai-status.json','utf8'));
           if (status.ok !== true) throw new Error('Production /api/ai/status is not healthy');
           console.log('CI PRODUCTION BOOT SMOKE: PASS');
           NODE
+
+      - name: Required NPC intelligence, autonomous trade, Finance and Food runtime gates
+        run: |
+          set -euo pipefail
+          node --check omega_opponent_intelligence_evolution_system.js
+          node test/omega_opponent_intelligence_evolution_system.test.mjs
+          npm run test:autonomous-national-trade
+          npm run test:finance
+          npm run test:food-agriculture
+          node --check omega_resource_economy_runtime_v2.js
+          node --test test/omega_resource_economy_runtime_v2.test.mjs
+          node --test test/omega_economy_phase_architecture_audit_v1.test.mjs
 
       - name: Autonomous world architecture proof (non-blocking)
         continue-on-error: true
@@ -228,7 +247,6 @@ jobs:
           node --check opponent_country_rules.js
           node --check world_ecosystem_engine.js
           node test/opponent_country_rules_runtime.test.js
-          node test/omega_opponent_intelligence_evolution_system.test.mjs
           node test/omega_global_trade_system.test.mjs
           node test/omega_opponent_treaty_lifecycle_system.test.mjs
           node test/omega_opponent_memory_trace_log_system.test.mjs

@@ -17,14 +17,14 @@ It is a workload planner, not another game clock, economic database, country sch
 | --- | --- | ---: | --- | --- | --- |
 | Resource extraction / Mining | resource-ministry | 10 | Every game day (`cadenceTurns: 1`) | None | Enabled when the endowment runtime is ready |
 | Industrial production | industry | 20 | Every game day (`cadenceTurns: 1`) | Same-day Resource period must be reconciled first | Enabled when the industrial runtime is ready |
-| Food & Agriculture | agriculture_food | 30 | Not scheduled until an authoritative runtime exists | To be defined by the authoritative food runtime | Registered, execution disabled |
+| Food & Agriculture | agriculture_food | 30 | Every game day (`cadenceTurns: 1`) | Independent food inventory and population-demand ledger | Enabled when runtime and population evidence are available |
 
 The existing Resource Ministry, Industry and Agriculture & Food page identities are not renamed or removed. Page identity is metadata for workload visibility and future page-level reporting; opening a page does not start or pause authoritative simulation.
 
 ## Automatic planning algorithm
 
 1. Read the active player's canonical country and exact session ID. A missing or mismatched identity fails closed.
-2. Read each enabled workstream's existing resources or industrial checkpoint. The scheduler does not copy or replace those ledgers.
+2. Read each enabled workstream's own progress contract. Resource/Industrial retain their existing economy phase checkpoints; Food reads its own persisted country/session checkpoint. The scheduler does not copy or replace domain ledgers.
 3. Compute the next unprocessed period for each workstream.
 4. Remove work whose dependency is not yet reconciled. For example, Industrial period 12 cannot run until Resource period 12 has committed.
 5. Select the oldest eligible game period, then use the registered priority as the tie-breaker. This produces a dependency-safe sequence such as Resource 12 → Industrial 12 → Resource 13 → Industrial 13.
@@ -50,16 +50,14 @@ This does not cache mutable economic results. Each game day still reads the curr
 
 ## Food & Agriculture boundary
 
-The existing agriculture_food ministry UI identity is retained. The current repository audit has not identified an authoritative crop-production, food-inventory, population-consumption and shortage-reconciliation runtime. The scheduler therefore registers the workstream as disabled with AUTHORITATIVE_FOOD_RUNTIME_NOT_AVAILABLE.
-
-Food can be enabled by registering a real domain adapter after its production model, inventory owner, unit conventions, save/load evidence, demand calculations and reconciliation contract exist. The scheduler does not create food quantities or infer food output from the resource/factory ledgers.
+The agriculture_food domain now runs through `omega_food_agriculture_runtime_v1.js`. It owns `state.food[countryId].agricultureRuntimeV1.inventoryTonnes` and its own production/consumption/shortage ledger; it never writes to raw-resource inventory, mine ledgers, factory inputs or finished-goods warehouses. Population comes from the active country population state or `population.json`. Per-capita demand, opening food coverage, local production capacity and monthly seasonality are explicit game rules in `food_agriculture_rules_v1.json`, not claims of observed real-world stock or yields. If population evidence is missing, the period is checkpointed as `UNOBSERVED` and no quantity is fabricated. The module is loaded in the production page/server boot and offline service-worker asset set.
 
 ## Separation of responsibilities
 
 - Omega.Simulation remains the only game clock and turn coordinator.
 - Omega.WorldSimulationScheduler continues bounded NPC PLAYER/ACTIVE/MACRO country work and world-event handling.
 - Omega.DailyWorkloadScheduler plans the selected player's domain-period workload.
-- Omega.EconomyPhaseCheckpoints remains the persisted source of truth for resource and industrial period progress.
+- Omega.EconomyPhaseCheckpoints remains the persisted source of truth for resource and industrial period progress; Food persists its own country/session checkpoint under its authoritative food state.
 - Resource, mine, warehouse, industrial, finished-goods, market, trade and Treasury ledgers remain with their existing domain authorities.
 - Finance/NPC macro cadence remains on its existing scheduler path; the player planner does not duplicate it.
 - Ministry page visibility remains separate from simulation execution.
@@ -73,7 +71,7 @@ test/omega_daily_workload_scheduler_v1.test.mjs covers:
 - failure blocking and later recovery;
 - exact player/session identity checks;
 - duplicate in-flight turn coalescing;
-- preservation of page IDs and disabled Food execution.
+- preservation of page IDs and separate Food inventory/production/consumption reconciliation.
 
 The scheduler regression is included in npm run test:omega-economy-phase-audit. Browser E2E and Android tests are not part of this change. Android test execution remains skipped.
 

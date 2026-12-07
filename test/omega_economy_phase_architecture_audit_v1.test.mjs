@@ -43,7 +43,8 @@ test('universal workload planner owns player-domain order without replacing doma
   assert.match(planner, /dependencies:\['resources'\]/);
   assert.match(planner, /pageId:'resource-ministry'/);
   assert.match(planner, /pageId:'industry'/);
-  assert.match(planner, /AUTHORITATIVE_FOOD_RUNTIME_NOT_AVAILABLE/);
+  assert.ok(planner.includes("enabled:foodReady"));
+  assert.ok(planner.includes("foodRuntime.runCountryDay(context)"));
   assert.match(planner, /throughTurn:context\.periodTurn/);
   assert.match(economy, /function seedDailyWorkloadCheckpointBaselines/);
   assert.match(economy, /resourcePhaseBaselineTurn\(countryId,targetTurn,session\)/);
@@ -77,16 +78,19 @@ test('world scheduler and active-ministry pump are distinct responsibilities', (
   assert.match(composition, /pumpOrchestratedPipelineTick/);
 });
 
-test('finance currently has annual fiscal rollover and turn idempotency, not monthly close', () => {
+test('Finance records a separate calendar-month close without changing annual fiscal rollover', () => {
   assert.match(finance, /function fiscalYearIndexFor/);
   assert.match(finance, /lastProcessedTurn/);
   assert.match(finance, /function ensureFiscalPeriodForTurn/);
-  assert.doesNotMatch(finance, /periodId\s*:\s*[^\n]*-\d{2}/);
+  assert.match(finance, /function prepareMonthlyFiscalPeriod/);
+  assert.match(finance, /function recordMonthlyFiscalTurn/);
+  assert.match(finance, /getMonthlyFiscalClose/);
 });
 
-test('E1 remains an audit-only milestone and does not silently add a second scheduler', () => {
+test('E1 audit remains documented while Food and monthly fiscal domains have current implementation evidence', () => {
   const doc = read('../docs/OMEGA_ECONOMY_PHASE_ARCHITECTURE_AUDIT_V1.md');
   assert.match(doc, /E1 audit complete/);
-  assert.match(doc, /no production runtime/);
-  assert.match(doc, /Food is not eligible/);
+  assert.match(doc, /Food & Agriculture now has a standalone runtime/);
+  assert.match(doc, /monthly fiscal-close snapshot now records/);
+  assert.match(doc, /no duplicate Treasury posting/i);
 });

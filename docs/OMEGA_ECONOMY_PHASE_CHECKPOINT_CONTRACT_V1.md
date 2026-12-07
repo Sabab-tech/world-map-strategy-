@@ -23,7 +23,7 @@ Each checkpoint is scoped by:
 - canonical country ID;
 - active session ID.
 
-Resource and Industrial operations additionally require the country and session ID to match the active Simulation session. Food is deliberately not enabled until E5 identifies an authoritative domain.
+Resource and Industrial operations additionally require the country and session ID to match the active Simulation session. Food uses its separate `state.food[countryId].agricultureRuntimeV1.sessions` checkpoint and does not use this metadata-only store for food inventory or production. The Food daily adapter validates the exact active country/session before posting a period.
 
 ## Checkpoint lifecycle
 
@@ -64,8 +64,8 @@ All operations return explicit status values. Unknown domains, mismatched player
 
 - No A/B/C rotation or scheduler is activated.
 - No existing resource or factory execution is split.
-- No Food runtime is fabricated.
-- No monthly fiscal close is activated.
+- Food inventory and production are owned by a separate authoritative runtime; this checkpoint contract does not replace that owner.
+- Finance calendar-month close is a separate read-only processor and does not use this mutation journal to post Treasury cash.
 - No existing save schema version is changed.
 - No current economic ledger is moved or replaced.
 
@@ -78,4 +78,4 @@ All operations return explicit status values. Unknown domains, mismatched player
 - Retry is allowed only after NOT_POSTED evidence.
 - Checkpoint and journal survive save/load.
 - Player country and active session mismatch is rejected.
-- Food domain remains disabled.
+- Food periods persist their own country/session checkpoint and remain isolated from Resource and Industrial ledgers.

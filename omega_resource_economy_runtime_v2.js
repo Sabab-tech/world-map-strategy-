@@ -4222,7 +4222,8 @@
       status:String(checkpoint.status||'READY'),pendingDays:Math.max(0,Math.floor(num(checkpoint.pendingDays)||0))};
   }
   var dailyWorkloadRegistrationScheduler=null,dailyWorkloadRegistrationEndowment=null,
-    dailyWorkloadRegistrationIndustrial=null,dailyWorkloadResourcesReady=null,dailyWorkloadIndustrialReady=null;
+    dailyWorkloadRegistrationIndustrial=null,dailyWorkloadRegistrationFoodRuntime=null,
+    dailyWorkloadResourcesReady=null,dailyWorkloadIndustrialReady=null,dailyWorkloadFoodReady=null;
   function dailyPipelineResultDetails(result){
     const source=result?.production||result?.runResult||result||{},
       reconciliation=result?.reconciliation||source?.reconciliation||{},parts=[];
@@ -4268,9 +4269,12 @@
     if(baselineStatus?.status!=='READY')return baselineStatus;
     var resourcesReady=!!endowment&&typeof endowment.startCountryProduction==='function';
     var industrialReady=!!industrial&&typeof industrial.runCountryTurn==='function';
+    var foodRuntime=g.Omega?.FoodAgricultureRuntime||g.OmegaFoodAgricultureRuntime||null;
+    var foodReady=!!foodRuntime&&typeof foodRuntime.getProgress==='function'&&typeof foodRuntime.runCountryDay==='function';
     var registrationChanged=scheduler!==dailyWorkloadRegistrationScheduler||
       endowment!==dailyWorkloadRegistrationEndowment||industrial!==dailyWorkloadRegistrationIndustrial||
-      resourcesReady!==dailyWorkloadResourcesReady||industrialReady!==dailyWorkloadIndustrialReady;
+      foodRuntime!==dailyWorkloadRegistrationFoodRuntime||resourcesReady!==dailyWorkloadResourcesReady||
+      industrialReady!==dailyWorkloadIndustrialReady||foodReady!==dailyWorkloadFoodReady;
     if(registrationChanged){
       scheduler.registerDomain({
         id:'resources',label:'Mining & Raw Materials',pageId:'resource-ministry',priority:10,cadenceTurns:1,
@@ -4323,25 +4327,49 @@
             });
         }
       });
-      // Keep the reserved Food & Agriculture page identity, but register its
-      // disabled placeholder only when the workload runtime itself changes.
       scheduler.registerDomain({
-        id:'food',label:'Food & Agriculture',pageId:'agriculture_food',priority:30,enabled:false,
-        disabledReason:'AUTHORITATIVE_FOOD_RUNTIME_NOT_AVAILABLE'
+        id:'food',label:'Food & Agriculture',pageId:'agriculture_food',priority:30,cadenceTurns:1,
+        enabled:foodReady,disabledReason:'FOOD_AGRICULTURE_RUNTIME_NOT_READY',
+        getProgress:function(context){
+          return foodReady?foodRuntime.getProgress(context):{lastProcessedTurn:targetTurn,status:'FOOD_AGRICULTURE_RUNTIME_NOT_READY'};
+        },
+        runSlice:function(context){
+          var sliceCountry=context?.countryId||cid,periodTurn=context?.periodTurn;
+          publishDailyPipelineStatus(sliceCountry,'food','RUNNING',{
+            periodTurn,reason:null,summary:'Growing food supply, meeting population demand and reconciling food stock'
+          });
+          return foodRuntime.runCountryDay(context).then(function(result){
+            var period=result?.period||{};
+            var summary=result?.unobserved?'Population evidence unavailable; no food quantities were posted':
+              'Produced '+Number(period.productionTonnes||0).toFixed(2)+' t · consumed '+
+              Number(period.consumedTonnes||0).toFixed(2)+' t · shortage '+Number(period.shortageTonnes||0).toFixed(2)+' t';
+            publishDailyPipelineStatus(sliceCountry,'food',result?.status||'UNKNOWN',{
+              periodTurn,reason:result?.reason||null,summary
+            });
+            return result;
+          }).catch(function(error){
+            publishDailyPipelineStatus(sliceCountry,'food','FAILED',{
+              periodTurn,reason:String(error&&error.message||error),summary:'Food & Agriculture period failed before reconciliation'
+            });
+            throw error;
+          });
+        }
       });
       dailyWorkloadRegistrationScheduler=scheduler;
       dailyWorkloadRegistrationEndowment=endowment;
       dailyWorkloadRegistrationIndustrial=industrial;
+      dailyWorkloadRegistrationFoodRuntime=foodRuntime;
       dailyWorkloadResourcesReady=resourcesReady;
       dailyWorkloadIndustrialReady=industrialReady;
+      dailyWorkloadFoodReady=foodReady;
     }
     var planInput={countryId:cid,sessionId,targetTurn};
-    var domainResults={resources:null,industrial:null},report=null,catchUpPasses=0;
+    var domainResults={resources:null,industrial:null,food:null},report=null,catchUpPasses=0;
     function rememberDomainResults(plan){
       var rows=Array.isArray(plan?.results)?plan.results:[];
       for(var i=0;i<rows.length;i++){
         var row=rows[i]||{},id=String(row.id||'');
-        if(id==='resources'||id==='industrial')domainResults[id]=row.result||null;
+        if(id==='resources'||id==='industrial'||id==='food')domainResults[id]=row.result||null;
       }
     }
     function pendingKey(rows){
@@ -4366,7 +4394,7 @@
     }
     if(report&&typeof report==='object'){
       report=Object.assign({},report,{catchUpPasses:catchUpPasses,domainResults:domainResults,
-        industrialHandled:resourcesReady&&industrialReady});
+        industrialHandled:resourcesReady&&industrialReady,foodHandled:foodReady});
     }
     return report;
   }
