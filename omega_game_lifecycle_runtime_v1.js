@@ -330,16 +330,22 @@
     var fill = g.document.querySelector('[data-omega-clock-progress-fill]');
     var label = g.document.querySelector('[data-omega-clock-progress-label]');
     if (fill && fill.style) fill.style.width = percent + '%';
+    var failureDetail = status === 'ERROR'
+      ? String(sim && (sim.lastError || sim.world?.state?.simulation?.session?.lastError) || 'UNKNOWN')
+        .replace(/\\s+/g, ' ').slice(0, 120)
+      : '';
     if (bar && typeof bar.setAttribute === 'function') {
       bar.setAttribute('aria-valuenow', String(percent));
-      bar.setAttribute('aria-label', activeWorkKind
-        ? activeWorkKind + ' ' + activeWorkId + (activeWorkSeconds > 0
-          ? ' active for ' + activeWorkSeconds.toFixed(1) + ' seconds' : ' active') +
-          '; next day progress ' + percent + '%'
-        : 'Progress toward next game day: ' + percent + '%');
+      bar.setAttribute('aria-label', status === 'ERROR'
+        ? 'Game clock stopped: ' + failureDetail
+        : activeWorkKind
+          ? activeWorkKind + ' ' + activeWorkId + (activeWorkSeconds > 0
+            ? ' active for ' + activeWorkSeconds.toFixed(1) + ' seconds' : ' active') +
+            '; next day progress ' + percent + '%'
+          : 'Progress toward next game day: ' + percent + '%');
     }
     if (label) {
-      var phase = status === 'ERROR' ? 'CLOCK ERROR' : activeWorkKind
+      var phase = status === 'ERROR' ? 'CLOCK ERROR · ' + failureDetail : activeWorkKind
         ? activeWorkKind + (activeWorkId ? ' ' + activeWorkId : '') +
           (activeWorkSeconds > 0 ? ' · ' + activeWorkSeconds.toFixed(1) + 's' : '')
         : running ? 'NEXT DAY' : 'DAY PROGRESS';
