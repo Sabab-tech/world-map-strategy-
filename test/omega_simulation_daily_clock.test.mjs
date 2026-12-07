@@ -341,6 +341,10 @@ test('index, finance, bank and offline shell use the daily lifecycle assets', ()
   assert.match(index, /id="omega-global-time-hud"/);
   assert.match(index, /data-omega-clock-progress/);
   assert.match(lifecycle, /function updateClockProgress\(\)/);
+  assert.match(lifecycle, /sim\.lastError/,
+    'the clock HUD must expose the exact failing participant instead of hiding it behind CLOCK ERROR');
+  assert.match(lifecycle, /Game clock stopped:/,
+    'the accessible clock status must announce why the simulation stopped');
   assert.match(lifecycle, /OMEGA_SIMULATION_CLOCK_TICK', updateClockProgress/,
     'the visible day-progress indicator must follow the authoritative clock without queuing a full HUD render');
   assert.match(index, /data-omega-speed-readout/);
