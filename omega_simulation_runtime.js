@@ -1658,9 +1658,23 @@
       return this.diagnostics();
     }
 
-    resumeSession(){
+    ensureSessionPlayerCountry(fallbackCountryId){
       const session=this.world.state.simulation?.session||{};
-      if(!session.playerCountryId)throw new Error('PLAYER_COUNTRY_REQUIRED');
+      const existingCountry=String(session.playerCountryId||'').trim().toUpperCase();
+      const resolvedCountry=existingCountry||String(fallbackCountryId||this.getPlayerCountryId()||'').trim().toUpperCase();
+      if(!resolvedCountry)throw new Error('PLAYER_COUNTRY_REQUIRED');
+      if(existingCountry!==resolvedCountry){
+        // Older saves may keep the selected country on the world root while the
+        // session's playerCountryId is absent. Bind it in place: do not create a
+        // replacement session, clear the command queue, or reset event history.
+        session.playerCountryId=resolvedCountry;
+        this.world.setSession(session);
+      }
+      return session;
+    }
+
+    resumeSession(){
+      const session=this.ensureSessionPlayerCountry();
       this.status='RUNNING';
       session.status='RUNNING';
       this.world.setSession(session);
