@@ -754,6 +754,64 @@ test('periodic autosave does not hold a completed day while storage is pending',
     'periodic lifecycle saves must request an immutable detached snapshot');
 });
 
+test('constrained-device periodic autosave avoids a detached world clone and holds the next day behind persistence', async () => {
+  let controlledNow = Date.now();
+  class ControlledDate extends Date { static now() { return controlledNow; } }
+  const { win, sim } = createRuntime();
+  win.navigator = {
+    userAgent: 'Mozilla/5.0 (Linux; Android 13; Mobile)',
+    deviceMemory: 2,
+    hardwareConcurrency: 2
+  };
+  const { lifecycle } = attachLifecycle(win, sim, new Map(), ControlledDate);
+  await lifecycle.restore();
+
+  let releaseSave;
+  let notifySaveStarted;
+  let saveOptions = null;
+  const saveStarted = new Promise(resolve => { notifySaveStarted = resolve; });
+  const delayedSave = new Promise(resolve => {
+    releaseSave = () => resolve({ ok:true, turn:sim.clock.turn, storage:'TEST_STORAGE' });
+  });
+  sim.saveSlot = (_slot, options) => {
+    saveOptions = options;
+    // Emulate the canonical non-detached save: the next turn waits for the
+    // same persistence promise while serialization reads the live world.
+    let barrier;
+    barrier = delayedSave.then(() => {
+      if (sim.saveBarrier === barrier) sim.saveBarrier = null;
+    });
+    sim.saveBarrier = barrier;
+    notifySaveStarted();
+    return delayedSave;
+  };
+
+  controlledNow += 61000;
+  assert.equal(lifecycle.startAllBackgroundRuns(), true);
+  const didStart = await Promise.race([
+    saveStarted.then(() => true),
+    new Promise(resolve => setTimeout(() => resolve(false), 250))
+  ]);
+  assert.equal(didStart, true, 'the 60-second periodic checkpoint must start');
+  assert.equal(saveOptions.detachedSnapshot, false,
+    'constrained devices must not allocate a second full-world detached snapshot');
+
+  const nextDay = sim.step();
+  const outcome = await Promise.race([
+    nextDay.then(() => 'COMPLETED'),
+    new Promise(resolve => setTimeout(() => resolve('BLOCKED_BY_CHECKPOINT'), 25))
+  ]);
+  assert.equal(outcome, 'BLOCKED_BY_CHECKPOINT',
+    'the next day must wait while the live-world checkpoint is being persisted');
+  assert.equal(sim.clock.turn, 0,
+    'no new game day may mutate the world while its live-root save is in progress');
+
+  releaseSave();
+  await nextDay;
+  assert.equal(sim.clock.turn, 1,
+    'the next day must resume after the checkpoint has been persisted');
+});
+
 test('a Day 1 background save never snapshots a partially-running Day 2', async () => {
   let controlledNow = Date.now();
   class ControlledDate extends Date { static now() { return controlledNow; } }
