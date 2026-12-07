@@ -79,6 +79,15 @@ await import('../omega_opponent_autonomy_system.js');
 const autonomy=globalThis.OmegaOpponentAutonomy;
 assert(autonomy,'autonomy API missing');
 assert(autonomy.diagnostics().queueBridgeInstalled===true,'opponent queue bridge not installed');
+globalThis.Omega.BilateralTradeAgreementV1={
+  diagnostics(){return{handlersInstalled:true,schedulerRegistered:true};},
+  processCountry(){return{status:'COMPLETED'};}
+};
+assert.equal(autonomy.diagnostics().counterpartyResponse,true,
+  'counterparty response readiness must come from the existing bilateral trade runtime');
+delete globalThis.Omega.BilateralTradeAgreementV1;
+assert.equal(autonomy.diagnostics().counterpartyResponse,false,
+  'counterparty response must remain unavailable when its authoritative runtime is not installed');
 
 const canonical=autonomy.canonicalCountry('Bangladesh');
 assert.equal(canonical.id,'BGD');

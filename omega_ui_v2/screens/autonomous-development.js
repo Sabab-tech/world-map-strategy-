@@ -41,7 +41,7 @@ function stateLabel(state){return state===STATUS.HEALTHY?'Ready':state===STATUS.
 function tradeStatus(r){if(!r.available)return STATUS.UNKNOWN;if(r.error)return STATUS.BLOCKED;var d=r.data||{},s=d.stats||{};if(num(s.errors)>0||num(s.checkpointFailures)>0)return STATUS.PENDING;if(d.rulesStatus==='READY'&&d.rulesEnabled&&d.schedulerHandlerRegistered&&d.commandHandlerRegistered)return STATUS.HEALTHY;if(d.rulesStatus==='READY'||d.rulesStatus==='LOADING'||d.rulesStatus==='NOT_LOADED')return STATUS.PENDING;if(d.rulesStatus==='UNAVAILABLE')return STATUS.BLOCKED;return STATUS.UNKNOWN;}
 function macroStatus(r){if(!r.available)return STATUS.UNKNOWN;if(r.error||(r.data&&r.data.error))return STATUS.BLOCKED;var d=r.data||{};if(d.ready&&d.schedulerHandlerRegistered)return STATUS.HEALTHY;if(d.initialized||d.ready)return STATUS.ACTIVE;return STATUS.PENDING;}
 function schedulerStatus(r){if(!r.available)return STATUS.UNKNOWN;if(r.error)return STATUS.BLOCKED;var d=r.data||{};if(num(d.totalEvaluationErrors)>0)return STATUS.PENDING;if(d.processing||d.inFlightTurn)return STATUS.ACTIVE;return d.installed?STATUS.HEALTHY:STATUS.PENDING;}
-function autonomyStatus(r){if(!r.available)return STATUS.UNKNOWN;if(r.error)return STATUS.BLOCKED;var d=r.data||{};if(d.queueBridgeInstalled&&d.interoperabilityAvailable&&d.counterpartyResponse!==false)return STATUS.HEALTHY;if(d.projectExecutor||d.treatyInitiator||d.threatFusion)return STATUS.PENDING;return STATUS.UNKNOWN;}
+function autonomyStatus(r){if(!r.available)return STATUS.UNKNOWN;if(r.error)return STATUS.BLOCKED;var d=r.data||{};if(d.queueBridgeInstalled&&d.interoperabilityAvailable&&d.opponentRulesInitialized!==false&&d.counterpartyResponse!==false)return STATUS.HEALTHY;if(d.projectExecutor||d.treatyInitiator||d.threatFusion)return STATUS.PENDING;return STATUS.UNKNOWN;}
 function metric(label,value,detail,icon){return'<article class="oa-stat"><div class="oa-stat-label">'+iconSvg(icon)+'<span>'+esc(label)+'</span></div><strong>'+esc(value)+'</strong><small>'+esc(detail)+'</small></article>';}
 function button(route,label,primary){return'<button type="button" class="omega-v2-button '+(primary?'omega-v2-button--primary':'omega-v2-button--quiet')+'" data-omega-v2-global-nav="'+esc(route)+'">'+esc(label)+'</button>';}
 function ministryButton(id,label,primary){return'<button type="button" class="omega-v2-button '+(primary?'omega-v2-button--primary':'omega-v2-button--quiet')+'" data-omega-v2-more-ministry="'+esc(id)+'">'+esc(label)+'</button>';}
@@ -131,6 +131,9 @@ systems+=systemCard('World scheduler','Bounded country and event workload',m.sch
 ['Installed',sd.installed===true?'Yes':sd.installed===false?'No':'Not reported'],
 ['Active / roster',fmt(sd.activeCountryCount)+' / '+fmt(sd.rosterCount)],
 ['Registered handlers',fmt(sd.registeredCountryHandlers)],
+['Evaluated countries',fmt(sd.totalEvaluated)],
+['Decisions queued',fmt(sd.totalQueued)],
+['Evaluation errors',fmt(sd.totalEvaluationErrors)],
 ['Pending events',fmt(sd.pendingEvents)]
 ],button('reports','View runtime reports',false));
 systems+=systemCard('NPC macro economy','Country-level economic progression',m.macro.state,'chart',[
@@ -149,6 +152,8 @@ systems+=systemCard('Autonomous trade engine','Import and export decision planni
 ],ministryButton('trade','Open Trade Ministry',true));
 systems+=systemCard('National autonomy','Projects, response routing and interoperability',m.autonomy.state,'project',[
 ['Queue bridge',ad.queueBridgeInstalled===true?'Connected':ad.queueBridgeInstalled===false?'Unavailable':'Not reported'],
+['Opponent rules',ad.opponentRulesInitialized===true?'Initialized':ad.opponentRulesInitialized===false?'Not initialized':'Not reported'],
+['Decision handlers',fmt(ad.opponentDecisionHandlerCount)],
 ['Route subjects',fmt(ad.routeCount)],
 ['Project executor',ad.projectExecutor===true?'Available':ad.projectExecutor===false?'Unavailable':'Not reported'],
 ['Counterparty response',ad.counterpartyResponse===true?'Connected':ad.counterpartyResponse===false?'Not connected':'Not reported']

@@ -24,10 +24,11 @@ test('dashboard reads existing runtimes and does not mutate canonical state',()=
    processedCountries:194,skippedCountries:3,deferredCountries:1,failedCountries:0,lastProcessedTurn:9,
    lastProgressionTurn:9,lastProgressionStatus:'CHECKPOINTED',schedulerHandlerRegistered:true};}},
   WorldSimulationScheduler:{diagnostics(){calls.scheduler++;return{installed:true,rosterCount:197,activeCountryCount:1,
-   registeredCountryHandlers:5,totalQueued:11,pendingEvents:2,totalEvaluationErrors:0,processing:false,lastTurn:9};}},
+   registeredCountryHandlers:5,totalQueued:11,totalEvaluated:28,pendingEvents:2,totalEvaluationErrors:0,processing:false,lastTurn:9};}},
   OpponentAutonomy:{diagnostics(){calls.autonomy++;return{queueBridgeInstalled:true,interoperabilityAvailable:true,routeCount:17,
    eventRouteCount:8,projectExecutor:true,housingExecutor:true,factoryExecutor:true,militaryRecruitmentExecutor:true,
-   militaryTrainingExecutor:true,militaryEquipmentExecutor:true,treatyInitiator:true,counterpartyResponse:false,
+   militaryTrainingExecutor:true,militaryEquipmentExecutor:true,treatyInitiator:true,counterpartyResponse:true,
+   opponentRulesInitialized:true,opponentDecisionHandlerCount:27,
    threatFusion:true,reservationLedger:true};},
    activeProjects(id){calls.projects.push(id);return[{id:'NPL-PROJECT-1',name:'Hydropower expansion',status:'UNDER_CONSTRUCTION',progressPct:40}];}},
   GlobalTrade:{diagnostics(){return{requests:6,pending:2,settled:4};}}
@@ -35,7 +36,7 @@ test('dashboard reads existing runtimes and does not mutate canonical state',()=
  try{
   const model=API.buildViewModel({countryId:'BGD'});
   assert.equal(model.trade.state,'healthy');assert.equal(model.macro.state,'healthy');
-  assert.equal(model.scheduler.state,'healthy');assert.equal(model.autonomy.state,'pending');
+  assert.equal(model.scheduler.state,'healthy');assert.equal(model.autonomy.state,'healthy');
   assert.equal(model.npcCountry,'NPL');assert.equal(model.trade.plan.candidates[0].targetCountryId,'AUS');
   assert.equal(model.projects.rows.length,1);assert.deepEqual(calls.plans,['NPL']);
   assert.deepEqual(calls.projects,['NPL']);assert.deepEqual(globalThis.Game.state,state);
@@ -46,8 +47,11 @@ test('dashboard reads existing runtimes and does not mutate canonical state',()=
   assert.match(root.innerHTML,/<svg[^>]+width="24"[^>]+height="24"[^>]+viewBox="0 0 24 24"/);
   assert.match(root.innerHTML,/Candidate only · not a confirmed contract/);
   assert.match(root.innerHTML,/Authority boundaries/);
+  assert.match(root.innerHTML,/Evaluated countries/);
+  assert.match(root.innerHTML,/Decisions queued/);
+  assert.match(root.innerHTML,/Opponent rules/);
   assert.match(root.innerHTML,/omega-v2-autonomy-status--healthy/);
-  assert.match(root.innerHTML,/omega-v2-autonomy-status--pending/);
+  assert.doesNotMatch(root.innerHTML,/omega-v2-autonomy-status--pending/, 'a connected NPC counterparty must not remain pending');
   assert.match(root.innerHTML,/How a national trade decision moves/);
   assert.equal(calls.trade,2);assert.equal(calls.macro,2);assert.equal(calls.scheduler,2);assert.equal(calls.autonomy,2);
  }finally{
@@ -93,6 +97,8 @@ test('autonomous screen is wired to the shared route and offline shell',()=>{
  assert.match(css,/\.omega-v2-autonomy-status--pending/);
  assert.match(css,/\.omega-v2-autonomy-status--blocked/);
  assert.ok(index.indexOf('omega_ui_v2/autonomous-trade-command.css')>index.indexOf('omega_ui_unified_visual_system_v1.css'),'trade command overrides must load after the global visual system');
+ assert.match(app,/OMEGA_BILATERAL_TRADE_PROPOSAL_SENT/);
+ assert.match(app,/OMEGA_BILATERAL_TRADE_AGREEMENT_ACTIVATED/);
  assert.match(sw,/\.\/omega_ui_v2\/autonomous-trade-command\.css/);
  assert.match(tradeCss,/\.omega-v2-autonomy-page \.oa-hero h1/);
  assert.match(tradeCss,/svg\.omega-v2-autonomy-icon/);
