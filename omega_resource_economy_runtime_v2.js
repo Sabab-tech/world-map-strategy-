@@ -3778,7 +3778,7 @@
     var worldStats=getWorldMineStats(),
       world=worldStats.total,worldActive=worldStats.active,worldBlocked=worldStats.blocked;
     var fiscalPending=Array.isArray(fin.resourceExtractionFiscalLedger)?fin.resourceExtractionFiscalLedger:[],minePaths=rs.minePaths&&typeof rs.minePaths==='object'?rs.minePaths:{},inventoryLots=rs.inventoryLots&&typeof rs.inventoryLots==='object'?rs.inventoryLots:{};
-    return{version:VERSION,countryId:cid,turn:turn(),mines:{total:mines.length,active:active,blocked:blocked,rows:rows},inventory:{actual:cloneInventoryQuantities(inv),delta:clone(rs.inventoryDelta||{}),batches:Array.isArray(rs.batches)?rs.batches.length:0,batchRows:Array.isArray(rs.batches)?clone(rs.batches.slice(-64)):[],lotCount:Object.keys(inventoryLots).length,warehouse:clone(warehouse),integrity:clone(rs.inventoryIntegrity||null),minePathCount:Object.keys(minePaths).length,minePaths:clone(minePaths)},telemetry:{mineProductionHistory:clone(mineHistory.slice(-64)),factoryInputEvents:clone(factoryInputEvents.slice(-64))},industry:{runtime:clone(runtime),factoryOutput:clone(econ.factoryOutput||{}),blockedFacilities:clone(runtime.blockedFacilities||[])},market:{prices:clone(tr.marketPrice||{}),domesticSalesTotal:sales.length,domesticSalesThisTurn:sales.filter(function(x){return num(x.turn)===turn();}).length,autoOffers:offerRows.filter(function(x){return x&&x.source==='OMEGA_RESOURCE_ECON_AUTO_OFFER';}).length},nationalDemand:(function(){var d=rs.demandRuntime&&typeof rs.demandRuntime==='object'?rs.demandRuntime:{},s=d.lastSummary&&typeof d.lastSummary==='object'?d.lastSummary:null,by=d.byResource&&typeof d.byResource==='object'?d.byResource:{};var resources=Object.keys(by).map(function(k){return clone(by[k]);});resources.sort(function(a,b){return(num(b.priority)||0)-(num(a.priority)||0)||String(a.resourceId||'').localeCompare(String(b.resourceId||''));});return{status:d.status||'NOT_INITIALIZED',lastTurn:num(d.lastTurn),resourceCount:num(d.resourceCount),modeled:s?num(s.modeled):null,unknown:s?num(s.unknown):null,shortages:s?num(s.shortages):null,consumedResourceCount:s?num(s.consumedResourceCount):null,procurementDecisions:Array.isArray(d.procurementDecisions)?d.procurementDecisions.length:0,procurementLastTurn:num(d.lastProcurementTurn),resources:resources};})(),treasury:{fiscalThisTurn:clone(currentFiscal),fiscalCumulative:clone(fisc.cumulative||{}),revenue:num(fin.revenue),taxRevenue:num(fin.taxRevenue),available:num(fin.available),reserves:num(fin.reserves),resourceBudgetContribution:num(fin.resourceBudgetContribution),resourceBudgetContributionThisTurn:fisc.lastTurn===turn()?(num(fin.resourceBudgetContributionThisTurn)||0):0,transportRevenue:num(tp.resourceRevenue&&tp.resourceRevenue.totalSinceRuntimeStart),companyAccounts:clone(econ.companyAccounts||{}),extractionFiscalPendingCount:fiscalPending.length,extractionFiscalPending:clone(fiscalPending.slice(-64))},health:{status:blocked>0||runtime.status==='DEGRADED'||rs.inventoryIntegrity&&rs.inventoryIntegrity.status==='DEGRADED'?'DEGRADED':(mines.length?'HEALTHY':'NO_MINE_RECORDS'),worldMineCount:world,worldActiveMines:worldActive,worldBlockedMines:worldBlocked,runtimeVersion:VERSION,rulesVersion:rules().schemaVersion,warehouseAuthoritative:!!warehouse.warehouseId,dataAuthority:rs.resourceAuthority?.source||'UNKNOWN'},fiscalReceiptThisTurn:num(currentFiscal.total)||0};
+    return{version:VERSION,countryId:cid,turn:turn(),pipeline:(function(){var p=g.__OMEGA_DAILY_PIPELINE_STATUS__;return p&&p.countryId===cid?clone(p):null;})(),mines:{total:mines.length,active:active,blocked:blocked,rows:rows},inventory:{actual:cloneInventoryQuantities(inv),delta:clone(rs.inventoryDelta||{}),batches:Array.isArray(rs.batches)?rs.batches.length:0,batchRows:Array.isArray(rs.batches)?clone(rs.batches.slice(-64)):[],lotCount:Object.keys(inventoryLots).length,warehouse:clone(warehouse),integrity:clone(rs.inventoryIntegrity||null),minePathCount:Object.keys(minePaths).length,minePaths:clone(minePaths)},telemetry:{mineProductionHistory:clone(mineHistory.slice(-64)),factoryInputEvents:clone(factoryInputEvents.slice(-64))},industry:{runtime:clone(runtime),factoryOutput:clone(econ.factoryOutput||{}),blockedFacilities:clone(runtime.blockedFacilities||[])},market:{prices:clone(tr.marketPrice||{}),domesticSalesTotal:sales.length,domesticSalesThisTurn:sales.filter(function(x){return num(x.turn)===turn();}).length,autoOffers:offerRows.filter(function(x){return x&&x.source==='OMEGA_RESOURCE_ECON_AUTO_OFFER';}).length},nationalDemand:(function(){var d=rs.demandRuntime&&typeof rs.demandRuntime==='object'?rs.demandRuntime:{},s=d.lastSummary&&typeof d.lastSummary==='object'?d.lastSummary:null,by=d.byResource&&typeof d.byResource==='object'?d.byResource:{};var resources=Object.keys(by).map(function(k){return clone(by[k]);});resources.sort(function(a,b){return(num(b.priority)||0)-(num(a.priority)||0)||String(a.resourceId||'').localeCompare(String(b.resourceId||''));});return{status:d.status||'NOT_INITIALIZED',lastTurn:num(d.lastTurn),resourceCount:num(d.resourceCount),modeled:s?num(s.modeled):null,unknown:s?num(s.unknown):null,shortages:s?num(s.shortages):null,consumedResourceCount:s?num(s.consumedResourceCount):null,procurementDecisions:Array.isArray(d.procurementDecisions)?d.procurementDecisions.length:0,procurementLastTurn:num(d.lastProcurementTurn),resources:resources};})(),treasury:{fiscalThisTurn:clone(currentFiscal),fiscalCumulative:clone(fisc.cumulative||{}),revenue:num(fin.revenue),taxRevenue:num(fin.taxRevenue),available:num(fin.available),reserves:num(fin.reserves),resourceBudgetContribution:num(fin.resourceBudgetContribution),resourceBudgetContributionThisTurn:fisc.lastTurn===turn()?(num(fin.resourceBudgetContributionThisTurn)||0):0,transportRevenue:num(tp.resourceRevenue&&tp.resourceRevenue.totalSinceRuntimeStart),companyAccounts:clone(econ.companyAccounts||{}),extractionFiscalPendingCount:fiscalPending.length,extractionFiscalPending:clone(fiscalPending.slice(-64))},health:{status:blocked>0||runtime.status==='DEGRADED'||rs.inventoryIntegrity&&rs.inventoryIntegrity.status==='DEGRADED'?'DEGRADED':(mines.length?'HEALTHY':'NO_MINE_RECORDS'),worldMineCount:world,worldActiveMines:worldActive,worldBlockedMines:worldBlocked,runtimeVersion:VERSION,rulesVersion:rules().schemaVersion,warehouseAuthoritative:!!warehouse.warehouseId,dataAuthority:rs.resourceAuthority?.source||'UNKNOWN'},fiscalReceiptThisTurn:num(currentFiscal.total)||0};
   }
 
   function diagnostics(){var stats=getWorldMineStats();return{version:VERSION,countryCount:countries().length,mineCount:stats.total,activeMines:stats.active,blockedMines:stats.blocked,allMineRowsUncapped:true,worldMineStatsCached:!!worldMineStatsCache,handlersReady:handlerInstallReport.ready,commandHandlersInstalled:handlerInstallReport.registered,commandHandlerCount:handlerInstallReport.total,handlerInstallErrors:clone(handlerInstallReport.errors),actionRegistrationWarnings:clone(handlerInstallReport.actionRegistrationWarnings),rulesLoaded:!!g.__OmegaResourceEconomyRules,turnParticipantMode:resourceEconomyTurnParticipantRegistered?'ORDERED_SUBSYSTEM':(resourceEconomyLegacyTurnListener?'LEGACY_FALLBACK':'NOT_REGISTERED')};}
@@ -4141,6 +4141,13 @@
       }catch(error){
         extraction={status:'FAILED',reason:String(error&&error.message||error)};
       }
+      const extractionStatus=String(extraction?.status||'').toUpperCase();
+      if(['FAILED','BLOCKED','WAITING_DEPENDENCIES','NOT_AVAILABLE'].includes(extractionStatus)){
+        const failureReason=extraction?.reason||'RESOURCE_EXTRACTION_DID_NOT_RUN';
+        api.fail(Object.assign({},scope,{executionId,error:failureReason}));
+        return{status:'FAILED',reason:'RESOURCE_EXTRACTION_EXECUTION_BLOCKED:'+failureReason,
+          periodTurn,extraction,checkpoint:api.get(scope)?.checkpoint||checkpoint};
+      }
       var reconciliation=reconcileResourceProductionPeriod(cid,periodTurn,periodId,extraction);
       if(!reconciliation.ok){
         api.fail(Object.assign({},scope,{executionId,error:reconciliation.reason}));
@@ -4216,6 +4223,40 @@
   }
   var dailyWorkloadRegistrationScheduler=null,dailyWorkloadRegistrationEndowment=null,
     dailyWorkloadRegistrationIndustrial=null,dailyWorkloadResourcesReady=null,dailyWorkloadIndustrialReady=null;
+  function dailyPipelineResultDetails(result){
+    const source=result?.production||result?.runResult||result||{},
+      reconciliation=result?.reconciliation||source?.reconciliation||{},parts=[];
+    const reason=result?.reason||source?.reason||null;
+    if(result?.processedPeriods!==undefined)parts.push('periods '+result.processedPeriods);
+    if(source?.extractedRecordCount!==undefined)parts.push('extracted records '+source.extractedRecordCount);
+    if(source?.processedOccurrenceCount!==undefined)parts.push('mine occurrences '+source.processedOccurrenceCount);
+    if(source?.startedSiteCount!==undefined)parts.push('producing sites '+source.startedSiteCount);
+    if(reconciliation?.ledgerQuantity!==undefined)parts.push('warehouse receipts '+reconciliation.ledgerQuantity);
+    if(reconciliation?.finishedGoodsQuantity!==undefined)parts.push('finished goods '+reconciliation.finishedGoodsQuantity);
+    if(reason)parts.push(reason);
+    return{reason,summary:parts.join(' · ')||'No activity details returned'};
+  }
+  function publishDailyPipelineStatus(countryId,domainId,status,details){
+    const cid=canonical(countryId),domain=String(domainId||'').trim().toLowerCase();
+    if(!cid||!domain)return null;
+    const previous=g.__OMEGA_DAILY_PIPELINE_STATUS__,
+      same=previous&&previous.countryId===cid&&Number(previous.turn)===Number(turn()),
+      domains=same&&previous.domains&&typeof previous.domains==='object'
+        ?Object.assign({},previous.domains):{};
+    domains[domain]=Object.assign({},domains[domain]||{},details||{},{
+      status:String(status||'UNKNOWN').toUpperCase(),turn:turn(),updatedAtMs:Date.now()
+    });
+    const snapshot={countryId:cid,turn:turn(),status:domains.overall?.status||'RUNNING',
+      updatedAtMs:Date.now(),domains};
+    if(domain==='overall')snapshot.status=domains.overall.status;
+    g.__OMEGA_DAILY_PIPELINE_STATUS__=snapshot;
+    try{
+      if(typeof g.dispatchEvent==='function'&&typeof g.CustomEvent==='function')
+        g.dispatchEvent(new g.CustomEvent('OMEGA_DAILY_PIPELINE_STATUS_UPDATED',{detail:clone(snapshot)}));
+    }catch(_){}
+    return snapshot;
+  }
+
   async function runDailyWorkloadPlan(countryId,endowment,industrial){
     var scheduler=g.Omega?.DailyWorkloadScheduler;
     if(!scheduler||typeof scheduler.registerDomain!=='function'||typeof scheduler.runPlan!=='function')return null;
@@ -4238,7 +4279,22 @@
           return dailyWorkloadProgress('resources',context?.countryId||cid,context?.sessionId||sessionId);
         },
         runSlice:function(context){
-          return runCheckpointedResourceExtraction(context?.countryId||cid,endowment,{throughTurn:context.periodTurn});
+          var sliceCountry=context?.countryId||cid,periodTurn=context?.periodTurn;
+          publishDailyPipelineStatus(sliceCountry,'resources','RUNNING',{
+            periodTurn,reason:null,summary:'Extracting mine output and reconciling raw warehouse receipts'
+          });
+          return runCheckpointedResourceExtraction(context?.countryId||cid,endowment,{throughTurn:context.periodTurn})
+            .then(function(result){
+              var details=dailyPipelineResultDetails(result);
+              publishDailyPipelineStatus(sliceCountry,'resources',result?.status||'UNKNOWN',
+                Object.assign({periodTurn},details));
+              return result;
+            }).catch(function(error){
+              publishDailyPipelineStatus(sliceCountry,'resources','FAILED',{
+                periodTurn,reason:String(error&&error.message||error),summary:'Mine extraction stage threw an error'
+              });
+              throw error;
+            });
         }
       });
       scheduler.registerDomain({
@@ -4249,7 +4305,22 @@
           return dailyWorkloadProgress('industrial',context?.countryId||cid,context?.sessionId||sessionId);
         },
         runSlice:function(context){
-          return runCheckpointedIndustrialProduction(context?.countryId||cid,industrial,{throughTurn:context.periodTurn});
+          var sliceCountry=context?.countryId||cid,periodTurn=context?.periodTurn;
+          publishDailyPipelineStatus(sliceCountry,'industrial','RUNNING',{
+            periodTurn,reason:null,summary:'Allocating factory inputs and executing production cycles'
+          });
+          return runCheckpointedIndustrialProduction(context?.countryId||cid,industrial,{throughTurn:context.periodTurn})
+            .then(function(result){
+              var details=dailyPipelineResultDetails(result);
+              publishDailyPipelineStatus(sliceCountry,'industrial',result?.status||'UNKNOWN',
+                Object.assign({periodTurn},details));
+              return result;
+            }).catch(function(error){
+              publishDailyPipelineStatus(sliceCountry,'industrial','FAILED',{
+                periodTurn,reason:String(error&&error.message||error),summary:'Industrial production stage threw an error'
+              });
+              throw error;
+            });
         }
       });
       // Keep the reserved Food & Agriculture page identity, but register its
@@ -4300,6 +4371,7 @@
     return report;
   }
   function runTurnCore(cid){
+    publishDailyPipelineStatus(cid,'overall','RUNNING',{reason:null,summary:'Daily economy pipeline started'});
     var perfEnabled=g.__OMEGA_RESOURCE_ECONOMY_PERF__===true;
     var bootPerformance=g.OmegaBootPerformanceMonitor;
     var telemetryEnabled=!!(bootPerformance&&typeof bootPerformance.recordSpan==='function');
@@ -4422,27 +4494,55 @@
         },'resource-economy');
       }
       if(workloadPlan&&String(workloadPlan.status||'').toUpperCase()!=='COMPLETED'){
-        var incompleteReason=workloadPlan.failure?.reason||workloadPlan.reason||'DAILY_WORKLOAD_NOT_RECONCILED';
+        var incompleteReason=workloadPlan.failure?.reason||workloadPlan.reason||'DAILY_WORKLOAD_NOT_RECONCILED',
+          failedDomain=String(workloadPlan.failure?.domainId||'').toLowerCase();
         publicationScope.failed=true;
+        if(failedDomain==='resources'||failedDomain==='industrial')
+          publishDailyPipelineStatus(cid,failedDomain,'FAILED',{reason:incompleteReason,summary:'Execution stopped before period reconciliation'});
+        publishDailyPipelineStatus(cid,'overall','FAILED',{
+          reason:incompleteReason,failedDomain:failedDomain||null,
+          summary:'A required production phase failed; downstream work was not reported as completed'
+        });
         throw new Error('DAILY_WORKLOAD_NOT_RECONCILED:'+incompleteReason);
       }
+      publishDailyPipelineStatus(cid,'treasury','RUNNING',{
+        reason:null,summary:'Reconciling inventory, company cash flow and fiscal receipts'
+      });
       try{
         await measure('process-country-finalization',function(){
           return processCountryForTurn(cid,industrialResult,industrialCheckpointed);
         });
+        publishDailyPipelineStatus(cid,'treasury','COMPLETED',{
+          reason:null,summary:'Country inventory, fiscal and treasury finalization completed'
+        });
       }catch(error){
         publicationScope.failed=true;
-        emit('OMEGA_RESOURCE_ECONOMY_RUNTIME_HEALTH',cid,{status:'DEGRADED',reason:String(error&&error.message||error),turn:turn()},'resource-economy');
+        var treasuryFailure=String(error&&error.message||error);
+        publishDailyPipelineStatus(cid,'treasury','FAILED',{reason:treasuryFailure,summary:'Treasury finalization failed'});
+        publishDailyPipelineStatus(cid,'overall','FAILED',{reason:treasuryFailure,failedDomain:'treasury',summary:'Treasury finalization failed'});
+        emit('OMEGA_RESOURCE_ECONOMY_RUNTIME_HEALTH',cid,{status:'DEGRADED',reason:treasuryFailure,turn:turn()},'resource-economy');
         throw error;
       }
       // World market data may be read as a shared reference; state-changing trade,
       // inventory and production ticks are invoked only for the player country.
+      var marketFailure=null,marketAttempted=false;
+      publishDailyPipelineStatus(cid,'market','RUNNING',{
+        reason:null,summary:'Rebuilding country market offers and processing trade settlement'
+      });
       if(g.OmegaGlobalMarket&&typeof g.OmegaGlobalMarket.rebuildCountry==='function'){
-        try{await measure('global-market-rebuild-country',function(){return g.OmegaGlobalMarket.rebuildCountry(cid);});}catch(_){}
+        marketAttempted=true;
+        try{await measure('global-market-rebuild-country',function(){return g.OmegaGlobalMarket.rebuildCountry(cid);});}
+        catch(error){marketFailure=String(error&&error.message||error);}
       }
       if(g.OmegaGlobalTrade&&typeof g.OmegaGlobalTrade.processCountry==='function'){
-        try{measure('global-trade-process-country',function(){return g.OmegaGlobalTrade.processCountry(cid);});}catch(_){}
+        marketAttempted=true;
+        try{measure('global-trade-process-country',function(){return g.OmegaGlobalTrade.processCountry(cid);});}
+        catch(error){marketFailure=marketFailure||String(error&&error.message||error);}
       }
+      publishDailyPipelineStatus(cid,'market',marketFailure?'FAILED':marketAttempted?'COMPLETED':'NOT_AVAILABLE',{
+        reason:marketFailure,summary:marketFailure?'Market/settlement stage failed':
+          marketAttempted?'Market rebuild and trade processing invoked':'Market runtime unavailable'
+      });
       var healthRow=measure('dashboard-health',function(){return dashboardHealth(cid);});
       emit('OMEGA_RESOURCE_ECONOMY_RUNTIME_HEALTH',cid,healthRow,'resource-economy');
       try{
@@ -4458,9 +4558,22 @@
             measure('turn-publication',function(){return publishTurnPublication(publicationScope);});
           }
         }catch(error){
+          publicationScope.failed=true;
+          var publicationError=String(error&&error.message||error);
           emit('OMEGA_RESOURCE_ECONOMY_RUNTIME_HEALTH',cid,{
-            status:'DEGRADED',reason:'DEFERRED_PUBLICATION_FAILED:'+String(error&&error.message||error),turn:turn()
+            status:'DEGRADED',reason:'DEFERRED_PUBLICATION_FAILED:'+publicationError,turn:turn()
           },'resource-economy');
+          publishDailyPipelineStatus(cid,'overall','DEGRADED',{
+            reason:'DEFERRED_PUBLICATION_FAILED:'+publicationError,
+            summary:'Production completed but market publication failed'
+          });
+        }
+        if(!publicationScope.failed){
+          publishDailyPipelineStatus(cid,'overall',marketFailure||!marketAttempted?'DEGRADED':'COMPLETED',{
+            reason:marketFailure||(!marketAttempted?'MARKET_RUNTIME_UNAVAILABLE':null),
+            summary:marketFailure?'Core production completed; market settlement failed':
+              marketAttempted?'Mining, industry, market and treasury stages completed':'Core production completed; market runtime unavailable'
+          });
         }
         if(perfEnabled){
           var perfEnded=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
@@ -4562,10 +4675,22 @@
       var factoryEvents=d.telemetry.factoryInputEvents.slice().reverse().slice(0,16).map(function(x){return'<div class="omega-re2-line"><span>'+esc(x.batchId||'—')+'<small>'+esc(x.resourceId||'')+' · T'+esc(x.simulationTurn)+'</small></span><strong>'+money(x.quantity)+'</strong><em>'+pct(x.purity)+'</em></div>';}).join('')||'<div class="omega-re2-empty">No factory-input events recorded.</div>';
       var bl=d.industry.blockedFacilities.map(function(x){return'<div class="omega-re2-line"><span>'+esc(x.facilityId)+'</span><em>'+esc(x.reason||'UNKNOWN')+'</em></div>';}).join('')||'<div class="omega-re2-empty">No blocked facility is recorded.</div>';
       var comp=Object.keys(d.treasury.companyAccounts).slice(-12).map(function(k){var x=d.treasury.companyAccounts[k]||{};return'<div class="omega-re2-line"><span>'+esc(k)+'</span><strong>'+sig(x.runtimeNetCashFlow)+'</strong><small>received '+money(x.paymentsReceived)+' · paid '+money(x.paymentsMade)+' · tax '+money(x.taxPaid)+' · opening '+esc(x.openingCashStatus||'UNKNOWN')+'</small></div>';}).join('')||'<div class="omega-re2-empty">No company cash-flow records yet.</div>';
-      var f=d.treasury.fiscalThisTurn||{};
+      var f=d.treasury.fiscalThisTurn||{},pipeline=d.pipeline||{},pipelineDomains=pipeline.domains||{};
+      var pipelineRows=[
+        ['resources','MINE → RAW WAREHOUSE'],
+        ['industrial','FACTORY INPUT → FINISHED GOODS'],
+        ['market','MARKET / BUYER SETTLEMENT'],
+        ['treasury','TREASURY / FISCAL']
+      ].map(function(pair){
+        var stage=pipelineDomains[pair[0]]||{},stageStatus=String(stage.status||'WAITING').toUpperCase(),
+          stageDetail=stage.reason||stage.summary||'Waiting for this day\'s execution';
+        return'<div class="omega-re2-line"><span>'+esc(pair[1])+'</span><strong>'+esc(stageStatus)+'</strong><em>'+esc(stageDetail)+'</em></div>';
+      }).join('');
+      if(!pipelineRows)pipelineRows='<div class="omega-re2-empty">No daily execution status is available yet.</div>';
       return'<div class="omega-re2">'+
         '<section class="omega-re2-head"><div><small>RESOURCE ECONOMIC CONTROL // LIVE</small><h3>'+esc(d.countryId)+' RESOURCE → INDUSTRY → MARKET → TREASURY</h3><p>Turn '+d.turn+' · local mines '+d.mines.total+' · world mines '+d.health.worldMineCount+' · world active '+d.health.worldActiveMines+' · world blocked '+d.health.worldBlockedMines+'</p></div><b>'+esc(d.health.status)+'</b></section>'+
         '<section class="omega-re2-kpi"><div><small>MINES</small><strong>'+d.mines.total+'</strong><em>'+d.mines.active+' active · '+d.mines.blocked+' blocked</em></div><div><small>INVENTORY LOTS</small><strong>'+d.inventory.lotCount+'</strong><em>'+d.inventory.batches+' tracked batches</em></div><div><small>MINE PATHS</small><strong>'+d.inventory.minePathCount+'</strong><em>sovereign paths</em></div><div><small>TREASURY RECEIPTS</small><strong>+'+money(d.fiscalReceiptThisTurn)+'</strong><em>'+d.treasury.extractionFiscalPendingCount+' extraction entries pending valuation</em></div></section>'+
+        '<div class="omega-re2-panel wide"><header>DAILY EXECUTION STATUS <span>'+esc(pipeline.status||'WAITING')+' · turn '+esc(pipeline.turn==null?d.turn:pipeline.turn)+'</span></header><div class="omega-re2-scroll">'+pipelineRows+'</div></div>'+
         '<section class="omega-re2-flow"><b>LIVE MATERIAL & MONEY FLOW</b><div>DEPOSIT ↓ EXTRACTION ↓ BATCH ↓ RAW INVENTORY ↓ PROCESSING ↓ INTERMEDIATE ↓ FACTORY ↓ FINISHED GOODS ↓ MARKET ↓ SETTLEMENT ↓ TREASURY</div></section>'+
         '<section class="omega-re2-grid"><div class="omega-re2-panel wide"><header>NATIONAL DEMAND & CONSUMPTION <span>'+esc(d.nationalDemand.status)+' · '+(d.nationalDemand.modeled||0)+' modeled · '+(d.nationalDemand.shortages||0)+' shortages · '+(d.nationalDemand.unknown||0)+' unknown</span></header><div class="omega-re2-scroll">'+demandRows+'</div><footer>Demand is displayed as a daily rate; consumption and unmet demand are quantities for the current simulation turn. Coverage estimates usable-stock days.</footer></div>'+
         '<div class="omega-re2-panel wide"><header>OPERATING MINE REGISTER <span>'+d.mines.total+' sites · output / purity / batch</span></header><div class="omega-re2-scroll">'+mines+'</div></div>'+
@@ -4621,6 +4746,7 @@
         scheduleResourceEconomyUiRefresh();
       });
       g.addEventListener('OMEGA_RESOURCE_ECONOMY_UPDATED',function(){scheduleResourceEconomyUiRefresh();});
+      g.addEventListener('OMEGA_DAILY_PIPELINE_STATUS_UPDATED',function(){scheduleResourceEconomyUiRefresh();});
       g.addEventListener('OMEGA_RESOURCE_EXTRACTION_COMPLETED',function(event){
         var detail=event&&event.detail||{},payload=detail.payload||detail.data||{};
         invalidateWorldMineStats(detail.countryId||payload.countryId);

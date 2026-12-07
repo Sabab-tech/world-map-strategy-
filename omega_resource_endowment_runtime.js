@@ -2790,6 +2790,56 @@ function batchFromExtraction(x,record){
     return result;
   }
 
+  // Empty placeholders from older saves must trigger one canonical rehydration.
+  // Once a country has a non-empty, internally consistent site/controller/occurrence
+  // projection, reuse it: rebuilding every country's full canonical occurrence set
+  // on each daily slice defeats the active-country workload budget and any legitimate
+  // bounded site scope used by logistics or recovery.
+  function hasHydratedCountryExtractionState(countryId,bucketValue){
+    const c=canonical(countryId),current=bucketValue&&typeof bucketValue==='object'
+      ?bucketValue:(state()?.resource?.[c]||{});
+    if(!Array.isArray(current.mineSiteReferences)||
+       !current.mineSiteControllers||typeof current.mineSiteControllers!=='object'||
+       Array.isArray(current.mineSiteControllers))return false;
+    const references=current.mineSiteReferences;
+    const controllers=current.mineSiteControllers;
+    const controllerKeys=Object.keys(controllers);
+    const mineStates=current.mineStates&&typeof current.mineStates==='object'&&
+      !Array.isArray(current.mineStates)?current.mineStates:{};
+    const stateKeys=Object.keys(mineStates);
+    const expectedSites=mineSiteReferenceRows(c);
+    // A country with no canonical mine sites is already hydrated when all mine
+    // projection collections are empty; do not repeat a no-op hydration each day.
+    if(expectedSites.length===0)
+      return references.length===0&&controllerKeys.length===0&&stateKeys.length===0;
+    if(!references.length||!controllerKeys.length||!stateKeys.length)return false;
+    const referenceKeys=new Set();
+    for(const site of references){
+      const key=String(site?.siteReferenceKey||'').trim();
+      if(!key||referenceKeys.has(key)||!Object.prototype.hasOwnProperty.call(controllers,key))
+        return false;
+      referenceKeys.add(key);
+    }
+    let linkedOccurrenceCount=0,matchedOccurrenceCount=0;
+    for(const key of controllerKeys){
+      if(!referenceKeys.has(key))return false;
+      const linked=Array.isArray(controllers[key]?.linkedOccurrenceKeys)
+        ?controllers[key].linkedOccurrenceKeys:[];
+      for(const value of linked){
+        const occurrenceKey=String(value||'').trim();
+        if(!occurrenceKey)continue;
+        linkedOccurrenceCount++;
+        if(Object.prototype.hasOwnProperty.call(mineStates,occurrenceKey))matchedOccurrenceCount++;
+      }
+    }
+    // Require at least one live occurrence relationship. A deliberately bounded
+    // site scope may contain fewer occurrences than the country-wide catalog, but
+    // every retained reference/controller pair must remain internally consistent.
+    if(linkedOccurrenceCount===0)
+      return occurrenceRows(c).length===0;
+    return matchedOccurrenceCount>0;
+  }
+
   async function startCountryProduction(countryId,siteIds=null,options={}){
     const c=canonical(countryId);
     if(!/^[A-Z]{3}$/.test(c))return{status:'BLOCKED',reason:'COUNTRY_ID_INVALID',countryId:c||null};
@@ -2799,7 +2849,7 @@ function batchFromExtraction(x,record){
     const initialized=await initialize({coreOnly:options.coreOnly===true});
     if(initialized?.status!=='READY')return{status:'BLOCKED',reason:'RESOURCE_ENDOWMENT_NOT_READY',detail:initialized,countryId:c};
     let bucket=state()?.resource?.[c]||{};
-    const canReuseHydration=options.skipHydrationIfReady===true&&Array.isArray(bucket.mineSiteReferences)&&!!bucket.mineSiteControllers;
+    const canReuseHydration=options.skipHydrationIfReady===true&&hasHydratedCountryExtractionState(c,bucket);
     if(!canReuseHydration){
       const refreshed=await hydrateCountry(c),hydration=refreshed?.result||refreshed;
       if(refreshed?.status!=='APPLIED'||hydration?.accepted===false)
@@ -2892,11 +2942,35 @@ function batchFromExtraction(x,record){
     }
     if(!candidates.length){
       const activeCount=requestedSites?Array.from(currentSiteIds).filter(id=>requestedSites.has(id)).length:currentSiteIds.size;
-      return{status:activeCount?'ALREADY_ACTIVE':'BLOCKED',reason:activeCount?'PRODUCTION_ALREADY_STARTED_THIS_TURN':'NO_UNATTEMPTED_SITE_OCCURRENCES',
-        countryId:c,turn:t,productionPeriodId,activeSiteCount:activeCount,attemptedOccurrenceCount:attempted.size,blockedOccurrenceCount:
-          Object.values(outputs).filter(row=>samePeriod(row)&&
-            (String(row?.status||'').toUpperCase().startsWith('BLOCK')||!!row?.blockReason)).length,
-        requestedSiteIds:requestedSites?[...requestedSites]:null,records:[]};
+      const expectedSites=mineSiteReferenceRows(c),expectedOccurrences=occurrenceRows(c),
+        mineStateCount=Object.keys(states).length,controllerCount=Object.keys(bucket.mineSiteControllers||{}).length,
+        missingOccurrenceStateCount=expectedOccurrences.reduce((count,row)=>{
+          const key=String(row?.occurrenceKey||'').trim();
+          return count+(key&&!Object.prototype.hasOwnProperty.call(states,key)?1:0);
+        },0),
+        blockedOccurrenceCount=Object.values(outputs).filter(row=>samePeriod(row)&&
+          (String(row?.status||'').toUpperCase().startsWith('BLOCK')||!!row?.blockReason)).length,
+        noMineAssets=expectedSites.length===0&&expectedOccurrences.length===0&&mineStateCount===0,
+        reason=noMineAssets?'COUNTRY_HAS_NO_MINE_SITES':
+          missingOccurrenceStateCount>0?'COUNTRY_EXTRACTION_STATE_INCOMPLETE':
+          expectedSites.length>0&&expectedOccurrences.length===0?'MINE_SITE_QUANTITATIVE_DATA_MISSING':
+          'NO_UNATTEMPTED_SITE_OCCURRENCES',
+        status=activeCount?'ALREADY_ACTIVE':noMineAssets?'NO_ACTIVITY':'BLOCKED',
+        result={status,reason:activeCount?'PRODUCTION_ALREADY_STARTED_THIS_TURN':reason,
+          countryId:c,turn:t,productionPeriodId,activeSiteCount:activeCount,
+          mineSiteReferenceCount:expectedSites.length,expectedOccurrenceCount:expectedOccurrences.length,
+          mineStateCount,controllerCount,missingOccurrenceStateCount,
+          attemptedOccurrenceCount:attempted.size,blockedOccurrenceCount,
+          requestedSiteIds:requestedSites?[...requestedSites]:null,records:[]};
+      if(!activeCount&&!noMineAssets){
+        emit('OMEGA_RESOURCE_EXTRACTION_BLOCKED',c,{
+          countryId:c,turn:t,productionPeriodId,reason,
+          mineSiteReferenceCount:expectedSites.length,expectedOccurrenceCount:expectedOccurrences.length,
+          mineStateCount,controllerCount,missingOccurrenceStateCount,
+          attemptedOccurrenceCount:attempted.size,blockedOccurrenceCount
+        },'resource-endowment');
+      }
+      return result;
     }
     const nav=g.navigator||{},ua=String(nav.userAgent||'');
     const constrained=/Android|Mobile|iPhone|iPad/i.test(ua)||Number(nav.deviceMemory||8)<=4||Number(nav.hardwareConcurrency||8)<=4;
@@ -3857,7 +3931,7 @@ function batchFromExtraction(x,record){
       for(let hydrationIndex=0;hydrationIndex<hydrationCountryIds.length;hydrationIndex++){
         const countryId=hydrationCountryIds[hydrationIndex];
         const bucket=state()?.resource?.[countryId]||{};
-        if(Array.isArray(bucket.mineSiteReferences)&&bucket.mineSiteControllers&&typeof bucket.mineSiteControllers==='object')continue;
+        if(hasHydratedCountryExtractionState(countryId,bucket))continue;
         const hydration=await hydrateCountry(countryId);
         const payload=hydration?.result||hydration;
         if(hydration?.status!=='APPLIED'||payload?.accepted===false){
