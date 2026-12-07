@@ -77,11 +77,12 @@ test('resource economy and mine/action pipelines never call world-wide processin
 test('checkpointed industrial results survive catch-up and never invoke the legacy factory runner twice', () => {
   const economy = read('omega_resource_economy_runtime_v2.js');
   const workload = between(economy, 'async function runDailyWorkloadPlan', 'function runTurnCore');
-  assert.ok(workload.includes('var domainResults={resources:null,industrial:null}'));
+  assert.ok(workload.includes('var domainResults={resources:null,industrial:null,food:null}'));
   assert.ok(workload.includes('rememberDomainResults(report)'));
   assert.ok(workload.includes('rememberDomainResults(next)'));
   assert.ok(workload.includes('domainResults:domainResults'));
   assert.ok(workload.includes('industrialHandled:resourcesReady&&industrialReady'));
+  assert.ok(workload.includes('foodHandled:foodReady'));
 
   const summary = between(economy, 'function productionSummaryFromIndustrialResult', 'function finalizeCountryProcessing');
   assert.ok(summary.includes("result&&result.production&&typeof result.production==='object'"),

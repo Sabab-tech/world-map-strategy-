@@ -91,6 +91,6 @@ test('E1 audit remains documented while Food and monthly fiscal domains have cur
   const doc = read('../docs/OMEGA_ECONOMY_PHASE_ARCHITECTURE_AUDIT_V1.md');
   assert.match(doc, /E1 audit complete/);
   assert.match(doc, /Food & Agriculture now has a standalone runtime/);
-  assert.match(doc, /monthly fiscal-close snapshot now records/);
-  assert.match(doc, /no duplicate Treasury posting/i);
+  assert.match(doc, /Monthly close now uses a separate country \+ calendar year \+ month identity/);
+  assert.match(doc, /never debit\/credit Treasury a second time/);
 });
