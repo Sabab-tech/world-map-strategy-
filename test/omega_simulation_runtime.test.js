@@ -108,6 +108,42 @@ test('canonical simulation authority owns the clock and ordered turn pipeline',a
 });
 
 
+test('turn participant failure stops the rest of the turn and preserves the first failure', async () => {
+  const { sandbox, state } = makeSandbox();
+  sandbox.console = Object.assign({}, console, { error() {} });
+  loadScript('omega_simulation_runtime.js', sandbox);
+  const sim = sandbox.Omega.Simulation;
+  sim.configure({
+    state,
+    worldEngine: {
+      setAuthoritativeState() {},
+      processSimulationTick() { return { advanced: true }; }
+    }
+  });
+  sim.createSession({ playerCountryId: 'BANGLADESH' });
+
+  let downstreamCalls = 0;
+  sim.registerTurnParticipant('test.day-four-failure', async () => {
+    throw new Error('TEST_DAY_FOUR_FAILURE');
+  }, { priority: 1 });
+  sim.registerTurnParticipant('test.must-not-run-after-failure', async () => {
+    downstreamCalls += 1;
+  }, { priority: 2 });
+
+  const result = await sim.advance(1);
+  assert.equal(result.status, 'ERROR');
+  assert.equal(sim.status, 'ERROR');
+  assert.equal(downstreamCalls, 0,
+    'a failed turn must not run later participants against partially updated state');
+  assert.match(sim.lastError,
+    /TURN_PARTICIPANT_FAILED:test\\.day-four-failure:TEST_DAY_FOUR_FAILURE/);
+  assert.equal(state.simulation.session.failedParticipant, 'test.day-four-failure');
+  const participantRows = sim.diagnostics().lastTurnParticipantResults;
+  assert.equal(participantRows.length, 1);
+  assert.equal(participantRows[0].id, 'test.day-four-failure');
+  assert.equal(participantRows[0].status, 'FAILED');
+});
+
 test('diagnostics identify the awaited turn participant while its promise is pending',async()=>{
   const {sandbox,state}=makeSandbox();
   loadScript('omega_simulation_runtime.js',sandbox);
