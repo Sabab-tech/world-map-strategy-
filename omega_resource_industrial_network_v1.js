@@ -2780,7 +2780,14 @@ function dispatchShipment(input={}){
   // receiving factory may hold in its input warehouse. Leave the full eligible
   // lot in transit; processFactory() applies the actual production-capacity limit
   // and retains any unprocessed input batch for later turns.
-  const shipmentId='SHIP:'+h32(JSON.stringify({plan,turn:turn(),salt:frac(input.siteId||'')}));
+  // A country warehouse may contain several independent batches of the same resource.
+  // The route plan can be identical for those lots, so batch identity must participate
+  // in the shipment key; otherwise a second lot aliases the first shipment and is never
+  // reserved or delivered. Retries for the same batch remain idempotent.
+  const shipmentIdentity={plan,turn:turn(),sourceBatchId:sourceBatchId||null,
+    factoryId:String(plan.factoryId||''),resourceId:plan.resourceId||null,sourceWarehouseId,
+    salt:frac(input.siteId||'')};
+  const shipmentId='SHIP:'+h32(JSON.stringify(shipmentIdentity));
   const duplicateNetwork=netState(cid),duplicateIndex=getLogisticsStructuralIndex(cid,duplicateNetwork);
   const duplicatePositions=duplicateIndex?.shipmentPositionsById?.get(shipmentId)||[];
   const duplicateShipment=duplicateIndex
