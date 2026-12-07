@@ -123,6 +123,41 @@ test('Finance preserves existing finance data and enforces allocation, treasury 
   r=context.OmegaFinanceMinistry.applyAction({type:'set-tax-rate',countryId:'BGD',value:25});
   assert.equal(r.ok,true);assert.equal(context.OmegaFinanceMinistry.getFinanceState('BGD').policy.taxRatePct,25);
 });
+test('calendar month close persists one read-only report per month and never posts Treasury a second time',async()=>{
+  const {context,state}=createRuntime();
+  await context.OmegaFinanceMinistry.init();
+  const clock=context.Omega.Simulation.clock;
+  clock.startEpochMs=Date.UTC(2015,0,1);
+  clock.stepDurationMs=86400000;
+  for(let turn=1;turn<=32;turn++){
+    state.simulation.turn=turn;
+    clock.turn=turn;
+    const result=context.OmegaFinanceMinistry.advanceCountry('BGD',{
+      turn,stepDurationMs:86400000,tier:'PLAYER',playerCountryId:'BGD'
+    });
+    assert.equal(result.ok,true);
+    assert.equal(result.processed,1);
+  }
+  const close=context.OmegaFinanceMinistry.getMonthlyFiscalClose('BGD');
+  const january=close.history.find(row=>row.periodKey==='2015-01');
+  assert.ok(january,'January must close when the calendar crosses into February');
+  assert.equal(january.status,'CLOSED');
+  assert.equal(january.processedCalendarDays,31);
+  assert.equal(january.processedTurns,31);
+  assert.equal(january.treasuryPosting,false);
+  assert.equal(january.reconciliationStatus,'OBSERVED_ONLY_NO_TREASURY_REPOST');
+  assert.ok(january.taxRevenueUsd>0);
+  assert.ok(Number.isFinite(january.openingBalanceUsd));
+  assert.ok(Number.isFinite(january.closingBalanceUsd));
+  assert.equal(close.current.periodKey,'2015-02');
+  const treasuryBefore=context.OmegaFinanceMinistry.getFinanceState('BGD').treasuryBalanceUsd;
+  const duplicate=context.OmegaFinanceMinistry.advanceCountry('BGD',{
+    turn:32,stepDurationMs:86400000,tier:'PLAYER',playerCountryId:'BGD'
+  });
+  assert.equal(duplicate.duplicate,true);
+  assert.equal(context.OmegaFinanceMinistry.getFinanceState('BGD').treasuryBalanceUsd,treasuryBefore);
+  assert.equal(context.OmegaFinanceMinistry.getMonthlyFiscalClose('BGD').history.length,1);
+});
 test('Finance advances GDP and debt using simulation duration and ignores duplicate turns',async()=>{
   const {context,state}=createRuntime();await context.OmegaFinanceMinistry.init();
   const e=state.economy.BANGLADESH,gdp=e.gdp,debt=e.debt;

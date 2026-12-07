@@ -36,7 +36,7 @@ Each NPC country has a checkpoint at `trade.autonomousNationalTradeDecision`, ow
 4. **COUNTERPARTY REVIEW AND SETTLEMENT** remain with the existing bilateral agreement and Global Trade runtimes. Only their accepted contract, delivery, stock reservation, FX/Treasury and settlement handlers can move goods or money.
 5. **EXPERIENCE** updates partner observations only from existing completed/failed delivery counters and SETTLED-only bilateral trade-balance evidence. Missing evidence remains UNKNOWN.
 
-Production NPC planning uses read-only candidate publication. The existing MARKET_INTELLIGENCE, VALIDATE and COUNTEROFFER checkpoint phases remain in the runtime for compatibility and controlled tests, but the production rules no longer advance NPCs into autonomous proposal, sync or counteroffer work. Saved checkpoints from the previous rollout are returned to PLAN while preserving their candidate list and are not replayed as proposals.
+Production NPC planning uses the existing bounded Phase 2 path: evidence-backed candidate selection, one pairwise market-intelligence refresh, one proposal dispatch, and at most one counteroffer review per country visit. Saved checkpoints are migrated through the existing PLAN/VALIDATE/COUNTEROFFER lifecycle; proposal and counteroffer decisions still pass the bilateral API's stock, reserve, diplomacy, price, FX and Treasury feasibility checks.
 
 ## Decision rules
 
@@ -57,14 +57,14 @@ The older partner-specific planner remains available only for controlled Phase 2
 
 ## Rollout and diagnostics
 
-The checked-in production rules use the read-only national-intent rollout:
-- `autonomousProposals: false`
-- `autonomousCounteroffers: false`
-- `marketIntelligenceSyncEnabled: false`
+The checked-in production rules enable the bounded autonomous stages together:
+- `autonomousProposals: true`
+- `autonomousCounteroffers: true`
+- `marketIntelligenceSyncEnabled: true`
 
-All three flags are disabled together. NPC countries still calculate evidence-backed needs/surpluses and persist bounded candidate statements, but they do not initiate pairwise market synchronization, send proposals or negotiate counteroffers automatically. This reduces recurring work and leaves the commercial decision with the player.
+Each eligible NPC visit remains constrained by the existing World Simulation Scheduler's ACTIVE/MACRO tiers and the per-country limits below. A country visit can refresh one bilateral market-intelligence pair, dispatch at most one feasible proposal, and evaluate at most one counteroffer. The player country remains excluded from automated decision work.
 
-The Trade & Commerce screen reads those saved statements. A statement is not a posted order, binding offer, reservation or completed transaction. When the player responds, only the selected country pair is synchronized and the existing `previewProposal()` must return FEASIBLE before the bilateral proposal is persisted. The recipient must still review it; accepted contracts and the existing delivery/settlement pipeline remain authoritative. No direct inventory reservation, FX movement, Treasury debit, shipment or settlement is performed by publishing an intent or sending a proposal.
+An NPC statement or proposal is not a completed transaction. The bilateral API remains authoritative: `previewProposal()` must return FEASIBLE; the recipient must review the proposal; contract activation, stock reservation, shipments, FX/Treasury movement and settlement remain on the existing bilateral and Global Trade pipelines. The planner does not directly mutate inventory or Treasury.
 
 The runtime rejects partially enabled configurations. The previous all-enabled Phase 2 configuration remains supported for explicit controlled tests, but it is not the production default. Legacy pending MARKET_INTELLIGENCE/VALIDATE checkpoints are migrated back to PLAN without deleting their candidate list or sending an overdue proposal.
  

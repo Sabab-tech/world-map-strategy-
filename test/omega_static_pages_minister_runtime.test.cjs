@@ -54,6 +54,7 @@ const expected = [
   'omega_resource_strategic_policy_runtime_v1.js',
   'omega_resource_endowment_runtime.js',
   'omega_resource_logistics_runtime_v1.js',
+  'omega_food_agriculture_runtime_v1.js',
   'omega_resource_economy_runtime_v2.js',
   'omega_resource_national_demand_runtime_v1.js',
   'omega_resource_industrial_network_v1.js',

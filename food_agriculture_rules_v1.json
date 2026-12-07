@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "unit": "TONNE",
+  "perCapitaDailyConsumptionTonnes": 0.00075,
+  "openingStockCoverageDays": 30,
+  "defaultLocalProductionCoveragePct": 94,
+  "maxLedgerEntries": 2400,
+  "crops": [
+    {
+      "id": "cereals",
+      "label": "Cereals",
+      "sharePct": 52
+    },
+    {
+      "id": "roots_tubers",
+      "label": "Roots & Tubers",
+      "sharePct": 18
+    },
+    {
+      "id": "vegetables",
+      "label": "Vegetables",
+      "sharePct": 15
+    },
+    {
+      "id": "pulses_oilseeds",
+      "label": "Pulses & Oilseeds",
+      "sharePct": 10
+    },
+    {
+      "id": "other_food",
+      "label": "Other Food",
+      "sharePct": 5
+    }
+  ],
+  "monthlyProductionFactors": [
+    0.92,
+    0.91,
+    0.96,
+    1.02,
+    1.08,
+    1.09,
+    1.02,
+    0.96,
+    0.94,
+    0.99,
+    1.02,
+    1.09
+  ]
+}

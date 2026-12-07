@@ -1,7 +1,7 @@
 # OMEGA Economy Phase Architecture — Execution Audit (E1)
 
-**Status:** E1 audit complete; production phase scheduling is not enabled by this change.  
-**Baseline:** `main` at `87daa053ab29c834df02a2894c569ccfeb363161` (2026-11-26).  
+**Status:** E1 audit complete (historical ownership audit); E5 Food and E6 calendar-month Finance implementation is now recorded below.  
+**Audit baseline:** `main` at `87daa053ab29c834df02a2894c569ccfeb363161` (2026-11-26); subsequent E5/E6 implementation evidence is recorded in this document.  
 **Scope:** inspect existing execution ownership, ordering, persistence, fiscal cadence, food-domain evidence, and safe integration points before changing economic execution.
 
 ## Executive decision
@@ -18,7 +18,7 @@ This E1 change is audit-only: no production runtime, game data, save schema, eco
 | `omega_world_simulation_scheduler_v1.js` | Bounded PLAYER/ACTIVE/MACRO country handlers, opponent evaluation, event queue, dedupe and persisted scheduler metadata | Keep its scope. It is not a raw-resource/factory/food phase scheduler. |
 | `omega_resource_economy_runtime_v2.js` | Player-country turn participant; stock-flow opening capture, demand preparation, mine production/extraction, industrial runner, country finalization, market rebuild/trade, dashboard publication | Current owner of the detailed player-country economy sequence. Its `runTurnCore(cid)` is the main separation boundary. |
 | `omega_resource_industrial_network_v1.js` | Mine logistics, warehouse/factory routing, shipment and industrial execution, factory cycle lifecycle | Remains authoritative for industrial movement and production. Resource Economy calls `runCountryTurn(cid)`. |
-| `omega_finance_ministry_runtime_v1.js` | Country-scoped fiscal/GDP/Treasury accrual through World Simulation Scheduler | Existing per-country finance cadence is turn-based and includes annual fiscal-year rollover. It is not a monthly fiscal-close processor. |
+| `omega_finance_ministry_runtime_v1.js` | Country-scoped fiscal/GDP/Treasury accrual through World Simulation Scheduler | Existing per-country Finance cadence remains turn-based and retains annual fiscal-year rollover; a separate persisted calendar-month fiscal-close snapshot now records observed monthly revenue, interest and Treasury opening/closing balances without posting cash twice. |
 | `omega_enterprise_composition_root_v10.js` | Ministry UI/view-driven pump | Ministry visibility controls ministry-engine ticks. It must not become the gate for authoritative economy simulation. |
 
 ## 2. Current player-country execution order
@@ -78,13 +78,11 @@ The exact state shape and migration behavior must be specified in E2 after save/
 
 Finance currently advances country fiscal/GDP/Treasury state through `advanceCountry` and `advanceFinanceProfile`, using the authoritative simulation turn duration. It tracks `lastProcessedTurn`, fiscal-year index, current-period aggregates and fiscal-period history. Rollover is currently based on fiscal-year index, not calendar-month close.
 
-Therefore E6 must not simply relabel the existing annual rollover as monthly close. Monthly close requires a separate period identity (country + calendar year + month), exact boundary detection from the authoritative simulation calendar, one-time close records, and a defined catch-up rule for every crossed month. Cash balance remains event/transaction-driven; monthly reports aggregate already-posted events and must not debit/credit Treasury a second time.
+Therefore E6 must not simply relabel the existing annual rollover as monthly close. Monthly close now uses a separate country + calendar year + month identity, simulation-clock boundary detection, persisted one-time close records, and GAP records for crossed months without observed Finance turns. Cash balance remains event/transaction-driven; monthly reports aggregate already-posted events and never debit/credit Treasury a second time.
 
 ## 7. Food and agriculture domain evidence
 
-The repository contains food-related presentation assets and food-processing visuals, and population/consumption documentation. The E1 source-tree and code search did not identify a dedicated authoritative agriculture/food production runtime that owns crop output, food inventory, population consumption, shortage and supply reconciliation.
-
-**Decision:** Food is not eligible to become Phase C merely by adding a scheduler label. E5 is blocked pending identification or explicit design of a real authoritative food domain, its data sources, inventory owner, unit conventions, population-demand model, persistence and ledger contract. Do not synthesize food production or mutate existing resource/factory records to imitate it.
+Food & Agriculture now has a standalone runtime in `omega_food_agriculture_runtime_v1.js`. Its country-scoped authority is `state.food[countryId].agricultureRuntimeV1`, with a separate crop-group inventory, production/consumption/shortage ledger, and session checkpoint. Population is sourced from the authoritative runtime state or `population.json`. Explicit game rules in `food_agriculture_rules_v1.json` define per-capita demand, opening stock coverage, capacity baseline and seasonal factors. When population evidence is absent, the period is marked UNOBSERVED and no quantity is posted. The Food domain never mutates raw-resource, mine, factory-input or finished-goods ledgers.
 
 ## 8. Required phase architecture contract
 
@@ -95,8 +93,8 @@ The repository contains food-related presentation assets and food-processing vis
 | Immediate actions | Payments, reservations, shipment receipt, investment approval and settlement remain event/command-driven and are not delayed until a periodic phase. |
 | Resource phase | Extraction, resource stock-flow, mine production evidence and resource reconciliation remain in current resource authorities. |
 | Industrial phase | Due cycles, input requisitions/transfers, utilities/workforce, finished-goods output and industrial reconciliation retain current ordering and recipe semantics. |
-| Food phase | Disabled until an authoritative food runtime and ledger owner are proven. |
-| Fiscal close | Calendar-month period processor, separate from transaction-time Treasury posting and existing annual Finance calculations. |
+| Food phase | Enabled as a separate population-demand and food-stock ledger, with UNOBSERVED periods when population evidence is missing. |
+| Fiscal close | Persisted calendar-month snapshots and gap-aware close status, separate from transaction-time Treasury posting and existing annual Finance calculations. |
 | UI | Publish dirty domain changes only; never run simulation because a ministry is visible and never repaint hidden ministry screens. |
 | Workload | Bounded cooperative slices with dependency priority; unfinished work remains queued and cannot be skipped because a later turn arrived. |
 | Failure | A phase failure cannot advance its checkpoint. Retries must be idempotent and reconcile before commit. |
@@ -108,8 +106,8 @@ The repository contains food-related presentation assets and food-processing vis
 - **E2:** checkpoint schema, save/load migration, execution journal/idempotency and recovery tests. No phase rotation until this passes.
 - **E3:** resource phase extraction and daily-reference equivalence for resource stock/ledger.
 - **E4:** industrial phase integration preserving due-cycle-before-requisition and all warehouse/recipe invariants.
-- **E5:** only after authoritative food runtime is identified or deliberately designed as its own domain.
-- **E6:** immediate event lane verification and calendar-month fiscal close; no duplicate Treasury posting.
+- **E5:** standalone Food & Agriculture runtime implemented with population evidence, separate inventory/ledger authority and daily workload integration; unresolved agricultural inputs remain explicit game-rule baselines.
+- **E6:** calendar-month Finance close implemented with persisted snapshots, missed-period GAP records and read-only Treasury aggregation; immediate event-lane verification remains a separate follow-up.
 - **Final acceptance:** focused Node regression suite and daily-reference equivalence. Android and browser E2E are explicitly outside this work.
 
 ## 10. E1 verification checklist
