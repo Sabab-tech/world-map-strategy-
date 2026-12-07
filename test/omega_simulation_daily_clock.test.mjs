@@ -611,9 +611,14 @@ test('a failed sector stops future days and exposes the exact failed participant
   assert.equal(sim.status, 'ERROR');
   assert.equal(sim.clock.paused, true);
   assert.equal(sim.clock.turn, 1);
-  assert.deepEqual(order, ['failed-sector', 'later-sector:1']);
-  assert.ok(sim.diagnostics().lastTurnParticipantResults.some(row =>
-    row.id === 'test.failing-sector' && row.status === 'FAILED' && row.error.includes('SYNTHETIC_SECTOR_FAILURE')));
+  assert.deepEqual(order, ['failed-sector'],
+    'downstream participants must not mutate the world after the first sector fails');
+  const failedParticipants = sim.diagnostics().lastTurnParticipantResults;
+  assert.equal(failedParticipants.length, 1);
+  assert.equal(failedParticipants[0].id, 'test.failing-sector');
+  assert.equal(failedParticipants[0].status, 'FAILED');
+  assert.match(failedParticipants[0].error, /SYNTHETIC_SECTOR_FAILURE/);
+  assert.equal(sim.lastError, 'TURN_PARTICIPANT_FAILED:test.failing-sector:SYNTHETIC_SECTOR_FAILURE');
 });
 
 test('boot and app-background transitions stop every automatic game turn until Play is explicitly pressed', async () => {
