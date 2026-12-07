@@ -4278,23 +4278,23 @@
         getProgress:function(context){
           return dailyWorkloadProgress('resources',context?.countryId||cid,context?.sessionId||sessionId);
         },
-        runSlice:async function(context){
+        runSlice:function(context){
           var sliceCountry=context?.countryId||cid,periodTurn=context?.periodTurn;
           publishDailyPipelineStatus(sliceCountry,'resources','RUNNING',{
             periodTurn,reason:null,summary:'Extracting mine output and reconciling raw warehouse receipts'
           });
-          try{
-            var result=await runCheckpointedResourceExtraction(sliceCountry,endowment,{throughTurn:periodTurn});
-            var details=dailyPipelineResultDetails(result);
-            publishDailyPipelineStatus(sliceCountry,'resources',result?.status||'UNKNOWN',
-              Object.assign({periodTurn},details));
-            return result;
-          }catch(error){
-            publishDailyPipelineStatus(sliceCountry,'resources','FAILED',{
-              periodTurn,reason:String(error&&error.message||error),summary:'Mine extraction stage threw an error'
+          return runCheckpointedResourceExtraction(context?.countryId||cid,endowment,{throughTurn:context.periodTurn})
+            .then(function(result){
+              var details=dailyPipelineResultDetails(result);
+              publishDailyPipelineStatus(sliceCountry,'resources',result?.status||'UNKNOWN',
+                Object.assign({periodTurn},details));
+              return result;
+            }).catch(function(error){
+              publishDailyPipelineStatus(sliceCountry,'resources','FAILED',{
+                periodTurn,reason:String(error&&error.message||error),summary:'Mine extraction stage threw an error'
+              });
+              throw error;
             });
-            throw error;
-          }
         }
       });
       scheduler.registerDomain({
@@ -4304,23 +4304,23 @@
         getProgress:function(context){
           return dailyWorkloadProgress('industrial',context?.countryId||cid,context?.sessionId||sessionId);
         },
-        runSlice:async function(context){
+        runSlice:function(context){
           var sliceCountry=context?.countryId||cid,periodTurn=context?.periodTurn;
           publishDailyPipelineStatus(sliceCountry,'industrial','RUNNING',{
             periodTurn,reason:null,summary:'Allocating factory inputs and executing production cycles'
           });
-          try{
-            var result=await runCheckpointedIndustrialProduction(sliceCountry,industrial,{throughTurn:periodTurn});
-            var details=dailyPipelineResultDetails(result);
-            publishDailyPipelineStatus(sliceCountry,'industrial',result?.status||'UNKNOWN',
-              Object.assign({periodTurn},details));
-            return result;
-          }catch(error){
-            publishDailyPipelineStatus(sliceCountry,'industrial','FAILED',{
-              periodTurn,reason:String(error&&error.message||error),summary:'Industrial production stage threw an error'
+          return runCheckpointedIndustrialProduction(context?.countryId||cid,industrial,{throughTurn:context.periodTurn})
+            .then(function(result){
+              var details=dailyPipelineResultDetails(result);
+              publishDailyPipelineStatus(sliceCountry,'industrial',result?.status||'UNKNOWN',
+                Object.assign({periodTurn},details));
+              return result;
+            }).catch(function(error){
+              publishDailyPipelineStatus(sliceCountry,'industrial','FAILED',{
+                periodTurn,reason:String(error&&error.message||error),summary:'Industrial production stage threw an error'
+              });
+              throw error;
             });
-            throw error;
-          }
         }
       });
       // Keep the reserved Food & Agriculture page identity, but register its
