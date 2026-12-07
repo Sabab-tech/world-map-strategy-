@@ -538,6 +538,30 @@
     const item = getState(countryValue);
     return item && Array.isArray(item.history) ? clone(item.history) : [];
   }
+  function getDemandMultipliers(countryValue) {
+    // National Demand needs only three scalar indexes. Read the authoritative
+    // latest row directly instead of cloning the entire country history three
+    // times through getState()/getLatest().
+    const p = resolveProfile(countryValue) || activePlayer();
+    if (!p) return {
+      householdPurchasingPowerMultiplier: 1,
+      importCostMultiplier: 1,
+      producerCostMultiplier: 1
+    };
+    const bankStore = rootTransmissionStore();
+    const item = bankStore.economicTransmissionByCountry[profileId(p)];
+    const row = item && item.latest;
+    if (!row) return {
+      householdPurchasingPowerMultiplier: 1,
+      importCostMultiplier: 1,
+      producerCostMultiplier: 1
+    };
+    return {
+      householdPurchasingPowerMultiplier: clamp((num(row.householdPurchasingPowerIndex) || 100) / 100, 0.2, 1.5),
+      importCostMultiplier: clamp((num(row.importCostIndex) || 100) / 100, 0.4, 5),
+      producerCostMultiplier: clamp((num(row.producerCostIndex) || 100) / 100, 0.5, 3)
+    };
+  }
   function getProducerCostMultiplier(countryValue) {
     const row = getLatest(countryValue);
     return row ? clamp((num(row.producerCostIndex) || 100) / 100, 0.5, 3) : 1;
@@ -826,7 +850,7 @@
   }
   const api={
     VERSION,init:initialize,diagnostics,advanceTurn:step,advanceCountry:stepCountry,getState,getLatest,getHistory,
-    getProducerCostMultiplier,getImportCostMultiplier,getHouseholdPurchasingPowerMultiplier,getPublicPurchasingPowerMultiplier,
+    getDemandMultipliers,getProducerCostMultiplier,getImportCostMultiplier,getHouseholdPurchasingPowerMultiplier,getPublicPurchasingPowerMultiplier,
     getMonetaryStress,runStressScenario,refreshPanel
   };
   g.OmegaEconomicTransmissionRuntime=api;

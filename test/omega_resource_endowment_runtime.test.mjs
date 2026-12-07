@@ -984,9 +984,21 @@ const futureCanonicalSite={
   processing:{upstreamProcess:'Open-pit extraction',downstreamSectors:['INDUSTRIAL_METALS']},
   map:{markerEligible:true,countryIsolationKey:'BGD'},
   ownership:{owner:'SIMULATED_STATE_ENTERPRISE',operator:'SIMULATED_STATE_ENTERPRISE'},
-  sourceReference:{sourcePath:'TEST_FIXTURE_CANONICAL_ONLY'},
+  sourceReference:{
+    sourcePath:'TEST_FIXTURE_CANONICAL_ONLY',
+    nested:{origin:{authority:'TEST_FIXTURE',tags:['immutable','detached']}}
+  },
   runtime:{identityAuthority:'CANONICAL_SITE_REGISTRY'}
 };
+const futureSourceReferenceSnapshot=JSON.parse(JSON.stringify(futureCanonicalSite.sourceReference));
+const futureNormalization=runtime.normalizeBoundSiteForRuntime(futureCanonicalSite);
+assert.equal(futureNormalization.status,'READY',JSON.stringify(futureNormalization));
+assert.deepEqual(futureCanonicalSite.sourceReference,futureSourceReferenceSnapshot,
+  'normalization must never mutate the original canonical source-reference object');
+assert.notStrictEqual(futureNormalization.site.sourceReference,futureCanonicalSite.sourceReference);
+assert.notStrictEqual(futureNormalization.site.sourceReference.nested,futureCanonicalSite.sourceReference.nested,
+  'nested provenance must remain deeply detached when fallback fields are merged');
+assert.deepEqual(futureNormalization.site.sourceReference.nested,futureSourceReferenceSnapshot.nested);
 const futureRegistration=runtime.registerCanonicalSiteSimulationRecord(futureCanonicalSite);
 assert.equal(futureRegistration.status,'REGISTERED',JSON.stringify(futureRegistration));
 const futureHydration=runtime.hydrateCountry('BGD');

@@ -153,6 +153,14 @@ test('turn advancement computes real wages, CPI and producer/import costs with t
   assert.equal(bg.provenance.sourceFacts.importExposure, 'MODEL_ASSUMPTION_DEFAULT_IMPORT_EXPOSURE');
   assert.ok(r.engine.getProducerCostMultiplier('BGD') > 1);
   assert.ok(r.engine.getHouseholdPurchasingPowerMultiplier('BGD') < 1);
+  const demandMultipliers = r.engine.getDemandMultipliers('BGD');
+  assert.equal(demandMultipliers.producerCostMultiplier, r.engine.getProducerCostMultiplier('BGD'));
+  assert.equal(demandMultipliers.importCostMultiplier, r.engine.getImportCostMultiplier('BGD'));
+  assert.equal(demandMultipliers.householdPurchasingPowerMultiplier,
+    r.engine.getHouseholdPurchasingPowerMultiplier('BGD'));
+  demandMultipliers.importCostMultiplier = 99;
+  assert.notEqual(r.engine.getDemandMultipliers('BGD').importCostMultiplier, 99,
+    'the combined read exposes detached scalar values, not the authoritative latest record');
   assert.ok(r.engine.getHistory('BGD').length >= 1);
 });
 

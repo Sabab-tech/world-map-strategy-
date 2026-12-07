@@ -27,7 +27,7 @@ function createRuntimeContext(options = {}) {
   };
   const calls = [];
   const datasetLoads = [];
-  const financialTransmissionCalls = { household: 0, importCost: 0, producerCost: 0 };
+  const financialTransmissionCalls = { bundled: 0, household: 0, importCost: 0, producerCost: 0 };
   let uiYieldCount = 0;
   const interoperability = {
     dispatchCommand(owner, type, countryId, payload) {
@@ -101,6 +101,14 @@ function createRuntimeContext(options = {}) {
   if (options.financialTransmission) {
     const cfg = options.financialTransmission;
     context.OmegaEconomicTransmissionRuntime = {
+      getDemandMultipliers: () => {
+        financialTransmissionCalls.bundled++;
+        return {
+          householdPurchasingPowerMultiplier: cfg.household ?? 1,
+          importCostMultiplier: cfg.importCost ?? 1,
+          producerCostMultiplier: cfg.producerCost ?? 1
+        };
+      },
       getHouseholdPurchasingPowerMultiplier: () => { financialTransmissionCalls.household++; return cfg.household ?? 1; },
       getImportCostMultiplier: () => { financialTransmissionCalls.importCost++; return cfg.importCost ?? 1; },
       getProducerCostMultiplier: () => { financialTransmissionCalls.producerCost++; return cfg.producerCost ?? 1; }
@@ -160,8 +168,8 @@ test('daily demand reuses country-level financial transmission once and yields b
   const report = await runtime.processCountry('BGD', []);
   assert.equal(report.status, 'ACTIVE');
   assert.equal(report.resourceCount, resourceIds.length);
-  assert.deepEqual(financialTransmissionCalls, { household: 1, importCost: 1, producerCost: 1 },
-    'each country/day financial multiplier is read once, not once per resource');
+  assert.deepEqual(financialTransmissionCalls, { bundled: 1, household: 0, importCost: 0, producerCost: 0 },
+    'the three financial values are obtained through one clone-free country/day read, not three cloned state reads');
   assert.ok(fixture.uiYieldCount >= 1,
     'the main thread receives a browser task opportunity between resource slices');
   const batchCalls = fixture.calls.filter(call => call.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH');
@@ -173,6 +181,19 @@ test('daily demand reuses country-level financial transmission once and yields b
   assert.ok(worldState.resource.BGD.demandRuntime.byResource[resourceIds[0]],
     'indexed resource profiles preserve the expected resource summary');
   assert.ok(report.resources.length >= 5);
+});
+
+test('daily demand retains the legacy transmission-getter fallback when the bundled API is unavailable', async () => {
+  const fixture = createRuntimeContext({
+    financialTransmission: { household: 0.9, importCost: 1.1, producerCost: 1.2 }
+  });
+  const { context, financialTransmissionCalls } = fixture;
+  delete context.OmegaEconomicTransmissionRuntime.getDemandMultipliers;
+  await context.OmegaResourceNationalDemandRuntime.prepareCountry('BGD');
+  const report = await context.OmegaResourceNationalDemandRuntime.processCountry('BGD', []);
+  assert.equal(report.status, 'ACTIVE');
+  assert.deepEqual(financialTransmissionCalls, { bundled: 0, household: 1, importCost: 1, producerCost: 1 },
+    'older Transmission runtimes still feed demand using the three supported scalar getters');
 });
 
 test('production-based demand is explicitly marked as estimated, and missing share rules do not fall back to a hard-coded coefficient', async () => {

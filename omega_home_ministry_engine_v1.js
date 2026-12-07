@@ -731,9 +731,11 @@
       if(!row||!row.code)continue;
       const cid=normalizeCountry(row.code),countryState=root.interior[cid]&&root.interior[cid].police;
       const raw=countryState&&typeof countryState==='object'?countryState:null;
-      const state=mergeState(raw||baseState()),result=applyBaselineToPoliceState(state,row,raw);
+      const state=mergeState(raw),result=applyBaselineToPoliceState(state,row,raw);
       if(!root.interior[cid]||typeof root.interior[cid]!=='object')root.interior[cid]={};
-      root.interior[cid].police=clone(result.state);
+      // mergeState() has already detached the authoritative country state.
+      // Store that private instance directly instead of cloning it a second time.
+      root.interior[cid].police=result.state;
       if(result.pristine)context.seeded++;else if(result.refreshedLegacyFleet){context.seeded++;context.migrated++;}else context.existing++;
     }
   }
@@ -1209,7 +1211,8 @@
   }
   function baseState(){const s=clone(DEFAULT_STATE);s.lastPayrollDay=Math.floor(simulationTimeMs()/DAY_MS);return s;}
   function mergeState(raw){
-    const d=clone(DEFAULT_STATE);if(!raw||typeof raw!=='object')return baseState();
+    if(!raw||typeof raw!=='object')return baseState();
+    const d=clone(DEFAULT_STATE);
     const s=Object.assign(d,clone(raw));
     s.homeBudgetPlan=normalizeHomeBudgetPlan(raw.homeBudgetPlan);
     s.policeRules=Object.assign(clone(DEFAULT_POLICE_POLICY_STATE),raw.policeRules||{});
@@ -1621,13 +1624,17 @@
     let changed=false;
     const log=function(entry){state.vehicleMaintenanceLog.push(Object.assign({countryId:country,simulationDay:Math.floor(toDay),turn:turn()},entry));changed=true;};
     const originalDeployments=(state.guardDeployments||[]).slice();
+    const fleetById=new Map();
+    (Array.isArray(state.vehicleFleet)?state.vehicleFleet:[]).forEach(function(unit){
+      if(unit&&unit.id&&!fleetById.has(unit.id))fleetById.set(unit.id,unit);
+    });
     originalDeployments.forEach(function(deployment){
       const vehicle=VEHICLES.find(function(row){return row.level===Number(deployment.vehicleLevel);});
       const environment=environmentSpec(deployment.environmentId),road=roadSpec(deployment.roadCondition);
       const use=vehicleUseAssessment(deployment.vehicleLevel,environment.id,road.id,country);
       const kept=[];
       (deployment.vehicleIds||[]).forEach(function(vehicleId){
-        const unit=state.vehicleFleet.find(function(row){return row.id===vehicleId;});
+        const unit=fleetById.get(vehicleId)||null;
         if(!unit)return;
         const startMs=Math.max(fromMs,Number(deployment.deployedAtSimulationMs)||fromMs,Number(unit.acquiredAtSimulationMs)||fromMs);
         const activeDays=Math.max(0,Math.min(elapsedDays,(toMs-startMs)/DAY_MS));
@@ -1649,15 +1656,20 @@
         }else{unit.status='DEPLOYED';kept.push(unit.id);}
       });
       if(kept.length!==(deployment.vehicleIds||[]).length){
-        const removed=(deployment.vehicleIds||[]).filter(function(id){return !kept.includes(id);});
+        const keptIds=new Set(kept);
+        const removed=(deployment.vehicleIds||[]).filter(function(id){return !keptIds.has(id);});
         deployment.vehicleIds=kept;deployment.quantity=kept.length;deployment.officers=kept.length*(vehicle&&vehicle.capacity||0);
         deployment.effectiveness=kept.length?deploymentEffectiveness(state,deployment,country):0;deployment.status=kept.length?'PARTIAL_FORCE_AFTER_MAINTENANCE':'AUTO_STOOD_DOWN_MAINTENANCE';
         log({action:'GUARD_FORCE_REDUCED',deploymentId:deployment.id,missionId:deployment.missionId,sector:deployment.sector,removedVehicleIds:removed,remainingVehicleCount:kept.length,releasedOfficers:removed.length*(vehicle&&vehicle.capacity||0),reason:'VEHICLE_DAMAGED_OR_SERVICE_DUE'});
       }
     });
     state.guardDeployments=state.guardDeployments.filter(function(row){return(row.vehicleIds||[]).length>0;});
+    const deployedVehicleIds=new Set();
+    state.guardDeployments.forEach(function(row){
+      (Array.isArray(row.vehicleIds)?row.vehicleIds:[]).forEach(function(id){deployedVehicleIds.add(id);});
+    });
     state.vehicleFleet.forEach(function(unit){
-      if(unit.status==='DEPLOYED'&&(state.guardDeployments||[]).some(function(row){return(row.vehicleIds||[]).includes(unit.id);}))return;
+      if(unit.status==='DEPLOYED'&&deployedVehicleIds.has(unit.id))return;
       if(unit.status==='DEPLOYED')unit.status=fleetUnitStatus(unit);
       if(unit.status==='AVAILABLE'){
         const status=fleetUnitStatus(unit);if(status!=='AVAILABLE'){unit.status=status;log({vehicleId:unit.id,vehicleLevel:unit.vehicleLevel,action:status==='MAINTENANCE_DUE'?'SCHEDULED_SERVICE_DUE':'CONDITION_INSPECTION_DUE',condition:unit.condition,odometerKm:unit.odometerKm,nextServiceAtKm:unit.nextServiceAtKm});}
@@ -1815,10 +1827,18 @@
     let total=dailyPayroll(s)+ruleDailyCost(s);
     const policyWearMultiplier=1+clamp(ruleEffectSum(s,'vehicleWearPct'),0,100)/100;
     if(Array.isArray(s.vehicleFleet)&&s.vehicleFleet.length){
+      // Match the previous find()-first semantics while avoiding an O(fleet ×
+      // deployments) scan when a country fields a large vehicle roster.
+      const firstDeploymentByVehicle=new Map();
+      (s.guardDeployments||[]).forEach(function(row){
+        (Array.isArray(row.vehicleIds)?row.vehicleIds:[]).forEach(function(id){
+          if(!firstDeploymentByVehicle.has(id))firstDeploymentByVehicle.set(id,row);
+        });
+      });
       s.vehicleFleet.forEach(function(unit){
         const vehicle=VEHICLES.find(function(v){return v.level===Number(unit.vehicleLevel);});if(!vehicle)return;
         const condition=clamp(Number(unit.condition)||0,0,100),healthSurcharge=(100-condition)/100*0.6;
-        const deployment=(s.guardDeployments||[]).find(function(row){return Array.isArray(row.vehicleIds)&&row.vehicleIds.includes(unit.id);});
+        const deployment=firstDeploymentByVehicle.get(unit.id)||null;
         let routeSurcharge=0;
         if(deployment){const use=vehicleUseAssessment(unit.vehicleLevel,deployment.environmentId,deployment.roadCondition,s.countryId);routeSurcharge=Math.max(0,70-use.fit)/100*0.45+use.road.wearPerDay*0.25;}
         total+=vehicle.maintenancePerDay*(1+healthSurcharge+routeSurcharge)*policyWearMultiplier;
@@ -2117,7 +2137,19 @@
   }
   function processCountryTurn(cid,now,day){
     cid=normalizeCountry(cid);if(!cid)return;
+    const homePerfEnabled=g.__OMEGA_HOME_MINISTRY_PERF__===true;
+    const homePerfNow=function(){
+      try{const value=Number(g.performance?.now?.());if(Number.isFinite(value))return value;}catch(_){}
+      return Date.now();
+    };
+    const homePerfStartedAt=homePerfEnabled?homePerfNow():0,homePerfPhases={};
+    const homePerfMark=function(label,startedAt){
+      if(homePerfEnabled)homePerfPhases[label]=Number(Math.max(0,homePerfNow()-startedAt).toFixed(2));
+    };
+    let homePerfPhaseStartedAt=homePerfEnabled?homePerfNow():0;
     const s=getState(cid);let changed=false,payrollDebit=null;
+    homePerfMark('stateRead',homePerfPhaseStartedAt);
+    homePerfPhaseStartedAt=homePerfEnabled?homePerfNow():0;
     if(s.lastPayrollDay===null||s.lastPayrollDay===undefined){s.lastPayrollDay=day;changed=true;}
     else if(day>s.lastPayrollDay){
       const days=Math.min(3650,day-s.lastPayrollDay),due=dailyOperatingCost(s)*days;
@@ -2166,6 +2198,8 @@
         s.lastPayrollDay=day;changed=true;
       }
     }
+    homePerfMark('payrollAndFinance',homePerfPhaseStartedAt);
+    homePerfPhaseStartedAt=homePerfEnabled?homePerfNow():0;
     const order=s.pendingVehicleOrder;
     if(order&&now>=order.completesAtMs){const v=VEHICLES.find(x=>x.level===order.level);if(v){
       const efficiencyBefore=clamp(num(s.policeEfficiency)===null?60:num(s.policeEfficiency),0,100);
@@ -2179,8 +2213,14 @@
       const delivered=clone(order);delivered.status='DELIVERED';delivered.deliveredAtMs=now;s.pendingVehicleOrder=null;
       emit('OMEGA_POLICE_VEHICLE_DELIVERED',{countryId:cid,order:delivered,vehicle:v,unlockedVehicleLevel:s.unlockedVehicleLevel,policeEfficiencyBefore:efficiencyBefore,policeEfficiencyAfter:s.policeEfficiency,policeEfficiencyBonus:appliedEfficiencyBonus,turn:turn()});changed=true;
     }}
+    homePerfMark('vehicleOrders',homePerfPhaseStartedAt);
+    homePerfPhaseStartedAt=homePerfEnabled?homePerfNow():0;
     if(advanceFleetSimulation(s,cid,day))changed=true;
+    homePerfMark('fleetSimulation',homePerfPhaseStartedAt);
+    homePerfPhaseStartedAt=homePerfEnabled?homePerfNow():0;
     if(advanceCrimeSimulation(s,cid,day))changed=true;
+    homePerfMark('crimeSimulation',homePerfPhaseStartedAt);
+    homePerfPhaseStartedAt=homePerfEnabled?homePerfNow():0;
     const research=s.pendingResearch;
     if(research&&now>=research.completesAtMs){const t=TACTICS.find(x=>x.id===research.id);if(t&&!s.tacticsResearched[t.id]){
       s.tacticsResearched[t.id]=true;s.policeEfficiency=clamp(s.policeEfficiency+t.efficiency,0,100);s.sabotageRisk=clamp(s.sabotageRisk-t.riskReduction,5,95);s.policeTrust=clamp(s.policeTrust+2,0,100);s.pendingResearch=null;
@@ -2189,7 +2229,17 @@
     if(processCapabilityProjects(s,cid,now))changed=true;
     if(processIncident(cid,s,day))changed=true;if(collectIntelligence(cid,s,day))changed=true;
     if(processPoliceCaseDeadlines(s,cid,now))changed=true;
-    s.lastUpdatedTurn=turn();if(changed){const committed=dispatchState(cid,s,'OMEGA_HOME_MINISTRY_SIMULATION_UPDATE');if(!committed.ok&&payrollDebit)refundTreasury(payrollDebit);}
+    homePerfMark('projectsIncidentsIntelligence',homePerfPhaseStartedAt);
+    homePerfPhaseStartedAt=homePerfEnabled?homePerfNow():0;
+    s.lastUpdatedTurn=turn();
+    if(changed){const committed=dispatchState(cid,s,'OMEGA_HOME_MINISTRY_SIMULATION_UPDATE');if(!committed.ok&&payrollDebit)refundTreasury(payrollDebit);}
+    homePerfMark('stateCommit',homePerfPhaseStartedAt);
+    if(homePerfEnabled){
+      g.__OMEGA_HOME_MINISTRY_LAST_TURN_PERF__={
+        countryId:cid,turn:turn(),day:day,totalMs:Number(Math.max(0,homePerfNow()-homePerfStartedAt).toFixed(2)),
+        phases:homePerfPhases,changed:changed
+      };
+    }
   }
 
   function simulationCountryIds(){

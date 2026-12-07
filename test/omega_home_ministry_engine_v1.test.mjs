@@ -58,6 +58,42 @@ test('cooperative country police baseline bootstrap yields between bounded count
   }
 });
 
+test('police baseline commits use detached country states and preserve prior saved state objects', async () => {
+  const state = setup();
+  const row = baselineData.countries.find(item => item.code === 'BD');
+  assert.ok(row, 'the test baseline must contain Bangladesh');
+  const savedPolice = {
+    baselineVersion: 1,
+    baselineSource: 'EXISTING_SAVED_POLICE_STATE',
+    lastUpdatedTurn: 5,
+    policeCount: 1234,
+    vehiclesOwned: { 1: 9 },
+    crimeBaseline: { version: 1, nested: { source: 'saved' } },
+    crimeHistory: [{ turn: 5, incidents: 12 }]
+  };
+  const savedSnapshot = JSON.parse(JSON.stringify(savedPolice));
+  state.interior = { BD: { police: savedPolice } };
+  const previousIdle = globalThis.requestIdleCallback;
+  globalThis.requestIdleCallback = callback => setImmediate(() => callback({ didTimeout: false, timeRemaining: () => 10 }));
+  try {
+    const result = await api.bootstrapCountryPoliceBaselinesCooperatively(baselineData.countries, { chunkSize: 8 });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    const committed = state.interior.BD.police;
+    assert.notStrictEqual(committed, savedPolice, 'the runtime must not store a caller-owned saved object');
+    assert.notStrictEqual(committed.crimeBaseline, savedPolice.crimeBaseline, 'nested saved state must remain detached');
+    assert.deepEqual(savedPolice, savedSnapshot, 'bootstrap must not mutate the prior saved object');
+    assert.equal(committed.policeCount, 1234, 'existing operational police count remains authoritative');
+    const secondCountry = baselineData.countries.find(item => item.code !== 'BD');
+    const secondState = state.interior[secondCountry.code].police;
+    assert.notStrictEqual(committed, secondState, 'country states must never share one mutable object');
+    assert.notStrictEqual(committed.crimeBaseline, secondState.crimeBaseline,
+      'country crime baselines must remain independently owned');
+  } finally {
+    if (previousIdle === undefined) delete globalThis.requestIdleCallback;
+    else globalThis.requestIdleCallback = previousIdle;
+  }
+});
+
 test('180-day police turn catch-up completes with bounded crime history and projected daily records', () => {
   const state = setup(100000000000);
   const countryRows = baselineData.countries;
@@ -399,6 +435,39 @@ test('deployment rejects severely mismatched vehicles and reserves individually 
   assert.equal(suited.deployment.vehicleIds.length, 1);
   assert.equal(api.getVehicleFleet('AAA').find(x => x.id === suited.deployment.vehicleIds[0]).status, 'DEPLOYED');
   assert.equal(api.serviceVehicle(suited.deployment.vehicleIds[0], 'AAA').reason, 'VEHICLE_STILL_DEPLOYED');
+});
+
+test('fleet turn indexes preserve deployed assignments across multi-unit deployments', () => {
+  const world = setup(1000000000);
+  api.getState('AAA');
+  const police = world.interior.AAA.police;
+  police.vehiclesOwned = { 1: 12, 7: 12 };
+  police.unlockedVehicleLevel = 7;
+  const first = api.deployGuard(1, 6, 'urban_patrol', 'Rural patrol perimeter', 'AAA', null, 'rural', 'rough');
+  const second = api.deployGuard(7, 6, 'border_interdiction', 'Northern border', 'AAA', null, 'border', 'rough');
+  assert.equal(first.ok, true, JSON.stringify(first));
+  assert.equal(second.ok, true, JSON.stringify(second));
+  const assignedIds = new Set([...first.deployment.vehicleIds, ...second.deployment.vehicleIds]);
+  assert.equal(assignedIds.size, 12);
+  police.lastFleetSimulationDay = 0;
+  world.simulation.simulationTimeMs = 30 * DAY;
+  world.simulation.turn = 720;
+  api.processTurn({ detail: { payload: { countryId: 'AAA', turn: 720 } } });
+  const current = api.getState('AAA');
+  assert.equal(current.lastFleetSimulationDay, 30, 'fleet runtime must process the entire elapsed day range');
+  const currentIds = new Set(current.vehicleFleet.map(row => row.id));
+  assert.ok([...assignedIds].every(id => currentIds.has(id)), 'every deployed vehicle must remain in the canonical fleet');
+  assert.ok(current.guardDeployments.some(row => row.id === first.deployment.id));
+  assert.ok(current.guardDeployments.some(row => row.id === second.deployment.id));
+  for (const id of assignedIds) {
+    const unit = current.vehicleFleet.find(row => row.id === id);
+    assert.equal(unit.status, 'DEPLOYED');
+    assert.ok(Number.isFinite(unit.condition) && unit.condition >= 0 && unit.condition <= 100,
+      'fleet indexing must preserve each vehicle condition within its authoritative range');
+  }
+  const unassigned = current.vehicleFleet.filter(row => !assignedIds.has(row.id));
+  assert.equal(unassigned.length, 12);
+  assert.ok(unassigned.every(row => row.status === 'AVAILABLE'));
 });
 
 test('wrong-route driving degrades vehicle condition and forces scheduled service before it can be reassigned', () => {

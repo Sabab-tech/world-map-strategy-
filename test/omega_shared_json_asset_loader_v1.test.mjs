@@ -20,7 +20,7 @@ test('canonical static JSON variants share one in-flight request and parsed sess
   sandbox.globalThis=sandbox;
   vm.runInNewContext(source,sandbox,{filename:'omega_shared_json_asset_loader_v1.js'});
   const loader=sandbox.OmegaSharedJsonAssetLoader;
-  assert.equal(loader.VERSION,'1.0.0');
+  assert.equal(loader.VERSION,'1.1.0');
 
   const [resourceA,resourceB,resourceC]=await Promise.all([
     loader.load('resources.json'),
@@ -94,4 +94,101 @@ test('failed shared requests are not pinned and can be retried',async()=>{
   const result=await sandbox.OmegaSharedJsonAssetLoader.load('resources.json');
   assert.equal(result.ok,true);
   assert.equal(calls,2);
+});
+
+test('large canonical JSON assets are reconstructed from bounded worker result chunks',async()=>{
+  const workers=[];
+  const fixture={
+    GSRSK_Master_CountryProfiles_v14:{
+      description:'country profiles',
+      countryProfiles:{
+        BGD:{countryCode:'BGD',resourceRows:Array.from({length:12},(_,i)=>({id:'R'+i,value:'x'.repeat(800)}))},
+        IND:{countryCode:'IND',resourceRows:Array.from({length:12},(_,i)=>({id:'I'+i,value:'y'.repeat(800)}))}
+      }
+    },
+    runtimeDeposits:[{id:'mine-1',quantity:12},{id:'mine-2',quantity:34}]
+  };
+  class FakeWorker{
+    constructor(url){this.url=String(url);this.message=null;workers.push(this);}
+    postMessage(message){
+      this.message=message;
+      setImmediate(()=>{
+        const id=message.id;
+        this.onmessage({data:{id,ok:true,chunked:true,rootType:'object'}});
+        this.onmessage({data:{id,ok:true,chunk:true,path:[
+          {key:'GSRSK_Master_CountryProfiles_v14',containerType:'object'},
+          {key:'countryProfiles',containerType:'object'},{key:'BGD'}
+        ],value:fixture.GSRSK_Master_CountryProfiles_v14.countryProfiles.BGD}});
+        this.onmessage({data:{id,ok:true,chunk:true,path:[
+          {key:'GSRSK_Master_CountryProfiles_v14',containerType:'object'},
+          {key:'countryProfiles',containerType:'object'},{key:'IND'}
+        ],value:fixture.GSRSK_Master_CountryProfiles_v14.countryProfiles.IND}});
+        this.onmessage({data:{id,ok:true,chunk:true,path:[
+          {key:'GSRSK_Master_CountryProfiles_v14',containerType:'object'},{key:'description'}
+        ],value:'country profiles'}});
+        this.onmessage({data:{id,ok:true,chunk:true,path:[{key:'runtimeDeposits'}],value:fixture.runtimeDeposits}});
+        this.onmessage({data:{id,ok:true,done:true}});
+      });
+    }
+    terminate(){this.terminated=true;}
+  }
+  let mainThreadFetches=0;
+  const sandbox={
+    URL,Worker:FakeWorker,
+    location:{href:'https://omega.test/game/index.html'},
+    fetch:async()=>{mainThreadFetches++;throw new Error('large asset should be fetched by the worker');}
+  };
+  sandbox.globalThis=sandbox;
+  vm.runInNewContext(source,sandbox,{filename:'omega_shared_json_asset_loader_v1.js'});
+  const result=await sandbox.OmegaSharedJsonAssetLoader.load('resources.json');
+  assert.equal(JSON.stringify(result),JSON.stringify(fixture),'worker chunks must reconstruct the complete nested resource database');
+  assert.equal(workers.length,1,'large assets should reuse one worker instance');
+  assert.equal(mainThreadFetches,0,'the 4MB response body must not be materialized on the UI thread');
+  assert.equal(workers[0].message.url,'https://omega.test/game/resources.json');
+  assert.equal(workers[0].message.fetch,true);
+  assert.ok(workers[0].url.endsWith('omega_shared_json_parse_worker_v1.js'));
+});
+
+test('the JSON worker splits large nested country datasets into bounded structured-clone messages',async()=>{
+  const workerSource=fs.readFileSync(new URL('../omega_shared_json_parse_worker_v1.js',import.meta.url),'utf8');
+  const fixture={countryProfiles:{}};
+  for(let index=0;index<168;index++){
+    fixture.countryProfiles['C'+index]={countryCode:'C'+index,rows:Array.from({length:18},(_,row)=>({id:'R'+row,value:'x'.repeat(900)}))};
+  }
+  const messages=[];
+  const sandbox={
+    self:{postMessage:message=>messages.push(message)},
+    fetch:async()=>({ok:true,status:200,json:async()=>fixture})
+  };
+  vm.runInNewContext(workerSource,sandbox,{filename:'omega_shared_json_parse_worker_v1.js'});
+  await sandbox.self.onmessage({data:{id:77,fetch:true,url:'https://omega.test/resources.json'}});
+  assert.equal(messages[0].chunked,true);
+  assert.equal(messages[0].rootType,'object');
+  assert.equal(messages[messages.length-1].done,true);
+  const chunks=messages.filter(message=>message.chunk===true);
+  assert.equal(chunks.length,168,'the large countryProfiles object should be split into country-level packets');
+  assert.ok(chunks.every(message=>JSON.stringify(message).length<48*1024),
+    'each structured-clone result packet must remain below the 48KB main-thread budget');
+});
+
+test('worker fetch failures fall back to the existing main-thread JSON path',async()=>{
+  class FailingWorker{
+    constructor(){}
+    postMessage(message){setImmediate(()=>this.onerror({message:'worker unavailable'}));}
+    terminate(){}
+  }
+  let calls=0;
+  const sandbox={
+    URL,Worker:FailingWorker,
+    location:{href:'https://omega.test/game/index.html'},
+    fetch:async()=>{
+      calls++;
+      return{ok:true,status:200,json:async()=>({fallback:true})};
+    }
+  };
+  sandbox.globalThis=sandbox;
+  vm.runInNewContext(source,sandbox,{filename:'omega_shared_json_asset_loader_v1.js'});
+  const result=await sandbox.OmegaSharedJsonAssetLoader.load('resources.json');
+  assert.equal(result.fallback,true);
+  assert.equal(calls,1);
 });
