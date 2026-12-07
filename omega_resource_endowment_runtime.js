@@ -3283,7 +3283,7 @@ function batchFromExtraction(x,record){
         const c=workCountries[index];
         const existing=state()?.resource?.[c]||{};
         let hydrationFailed=false;
-        if(!hasHydratedCountryExtractionState(c,existing)){
+        if(!Array.isArray(existing.mineSiteReferences)||!existing.mineSiteControllers){
           const hydrate=dispatch('OMEGA_RESOURCE_ENDOWMENT_HYDRATE',c,{correlationId:'RESOURCE-HYDRATE-LAZY-'+t+'-'+c});
           if(hydrate?.status!=='APPLIED'){
             results.push({countryId:c,result:{status:'FAILED',reason:'COUNTRY_HYDRATION_NOT_APPLIED',detail:hydrate}});
