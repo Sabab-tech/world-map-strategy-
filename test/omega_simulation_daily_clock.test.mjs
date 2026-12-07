@@ -775,26 +775,29 @@ test('constrained-device periodic autosave avoids a detached world clone and hol
   });
   sim.saveSlot = (_slot, options) => {
     saveOptions = options;
-    // Emulate the canonical non-detached save: the next turn waits for the
-    // same persistence promise while serialization reads the live world.
+    // Emulate the canonical non-detached save: the committed world remains
+    // immutable behind saveBarrier until its persistence promise resolves.
     let barrier;
     barrier = delayedSave.then(() => {
       if (sim.saveBarrier === barrier) sim.saveBarrier = null;
     });
-    sim.saveBarrier = barrier;
+    if (!options.detachedSnapshot) sim.saveBarrier = barrier;
     notifySaveStarted();
     return delayedSave;
   };
 
   controlledNow += 61000;
   assert.equal(lifecycle.startAllBackgroundRuns(), true);
+  const firstDay = sim.frame(STEP_MS);
   const didStart = await Promise.race([
     saveStarted.then(() => true),
     new Promise(resolve => setTimeout(() => resolve(false), 250))
   ]);
-  assert.equal(didStart, true, 'the 60-second periodic checkpoint must start');
+  await firstDay;
+  assert.equal(didStart, true, 'the 60-second periodic checkpoint must start at the committed day boundary');
   assert.equal(saveOptions.detachedSnapshot, false,
     'constrained devices must not allocate a second full-world detached snapshot');
+  assert.equal(sim.clock.turn, 1, 'Day 1 must commit before its boundary checkpoint is persisted');
 
   const nextDay = sim.step();
   const outcome = await Promise.race([
@@ -802,14 +805,14 @@ test('constrained-device periodic autosave avoids a detached world clone and hol
     new Promise(resolve => setTimeout(() => resolve('BLOCKED_BY_CHECKPOINT'), 25))
   ]);
   assert.equal(outcome, 'BLOCKED_BY_CHECKPOINT',
-    'the next day must wait while the live-world checkpoint is being persisted');
-  assert.equal(sim.clock.turn, 0,
-    'no new game day may mutate the world while its live-root save is in progress');
+    'Day 2 must wait while the live-world checkpoint is being persisted');
+  assert.equal(sim.clock.turn, 1,
+    'the authoritative world must remain at Day 1 while its save is in progress');
 
   releaseSave();
   await nextDay;
-  assert.equal(sim.clock.turn, 1,
-    'the next day must resume after the checkpoint has been persisted');
+  assert.equal(sim.clock.turn, 2,
+    'Day 2 must resume after the checkpoint has been persisted');
 });
 
 test('a Day 1 background save never snapshots a partially-running Day 2', async () => {
