@@ -59,6 +59,11 @@ vm.runInContext(source,fake,{filename:'opponent_country_rules.js'});
 const api=fake.Omega.OpponentCountryRules;
 
 assert.equal(api.VERSION,'4.4.0');
+const readyListeners=listeners.get('OMEGA_READY')||[];
+assert.equal(readyListeners.length,1,'opponent rules must subscribe to the canonical browser-ready lifecycle');
+await Promise.all(readyListeners.map(listener=>listener({type:'OMEGA_READY'})));
+assert.equal(api.diagnostics().initialized,true,'OMEGA_READY must initialize NPC decision handlers');
+assert.ok(api.diagnostics().registeredCommands>0,'NPC command handlers must bind before the scheduler queues decisions');
 await api.initialize({fetchCountries:true});
 const fetchesBeforeOptional=fetchCount;
 await Promise.all([api.loadDataset('population'),api.loadDataset('population')]);
