@@ -766,6 +766,8 @@ test('constrained-device periodic autosave avoids a detached world clone and hol
   const { lifecycle } = attachLifecycle(win, sim, new Map(), ControlledDate);
   await lifecycle.restore();
   lifecycle.stopAllBackgroundRuns();
+  // The real lifecycle registers its finalizer after the initial UI-ready delay.
+  await new Promise(resolve => setTimeout(resolve, 650));
 
   let releaseSave;
   let notifySaveStarted;
