@@ -200,9 +200,9 @@
     const root=state(),countryId=canonical(context.countryId),session=root?.simulation?.session||{};
     const sessionId=String(context.sessionId||session.sessionId||'').trim();
     if(!countryId||!sessionId)return{lastProcessedTurn:0,status:'WAITING_FOR_SESSION_IDENTITY'};
-    const model=ensureCountryModel(root,countryId);
-    const checkpoint=ensureCheckpoint(model,sessionId,session,root);
     const target=Math.max(0,Math.floor(finite(context.targetTurn)??currentTurn()));
+    const model=ensureCountryModel(root,countryId);
+    const checkpoint=ensureCheckpoint(model,sessionId,session,root,target);
     return{lastProcessedTurn:Math.max(0,Math.floor(finite(checkpoint.lastProcessedTurn)||0)),
       pendingDays:Math.max(0,target-Math.max(0,Math.floor(finite(checkpoint.lastProcessedTurn)||0))),
       status:String(checkpoint.lastStatus||'READY'),
@@ -215,7 +215,7 @@
       return{status:'FAILED',reason:'FOOD_ACTIVE_PLAYER_SESSION_IDENTITY_MISMATCH',countryId:countryId||null,periodTurn};
     if(periodTurn<1)return{status:'FAILED',reason:'FOOD_PERIOD_TURN_INVALID',periodTurn};
     await prepare();
-    const model=ensureCountryModel(root,countryId),checkpoint=ensureCheckpoint(model,sessionId,session,root);
+    const model=ensureCountryModel(root,countryId),checkpoint=ensureCheckpoint(model,sessionId,session,root,periodTurn);
     if(periodTurn<=checkpoint.lastProcessedTurn)
       return{status:'COMPLETED',duplicate:true,periodTurn,lastProcessedTurn:checkpoint.lastProcessedTurn};
     if(periodTurn!==checkpoint.lastProcessedTurn+1)
