@@ -205,3 +205,20 @@ test('Factory Types refresh immediately when a cycle starts or pauses', () => {
   assert.deepEqual(Object.keys(h.root.__omegaV2IndustryRefreshEvents).sort(),expected.slice().sort());
   h.cleanup();
 });
+
+
+test('active factory cycle reports expected finished output, never the input throughput quantity', () => {
+  const h = createHarness('factories');
+  const summary = h.api.summarizeFactoryRuntimeByType([
+    {
+      type:'STEEL_MILL', status:'OPERATIONAL',
+      cycle:{status:'IN_PROGRESS',cycleDays:2,productionQuantity:500,expectedOutputs:{STEEL:80}},
+      raw:{status:'OPERATIONAL',productionHealth:{status:'RUNNING',productionUnitsPerCycle:500,outputUnit:'tonnes/day'}}
+    }
+  ]);
+  assert.equal(summary.STEEL_MILL.running,1);
+  assert.equal(summary.STEEL_MILL.outputRows.length,1);
+  assert.equal(summary.STEEL_MILL.outputRows[0].productId,'STEEL');
+  assert.equal(summary.STEEL_MILL.outputRows[0].valuePerDay,40);
+  assert.equal(summary.STEEL_MILL.outputRows[0].basis,'Active cycle planned output rate across 2 game-day(s)');
+});

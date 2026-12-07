@@ -1510,17 +1510,30 @@
     var activeCycle = factory.cycle && typeof factory.cycle === 'object' ? factory.cycle : null;
     var activeCycleStatus = String(activeCycle && activeCycle.status || '').trim().toUpperCase();
     var activeCycleDays = num(activeCycle && (activeCycle.cycleDays !== undefined ? activeCycle.cycleDays : activeCycle.durationDays));
-    var activeCycleQuantity = num(activeCycle && activeCycle.productionQuantity);
-    // An active cycle is the canonical current-cycle record. Its scheduled quantity
-    // is a rate estimate, not finished stock; show it before any stale health flag.
-    if (activeCycleStatus === 'IN_PROGRESS' && activeCycleDays !== null && activeCycleDays > 0 &&
-        activeCycleQuantity !== null && activeCycleQuantity > 0) {
-      return {
-        value:activeCycleQuantity / activeCycleDays,
-        unit:String(health.outputUnit || raw.outputUnit || raw.productionUnit || run.outputUnit || ''),
-        product:String(health.outputResourceId || raw.outputResourceId || raw.primaryOutputResourceId || ''),
-        basis:'Active cycle quantity averaged over ' + activeCycleDays + ' game-day(s)'
-      };
+    // Active-cycle productionQuantity is the throughput/input quantity, not a
+    // finished-good quantity. Only expectedOutputs may be presented as a planned
+    // output rate while the cycle is running.
+    if (activeCycleStatus === 'IN_PROGRESS' && activeCycleDays !== null && activeCycleDays > 0) {
+      var activeOutputs = activeCycle.expectedOutputs && typeof activeCycle.expectedOutputs === 'object'
+        ? activeCycle.expectedOutputs : {};
+      var activeOutputKeys = Object.keys(activeOutputs);
+      for (var activeIndex = 0; activeIndex < activeOutputKeys.length; activeIndex++) {
+        var activeProduct = activeOutputKeys[activeIndex];
+        var activeValue = activeOutputs[activeProduct];
+        if (activeValue && typeof activeValue === 'object') {
+          activeValue = activeValue.quantity !== undefined ? activeValue.quantity :
+            activeValue.value !== undefined ? activeValue.value : activeValue.amount;
+        }
+        var activeQuantity = num(activeValue);
+        if (activeQuantity !== null && activeQuantity > 0) {
+          return {
+            value:activeQuantity / activeCycleDays,
+            unit:String(health.outputUnit || raw.outputUnit || raw.productionUnit || run.outputUnit || ''),
+            product:String(activeProduct),
+            basis:'Active cycle planned output rate across ' + activeCycleDays + ' game-day(s)'
+          };
+        }
+      }
     }
     // Completed cycles carry committed output quantities. Read those before READY
     // is interpreted as idle, so the last completed production remains visible.
@@ -1578,15 +1591,6 @@
       }
     }
 
-    if (activeCycleStatus === 'IN_PROGRESS' && activeCycleDays !== null && activeCycleDays > 0 &&
-        activeCycleQuantity !== null && activeCycleQuantity > 0) {
-      return {
-        value: activeCycleQuantity / activeCycleDays,
-        unit: String(health.outputUnit || raw.outputUnit || raw.productionUnit || run.outputUnit || ''),
-        product: String(health.outputResourceId || raw.outputResourceId || raw.primaryOutputResourceId || ''),
-        basis: 'Active cycle quantity averaged over ' + activeCycleDays + ' game-day(s)'
-      };
-    }
 
     var outputs = factory.latestOutputs;
     var days = num(run.cycleDays !== undefined ? run.cycleDays : run.durationDays);
@@ -1687,6 +1691,7 @@
       var health = raw.productionHealth && typeof raw.productionHealth === 'object' ? raw.productionHealth : {};
       var cycle = factory.cycle && typeof factory.cycle === 'object' ? factory.cycle : {};
       var reason = String(health.reason || health.detail && health.detail.reason ||
+        cycle.lastBlockedReason || cycle.lastBlockedDetail && cycle.lastBlockedDetail.reason ||
         cycle.blockedReason || cycle.reason || raw.blockedReason || factory.healthReason || '').trim().toUpperCase();
       if (!reason && productionState.key === 'stopped') reason = 'PRODUCTION_STOPPED_REASON_NOT_RECORDED';
       if (reason && productionState.key !== 'running') row.blockers[reason] = (Number(row.blockers[reason]) || 0) + 1;
