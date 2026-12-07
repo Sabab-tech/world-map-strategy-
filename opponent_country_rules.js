@@ -699,21 +699,32 @@ class Runtime{
     this.reasoner=null;
     this.lastTurn=null;
     this.lastError=null;
+    this.initialized=false;
+    this.initPromise=null;
     this.attached=false;
   }
   trimRunCache(){
     while(this.runs.size>MAX_CACHED_COUNTRY_RUNS)this.runs.delete(this.runs.keys().next().value);
   }
   async init(o={}){
-    try{
-      try{if(g.OmegaCountryRuntimeData?.ready)await g.OmegaCountryRuntimeData.ready;}catch(_){}
-      this.idr.rebuild();
-      if(o.fetchCountries!==false&&!this.idr.list().length&&!this.gw.has('countries')){
-        await this.gw.load('countries',{copy:false});this.idr.rebuild();
-      }
-      this.actors.rebuild();this.cap.rebuild();this.actors.rebuild();this.graph.build();this.bind();
-      return this.diag();
-    }catch(e){this.lastError=String(e?.message||e);return this.diag();}
+    if(this.initialized&&o.force!==true)return this.diag();
+    if(this.initPromise)return this.initPromise;
+    const task=(async()=>{
+      try{
+        try{if(g.OmegaCountryRuntimeData?.ready)await g.OmegaCountryRuntimeData.ready;}catch(_){}
+        this.idr.rebuild();
+        if(o.fetchCountries!==false&&!this.idr.list().length&&!this.gw.has('countries')){
+          await this.gw.load('countries',{copy:false});this.idr.rebuild();
+        }
+        this.actors.rebuild();this.cap.rebuild();this.actors.rebuild();this.graph.build();this.bind();
+        this.initialized=this.bound.size>0;
+        this.lastError=this.initialized?null:(this.lastError||'OPPONENT_RUNTIME_COMMAND_BINDING_UNAVAILABLE');
+        return this.diag();
+      }catch(e){this.lastError=String(e?.message||e);this.initialized=false;return this.diag();}
+    })();
+    this.initPromise=task;
+    try{return await task;}
+    finally{if(this.initPromise===task)this.initPromise=null;}
   }
   async countries(){
     if(!this.idr.list().length)this.idr.rebuild();
@@ -1022,7 +1033,7 @@ async evaluateAllCountries(t=TURN(),options={}){
   }
   diag(){
     const executed=new Set(this.tr.a.map(x=>x.layer).filter(Boolean)),known=new Set(LAYERS.map(x=>x.id)),real=[...executed].filter(x=>known.has(x)),runtime=this.tr.a.filter(x=>x.runtimeComparisons!==undefined);
-    return{version:V,schemaVersion:SV,layers:LAYERS.length,executedLayers:real.length,unexecutedLayers:LAYERS.length-real.length,
+    return{version:V,schemaVersion:SV,initialized:this.initialized,initializing:!!this.initPromise,layers:LAYERS.length,executedLayers:real.length,unexecutedLayers:LAYERS.length-real.length,
       scenarioCount:SCENARIOS.length,directionalSignals:Object.keys(DIR).length,actionTypes:Object.keys(ACTIONS).length,registeredCommands:this.bound.size,trackedCountries:this.runs.size,cachedCountryRuns:this.runs.size,countryRunCacheLimit:MAX_CACHED_COUNTRY_RUNS,
       lastTurn:this.lastTurn,lastError:this.lastError,traceEntries:this.tr.a.length,traceLayers:[...executed],datasets:this.gw.status(),capabilities:this.cap.snapshot(),
       runtimeCalculation:{enginePresent:!!this.runtimeFlow,comparisonPasses:runtime.reduce((n,x)=>n+Number(x.runtimeComparisons||0),0),
@@ -1087,5 +1098,15 @@ if(g.navigator?.serviceWorker?.addEventListener){
     RT.invalidateAllDerived('SERVICE_WORKER_DATA_'+message.type+':'+key);
   });
 }
-g.Omega=g.Omega||{};g.Omega.OpponentCountryRules=Object.freeze(API);g.Omega.OpponentCountryRuntime=Object.freeze(API);g.OmegaAutonomousWorldSimulation=Object.freeze(API);g.OmegaOpponentCountryRules=Object.freeze(API);try{RT.attach();}catch(e){RT.lastError=String(e?.message||e);}if(typeof g.addEventListener==='function')g.addEventListener('OMEGA_GAME_SESSION_STARTED',()=>{void RT.init({turn:TURN()});});else void RT.init({fetchCountries:false,turn:TURN()});
+g.Omega=g.Omega||{};g.Omega.OpponentCountryRules=Object.freeze(API);g.Omega.OpponentCountryRuntime=Object.freeze(API);g.OmegaAutonomousWorldSimulation=Object.freeze(API);g.OmegaOpponentCountryRules=Object.freeze(API);try{RT.attach();}catch(e){RT.lastError=String(e?.message||e);}
+const initializeOpponentRuntime=()=>RT.init({turn:TURN()});
+if(typeof g.addEventListener==='function'){
+  // OMEGA_GAME_SESSION_STARTED is emitted on SimulationEventLedger, not window.
+  // OMEGA_READY is the browser lifecycle signal shared by the canonical runtime root.
+  g.addEventListener('OMEGA_READY',initializeOpponentRuntime);
+  g.addEventListener('OMEGA_GAME_SESSION_STARTED',initializeOpponentRuntime);
+  g.addEventListener('load',initializeOpponentRuntime,{once:true});
+  if(g.document&&(g.document.readyState==='complete'||g.document.readyState==='interactive'))
+    Promise.resolve().then(initializeOpponentRuntime);
+}else void RT.init({fetchCountries:false,turn:TURN()});
 })(typeof window!=='undefined'?window:globalThis);
