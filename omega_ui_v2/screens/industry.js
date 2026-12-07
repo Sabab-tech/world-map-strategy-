@@ -1507,6 +1507,45 @@
     var earlyAssetStatus = String(raw.status || factory.status || '').trim().toUpperCase();
     var earlyCycleStatus = String(factory.cycle && factory.cycle.status || '').trim().toUpperCase();
     var earlyReason = String(health.reason || factory.healthReason || '').trim().toUpperCase();
+    var activeCycle = factory.cycle && typeof factory.cycle === 'object' ? factory.cycle : null;
+    var activeCycleStatus = String(activeCycle && activeCycle.status || '').trim().toUpperCase();
+    var activeCycleDays = num(activeCycle && (activeCycle.cycleDays !== undefined ? activeCycle.cycleDays : activeCycle.durationDays));
+    var activeCycleQuantity = num(activeCycle && activeCycle.productionQuantity);
+    // An active cycle is the canonical current-cycle record. Its scheduled quantity
+    // is a rate estimate, not finished stock; show it before any stale health flag.
+    if (activeCycleStatus === 'IN_PROGRESS' && activeCycleDays !== null && activeCycleDays > 0 &&
+        activeCycleQuantity !== null && activeCycleQuantity > 0) {
+      return {
+        value:activeCycleQuantity / activeCycleDays,
+        unit:String(health.outputUnit || raw.outputUnit || raw.productionUnit || run.outputUnit || ''),
+        product:String(health.outputResourceId || raw.outputResourceId || raw.primaryOutputResourceId || ''),
+        basis:'Active cycle quantity averaged over ' + activeCycleDays + ' game-day(s)'
+      };
+    }
+    // Completed cycles carry committed output quantities. Read those before READY
+    // is interpreted as idle, so the last completed production remains visible.
+    if (activeCycleStatus === 'COMPLETED' && activeCycleDays !== null && activeCycleDays > 0) {
+      var committedOutputs = activeCycle.outputQuantities || activeCycle.outputs || {};
+      var committedKeys = committedOutputs && typeof committedOutputs === 'object' && !Array.isArray(committedOutputs)
+        ? Object.keys(committedOutputs) : [];
+      for (var committedIndex = 0; committedIndex < committedKeys.length; committedIndex++) {
+        var committedProduct = committedKeys[committedIndex];
+        var committedValue = committedOutputs[committedProduct];
+        if (committedValue && typeof committedValue === 'object') {
+          committedValue = committedValue.quantity !== undefined ? committedValue.quantity :
+            committedValue.value !== undefined ? committedValue.value : committedValue.amount;
+        }
+        var committedQuantity = num(committedValue);
+        if (committedQuantity !== null && committedQuantity > 0) {
+          return {
+            value:committedQuantity / activeCycleDays,
+            unit:String(health.outputUnit || raw.outputUnit || raw.productionUnit || run.outputUnit || ''),
+            product:String(committedProduct),
+            basis:'Committed output averaged across ' + activeCycleDays + ' game-day(s)'
+          };
+        }
+      }
+    }
     if (/^(STOPPED|BLOCKED|FAILED|CLOSED|DECOMMISSIONED|DESTROYED|OFFLINE|DISABLED|UNDER_CONSTRUCTION|MAINTENANCE|TECHNOLOGY_LOCKED|READY)$/.test(earlyHealthStatus) ||
         /^(STOPPED|BLOCKED|FAILED|CLOSED|DECOMMISSIONED|DESTROYED|OFFLINE|DISABLED|UNDER_CONSTRUCTION|MAINTENANCE|TECHNOLOGY_LOCKED|READY)$/.test(earlyAssetStatus) ||
         /^(PAUSED|CANCELLED|BLOCKED|FAILED|STOPPED)$/.test(earlyCycleStatus) ||
@@ -1539,10 +1578,6 @@
       }
     }
 
-    var activeCycle = factory.cycle && typeof factory.cycle === 'object' ? factory.cycle : null;
-    var activeCycleStatus = String(activeCycle && activeCycle.status || '').trim().toUpperCase();
-    var activeCycleDays = num(activeCycle && (activeCycle.cycleDays !== undefined ? activeCycle.cycleDays : activeCycle.durationDays));
-    var activeCycleQuantity = num(activeCycle && activeCycle.productionQuantity);
     if (activeCycleStatus === 'IN_PROGRESS' && activeCycleDays !== null && activeCycleDays > 0 &&
         activeCycleQuantity !== null && activeCycleQuantity > 0) {
       return {
@@ -1601,6 +1636,9 @@
       /^(PAUSED|CANCELLED|BLOCKED|FAILED|STOPPED)$/.test(cycleStatus) ||
       /FACTORY_DECOMMISSIONED_BY_PLAYER/.test(reason) || blockingReason && !hasPositiveProduction;
     if (stopped) return { key: 'stopped', label: /DECOMMISSIONED|DESTROYED/.test(assetStatus) ? 'Decommissioned' : 'Stopped', reason: reason };
+    if (cycleStatus === 'COMPLETED' && hasPositiveProduction) {
+      return { key:'completed', label:'Cycle completed', reason:reason };
+    }
     var productivity = num(health.productivityPct !== undefined ? health.productivityPct : factory.productivityPct);
     var degradedStatus = /^(REDUCED|DEGRADED|PARTIAL|UNDERPOWERED)$/.test(healthStatus);
     if (degradedStatus || productivity !== null && productivity > 0 && productivity < 99.999) {
@@ -1621,7 +1659,7 @@
       var type = String(factory.type || factory.raw && (factory.raw.factoryType || factory.raw.type) || 'NOT_RECORDED').trim().toUpperCase();
       if (!type) type = 'NOT_RECORDED';
       var row = summary[type] || (summary[type] = {
-        type:type, total:0, running:0, reduced:0, stopped:0, unrecorded:0,
+        type:type, total:0, running:0, reduced:0, stopped:0, completed:0, unrecorded:0,
         outputs:Object.create(null), blockers:Object.create(null), topBlocker:null, topBlockerCount:0
       });
       row.total++;
@@ -1629,15 +1667,17 @@
       if (productionState.key === 'running') row.running++;
       else if (productionState.key === 'reduced') row.reduced++;
       else if (productionState.key === 'stopped') row.stopped++;
+      else if (productionState.key === 'completed') row.completed++;
       else row.unrecorded++;
 
       var output = factoryDailyOutput(factory);
       if (output && Number.isFinite(Number(output.value)) && Number(output.value) > 0) {
         var productId = String(output.product || '').trim() || 'NOT_RECORDED';
         var unit = String(output.unit || '').trim();
-        var outputKey = productId + '|' + unit;
+        var basis = String(output.basis || 'Recorded daily output');
+        var outputKey = productId + '|' + unit + '|' + basis;
         var outputRow = row.outputs[outputKey] || (row.outputs[outputKey] = {
-          productId:productId, unit:unit, valuePerDay:0, factoryCount:0
+          productId:productId, unit:unit, basis:basis, valuePerDay:0, factoryCount:0
         });
         outputRow.valuePerDay += Number(output.value);
         outputRow.factoryCount++;
@@ -4161,19 +4201,21 @@
           ? runtime.outputRows.slice(0, 2).map(function (row) {
               var productLabel = row.productId === 'NOT_RECORDED' ? 'Product not recorded' : panelProductLabel(model, row.productId);
               var unitLabel = row.unit ? ' ' + esc(row.unit) : '';
+              var basisLabel = String(row.basis || '').indexOf('Active cycle') === 0 ? 'Active cycle rate' :
+                String(row.basis || '').indexOf('Committed output') === 0 ? 'Last completed cycle' : 'Recorded daily output';
               return '<span class="fp-type-runtime-output"><b>' + fmt(row.valuePerDay) + esc(unitLabel) +
-                '</b><small>Actual ' + esc(productLabel) + ' · per game day</small></span>';
+                '</b><small>' + esc(basisLabel) + ': ' + esc(productLabel) + ' · per game day</small></span>';
             }).join('')
           : '<small class="fp-type-runtime-empty">Actual output has not been recorded yet.</small>';
         var blockerMarkup = runtime.topBlocker
           ? '<small class="fp-type-runtime-blocker">Main blocker: ' + esc(readableIdentifier(runtime.topBlocker)) +
             (runtime.topBlockerCount > 1 ? ' · ' + fmt(runtime.topBlockerCount) + ' factories' : '') + '</small>'
           : '';
-        var runtimeState = runtime.running > 0 ? 'running' : runtime.reduced > 0 ? 'reduced' : runtime.stopped > 0 ? 'stopped' : 'unknown';
+        var runtimeState = runtime.running > 0 ? 'running' : runtime.reduced > 0 ? 'reduced' : runtime.completed > 0 ? 'completed' : runtime.stopped > 0 ? 'stopped' : 'unknown';
         runtimeMarkup = '<div class="fp-type-runtime" data-factory-runtime-summary data-state="' + runtimeState + '">' +
           '<div class="fp-type-runtime-head"><strong>Live operation</strong><span>' + fmt(runtime.running) + ' producing</span></div>' +
           '<small>Reduced ' + fmt(runtime.reduced) + ' · Stopped ' + fmt(runtime.stopped) +
-          ' · Unrecorded ' + fmt(runtime.unrecorded) + '</small>' +
+          ' · Completed ' + fmt(runtime.completed) + ' · Unrecorded ' + fmt(runtime.unrecorded) + '</small>' +
           '<div class="fp-type-runtime-outputs">' + outputMarkup + '</div>' + blockerMarkup + '</div>';
       }
     }

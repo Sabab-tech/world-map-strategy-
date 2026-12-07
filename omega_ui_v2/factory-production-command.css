@@ -6962,3 +6962,5 @@
   color:#90acbd;font-size:8px;overflow-wrap:anywhere;
 }
 .omega-v2-industry--factory-home .fp-type-runtime-blocker {color:#f0bd88!important;overflow-wrap:anywhere}
+
+.omega-v2-industry--factory-home .fp-type-runtime[data-state="completed"] .fp-type-runtime-head span {color:#9bd8ed}

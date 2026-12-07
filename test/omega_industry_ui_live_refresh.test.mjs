@@ -174,3 +174,20 @@ test('Factory Types lightweight view reads active cycles without materializing t
   assert.ok(source.includes("factoryRuntimeByType: factoryRuntimeByType"));
   assert.ok(source.includes("data-factory-runtime-summary"));
 });
+
+
+test('Factory Types shows committed output for a completed cycle instead of treating READY as zero', () => {
+  const h = createHarness('factories');
+  const summary = h.api.summarizeFactoryRuntimeByType([
+    {
+      type:'STEEL_MILL', status:'OPERATIONAL',
+      cycle:{status:'COMPLETED',cycleDays:2,actualProductionQuantity:200,outputQuantities:{STEEL:200}},
+      raw:{status:'OPERATIONAL',productionHealth:{status:'READY',productionUnitsPerCycle:200,productivityPct:100}}
+    }
+  ]);
+  assert.equal(summary.STEEL_MILL.completed,1);
+  assert.equal(summary.STEEL_MILL.unrecorded,0);
+  assert.equal(summary.STEEL_MILL.outputRows.length,1);
+  assert.equal(summary.STEEL_MILL.outputRows[0].valuePerDay,100);
+  assert.equal(summary.STEEL_MILL.outputRows[0].basis,'Committed output averaged across 2 game-day(s)');
+});
