@@ -332,7 +332,7 @@
     if (fill && fill.style) fill.style.width = percent + '%';
     var failureDetail = status === 'ERROR'
       ? String(sim && (sim.lastError || sim.world?.state?.simulation?.session?.lastError) || 'UNKNOWN')
-        .replace(/\\s+/g, ' ').slice(0, 120)
+        .replace(/\s+/g, ' ').slice(0, 120)
       : '';
     if (bar && typeof bar.setAttribute === 'function') {
       bar.setAttribute('aria-valuenow', String(percent));
