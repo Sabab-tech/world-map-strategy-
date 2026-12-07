@@ -253,6 +253,54 @@ function attachPlayableResourceSiteUi(h){
   };
 }
 
+test('daily extraction repairs stale empty mine hydration saved state before skipping the production scan',async()=>{
+  const h=buildContext(),g=h.context,state=h.state;
+  const modules=[
+    'omega_resource_part04_identity_runtime.js',
+    'omega_resource_part05_reserve_extraction_runtime.js',
+    'omega_resource_production_model_v2.js',
+    'omega_resource_site_integrity_v1.js',
+    'omega_resource_scenario_engineering_data_v1.js',
+    'omega_resource_realism_runtime_v1.js',
+    'omega_resource_country_boundary_guard.js',
+    'omega_resource_endowment_runtime.js'
+  ];
+  for(const file of modules)vm.runInContext(readText(file),g,{filename:file});
+  const endowment=g.OmegaResourceEndowmentRuntime||g.Omega?.ResourceEndowmentRuntime;
+  assert.ok(endowment,'the authoritative resource endowment runtime must load');
+  const initialized=await endowment.initialize({coreOnly:true});
+  assert.equal(initialized.status,'READY',JSON.stringify(initialized));
+  state.simulation.playerCountryId='BGD';
+  const firstHydration=await endowment.hydrateCountry('BGD');
+  assert.equal(firstHydration.status,'APPLIED',JSON.stringify(firstHydration));
+  const country=state.resource.BGD;
+  const expectedReferenceCount=country.mineSiteReferences.length;
+  const expectedControllerCount=Object.keys(country.mineSiteControllers).length;
+  const expectedOccurrenceCount=Object.keys(country.mineStates||{}).length;
+  assert.ok(expectedReferenceCount>0,'Bangladesh canonical mine references must exist');
+  assert.ok(expectedControllerCount>0,'Bangladesh mine-site controllers must be hydrated');
+  assert.ok(expectedOccurrenceCount>0,'Bangladesh executable mine occurrence states must be hydrated');
+
+  // Reproduce the stale/partially-written save shape: empty arrays and objects
+  // are truthy in JavaScript but do not prove that canonical extraction state exists.
+  country.mineSiteReferences=[];
+  country.mineSiteControllers={};
+  country.mineStates={};
+  const result=await endowment.startCountryProduction('BGD',null,{
+    skipHydrationIfReady:true,coreOnly:true,
+    productionPeriodTurn:Number(state.simulation.turn)||1,
+    productionPeriodId:'TEST_STALE_MINE_HYDRATION'
+  });
+  assert.equal(country.mineSiteReferences.length,expectedReferenceCount,
+    'daily extraction must rehydrate canonical site references instead of trusting an empty placeholder');
+  assert.equal(Object.keys(country.mineSiteControllers).length,expectedControllerCount,
+    'daily extraction must restore each canonical site controller');
+  assert.equal(Object.keys(country.mineStates||{}).length,expectedOccurrenceCount,
+    'daily extraction must restore executable reserve occurrence state');
+  assert.notEqual(result?.reason,'COUNTRY_EXTRACTION_STATE_INCOMPLETE',
+    'the repaired saved state must not be reported as an incomplete extraction context');
+});
+
 test('playable mine extraction feeds a commissioned private factory through production, finished goods and save/load',async(t)=>{
   const h=buildContext(),g=h.context,state=h.state;
   const modules=[
