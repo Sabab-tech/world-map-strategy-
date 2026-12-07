@@ -299,6 +299,36 @@ test('daily extraction repairs stale empty mine hydration saved state before ski
     'daily extraction must restore executable reserve occurrence state');
   assert.notEqual(result?.reason,'COUNTRY_EXTRACTION_STATE_INCOMPLETE',
     'the repaired saved state must not be reported as an incomplete extraction context');
+
+  // A bounded, internally consistent site scope is also a valid runtime projection.
+  // Daily execution must reuse it rather than hydrating the entire country again.
+  const scopedSite=country.mineSiteReferences.find(site=>{
+    const key=String(site?.siteReferenceKey||'').trim();
+    const controller=country.mineSiteControllers?.[key];
+    return !!controller&&Array.isArray(controller.linkedOccurrenceKeys)&&
+      controller.linkedOccurrenceKeys.some(occurrenceKey=>
+        Object.prototype.hasOwnProperty.call(country.mineStates||{},String(occurrenceKey)));
+  });
+  assert.ok(scopedSite,'a site with a linked executable reserve occurrence must be available');
+  const scopedSiteKey=String(scopedSite.siteReferenceKey),scopedController=country.mineSiteControllers[scopedSiteKey];
+  const scopedOccurrenceKey=scopedController.linkedOccurrenceKeys.find(key=>
+    Object.prototype.hasOwnProperty.call(country.mineStates||{},String(key)));
+  country.mineSiteReferences=[scopedSite];
+  country.mineSiteControllers={[scopedSiteKey]:scopedController};
+  country.mineStates={[scopedOccurrenceKey]:country.mineStates[scopedOccurrenceKey]};
+  const scopedResult=await endowment.startCountryProduction('BGD',null,{
+    skipHydrationIfReady:true,coreOnly:true,
+    productionPeriodTurn:Number(state.simulation.turn)||1,
+    productionPeriodId:'TEST_STALE_MINE_HYDRATION'
+  });
+  assert.equal(country.mineSiteReferences.length,1,
+    'a valid one-site scope must not trigger a full-country mine reference rebuild');
+  assert.equal(Object.keys(country.mineSiteControllers).length,1,
+    'a valid one-site scope must reuse its matching site controller');
+  assert.equal(Object.keys(country.mineStates||{}).length,1,
+    'a valid one-occurrence scope must not reload every country reserve occurrence');
+  assert.ok(scopedResult&&typeof scopedResult.status==='string',
+    'the scoped daily extraction must still return an explicit execution result');
 });
 
 test('playable mine extraction feeds a commissioned private factory through production, finished goods and save/load',async(t)=>{
