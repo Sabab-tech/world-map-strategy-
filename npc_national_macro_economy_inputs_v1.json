@@ -4,8 +4,8 @@
     "schemaVersion": "1.0.0",
     "sourceMode": "COUNTRY_GENERAL_DATA_REGISTRY_SNAPSHOT",
     "sourceRegistry": "country_general_data_registry_v1.json",
-    "sourceRegistryGeneratedAt": "2026-12-07T16:15:54.543Z",
-    "generatedAt": "2026-12-07T16:15:54.543Z",
+    "sourceRegistryGeneratedAt": "2026-12-07T17:22:11.498Z",
+    "generatedAt": "2026-12-07T17:22:11.498Z",
     "sourceRegistrySchemaVersion": "1.3.0",
     "countryCount": 197,
     "metricIds": [
