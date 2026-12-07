@@ -1089,13 +1089,14 @@
         return { turn: turn, durableTarget: lastSavedStorage || 'CANONICAL', savedTurn: lastSavedTurn };
       }
 
-      // The committed world is detached at this boundary. The next day can
-      // begin while serialization, compression and IndexedDB persistence work
-      // on the immutable checkpoint copy.
+      // Standard devices detach the committed world so the next day can run
+      // while storage completes. Constrained devices serialize the live root:
+      // the save barrier then protects the committed state without allocating
+      // a second full-world object graph at the periodic Day 4 checkpoint.
       var backgroundSave = saveNow({
         force: true,
         committedTurn: true,
-        detachedSnapshot: true
+        detachedSnapshot: !isConstrainedSaveDevice()
       });
       Promise.resolve(backgroundSave).then(function (saved) {
         if (!saved) setSaveStatus('SAVE FAILED · LAST COMPLETE SAVE PRESERVED');
