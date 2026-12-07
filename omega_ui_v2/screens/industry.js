@@ -4466,6 +4466,8 @@
     OMEGA_RESOURCE_INVENTORY_RECONCILED:['factories','inventory','production-lines'],
     OMEGA_RESOURCE_FACTORY_INPUT_AVAILABLE:['factories','production-lines'],
     OMEGA_MARKET_PRICE_UPDATED:['factories','production-lines'],
+    OMEGA_FACTORY_PRODUCTION_CYCLE_STARTED:['factories','production-lines'],
+    OMEGA_FACTORY_PRODUCTION_CYCLE_PAUSED:['factories','production-lines'],
     OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED:['factories','inventory','production-lines'],
     OMEGA_INDUSTRIAL_PRODUCTION_COMPLETED:['factories','production-lines'],
     OMEGA_RESOURCE_ECONOMY_UPDATED:['factories','production-lines'],

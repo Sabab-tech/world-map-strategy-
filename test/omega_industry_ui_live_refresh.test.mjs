@@ -191,3 +191,17 @@ test('Factory Types shows committed output for a completed cycle instead of trea
   assert.equal(summary.STEEL_MILL.outputRows[0].valuePerDay,100);
   assert.equal(summary.STEEL_MILL.outputRows[0].basis,'Committed output averaged across 2 game-day(s)');
 });
+
+
+test('Factory Types refresh immediately when a cycle starts or pauses', () => {
+  const h=createHarness('factories');
+  const expected=['OMEGA_FACTORY_PRODUCTION_CYCLE_STARTED','OMEGA_FACTORY_PRODUCTION_CYCLE_PAUSED'];
+  for(const eventName of expected){
+    const handler=(h.listeners.get(eventName)||[]).find(row=>row.__omegaIndustryRuntimeRefreshHandler);
+    assert.equal(typeof handler,'function',eventName+' must refresh the visible Factory Types view');
+    handler({detail:{countryId:'BGD'}});
+  }
+  assert.equal(h.timers.size,1,'cycle start/pause events must use one coalesced refresh');
+  assert.deepEqual(Object.keys(h.root.__omegaV2IndustryRefreshEvents).sort(),expected.slice().sort());
+  h.cleanup();
+});
