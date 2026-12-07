@@ -29,6 +29,9 @@ const result=mesh.dispatchCommand('intelligence','OMEGA_INTELLIGENCE_RECORD_ASSE
     evidence:[{sourceId:'SRC-A',sourceReliability:.9}]}
 },{turn:1,commandType:'OMEGA_INTELLIGENCE_RECORD_ASSESSMENT'});
 assert.equal(result.status,'APPLIED');
+assert.equal(result.stateChanged,true);
+assert.ok(result.transaction.operations.some(operation=>operation.path==='intelligence.opponentBeliefs'));
+assert.ok(result.transaction.operations.some(operation=>operation.path==='intelligence.timeSeries'));
 const belief=api.belief('BD','SA');
 assert.equal(belief.targetCountryId,'SA');
 assert.equal(belief.lastThreatLevel,'HIGH');
@@ -37,5 +40,7 @@ const pressure=mesh.dispatchCommand('intelligence','OMEGA_INTELLIGENCE_RECORD_PR
   sourceCountryId:'USA',level:2,requestId:'PRESSURE-TEST-1'
 },{turn:1,commandType:'OMEGA_INTELLIGENCE_RECORD_PRESSURE'});
 assert.equal(pressure.status,'APPLIED');
+assert.equal(pressure.stateChanged,true);
+assert.ok(pressure.transaction.operations.some(operation=>operation.path==='intelligence.receivedPressureSignals'));
 assert.equal(globalThis.Game.state.intelligence.BD.receivedPressureSignals.USA.count,1);
 console.log('OMEGA INTELLIGENCE EVOLUTION TEST PASSED');

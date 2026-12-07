@@ -66,10 +66,13 @@
       sourceReliabilityHistory:sources,
       history:history.concat([{simulationTurn:turn(),assessment,conflictRisk:fused.conflictRisk??0}]).slice(-MAX_HISTORY)
     };
-    next.opponentBeliefs=beliefs;
     const ts=Array.isArray(next.timeSeries)?next.timeSeries:[];
-    next.timeSeries=ts.concat([{simulationTurn:turn(),targetCountryId:target,threatLevel:assessment.threatLevel??null,confidence:assessment.confidence??null}]).slice(-MAX_HISTORY);
-    ctx.stateTransaction.set('intelligence',next);
+    const nextTimeSeries=ts.concat([{simulationTurn:turn(),targetCountryId:target,
+      threatLevel:assessment.threatLevel??null,confidence:assessment.confidence??null}]).slice(-MAX_HISTORY);
+    // StateTransaction paths are country-scoped domain paths. Writing the bare
+    // "intelligence" root has no leaf and must never be used for authoritative state.
+    ctx.stateTransaction.set('intelligence.opponentBeliefs',beliefs);
+    ctx.stateTransaction.set('intelligence.timeSeries',nextTimeSeries);
     try{interop()?.emitEvent?.('OMEGA_INTELLIGENCE_BELIEF_UPDATED',c,'intelligence',{countryId:c,targetCountryId:target,belief:beliefs[target]},{turn:turn(),causationId:cmd.commandId});}catch(_){}
     return{accepted:true,targetCountryId:target,belief:beliefs[target]};
   }
@@ -82,7 +85,9 @@
     const row=signals[source]&&typeof signals[source]==='object'?signals[source]:{count:0,history:[]};
     row.count=(row.count||0)+1;row.lastTurn=turn();row.level=(num(row.level)||0)+(level??1);
     row.history=(Array.isArray(row.history)?row.history:[]).concat([{turn:turn(),level:level??1,requestId:p.requestId||null}]).slice(-MAX_HISTORY);
-    signals[source]=row;next.receivedPressureSignals=signals;ctx.stateTransaction.set('intelligence',next);
+    signals[source]=row;
+    // Keep pressure signals on their own owned child path for a valid country-scoped write.
+    ctx.stateTransaction.set('intelligence.receivedPressureSignals',signals);
     return{accepted:true,sourceCountryId:source,signal:row};
   }
 
