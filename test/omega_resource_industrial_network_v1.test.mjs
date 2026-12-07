@@ -2022,3 +2022,91 @@ assert.equal(siteResolverSource.includes('masterSites().filter('), false,
     context.Game.state=previousState;
   }
 }
+
+
+// Regression: separate warehouse lots of the same resource must never collapse
+// into one WAREHOUSE_TO_FACTORY shipment when their route plans are otherwise equal.
+{
+  const countryId='MLT';
+  const warehouseId='WH-'+countryId+'-RAW';
+  const batchIds=['BATCH-'+countryId+'-IRON-A','BATCH-'+countryId+'-IRON-B'];
+  const makeWarehouseBatch=(batchId,createdTurn)=>({
+    batchId,resourceId:'iron_ore',materialIdentity:'iron_ore',
+    quantity:5,remainingQuantity:5,unit:'TONNES',
+    stage:'RAW_INVENTORY',status:'AVAILABLE',countryId,sourceCountryId:countryId,
+    warehouseId,locationNodeKey:'WAREHOUSE:'+countryId+':RAW',createdTurn
+  });
+  const sourceBatches=batchIds.map((id,index)=>makeWarehouseBatch(id,index+1));
+  const factory={
+    id:'FAC-POOL:'+countryId+':iron_ore',countryId,
+    factoryType:'UNIVERSAL_MATERIALS_ELEMENTS_PROCESSING_PLANT',
+    capacityPerDay:10,inputCoefficients:{iron_ore:1},inputUnit:'TONNES',
+    inputInventory:{},inputBatchLots:[],status:'OPERATIONAL'
+  };
+  const priorSimulation=context.Game.state.simulation;
+  const resourceRoot=context.Game.state.resource||(context.Game.state.resource={});
+  const economyRoot=context.Game.state.economy||(context.Game.state.economy={});
+  const priorResource=resourceRoot[countryId],priorEconomy=economyRoot[countryId];
+  try {
+    context.Game.state.simulation={...(priorSimulation||{}),turn:300,startYear:2025,
+      date:'2025-01-01',daysPerTurn:1,playerCountryId:countryId,
+      session:{playerCountryId:countryId}};
+    resourceRoot[countryId]={
+      inventory:{iron_ore:10},
+      warehouse:{warehouseId,countryId,availableByResource:{iron_ore:10},
+        reservedByResource:{iron_ore:0},storedBatchIds:batchIds.slice()},
+      batches:sourceBatches,
+      inventoryLots:Object.fromEntries(sourceBatches.map(row=>[row.batchId,{
+        ...row,status:'AVAILABLE'
+      }])),
+      industrialNetwork:{
+        siteFlowLedger:[],shipments:[],deliveries:[],factoryInputRequests:[],
+        warehouseFactoryDispatches:[],factoryProductionCycles:{}
+      }
+    };
+    economyRoot[countryId]={productionAssets:[factory]};
+    await N.loadCatalog();
+    const fleet=N.setTransportFleet({countryId,siteId:warehouseId,transportType:'truck',count:2});
+    assert.equal(fleet.status,'APPLIED',JSON.stringify(fleet));
+
+    const recipe={inputs:{iron_ore:1},outputs:{IRON_CONCENTRATE:.8,TAILINGS:.2},inputUnit:'TONNES'};
+    const transfer=N.transferFactoryInputsFromWarehouse(countryId,factory,recipe);
+    assert.equal(transfer.transferCount,2,JSON.stringify(transfer));
+    const network=resourceRoot[countryId].industrialNetwork;
+    const shipments=network.shipments.filter(row=>row.shipmentType==='WAREHOUSE_TO_FACTORY');
+    assert.equal(shipments.length,2,'each tracked source batch needs its own shipment record');
+    assert.equal(new Set(shipments.map(row=>row.shipmentId)).size,2,
+      'same-resource source batches must not alias a shipment ID');
+    assert.deepEqual(shipments.map(row=>row.batchId).sort(),batchIds.slice().sort());
+    assert.equal(resourceRoot[countryId].warehouse.reservedByResource.iron_ore,10,
+      'both lots must reserve their full quantity independently');
+    assert.equal(factory.inputInventory.iron_ore||0,0,
+      'factory stock cannot be credited before either shipment arrives');
+
+    const retry=N.transferFactoryInputsFromWarehouse(countryId,factory,recipe);
+    assert.equal(retry.transferCount,0,'retrying the same in-transit lots must not create duplicate shipments');
+    assert.equal(network.shipments.filter(row=>row.shipmentType==='WAREHOUSE_TO_FACTORY').length,2);
+    assert.equal(resourceRoot[countryId].warehouse.reservedByResource.iron_ore,10);
+
+    context.Game.state.simulation.turn=Math.max(...shipments.map(row=>Number(row.etaTurn)||0));
+    const arrival=N.advanceShipments(countryId);
+    assert.equal(arrival.delivered,2,JSON.stringify(arrival));
+    assert.equal(resourceRoot[countryId].inventory.iron_ore,0,
+      'country inventory is debited once for the complete delivered quantity');
+    assert.equal(resourceRoot[countryId].warehouse.availableByResource.iron_ore,0);
+    assert.equal(resourceRoot[countryId].warehouse.reservedByResource.iron_ore,0);
+    assert.equal(factory.inputInventory.iron_ore,10,
+      'both distinct source batches must become factory input stock');
+    assert.equal(factory.inputBatchLots.length,2);
+    assert.deepEqual(factory.inputBatchLots.map(row=>row.sourceBatchIds[0]).sort(),batchIds.slice().sort());
+    N.advanceShipments(countryId);
+    assert.equal(factory.inputInventory.iron_ore,10,
+      'replaying delivery cannot credit either factory input batch twice');
+    assert.equal(factory.inputBatchLots.length,2);
+  } finally {
+    context.Game.state.simulation=priorSimulation;
+    if(priorResource===undefined)delete resourceRoot[countryId];else resourceRoot[countryId]=priorResource;
+    if(priorEconomy===undefined)delete economyRoot[countryId];else economyRoot[countryId]=priorEconomy;
+  }
+  console.log('OMEGA DISTINCT FACTORY INPUT BATCH SHIPMENTS PASSED');
+}
