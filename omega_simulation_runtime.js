@@ -1207,6 +1207,9 @@
           session.failedParticipant=entry.id;
           this.world.setSession(session);
           try{console.error('[OMEGA TURN PARTICIPANT]',failure);}catch(_){}
+          // This turn is invalid. Do not execute later participants against a partially
+          // committed world; preserve the first failure as the recovery boundary.
+          break;
         }finally{
           this.activeTurnParticipant=null;
         }

@@ -948,8 +948,10 @@ test('playable mine extraction feeds a commissioned private factory through prod
 test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day 1 through Day 8', async () => {
   const h = buildContext(), g = h.context, state = h.state;
   const coreModules = [
+    'world_ecosystem_engine.js',
     'omega_simulation_runtime.js',
-    'omega_daily_workload_scheduler_v1.js'
+    'omega_daily_workload_scheduler_v1.js',
+    'omega_world_simulation_scheduler_v1.js'
   ];
   // Enable the resource participant's existing phase profiler for this deterministic
   // Day 1-8 run. Keep its console trace local; the final report carries the measurements.
@@ -971,10 +973,7 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
   simulation.configure({
     state,
     interoperability: g.Omega.MinistryInteroperability,
-    worldEngine: {
-      setAuthoritativeState(root) { assert.strictEqual(root, state); },
-      processSimulationTick(_stepDurationMs, turn) { return { advanced: true, turn }; }
-    }
+    worldEngine: g.WorldEcosystemEngine
   });
   const session = simulation.createSession({
     playerCountryId: 'BGD',
@@ -983,6 +982,17 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
   });
   assert.equal(session.playerCountryId, 'BGD');
   assert.equal(session.sessionId, 'OMEGA-REAL-DAILY-WORKLOAD-E2E');
+
+  // Exercise the same persisted 197-country world scheduler that runs beside the
+  // player-country economy, rather than replacing the World Engine with a stub.
+  const worldCountryIds = h.identity.list();
+  g.Omega.OpponentCountryRules = {
+    async listCountryIds() { return worldCountryIds.slice(); },
+    async evaluateCountry() { return { status: 'COMPLETE', decisions: [] }; },
+    queueDecision() { return false; }
+  };
+  assert.equal(await g.Omega.WorldSimulationScheduler.install(), true,
+    'the authoritative world scheduler must join the same game-day clock');
 
   const modules = [
     'omega_resource_part04_identity_runtime.js',
@@ -1192,6 +1202,15 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
     assert.equal(report.scheduler?.status, 'COMPLETED',
       'the real Daily Workload Scheduler must complete day ' + day + ': ' + JSON.stringify(report));
     assert.equal(report.scheduler?.targetTurn, report.expectedTurn);
+    assert.equal(
+      report.participant.some(row => row.id === 'omega.world-simulation.scheduler.v1' && row.status === 'COMPLETED'),
+      true,
+      'the real 197-country world scheduler must complete on day ' + day + ': ' + JSON.stringify(report)
+    );
+    assert.equal(state.simulation.subsystemTurns.worldEcosystem, report.expectedTurn,
+      'the real World Engine tick must match the committed day ' + day);
+    assert.equal(g.Omega.WorldSimulationScheduler.diagnostics().lastTurn, report.expectedTurn,
+      'the world scheduler must not stop after an earlier day');
     for (const domain of ['resources', 'industrial']) {
       const result = (report.scheduler.results || []).find(row =>
         row.id === domain && row.periodTurn === report.expectedTurn);
@@ -1259,6 +1278,39 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
       phases: Object.fromEntries(['SIMULATE', 'COMMIT', 'PUBLISH', 'CHECKPOINT', 'FINALIZE', 'TOTAL']
         .map(name => [name, Number(phaseRows[name].durationMs) || 0]))
     });
+
+    // Day 3 is a deliberate durability boundary: restore the canonical save and
+    // require the exact same daily pipeline to continue on days 4-8.
+    if (day === 3) {
+      simulation.pauseSession();
+      const dayThreeSnapshot = simulation.saveState();
+      const savedTurn = firstCommittedTurn + 2;
+      assert.equal(dayThreeSnapshot.clock.turn, savedTurn);
+      assert.equal(dayThreeSnapshot.worldState.simulation.subsystemTurns.worldEcosystem, savedTurn);
+      for (const domain of ['resources', 'industrial']) {
+        const beforeRestore = g.Omega.EconomyPhaseCheckpoints.get({
+          domain, countryId: 'BGD', sessionId: session.sessionId
+        });
+        assert.equal(beforeRestore.checkpoint.lastProcessedTurn, savedTurn,
+          domain + ' checkpoint must be complete before the Day 3 save');
+      }
+
+      simulation.loadState(dayThreeSnapshot);
+      assert.equal(simulation.clock.turn, savedTurn);
+      assert.equal(state.simulation.turn, savedTurn);
+      assert.equal(state.simulation.subsystemTurns.worldEcosystem, savedTurn,
+        'loading the Day 3 save must restore the real World Engine tick');
+      for (const domain of ['resources', 'industrial']) {
+        const afterRestore = g.Omega.EconomyPhaseCheckpoints.get({
+          domain, countryId: 'BGD', sessionId: session.sessionId
+        });
+        assert.equal(afterRestore.status, 'OK');
+        assert.equal(afterRestore.checkpoint.lastProcessedTurn, savedTurn,
+          domain + ' checkpoint must survive the Day 3 save/load boundary');
+        assert.equal(afterRestore.checkpoint.activeExecution, null);
+      }
+      assert.notEqual(simulation.status, 'ERROR');
+    }
   }
 
   assert.deepEqual(extractionCalls.map(row => row.turn),

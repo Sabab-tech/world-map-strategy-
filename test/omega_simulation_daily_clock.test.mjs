@@ -341,6 +341,10 @@ test('index, finance, bank and offline shell use the daily lifecycle assets', ()
   assert.match(index, /id="omega-global-time-hud"/);
   assert.match(index, /data-omega-clock-progress/);
   assert.match(lifecycle, /function updateClockProgress\(\)/);
+  assert.match(lifecycle, /sim\.lastError/,
+    'the clock HUD must expose the exact failing participant instead of hiding it behind CLOCK ERROR');
+  assert.match(lifecycle, /Game clock stopped:/,
+    'the accessible clock status must announce why the simulation stopped');
   assert.match(lifecycle, /OMEGA_SIMULATION_CLOCK_TICK', updateClockProgress/,
     'the visible day-progress indicator must follow the authoritative clock without queuing a full HUD render');
   assert.match(index, /data-omega-speed-readout/);
@@ -607,9 +611,14 @@ test('a failed sector stops future days and exposes the exact failed participant
   assert.equal(sim.status, 'ERROR');
   assert.equal(sim.clock.paused, true);
   assert.equal(sim.clock.turn, 1);
-  assert.deepEqual(order, ['failed-sector', 'later-sector:1']);
-  assert.ok(sim.diagnostics().lastTurnParticipantResults.some(row =>
-    row.id === 'test.failing-sector' && row.status === 'FAILED' && row.error.includes('SYNTHETIC_SECTOR_FAILURE')));
+  assert.deepEqual(order, ['failed-sector'],
+    'downstream participants must not mutate the world after the first sector fails');
+  const failedParticipants = sim.diagnostics().lastTurnParticipantResults;
+  assert.equal(failedParticipants.length, 1);
+  assert.equal(failedParticipants[0].id, 'test.failing-sector');
+  assert.equal(failedParticipants[0].status, 'FAILED');
+  assert.match(failedParticipants[0].error, /SYNTHETIC_SECTOR_FAILURE/);
+  assert.equal(sim.lastError, 'TURN_PARTICIPANT_FAILED:test.failing-sector:SYNTHETIC_SECTOR_FAILURE');
 });
 
 test('boot and app-background transitions stop every automatic game turn until Play is explicitly pressed', async () => {
