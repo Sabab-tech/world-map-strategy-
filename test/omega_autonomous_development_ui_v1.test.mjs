@@ -51,7 +51,7 @@ test('dashboard reads existing runtimes and does not mutate canonical state',()=
   assert.match(root.innerHTML,/Decisions queued/);
   assert.match(root.innerHTML,/Opponent rules/);
   assert.match(root.innerHTML,/omega-v2-autonomy-status--healthy/);
-  assert.match(root.innerHTML,/omega-v2-autonomy-status--pending/);
+  assert.doesNotMatch(root.innerHTML,/omega-v2-autonomy-status--pending/, 'a connected NPC counterparty must not remain pending');
   assert.match(root.innerHTML,/How a national trade decision moves/);
   assert.equal(calls.trade,2);assert.equal(calls.macro,2);assert.equal(calls.scheduler,2);assert.equal(calls.autonomy,2);
  }finally{
