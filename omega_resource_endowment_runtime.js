@@ -2790,33 +2790,54 @@ function batchFromExtraction(x,record){
     return result;
   }
 
-  // A saved array/object pair is not proof that a country was hydrated:
-  // older or interrupted saves can retain empty placeholders while canonical
-  // mine references and executable reserve occurrences are available.
+  // Empty placeholders from older saves must trigger one canonical rehydration.
+  // Once a country has a non-empty, internally consistent site/controller/occurrence
+  // projection, reuse it: rebuilding every country's full canonical occurrence set
+  // on each daily slice defeats the active-country workload budget and any legitimate
+  // bounded site scope used by logistics or recovery.
   function hasHydratedCountryExtractionState(countryId,bucketValue){
     const c=canonical(countryId),current=bucketValue&&typeof bucketValue==='object'
       ?bucketValue:(state()?.resource?.[c]||{});
     if(!Array.isArray(current.mineSiteReferences)||
        !current.mineSiteControllers||typeof current.mineSiteControllers!=='object'||
        Array.isArray(current.mineSiteControllers))return false;
-    const expectedSites=mineSiteReferenceRows(c);
-    const savedSiteKeys=new Set(current.mineSiteReferences
-      .map(row=>String(row?.siteReferenceKey||'').trim()).filter(Boolean));
+    const references=current.mineSiteReferences;
     const controllers=current.mineSiteControllers;
-    for(const site of expectedSites){
+    const controllerKeys=Object.keys(controllers);
+    const mineStates=current.mineStates&&typeof current.mineStates==='object'&&
+      !Array.isArray(current.mineStates)?current.mineStates:{};
+    const stateKeys=Object.keys(mineStates);
+    const expectedSites=mineSiteReferenceRows(c);
+    // A country with no canonical mine sites is already hydrated when all mine
+    // projection collections are empty; do not repeat a no-op hydration each day.
+    if(expectedSites.length===0)
+      return references.length===0&&controllerKeys.length===0&&stateKeys.length===0;
+    if(!references.length||!controllerKeys.length||!stateKeys.length)return false;
+    const referenceKeys=new Set();
+    for(const site of references){
       const key=String(site?.siteReferenceKey||'').trim();
-      if(!key||!savedSiteKeys.has(key)||!Object.prototype.hasOwnProperty.call(controllers,key))
+      if(!key||referenceKeys.has(key)||!Object.prototype.hasOwnProperty.call(controllers,key))
         return false;
+      referenceKeys.add(key);
     }
-    if(savedSiteKeys.size!==expectedSites.length)return false;
-    const expectedOccurrences=occurrenceRows(c);
-    const mineStates=current.mineStates&&typeof current.mineStates==='object'
-      ?current.mineStates:{};
-    for(const row of expectedOccurrences){
-      const key=String(row?.occurrenceKey||'').trim();
-      if(key&&!Object.prototype.hasOwnProperty.call(mineStates,key))return false;
+    let linkedOccurrenceCount=0,matchedOccurrenceCount=0;
+    for(const key of controllerKeys){
+      if(!referenceKeys.has(key))return false;
+      const linked=Array.isArray(controllers[key]?.linkedOccurrenceKeys)
+        ?controllers[key].linkedOccurrenceKeys:[];
+      for(const value of linked){
+        const occurrenceKey=String(value||'').trim();
+        if(!occurrenceKey)continue;
+        linkedOccurrenceCount++;
+        if(Object.prototype.hasOwnProperty.call(mineStates,occurrenceKey))matchedOccurrenceCount++;
+      }
     }
-    return true;
+    // Require at least one live occurrence relationship. A deliberately bounded
+    // site scope may contain fewer occurrences than the country-wide catalog, but
+    // every retained reference/controller pair must remain internally consistent.
+    if(linkedOccurrenceCount===0)
+      return occurrenceRows(c).length===0;
+    return matchedOccurrenceCount>0;
   }
 
   async function startCountryProduction(countryId,siteIds=null,options={}){
