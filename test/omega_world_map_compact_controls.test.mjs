@@ -21,7 +21,7 @@ test('world map startup loader is a minimal transparent progress line', () => {
   assert.match(css, /\.omega-map-load-footer strong[\s\S]*font:\s*800 8px/);
   assert.match(css, /data-state="error"/);
   assert.match(css, /#omega-map-load-retry[\s\S]*pointer-events:\s*auto\s*!important/);
-  assert.match(css, /\\.omega-map-load-overlay\[data-state="complete"\]\s*\{\s*display:\s*none\s*!important/);
+  assert.match(css, /\.omega-map-load-overlay\[data-state="complete"\]\s*\{\s*display:\s*none\s*!important/);
 
 });
 
