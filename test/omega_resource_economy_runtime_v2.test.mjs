@@ -814,6 +814,19 @@ test('factory input availability event is persisted as an economy runtime event 
   assert.equal(runtime.factoryInputEvents.at(-1).logisticsPlans.length,0,
     'extraction availability must not create a second pre-warehouse shipment plan');
   assert.ok(events.listeners.has('OMEGA_RESOURCE_FACTORY_INPUT_AVAILABLE'));
+
+  const handlerStart=code.indexOf('function factoryInputEventHandler(cmd,ctx){');
+  const handlerEnd=code.indexOf('  function economyPublishHandler(cmd,ctx){',handlerStart);
+  assert.ok(handlerStart>=0&&handlerEnd>handlerStart,'the factory input event handler must exist');
+  const handler=code.slice(handlerStart,handlerEnd);
+  assert.match(handler,/stateTransaction\.peek\('economy\.industrialRuntime'\)/,
+    'factory input availability must read the current runtime without cloning the full subtree');
+  assert.doesNotMatch(handler,/clone\(econ\.industrialRuntime/,
+    'one source batch must not deep-clone production, settlement and finished-goods ledgers');
+  assert.match(handler,/set\('economy\.industrialRuntime\.factoryInputEvents'/,
+    'the factory input event ledger must be staged as a targeted transaction write');
+  assert.doesNotMatch(handler,/set\('economy\.industrialRuntime',runtime\)/,
+    'factory input events must not replace the entire industrial runtime');
 });
 
 test('inventory consumption reads the read-only industrial network without a full deep clone',()=>{
@@ -925,6 +938,26 @@ test('daily inventory reconciliation keeps read-only industrial state zero-copy 
     'legacy opening batch identity checks must not rescan the entire batch ledger per resource');
   assert.match(handler,/bs\.push\(legacyBatch\);batchIds\.add\(legacyBatchId\)/,
     'new legacy batches must enter the identity index immediately to preserve collision checks');
+});
+
+test('mine logistics reconciliation indexes site flows and active haul shipments once per pass',()=>{
+  const source=readFileSync('omega_resource_economy_runtime_v2.js','utf8');
+  const start=source.indexOf('var activeMineShipmentStatuses=new Set([');
+  const end=source.indexOf('for(var [batchId,quantity] of ledgerByBatch)',start);
+  assert.ok(start>=0&&end>start,'the mine logistics reconciliation index scope must exist');
+  const helper=source.slice(start,end);
+  assert.match(helper,/siteFlowByBatchId=new Map\(\)/,
+    'the first site-flow row for each batch must be indexed once');
+  assert.match(helper,/activeMineHaulShipmentKeysByBatchId=new Map\(\)/,
+    'active mine-haul shipments must be indexed by batch, shipment and route');
+  assert.doesNotMatch(helper,/siteFlows\.find\(/,
+    'each batch must not rescan the full site-flow ledger');
+  assert.doesNotMatch(helper,/shipments\.some\(/,
+    'each batch must not rescan the full shipment ledger');
+  assert.match(helper,/siteFlowByBatchId\.get\(batchId\)/,
+    'reconciliation must resolve its authoritative source flow from the index');
+  assert.match(helper,/activeShipmentKeys\.has\(/,
+    'reconciliation must verify the exact shipment and route through the active index');
 });
 
 test('legacy opening inventory reconciliation creates a warehouse-backed unobserved batch', async()=>{
