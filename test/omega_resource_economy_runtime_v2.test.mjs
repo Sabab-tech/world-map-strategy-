@@ -940,24 +940,26 @@ test('daily inventory reconciliation keeps read-only industrial state zero-copy 
     'new legacy batches must enter the identity index immediately to preserve collision checks');
 });
 
-test('mine logistics reconciliation indexes site flows and active haul shipments once per pass',()=>{
+test('mine logistics reconciliation reuses persistent site-flow and shipment indexes',()=>{
   const source=readFileSync('omega_resource_economy_runtime_v2.js','utf8');
   const start=source.indexOf('var activeMineShipmentStatuses=new Set([');
   const end=source.indexOf('for(var [batchId,quantity] of ledgerByBatch)',start);
   assert.ok(start>=0&&end>start,'the mine logistics reconciliation index scope must exist');
   const helper=source.slice(start,end);
-  assert.match(helper,/siteFlowByBatchId=new Map\(\)/,
-    'the first site-flow row for each batch must be indexed once');
-  assert.match(helper,/activeMineHaulShipmentKeysByBatchId=new Map\(\)/,
-    'active mine-haul shipments must be indexed by batch, shipment and route');
-  assert.doesNotMatch(helper,/siteFlows\.find\(/,
-    'each batch must not rescan the full site-flow ledger');
-  assert.doesNotMatch(helper,/shipments\.some\(/,
-    'each batch must not rescan the full shipment ledger');
-  assert.match(helper,/siteFlowByBatchId\.get\(batchId\)/,
-    'reconciliation must resolve its authoritative source flow from the index');
-  assert.match(helper,/activeShipmentKeys\.has\(/,
-    'reconciliation must verify the exact shipment and route through the active index');
+  assert.match(helper,/logisticsIndexForCountry\(countryId,industrialNetwork\)/,
+    'daily reconciliation must reuse the industrial network structural index');
+  assert.match(helper,/siteFlowPositionsByBatchId=logisticsIndex&&logisticsIndex\.siteFlowPositionsByBatchId/,
+    'site-flow batch positions must come from the persistent index');
+  assert.match(helper,/shipmentPositionsByBatchId=logisticsIndex&&logisticsIndex\.shipmentPositionsByBatchId/,
+    'shipment batch positions must come from the persistent index');
+  assert.match(helper,/indexedPositions\(siteFlowPositionsByBatchId,batchId\)/,
+    'the authoritative first site flow must be resolved through indexed positions');
+  assert.match(helper,/indexedPositions\(shipmentPositionsByBatchId,batchId\)/,
+    'active mine-haul validation must inspect only that batch’s indexed shipments');
+  const indexedBranch=helper.slice(helper.indexOf('if(logisticsIndex){'),helper.indexOf('}else{',helper.indexOf('if(logisticsIndex){')));
+  assert.ok(indexedBranch.length>0,'an indexed logistics path must be present');
+  assert.doesNotMatch(indexedBranch,/siteFlows\.find\(|shipments\.some\(/,
+    'the normal indexed path must not fall back to full ledger scans');
 });
 
 test('legacy opening inventory reconciliation creates a warehouse-backed unobserved batch', async()=>{
