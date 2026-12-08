@@ -284,6 +284,36 @@
       (canonical.length>2?',':'')+canonical.slice(1);
   }
 
+  function yieldSaveSerializationTask(){
+    if(global.scheduler&&typeof global.scheduler.yield==='function'){
+      try{return global.scheduler.yield();}catch(_){}
+    }
+    if(typeof global.setTimeout==='function')
+      return new Promise(resolve=>global.setTimeout(resolve,0));
+    return Promise.resolve();
+  }
+
+  async function serializeSaveSnapshotCooperatively(snapshot){
+    const startedAt=monotonicNow();
+    let sliceStartedAt=startedAt,serialized='',sliceChars=0,serializationMs=0,serializationYields=0;
+    // Older WebViews lack CompressionStream/ReadableStream. Use the same
+    // canonical one-pass checksum stream, but yield between bounded text slices
+    // instead of doing stableStringify + a second full checksum traversal.
+    for(const chunk of saveSnapshotJsonChunks(snapshot)){
+      serialized+=chunk;
+      sliceChars+=chunk.length;
+      if(sliceChars>=256*1024){
+        serializationMs+=Math.max(0,monotonicNow()-sliceStartedAt);
+        serializationYields+=1;
+        await yieldSaveSerializationTask();
+        sliceStartedAt=monotonicNow();
+        sliceChars=0;
+      }
+    }
+    serializationMs+=Math.max(0,monotonicNow()-sliceStartedAt);
+    return{serialized,serializationMs,serializationYields};
+  }
+
   function createSaveSnapshot(runtime,options={},referenceWorldState=false){
     const snapshot={
       schemaVersion:SESSION_VERSION,
@@ -430,15 +460,22 @@
       const value=serializeSaveSnapshot(snapshot);
       return{value,compression:'NONE',originalBytes:value.length,storedBytes:value.length};
     }
+    const cooperativeFallback=()=>serializeSaveSnapshotCooperatively(snapshot).then(profile=>{
+      const stored=encodeStoredSave(profile.serialized);
+      return Promise.resolve(stored).then(value=>Object.assign({},value,{
+        serializationMs:profile.serializationMs,
+        serializationYields:profile.serializationYields
+      }));
+    });
     if(!global.indexedDB||typeof global.indexedDB.open!=='function')
-      return encodeStoredSave(serializeSaveSnapshot(snapshot));
+      return cooperativeFallback();
     const canStream=typeof global.CompressionStream==='function'&&
       typeof global.DecompressionStream==='function'&&
       typeof global.Blob==='function'&&
       typeof global.Response==='function'&&
       typeof global.ReadableStream==='function'&&
       typeof global.TextEncoder==='function';
-    if(!canStream)return encodeStoredSave(serializeSaveSnapshot(snapshot));
+    if(!canStream)return cooperativeFallback();
 
     return (async function(){
       const source=createSaveJsonStream(snapshot);
@@ -1091,9 +1128,10 @@
       this.status='READY';
       this.stepInProgress=false;
       this.saveBarrier=null;
-      // Save supersession is slot-scoped: a write to `default` must never
-      // invalidate an independent named-slot checkpoint (or vice versa).
+      // A live-root save barrier protects serialization only. IndexedDB writes
+      // are queued per slot after the immutable encoded value has been produced.
       this.saveSlotSequences=new Map();
+      this.saveSlotWrites=new Map();
       this.lastError=null;
       this.lastLoadIntegrity='NOT_LOADED';
       this.lastStepSummary=null;
@@ -2131,16 +2169,43 @@
         return {...result,storage:'LOCAL_STORAGE_FALLBACK',
           persistenceMs:Math.max(0,monotonicNow()-persistenceStartedAt)};
       };
+      const persistEncodedSnapshot=stored=>{
+        // Keep writes to the same slot ordered even though the game clock no
+        // longer waits for IndexedDB durability. Different slots remain independent.
+        const writes=this.saveSlotWrites||(this.saveSlotWrites=new Map());
+        const previousWrite=writes.get(key)||null;
+        let persistence;
+        try{
+          persistence=previousWrite
+            ?Promise.resolve(previousWrite).catch(()=>null).then(()=>persistStoredSave(stored))
+            :persistStoredSave(stored);
+        }catch(error){
+          releaseCurrentSave();
+          throw error;
+        }
+        if(persistence&&typeof persistence.then==='function'){
+          let tracked;
+          tracked=Promise.resolve(persistence).finally(()=>{
+            if(writes.get(key)===tracked)writes.delete(key);
+          });
+          writes.set(key,tracked);
+          // Once serialization/compression has completed, stored.value is
+          // immutable and no longer reads Game.state. Let the next day proceed
+          // while IndexedDB commits that value in the background.
+          releaseCurrentSave();
+          return tracked;
+        }
+        releaseCurrentSave();
+        return persistence;
+      };
       const stored=encodeStoredSnapshot(snapshot,options);
       if(stored&&typeof stored.then==='function')
-        return Promise.resolve(stored).then(persistStoredSave).finally(releaseCurrentSave);
-      // Keep a plain-JSON/no-IndexedDB fallback synchronous. pagehide and
-      // beforeunload cannot rely on another promise microtask before teardown.
-      const persisted=persistStoredSave(stored);
-      if(persisted&&typeof persisted.then==='function')
-        return persisted.finally(releaseCurrentSave);
-      releaseCurrentSave();
-      return persisted;
+        return Promise.resolve(stored).then(persistEncodedSnapshot).catch(error=>{
+          releaseCurrentSave();
+          throw error;
+        });
+      // Synchronous emergency localStorage writes still complete before release.
+      return persistEncodedSnapshot(stored);
       }catch(error){
         releaseCurrentSave();
         throw error;
