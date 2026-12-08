@@ -3985,49 +3985,53 @@
       'IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE','BLOCKED_LEDGER_MISMATCH',
       'BLOCKED_BATCH_LEDGER_MISMATCH','BLOCKED_FACTORY_MISSING'
     ]);
-    // Build a first-flow index (matching Array.find semantics) and an active
-    // mine-haul index once. The previous per-batch find()+some() rescanned both
-    // growing histories for every batch during daily reconciliation.
-    var siteFlowByBatchId=new Map();
-    siteFlows.forEach(function(flow){
-      var batchId=String(flow&&flow.batchId||'');
-      if(batchId&&!siteFlowByBatchId.has(batchId))siteFlowByBatchId.set(batchId,flow);
-    });
-    var activeMineHaulShipmentKeysByBatchId=new Map();
-    shipments.forEach(function(shipment){
-      var batchId=String(shipment&&shipment.batchId||'');
-      if(!batchId||String(shipment.countryId||'').toUpperCase()!==String(countryId).toUpperCase()||
-         String(shipment.shipmentType||'').toUpperCase()!=='MINE_TO_WAREHOUSE'||
-         !activeMineShipmentStatuses.has(String(shipment.status||'').toUpperCase())||
-         !((num(shipment.quantity)||0)>0))return;
-      var shipmentId=String(shipment.shipmentId||'');
-      var routeId=String(shipment.route&&shipment.route.routeId||'');
-      if(!shipmentId||!routeId)return;
-      var keys=activeMineHaulShipmentKeysByBatchId.get(batchId);
-      if(!keys){keys=new Set();activeMineHaulShipmentKeysByBatchId.set(batchId,keys);}
-      keys.add(shipmentId+'|'+routeId);
-    });
+    // Reuse the industrial network's persistent structural index. It is
+    // incrementally maintained for appended rows and invalidated/rebuilt after
+    // load or structural changes; this reconciliation must not build a second
+    // private copy of the same shipment and site-flow indexes every day.
+    var logisticsIndex=logisticsIndexForCountry(countryId,industrialNetwork),
+      siteFlowPositionsByBatchId=logisticsIndex&&logisticsIndex.siteFlowPositionsByBatchId,
+      shipmentPositionsByBatchId=logisticsIndex&&logisticsIndex.shipmentPositionsByBatchId;
     function isAccountedForByMineLogistics(batchId,batch,lot){
       // A selected-country extraction can immediately start its authoritative mine-haul
       // leg. That operation deliberately removes the batch from raw-warehouse stock,
       // reverses the initial receipt, and records the batch at the mine/in transit.
       // Treat that as accounted inventory only when the source flow, reversal receipt,
       // batch/lot location and exact active shipment (or held-at-mine balance) agree.
-      var flow=siteFlowByBatchId.get(batchId)||null;
+      var flowPositions=indexedPositions(siteFlowPositionsByBatchId,batchId);
+      var flow=flowPositions.length?siteFlows[flowPositions[0]]:
+        (!logisticsIndex?siteFlows.find(function(item){return String(item?.batchId||'')===batchId;}):null);
       if(!flow||flow.mineLogisticsStockDebited!==true||!String(flow.mineLogisticsRouteId||'').trim())return false;
       var originalReceipt=receiptRowByBatch.get(batchId);
       if(String(originalReceipt?.status||'')!=='REVERSED_FOR_MINE_LOGISTICS'||
          String(originalReceipt?.reversalShipmentId||'')!=='MINE-HAUL-OPEN:'+batchId)return false;
-      var activeShipmentKeys=activeMineHaulShipmentKeysByBatchId.get(batchId);
-      var expectedShipmentIds=Array.isArray(flow.mineHaulShipmentIds)?flow.mineHaulShipmentIds:[];
-      var activeMineHaul=false,expectedRouteId=String(flow.mineLogisticsRouteId||'');
-      for(var shipmentIndex=0;shipmentIndex<expectedShipmentIds.length&&!activeMineHaul;shipmentIndex++){
-        activeMineHaul=!!(activeShipmentKeys&&activeShipmentKeys.has(
-          String(expectedShipmentIds[shipmentIndex]||'')+'|'+expectedRouteId));
-      }
-      if(!activeMineHaul&&flow.mineHaulShipmentId){
-        activeMineHaul=!!(activeShipmentKeys&&activeShipmentKeys.has(
-          String(flow.mineHaulShipmentId)+'|'+expectedRouteId));
+      var shipmentIds=new Set([
+        ...(Array.isArray(flow.mineHaulShipmentIds)?flow.mineHaulShipmentIds.map(String):[]),
+        ...(flow.mineHaulShipmentId?[String(flow.mineHaulShipmentId)]:[])
+      ].filter(Boolean));
+      var expectedRouteId=String(flow.mineLogisticsRouteId||''),activeMineHaul=false;
+      if(logisticsIndex){
+        var shipmentPositions=indexedPositions(shipmentPositionsByBatchId,batchId);
+        for(var shipmentIndex=0;shipmentIndex<shipmentPositions.length&&!activeMineHaul;shipmentIndex++){
+          var shipment=shipments[shipmentPositions[shipmentIndex]];
+          activeMineHaul=!!(shipment&&
+            String(shipment.countryId||'').toUpperCase()===String(countryId).toUpperCase()&&
+            String(shipment.shipmentType||'').toUpperCase()==='MINE_TO_WAREHOUSE'&&
+            shipmentIds.has(String(shipment.shipmentId||''))&&
+            activeMineShipmentStatuses.has(String(shipment.status||'').toUpperCase())&&
+            String(shipment.route&&shipment.route.routeId||'')===expectedRouteId&&
+            (num(shipment.quantity)||0)>0);
+        }
+      }else{
+        activeMineHaul=shipments.some(function(shipment){
+          return String(shipment?.batchId||'')===batchId&&
+            String(shipment?.countryId||'').toUpperCase()===String(countryId).toUpperCase()&&
+            String(shipment?.shipmentType||'').toUpperCase()==='MINE_TO_WAREHOUSE'&&
+            shipmentIds.has(String(shipment?.shipmentId||''))&&
+            activeMineShipmentStatuses.has(String(shipment?.status||'').toUpperCase())&&
+            String(shipment?.route?.routeId||'')===expectedRouteId&&
+            (num(shipment?.quantity)||0)>0;
+        });
       }
       var heldAtMine=(num(flow.mineHeldQuantity)||0)>1e-6;
       if(!activeMineHaul&&!heldAtMine)return false;
