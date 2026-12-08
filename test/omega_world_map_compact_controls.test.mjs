@@ -21,6 +21,8 @@ test('world map startup loader is a minimal transparent progress line', () => {
   assert.match(css, /\.omega-map-load-footer strong[\s\S]*font:\s*800 8px/);
   assert.match(css, /data-state="error"/);
   assert.match(css, /#omega-map-load-retry[\s\S]*pointer-events:\s*auto\s*!important/);
+  assert.match(css, /\\.omega-map-load-overlay\[data-state="complete"\]\s*\{\s*display:\s*none\s*!important/);
+
 });
 
 test('world time HUD is a slim map-edge rail with a 2px clock progress line', () => {
