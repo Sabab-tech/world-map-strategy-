@@ -974,6 +974,9 @@ test('lifecycle autosaves only after async sector work and catches pagehide with
   saved = JSON.parse(storage.get('omega.game.save.default'));
   assert.equal(saved.worldState.economy.BGD.treasury, 999999,
     'a failed turn must not overwrite the last complete durable checkpoint');
+  // The storage write above is synchronous in this no-IndexedDB harness.
+  // Lifecycle diagnostics are updated by the async save promise continuation.
+  await new Promise(resolve => setTimeout(resolve, 0));
   assert.ok(win.Omega.GameLifecycle.getDiagnostics().savedTurn >= 1);
 });
 
