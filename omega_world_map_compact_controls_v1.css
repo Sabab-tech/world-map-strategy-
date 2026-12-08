@@ -124,8 +124,8 @@
 body:not(.omega-ui-v2-cabinet-active) #omega-global-time-hud {
   position: fixed !important;
   top: calc(env(safe-area-inset-top, 0px) + 6px) !important;
-  right: max(7px, env(safe-area-inset-right, 0px)) !important;
-  left: max(7px, env(safe-area-inset-left, 0px)) !important;
+  right: calc(7px + env(safe-area-inset-right, 0px)) !important;
+  left: calc(7px + env(safe-area-inset-left, 0px)) !important;
   bottom: auto !important;
   z-index: 2147482001 !important;
   display: flex !important;
