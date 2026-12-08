@@ -1217,7 +1217,11 @@
       try { g.clearTimeout(stateSaveTimer); } catch (_) {}
       stateSaveTimer = null;
     }
-    saveNow({ force: true });
+    // pagehide may be the last synchronous lifecycle callback before the
+    // renderer is discarded. Bypass any queued background IndexedDB save and
+    // use the canonical synchronous localStorage fallback where IndexedDB is
+    // unavailable, so the newest completed state is captured immediately.
+    saveNow({ force: true, synchronousLocalStorage: true });
   }
 
   function requestPersistentStorage() {
