@@ -2091,9 +2091,9 @@
       sequences.set(key,sequence);
       let releaseSave;
       const currentSave=new Promise(resolve=>{releaseSave=resolve;});
-      // A normal save streams from the live world and blocks the next turn.
-      // A detached checkpoint clones the committed world first, so persistence
-      // can continue without holding the simulation clock.
+      // A normal save streams from the live world and blocks the next turn
+      // only until its immutable encoded value exists. A detached checkpoint
+      // clones the committed world first and can serialize without that barrier.
       if(!detachedSnapshot)this.saveBarrier=currentSave;
       let released=false;
       const releaseCurrentSave=()=>{
@@ -2109,7 +2109,7 @@
         // are emitted together as a stream, avoiding a full-size JSON duplicate.
         const snapshotStartedAt=monotonicNow();
         // Detached saves own an immutable copy. Normal saves retain the live
-        // root reference and therefore keep the save barrier until persistence.
+        // root reference and keep the save barrier only while it is serialized.
         const snapshot=createSaveSnapshot(this,{includeDiagnostics:false},!detachedSnapshot);
         const snapshotMs=Math.max(0,monotonicNow()-snapshotStartedAt);
       // Keep the checksum over the canonical plain JSON snapshot, but store a
