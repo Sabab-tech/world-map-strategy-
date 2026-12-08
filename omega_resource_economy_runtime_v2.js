@@ -3998,9 +3998,15 @@
       // reverses the initial receipt, and records the batch at the mine/in transit.
       // Treat that as accounted inventory only when the source flow, reversal receipt,
       // batch/lot location and exact active shipment (or held-at-mine balance) agree.
-      var flowPositions=indexedPositions(siteFlowPositionsByBatchId,batchId);
-      var flow=flowPositions.length?siteFlows[flowPositions[0]]:
-        (!logisticsIndex?siteFlows.find(function(item){return String(item?.batchId||'')===batchId;}):null);
+      var flowPositions=indexedPositions(siteFlowPositionsByBatchId,batchId),flow=null;
+      if(flowPositions.length){
+        for(var flowPositionIndex=0;flowPositionIndex<flowPositions.length&&!flow;flowPositionIndex++){
+          var flowCandidate=siteFlows[flowPositions[flowPositionIndex]];
+          if(flowCandidate&&String(flowCandidate.batchId||'')===batchId)flow=flowCandidate;
+        }
+      }else if(!logisticsIndex){
+        flow=siteFlows.find(function(item){return String(item?.batchId||'')===batchId;})||null;
+      }
       if(!flow||flow.mineLogisticsStockDebited!==true||!String(flow.mineLogisticsRouteId||'').trim())return false;
       var originalReceipt=receiptRowByBatch.get(batchId);
       if(String(originalReceipt?.status||'')!=='REVERSED_FOR_MINE_LOGISTICS'||
@@ -4015,6 +4021,7 @@
         for(var shipmentIndex=0;shipmentIndex<shipmentPositions.length&&!activeMineHaul;shipmentIndex++){
           var shipment=shipments[shipmentPositions[shipmentIndex]];
           activeMineHaul=!!(shipment&&
+            String(shipment.batchId||'')===batchId&&
             String(shipment.countryId||'').toUpperCase()===String(countryId).toUpperCase()&&
             String(shipment.shipmentType||'').toUpperCase()==='MINE_TO_WAREHOUSE'&&
             shipmentIds.has(String(shipment.shipmentId||''))&&
