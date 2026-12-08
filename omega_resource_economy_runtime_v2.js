@@ -3990,17 +3990,17 @@
     // growing histories for every batch during daily reconciliation.
     var siteFlowByBatchId=new Map();
     siteFlows.forEach(function(flow){
-      var batchId=String(flow&&flow.batchId||'').trim();
+      var batchId=String(flow&&flow.batchId||'');
       if(batchId&&!siteFlowByBatchId.has(batchId))siteFlowByBatchId.set(batchId,flow);
     });
     var activeMineHaulShipmentKeysByBatchId=new Map();
     shipments.forEach(function(shipment){
-      var batchId=String(shipment&&shipment.batchId||'').trim();
+      var batchId=String(shipment&&shipment.batchId||'');
       if(!batchId||String(shipment.countryId||'').toUpperCase()!==String(countryId).toUpperCase()||
          String(shipment.shipmentType||'').toUpperCase()!=='MINE_TO_WAREHOUSE'||
          !activeMineShipmentStatuses.has(String(shipment.status||'').toUpperCase())||
          !((num(shipment.quantity)||0)>0))return;
-      var shipmentId=String(shipment.shipmentId||'').trim();
+      var shipmentId=String(shipment.shipmentId||'');
       var routeId=String(shipment.route&&shipment.route.routeId||'');
       if(!shipmentId||!routeId)return;
       var keys=activeMineHaulShipmentKeysByBatchId.get(batchId);
