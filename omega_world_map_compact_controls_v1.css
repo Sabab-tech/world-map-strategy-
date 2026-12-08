@@ -119,6 +119,10 @@
   font-size: 10px !important;
 }
 
+#render-engine-root .omega-map-load-overlay[data-state="complete"] {
+  display: none !important;
+}
+
 /* Slim top clock rail. It is scoped to the world-map layer so cabinet layouts
    keep their own placement and the advanced controls remain available. */
 body:not(.omega-ui-v2-cabinet-active) #omega-global-time-hud {
