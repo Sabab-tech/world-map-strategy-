@@ -34,6 +34,8 @@ test('world time HUD is a slim map-edge rail with a 2px clock progress line', ()
   assert.match(css, /body:not\(\.omega-ui-v2-cabinet-active\) #omega-global-time-hud/);
   assert.match(css, /top:\s*calc\(env\(safe-area-inset-top, 0px\) \+ 6px\)/);
   assert.match(css, /\.ogth-clock-progress-row\s*\{[\s\S]*height:\s*2px\s*!important/);
+  assert.match(css, /\.ogth-clock-progress-title\s*\{[\s\S]*display:\s*none\s*!important/);
+  assert.match(css, /\.ogth-clock-progress\s*\{[\s\S]*max-width:\s*none\s*!important/);
   assert.match(css, /\.ogth-clock-progress\s*\{[\s\S]*height:\s*2px\s*!important/);
   assert.match(css, /\.ogth-advanced:not\(\[open\]\) > \.ogth-advanced-content/);
 });
