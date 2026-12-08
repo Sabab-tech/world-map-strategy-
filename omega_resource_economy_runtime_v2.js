@@ -3999,7 +3999,7 @@
       if(!batchId||String(shipment.countryId||'').toUpperCase()!==String(countryId).toUpperCase()||
          String(shipment.shipmentType||'').toUpperCase()!=='MINE_TO_WAREHOUSE'||
          !activeMineShipmentStatuses.has(String(shipment.status||'').toUpperCase())||
-         !(num(shipment.quantity)||0)>0)return;
+         !((num(shipment.quantity)||0)>0))return;
       var shipmentId=String(shipment.shipmentId||'').trim();
       var routeId=String(shipment.route&&shipment.route.routeId||'');
       if(!shipmentId||!routeId)return;
