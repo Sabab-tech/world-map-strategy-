@@ -2602,8 +2602,8 @@
 
   function factoryInputEventHandler(cmd,ctx){
     var p=cmd&&cmd.payload||{},econ=bucket(ctx.countryId,'economy')||{},
-      runtime=clone(econ.industrialRuntime||ctx.stateTransaction.get('economy.industrialRuntime')||{}),
-      events=Array.isArray(runtime.factoryInputEvents)?runtime.factoryInputEvents:[],
+      runtime=ctx.stateTransaction.peek('economy.industrialRuntime')||econ.industrialRuntime||{},
+      events=Array.isArray(runtime.factoryInputEvents)?runtime.factoryInputEvents.slice():[],
       resourceId=String(p.resourceId||p.batch&&p.batch.resourceId||'').trim(),
       assets=Array.isArray(econ.productionAssets)?econ.productionAssets:[];
     var candidateFactoryIds=assets.filter(function(asset){
@@ -2617,9 +2617,11 @@
     var logisticsPlans=[];
     events.push({eventId:p.eventId||null,eventType:'OMEGA_RESOURCE_FACTORY_INPUT_AVAILABLE',countryId:canonical(ctx.countryId),extractionId:p.extractionId||null,batchId:p.batch&&p.batch.batchId||p.batchId||null,resourceId:resourceId,quantity:num(p.quantity)||0,purity:num(p.purity),gradePercent:num(p.gradePercent),warehouseId:p.warehouseId||null,candidateFactoryIds:candidateFactoryIds,dispatchStatus:candidateFactoryIds.length?'PENDING_RAW_WAREHOUSE_RECEIPT':'NO_MATCHING_FACTORY',movementStatus:'AWAITING_CORE_NETWORK_DISPATCH',movementAuthority:'OMEGA_RESOURCE_INDUSTRIAL_NETWORK_V1',logisticsPlans:logisticsPlans,simulationTurn:turn(),sourceAuthority:p.sourceAuthority||'RESOURCE_JSON'});
     while(events.length>(num(rules().runtime.maxLedgerEntries)||2048))events.shift();
-    runtime.factoryInputEvents=events;runtime.lastFactoryInputEventTurn=turn();
-    econ.industrialRuntime=runtime;
-    ctx.stateTransaction.set('economy.industrialRuntime',runtime);
+    // Stage only the bounded event ledger and its turn marker. Replacing the
+    // complete industrialRuntime here copied production, material-owner,
+    // settlement and finished-goods ledgers for every extracted batch event.
+    ctx.stateTransaction.set('economy.industrialRuntime.factoryInputEvents',events);
+    ctx.stateTransaction.set('economy.industrialRuntime.lastFactoryInputEventTurn',turn());
     return{accepted:true,eventCount:events.length};
   }
 
@@ -3983,13 +3985,28 @@
       'IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE','BLOCKED_LEDGER_MISMATCH',
       'BLOCKED_BATCH_LEDGER_MISMATCH','BLOCKED_FACTORY_MISSING'
     ]);
+    // Reuse the industrial network's persistent structural index. It is
+    // incrementally maintained for appended rows and invalidated/rebuilt after
+    // load or structural changes; this reconciliation must not build a second
+    // private copy of the same shipment and site-flow indexes every day.
+    var logisticsIndex=logisticsIndexForCountry(countryId,industrialNetwork),
+      siteFlowPositionsByBatchId=logisticsIndex&&logisticsIndex.siteFlowPositionsByBatchId,
+      shipmentPositionsByBatchId=logisticsIndex&&logisticsIndex.shipmentPositionsByBatchId;
     function isAccountedForByMineLogistics(batchId,batch,lot){
       // A selected-country extraction can immediately start its authoritative mine-haul
       // leg. That operation deliberately removes the batch from raw-warehouse stock,
       // reverses the initial receipt, and records the batch at the mine/in transit.
       // Treat that as accounted inventory only when the source flow, reversal receipt,
       // batch/lot location and exact active shipment (or held-at-mine balance) agree.
-      var flow=siteFlows.find(function(item){return String(item?.batchId||'')===batchId;});
+      var flowPositions=indexedPositions(siteFlowPositionsByBatchId,batchId),flow=null;
+      if(flowPositions.length){
+        for(var flowPositionIndex=0;flowPositionIndex<flowPositions.length&&!flow;flowPositionIndex++){
+          var flowCandidate=siteFlows[flowPositions[flowPositionIndex]];
+          if(flowCandidate&&String(flowCandidate.batchId||'')===batchId)flow=flowCandidate;
+        }
+      }else if(!logisticsIndex){
+        flow=siteFlows.find(function(item){return String(item?.batchId||'')===batchId;})||null;
+      }
       if(!flow||flow.mineLogisticsStockDebited!==true||!String(flow.mineLogisticsRouteId||'').trim())return false;
       var originalReceipt=receiptRowByBatch.get(batchId);
       if(String(originalReceipt?.status||'')!=='REVERSED_FOR_MINE_LOGISTICS'||
@@ -3998,15 +4015,31 @@
         ...(Array.isArray(flow.mineHaulShipmentIds)?flow.mineHaulShipmentIds.map(String):[]),
         ...(flow.mineHaulShipmentId?[String(flow.mineHaulShipmentId)]:[])
       ].filter(Boolean));
-      var activeMineHaul=shipments.some(function(shipment){
-        return String(shipment?.batchId||'')===batchId&&
-          String(shipment?.countryId||'').toUpperCase()===String(countryId).toUpperCase()&&
-          String(shipment?.shipmentType||'').toUpperCase()==='MINE_TO_WAREHOUSE'&&
-          shipmentIds.has(String(shipment?.shipmentId||''))&&
-          activeMineShipmentStatuses.has(String(shipment?.status||'').toUpperCase())&&
-          String(shipment?.route?.routeId||'')===String(flow.mineLogisticsRouteId||'')&&
-          (num(shipment?.quantity)||0)>0;
-      });
+      var expectedRouteId=String(flow.mineLogisticsRouteId||''),activeMineHaul=false;
+      if(logisticsIndex){
+        var shipmentPositions=indexedPositions(shipmentPositionsByBatchId,batchId);
+        for(var shipmentIndex=0;shipmentIndex<shipmentPositions.length&&!activeMineHaul;shipmentIndex++){
+          var shipment=shipments[shipmentPositions[shipmentIndex]];
+          activeMineHaul=!!(shipment&&
+            String(shipment.batchId||'')===batchId&&
+            String(shipment.countryId||'').toUpperCase()===String(countryId).toUpperCase()&&
+            String(shipment.shipmentType||'').toUpperCase()==='MINE_TO_WAREHOUSE'&&
+            shipmentIds.has(String(shipment.shipmentId||''))&&
+            activeMineShipmentStatuses.has(String(shipment.status||'').toUpperCase())&&
+            String(shipment.route&&shipment.route.routeId||'')===expectedRouteId&&
+            (num(shipment.quantity)||0)>0);
+        }
+      }else{
+        activeMineHaul=shipments.some(function(shipment){
+          return String(shipment?.batchId||'')===batchId&&
+            String(shipment?.countryId||'').toUpperCase()===String(countryId).toUpperCase()&&
+            String(shipment?.shipmentType||'').toUpperCase()==='MINE_TO_WAREHOUSE'&&
+            shipmentIds.has(String(shipment?.shipmentId||''))&&
+            activeMineShipmentStatuses.has(String(shipment?.status||'').toUpperCase())&&
+            String(shipment?.route?.routeId||'')===expectedRouteId&&
+            (num(shipment?.quantity)||0)>0;
+        });
+      }
       var heldAtMine=(num(flow.mineHeldQuantity)||0)>1e-6;
       if(!activeMineHaul&&!heldAtMine)return false;
       var validMineStage=new Set(['MINE_AWAITING_HAUL','MINE_TO_WAREHOUSE_IN_TRANSIT','PARTIALLY_MINE_HAULED']);

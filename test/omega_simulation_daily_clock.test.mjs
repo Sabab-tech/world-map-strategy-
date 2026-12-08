@@ -754,7 +754,7 @@ test('periodic autosave does not hold a completed day while storage is pending',
     'periodic lifecycle saves must request an immutable detached snapshot');
 });
 
-test('constrained-device periodic autosave avoids a detached world clone and holds the next day behind persistence', async () => {
+test('constrained-device periodic autosave avoids a detached world clone and releases the day after serialization', async () => {
   let controlledNow = Date.now();
   class ControlledDate extends Date { static now() { return controlledNow; } }
   const { win, sim } = createRuntime();
@@ -778,13 +778,12 @@ test('constrained-device periodic autosave avoids a detached world clone and hol
   });
   sim.saveSlot = (_slot, options) => {
     saveOptions = options;
-    // Emulate the canonical non-detached save: the committed world remains
-    // immutable behind saveBarrier until its persistence promise resolves.
-    let barrier;
-    barrier = delayedSave.then(() => {
-      if (sim.saveBarrier === barrier) sim.saveBarrier = null;
-    });
-    if (!options.detachedSnapshot) sim.saveBarrier = barrier;
+    // Capture the committed turn synchronously, then release the live-root
+    // serialization barrier. The returned promise represents only the later
+    // IndexedDB persistence stage, which must not hold the game clock.
+    const serializedTurn = sim.clock.turn;
+    assert.equal(serializedTurn, 1);
+    if (!options.detachedSnapshot) sim.saveBarrier = null;
     notifySaveStarted();
     return delayedSave;
   };
@@ -811,12 +810,12 @@ test('constrained-device periodic autosave avoids a detached world clone and hol
     nextDay = sim.advance(1, { yieldEvery: 1 });
     const outcome = await Promise.race([
       nextDay.then(() => 'COMPLETED'),
-      new Promise(resolve => setTimeout(() => resolve('BLOCKED_BY_CHECKPOINT'), 25))
+      new Promise(resolve => setTimeout(() => resolve('BLOCKED_BY_CHECKPOINT'), 100))
     ]);
-    assert.equal(outcome, 'BLOCKED_BY_CHECKPOINT',
-      'Day 2 must wait while the live-world checkpoint is being persisted');
-    assert.equal(sim.clock.turn, 1,
-      'the authoritative world must remain at Day 1 while its save is in progress');
+    assert.equal(outcome, 'COMPLETED',
+      'Day 2 must proceed while the immutable Day 1 checkpoint is being persisted');
+    assert.equal(sim.clock.turn, 2,
+      'the authoritative clock must not wait for the IndexedDB transaction after serialization');
   } finally {
     // Always release the fake IndexedDB write, even when an assertion fails.
     if (releaseSave) releaseSave();
@@ -826,7 +825,7 @@ test('constrained-device periodic autosave avoids a detached world clone and hol
   }
 
   assert.equal(sim.clock.turn, 2,
-    'Day 2 must resume after the checkpoint has been persisted');
+    'Day 2 must already be committed before the delayed persistence promise resolves');
 });
 
 test('a Day 1 background save never snapshots a partially-running Day 2', async () => {
@@ -975,6 +974,9 @@ test('lifecycle autosaves only after async sector work and catches pagehide with
   saved = JSON.parse(storage.get('omega.game.save.default'));
   assert.equal(saved.worldState.economy.BGD.treasury, 999999,
     'a failed turn must not overwrite the last complete durable checkpoint');
+  // The storage write above is synchronous in this no-IndexedDB harness.
+  // Lifecycle diagnostics are updated by the async save promise continuation.
+  await new Promise(resolve => setTimeout(resolve, 0));
   assert.ok(win.Omega.GameLifecycle.getDiagnostics().savedTurn >= 1);
 });
 

@@ -571,7 +571,63 @@ test('large IndexedDB save slots retain gzip as Blob without base64 expansion',a
     'Blob-backed IndexedDB restore must preserve the authoritative Game.state root');
 });
 
-test('detached save snapshots preserve the committed turn without blocking the next day',async()=>{
+test('legacy WebView save fallback yields during one-pass serialization',async()=>{
+  const {sandbox,state}=makeSandbox();
+  const records=new Map();
+  const database={
+    objectStoreNames:{contains(){return true;}},
+    close(){},
+    transaction(){
+      const transaction={};
+      transaction.objectStore=()=>({
+        put(value,key){
+          const request={};
+          queueMicrotask(()=>{
+            records.set(String(key),value);
+            request.result=String(key);
+            request.onsuccess?.();
+            transaction.oncomplete?.();
+          });
+          return request;
+        },
+        get(key){
+          const request={};
+          queueMicrotask(()=>{
+            request.result=records.get(String(key))??null;
+            request.onsuccess?.();
+            transaction.oncomplete?.();
+          });
+          return request;
+        }
+      });
+      return transaction;
+    }
+  };
+  sandbox.indexedDB={open(){
+    const request={};
+    queueMicrotask(()=>{request.result=database;request.onsuccess?.();});
+    return request;
+  }};
+  sandbox.setTimeout=(callback,delay)=>setTimeout(callback,delay);
+  loadScript('omega_simulation_runtime.js',sandbox);
+  const runtime=sandbox.Omega.Simulation;
+  const audit=('LEGACY-WEBVIEW-COOPERATIVE-SAVE|').repeat(30000);
+  state.resource={BGD:{inventory:{coal:50},auditLog:audit}};
+  const result=await runtime.saveSlot('legacy-webview-save');
+  assert.equal(result.ok,true);
+  assert.equal(result.storage,'INDEXEDDB');
+  assert.equal(result.compression,'NONE',
+    'the compatibility path must retain plain JSON when stream/compression APIs are unavailable');
+  assert.ok(result.serializationYields>=2,
+    'large legacy-WebView saves must yield to the browser between bounded serialization slices');
+  assert.ok(result.serializationMs>=0);
+  const snapshot=JSON.parse(records.get(result.key));
+  assert.equal(snapshot.worldState.resource.BGD.inventory.coal,50);
+  assert.equal(snapshot.worldState.resource.BGD.auditLog,audit);
+  assert.match(snapshot.checksum,/^[0-9a-f]{8}$/);
+});
+
+test('streamed saves release the day clock after serialization while IndexedDB is pending',async()=>{
   const {sandbox,state}=makeSandbox();
   const records=new Map();
   let finishWrite=null,notifyWriteStarted;
@@ -622,10 +678,10 @@ test('detached save snapshots preserve the committed turn without blocking the n
   await runtime.step();
   assert.equal(runtime.clock.turn,1);
 
-  const saving=runtime.saveSlot('detached-turn-checkpoint',{detachedSnapshot:true});
+  const saving=runtime.saveSlot('streamed-turn-checkpoint');
   await writeStarted;
   assert.equal(runtime.saveBarrier,null,
-    'detached saves must not install a barrier in front of the simulation clock');
+    'the live-root save barrier must be released when the immutable serialized value reaches IndexedDB, not after the transaction completes');
 
   state.resource.BGD.inventory.coal=999;
   const nextTurn=await Promise.race([
@@ -638,14 +694,14 @@ test('detached save snapshots preserve the committed turn without blocking the n
 
   finishWrite();
   const result=await saving;
-  assert.equal(result.turn,1,'save metadata must identify the detached checkpoint turn');
-  const stored=records.get('omega.game.save.detached-turn-checkpoint');
+  assert.equal(result.turn,1,'save metadata must identify the committed checkpoint turn');
+  const stored=records.get('omega.game.save.streamed-turn-checkpoint');
   const snapshot=JSON.parse(stored);
   assert.equal(snapshot.clock.turn,1);
   assert.equal(snapshot.worldState.resource.BGD.inventory.coal,50,
-    'the checkpoint must preserve the exact end-of-day value after the live world advances');
+    'the serialized checkpoint must preserve the exact end-of-day value after the live world advances');
   assert.equal(state.resource.BGD.inventory.coal,999,
-    'detaching a checkpoint must not mutate or roll back live gameplay state');
+    'releasing the persistence barrier must not mutate or roll back live gameplay state');
 });
 
 test('concurrent IndexedDB saves to different slots do not supersede each other',async()=>{

@@ -963,9 +963,10 @@
       stateSaveFirstAt = 0;
       // While the clock is running, this timer fires between committed turns.
       // Standard devices detach a checkpoint and persist it in the background.
-      // On constrained devices, stream from the authoritative root instead:
-      // the canonical save barrier delays the next day but avoids a second
-      // full-world object graph at the Day 4 periodic checkpoint.
+      // On constrained devices, stream from the authoritative root instead
+      // of cloning a second full-world object graph. The simulation save
+      // barrier now lasts only until serialization/compression has finished;
+      // IndexedDB durability continues in the background.
       saveNow({
         detachedSnapshot: isSimulationRunning(current) && !isConstrainedSaveDevice()
       });
@@ -1089,10 +1090,11 @@
         return { turn: turn, durableTarget: lastSavedStorage || 'CANONICAL', savedTurn: lastSavedTurn };
       }
 
-      // Standard devices detach the committed world so the next day can run
-      // while storage completes. Constrained devices serialize the live root:
-      // the save barrier then protects the committed state without allocating
-      // a second full-world object graph at the periodic Day 4 checkpoint.
+      // Standard devices detach the committed world so serialization can run
+      // without holding the clock. Constrained devices serialize the live root
+      // under the save barrier to avoid a second full-world object graph. The
+      // barrier is released as soon as the immutable encoded value is ready;
+      // IndexedDB persistence then completes independently of the game clock.
       var backgroundSave = saveNow({
         force: true,
         committedTurn: true,
@@ -1215,7 +1217,11 @@
       try { g.clearTimeout(stateSaveTimer); } catch (_) {}
       stateSaveTimer = null;
     }
-    saveNow({ force: true });
+    // pagehide may be the last synchronous lifecycle callback before the
+    // renderer is discarded. Bypass any queued background IndexedDB save and
+    // use the canonical synchronous localStorage fallback where IndexedDB is
+    // unavailable, so the newest completed state is captured immediately.
+    saveNow({ force: true, synchronousLocalStorage: true });
   }
 
   function requestPersistentStorage() {
