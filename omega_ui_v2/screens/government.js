@@ -203,7 +203,7 @@
     var shortcuts = rows.filter(function (row) { return shortcutIds.indexOf(row.id) >= 0; }).map(function (row) {
       var photoId = PHOTO_BY_MINISTRY[row.id];
       var buttonLabel = row.id === 'trade' ? 'Open Trade & Commerce' : 'Open ministry';
-      return '<article class="omega-v2-card"><div class="omega-v2-card-header"><div><h3 class="omega-v2-card-title">' + esc(row.title) + '</h3><div class="omega-v2-card-meta">' + esc(row.subtitle || CATEGORY_LABELS[row.category] || 'Ministry') + '</div></div></div>' +
+      return '<article class="omega-v2-card"><div class="omega-v2-card-header omega-v2-ministry-shortcut-head"><div class="omega-v2-ministry-shortcut-icon-frame">' + ministryEmblem(row) + '</div><div><h3 class="omega-v2-card-title">' + esc(row.title) + '</h3><div class="omega-v2-card-meta">' + esc(row.subtitle || CATEGORY_LABELS[row.category] || 'Ministry') + '</div></div></div>' +
         (photoId ? photoMarkup(photoId, row.title + ' reference photograph') : '') +
         '<div class="omega-v2-actions"><button type="button" class="omega-v2-button omega-v2-button--primary" data-omega-v2-open-ministry="' + esc(row.id) + '" aria-label="' + esc(buttonLabel + ': ' + row.title) + '">' + esc(buttonLabel) + '</button></div></article>';
     }).join('');
@@ -222,6 +222,7 @@
   }
   function ministryEmblem(row) {
     var symbols = {
+      cabinet_council:'<path d="M3 10h18L12 4 3 10zm2 2v7m4-7v7m6-7v7m4-7v7M2 21h20"/>',
       trade:'<path d="M3 8h12l-3-3m3 3-3 3M21 16H9l3-3m-3 3 3 3"/>',
       production:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M4.9 4.9l2.8 2.8m8.6 8.6 2.8 2.8m0-14.2-2.8 2.8m-8.6 8.6-2.8 2.8"/>',
       taxes:'<path d="M4 19h16M6 15h3v-5H6zm5 0h3V6h-3zm5 0h3V9h-3z"/>',
@@ -240,8 +241,9 @@
       treasury_finance:'<path d="M3 8h18l-9-5-9 5zm2 3v6m5-6v6m4-6v6m5-6v6M3 20h18"/>',
       mega_projects:'<path d="M4 21V8m0 0 7 4M4 8l9-5M13 3v12m0-12 6 2m-6 4h7l-2 3h-5m-10 9h18"/>'
     };
-    var symbol = symbols[row.id] || '<circle cx="12" cy="12" r="7"/><path d="M12 8v8m-4-4h8"/>';
-    return '<span class="omega-v2-ministry-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + symbol + '</svg></span>';
+    var ministryId = String(row && row.id || 'generic');
+    var symbol = symbols[ministryId] || '<circle cx="12" cy="12" r="7"/><path d="M12 8v8m-4-4h8"/>';
+    return '<span class="omega-v2-ministry-icon omega-v2-ministry-icon--3d" data-ministry-icon="' + esc(ministryId) + '" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + symbol + '</svg></span>';
   }
 
   function ministerPortraitMarkup(row) {
@@ -285,7 +287,6 @@
       var category = CATEGORY_LABELS[row.category] || visual.category || row.category || 'Ministry';
       var minister = row.ministerName || 'Minister not assigned';
       var galleries = Array.isArray(visual.gallery) ? visual.gallery.slice(0, 2) : [];
-      var logo = safeAssetPath(visual.logo);
       return '<article class="omega-v2-ministry-card" data-omega-v2-ministry-card data-search="' +
         esc((row.title + ' ' + row.subtitle + ' ' + row.id + ' ' + category + ' ' + minister).toLowerCase()) +
         '" data-category="' + esc(row.category) + '" data-ministry-id="' + esc(row.id) + '">' +
@@ -293,7 +294,7 @@
         '" aria-label="Open ' + esc(row.title) + '">' + cardImage(hero, visual.alt || row.title, 'omega-v2-ministry-cover') +
         '<span class="omega-v2-ministry-category">' + esc(category) + '</span></button>' +
         '<div class="omega-v2-ministry-card-content"><div class="omega-v2-ministry-card-heading">' +
-        '<div class="omega-v2-ministry-logo">' + (logo ? cardImage(logo, visual.logoAlt || row.title + ' logo', 'omega-v2-ministry-logo-image') : ministryEmblem(row)) + '</div>' +
+        '<div class="omega-v2-ministry-logo">' + ministryEmblem(row) + '</div>' +
         '<div class="omega-v2-ministry-heading-copy"><h3>' + esc(visual.title || row.title) + '</h3><p>' + esc(row.subtitle || visual.subtitle || '') + '</p></div></div>' +
         '<div class="omega-v2-ministry-card-meta"><span class="omega-v2-status" data-state="unknown">' + esc(row.status || 'NOT_RECORDED') + '</span>' +
         '<div class="omega-v2-ministry-person">' + ministerPortraitMarkup(row) + '<span>' + esc(minister) + '</span></div></div>' +
@@ -315,7 +316,7 @@
       '<span class="omega-v2-ministry-rotator-kicker" data-omega-v2-rotation-count>MINISTRY 01 / 18</span></div>' +
       '<div class="omega-v2-ministry-rotator-copy"><div class="omega-v2-eyebrow">ATLAS COMMAND / MINISTRY SPOTLIGHT</div>' +
       '<span class="omega-v2-ministry-rotator-category" data-omega-v2-rotation-category>' + esc(visual.category || CATEGORY_LABELS[row.category] || row.category || 'Governance') + '</span>' +
-      '<h2 data-omega-v2-rotation-title>' + esc(visual.title || row.title) + '</h2><p data-omega-v2-rotation-subtitle>' + esc(row.subtitle || visual.subtitle || '') + '</p>' +
+      '<div class="omega-v2-ministry-rotator-heading"><span data-omega-v2-rotation-icon>' + ministryEmblem(row) + '</span><h2 data-omega-v2-rotation-title>' + esc(visual.title || row.title) + '</h2></div><p data-omega-v2-rotation-subtitle>' + esc(row.subtitle || visual.subtitle || '') + '</p>' +
       '<div class="omega-v2-actions"><button type="button" class="omega-v2-button omega-v2-button--primary" data-omega-v2-rotation-open="' + esc(row.id) + '">Open featured ministry</button>' +
       '<button type="button" class="omega-v2-button omega-v2-button--quiet" data-omega-v2-ministry-rotate="previous" aria-label="Previous ministry">‹</button>' +
       '<button type="button" class="omega-v2-button omega-v2-button--quiet" data-omega-v2-ministry-rotate="next" aria-label="Next ministry">›</button>' +
@@ -353,12 +354,14 @@
     if (!rotator) return false;
     var image = rotator.querySelector('.omega-v2-ministry-rotator-photo');
     var title = rotator.querySelector('[data-omega-v2-rotation-title]');
+    var icon = rotator.querySelector('[data-omega-v2-rotation-icon]');
     var subtitle = rotator.querySelector('[data-omega-v2-rotation-subtitle]');
     var category = rotator.querySelector('[data-omega-v2-rotation-category]');
     var countLabel = rotator.querySelector('[data-omega-v2-rotation-count]');
     var openButton = rotator.querySelector('[data-omega-v2-rotation-open]');
     if (image) { image.src = safeAssetPath(visual.image) || 'assets/ui-photos/dhaka-skyline.webp'; image.alt = visual.alt || row.title; }
     if (title) title.textContent = visual.title || row.title;
+    if (icon) icon.innerHTML = ministryEmblem(row);
     if (subtitle) subtitle.textContent = row.subtitle || visual.subtitle || '';
     if (category) category.textContent = visual.category || CATEGORY_LABELS[row.category] || row.category || 'Ministry';
     if (countLabel) countLabel.textContent = 'MINISTRY ' + String(state.index + 1).padStart(2, '0') + ' / ' + String(count).padStart(2, '0');
