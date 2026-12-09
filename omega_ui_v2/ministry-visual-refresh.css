@@ -2235,3 +2235,128 @@
   box-shadow:inset 0 1px rgba(255,255,255,.24),0 0 0 1px rgba(63,210,158,.14),0 0 14px rgba(49,205,147,.2);
   color:#edfff7;
 }
+
+
+/* Premium 3D ministry emblems: keep SVGs visible in every Government surface. */
+.omega-v2-ministry-icon--3d {
+  align-items:center;
+  background:linear-gradient(145deg,#1e4a69 0%,#102c46 48%,#071827 100%);
+  border:1px solid rgba(122,211,246,.72);
+  border-radius:11px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.24),inset 0 -7px 12px rgba(0,0,0,.28),0 4px 10px rgba(0,0,0,.28),0 0 12px rgba(44,179,224,.12);
+  color:#a7efff;
+  isolation:isolate;
+  overflow:hidden;
+  position:relative;
+}
+.omega-v2-ministry-icon--3d:before {
+  background:linear-gradient(135deg,rgba(255,255,255,.23),transparent 48%,rgba(42,185,232,.12));
+  border-radius:inherit;
+  content:"";
+  inset:1px;
+  pointer-events:none;
+  position:absolute;
+  z-index:0;
+}
+.omega-v2-ministry-icon--3d:after {
+  background:radial-gradient(circle,rgba(119,224,255,.18),transparent 72%);
+  content:"";
+  height:28px;
+  pointer-events:none;
+  position:absolute;
+  right:-7px;
+  top:-10px;
+  width:28px;
+  z-index:0;
+}
+.omega-v2-ministry-icon--3d svg {
+  filter:drop-shadow(0 1px 1px rgba(0,0,0,.75)) drop-shadow(0 0 4px rgba(91,218,255,.22));
+  height:23px;
+  position:relative;
+  width:23px;
+  z-index:1;
+}
+.omega-v2-ministry-shortcut-head {
+  align-items:center;
+  display:flex;
+  gap:11px;
+  justify-content:flex-start;
+}
+.omega-v2-ministry-shortcut-head>div:last-child { flex:1; min-width:0; }
+.omega-v2-ministry-shortcut-icon-frame { flex:0 0 auto; }
+.omega-v2-ministry-shortcut-icon-frame>.omega-v2-ministry-icon--3d {
+  border-radius:12px;
+  flex:0 0 46px;
+  height:46px;
+  margin:0;
+  width:46px;
+}
+.omega-v2-ministry-shortcut-icon-frame>.omega-v2-ministry-icon--3d svg { height:27px; width:27px; }
+.omega-v2-ministry-logo {
+  background:linear-gradient(145deg,#173a55,#091b2d);
+  border-color:rgba(104,178,215,.62);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 4px 10px rgba(0,0,0,.22);
+}
+.omega-v2-ministry-logo>.omega-v2-ministry-icon--3d {
+  border-radius:8px;
+  flex:0 0 27px;
+  height:27px;
+  margin:0;
+  width:27px;
+}
+.omega-v2-ministry-logo>.omega-v2-ministry-icon--3d svg { height:19px; width:19px; }
+.omega-v2-ministry-rotator-heading {
+  align-items:center;
+  display:flex;
+  gap:11px;
+  margin:7px 0 4px;
+  min-width:0;
+}
+.omega-v2-ministry-rotator-heading>.omega-v2-ministry-icon--3d {
+  flex:0 0 44px;
+  height:44px;
+  margin:0;
+  width:44px;
+}
+.omega-v2-ministry-rotator-heading>.omega-v2-ministry-icon--3d svg { height:25px; width:25px; }
+.omega-v2-ministry-rotator-heading h2 { margin:0; min-width:0; }
+
+/* Navigation loading is deliberately small and bounded on phone-sized screens. */
+.omega-v2-navigation-loading {
+  align-items:flex-start;
+  justify-content:center;
+  min-height:0;
+  padding:clamp(18px,5vh,42px) 12px;
+}
+.omega-v2-navigation-loading-panel {
+  border-radius:13px;
+  box-shadow:0 10px 26px rgba(0,0,0,.22);
+  gap:11px;
+  max-width:420px;
+  padding:12px 14px;
+}
+.omega-v2-navigation-loading-mark {
+  border-width:2px;
+  height:24px;
+  width:24px;
+}
+.omega-v2-navigation-loading-copy .omega-v2-eyebrow {
+  font-size:8px;
+  letter-spacing:.1em;
+}
+.omega-v2-navigation-loading-copy .omega-v2-title {
+  font-size:14px!important;
+  line-height:1.25;
+  margin:3px 0;
+  overflow-wrap:anywhere;
+}
+.omega-v2-navigation-loading-copy .omega-v2-subtitle {
+  font-size:10px;
+  line-height:1.35;
+  margin:2px 0;
+}
+.omega-v2-navigation-progress { margin-top:8px; }
+@media(max-width:480px) {
+  .omega-v2-navigation-loading { padding:20px 9px; }
+  .omega-v2-navigation-loading-panel { max-width:100%; padding:11px 12px; }
+}
