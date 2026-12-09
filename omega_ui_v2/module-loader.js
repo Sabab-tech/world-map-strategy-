@@ -84,11 +84,35 @@
       if (script.setAttribute) script.setAttribute('data-omega-lazy-module', file);
       script.__omegaLazyModule = file;
 
+      var requestTimer = null;
+      var settled = false;
+      var timeoutMs = Math.max(1000, Number(options.timeoutMs) || 7000);
       var pending = new Promise(function (resolve, reject) {
+        function clearRequestTimer() {
+          if (requestTimer === null || typeof g.clearTimeout !== 'function') return;
+          try { g.clearTimeout(requestTimer); } catch (_) {}
+          requestTimer = null;
+        }
+        function detachScript() {
+          try { if (script.parentNode) script.parentNode.removeChild(script); } catch (_) {}
+        }
+        function fail(error) {
+          if (settled) return;
+          settled = true;
+          clearRequestTimer();
+          delete inFlight[file];
+          failureCount += 1;
+          detachScript();
+          reject(error);
+        }
         script.onload = function () {
+          if (settled) return;
+          settled = true;
+          clearRequestTimer();
           delete inFlight[file];
           if (!isReady(file)) {
             failureCount += 1;
+            detachScript();
             reject(new Error('UI_SCREEN_MODULE_REGISTER_FAILED:' + file));
             return;
           }
@@ -96,14 +120,29 @@
           resolve(file);
         };
         script.onerror = function () {
-          delete inFlight[file];
-          failureCount += 1;
-          try { if (script.parentNode) script.parentNode.removeChild(script); } catch (_) {}
-          reject(new Error('UI_SCREEN_MODULE_LOAD_FAILED:' + file));
+          fail(new Error('UI_SCREEN_MODULE_LOAD_FAILED:' + file));
         };
+        if (typeof g.setTimeout === 'function') {
+          requestTimer = g.setTimeout(function () {
+            fail(new Error('UI_SCREEN_MODULE_LOAD_TIMEOUT:' + file));
+          }, timeoutMs);
+        }
       });
       inFlight[file] = pending;
-      doc.head.appendChild(script);
+      try {
+        doc.head.appendChild(script);
+      } catch (error) {
+        if (!settled) {
+          settled = true;
+          if (requestTimer !== null && typeof g.clearTimeout === 'function') {
+            try { g.clearTimeout(requestTimer); } catch (_) {}
+            requestTimer = null;
+          }
+          delete inFlight[file];
+          failureCount += 1;
+          return Promise.reject(error);
+        }
+      }
       return pending;
     }
 
@@ -144,8 +183,34 @@
   }
 
   var defaultLoader = createLoader();
+
+  function scheduleCommonScreenWarmup() {
+    if (!doc || !doc.head) return false;
+    function schedule() {
+      var warmup = function () {
+        // These shared presentation modules cover Government and generic ministry
+        // detail routes. Load once at idle; later route requests share the same cache.
+        defaultLoader.loadModules([
+          'omega_ui_v2/screens/government.js',
+          'omega_ui_v2/screens/ministry-detail.js'
+        ]).catch(function () {});
+      };
+      if (typeof g.requestIdleCallback === 'function') {
+        try { g.requestIdleCallback(warmup, { timeout:2500 }); return; } catch (_) {}
+      }
+      if (typeof g.setTimeout === 'function') {
+        try { g.setTimeout(warmup, 1800); } catch (_) {}
+      }
+    }
+    if (doc.readyState === 'loading' && typeof doc.addEventListener === 'function') {
+      try { doc.addEventListener('DOMContentLoaded', schedule, { once:true }); return true; } catch (_) {}
+    }
+    schedule();
+    return true;
+  }
+
   var api = Object.freeze({
-    version:'1.0.0',
+    version:'1.1.0',
     modulesForContext:modulesForContext,
     createLoader:createLoader,
     loadForContext:defaultLoader.loadForContext,
@@ -156,4 +221,5 @@
   g.OmegaUIV2ModuleLoader = api;
   g.Omega = g.Omega || {};
   g.Omega.UIV2ModuleLoader = api;
+  scheduleCommonScreenWarmup();
 })(typeof window !== 'undefined' ? window : globalThis);
