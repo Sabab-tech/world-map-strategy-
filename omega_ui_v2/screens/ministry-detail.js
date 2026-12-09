@@ -718,9 +718,14 @@
     root.classList.add('omega-v2-screen');
     var visualRegistry = g.OmegaUIV2MinistryVisualRegistry;
     var visual = visualRegistry && typeof visualRegistry.get === 'function' ? visualRegistry.get(id) : null;
-    var emblem = row && g.OmegaUIV2Government && typeof g.OmegaUIV2Government.ministryEmblem === 'function'
+    var visualLogo = visual && safeVisualPath(visual.logo);
+    var ministrySvgEmblem = row && g.OmegaUIV2Government && typeof g.OmegaUIV2Government.ministryEmblem === 'function'
       ? g.OmegaUIV2Government.ministryEmblem(row)
       : '';
+    var uploadedMinistryLogo = visualLogo
+      ? '<img class="omega-v2-ministry-detail-logo" loading="lazy" decoding="async" src="' + esc(visualLogo) + '" alt="' + esc(visual.logoAlt || visual.title || id) + '">'
+      : '';
+    var emblem = ministrySvgEmblem + uploadedMinistryLogo;
     var activeMinisterName = row && row.ministerName || 'Minister not recorded';
     var portraitSlot = row && g.OmegaUIV2Government && typeof g.OmegaUIV2Government.renderMinisterPortrait === 'function' ? g.OmegaUIV2Government.renderMinisterPortrait(row) : '';
     var visibleSections = allowedSections;
