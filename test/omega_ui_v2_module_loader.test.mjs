@@ -8,7 +8,10 @@ const source = readFileSync(new URL('../omega_ui_v2/module-loader.js', import.me
 function createHarness() {
   const scripts = [];
   const ready = new Set();
+  const timers = [];
   const document = {
+    readyState:'loading',
+    addEventListener() {},
     createElement(tag) {
       assert.equal(tag, 'script');
       return { setAttribute(name, value) { this[name] = value; } };
@@ -18,10 +21,18 @@ function createHarness() {
         scripts.push(script);
         script.parentNode = this;
       },
-      removeChild() {},
+      removeChild(script) { script.parentNode = null; },
     },
   };
-  const window = { document };
+  const window = {
+    document,
+    setTimeout(callback, delay) {
+      const timer = { callback, delay, cleared:false };
+      timers.push(timer);
+      return timer;
+    },
+    clearTimeout(timer) { if (timer) timer.cleared = true; },
+  };
   vm.runInNewContext(source, { window, globalThis:window, Promise });
   const api = window.OmegaUIV2ModuleLoader;
   const loader = api.createLoader({
@@ -29,7 +40,7 @@ function createHarness() {
     baseUrl:'./',
     isReady(file) { return ready.has(file); },
   });
-  return { api, loader, scripts, ready };
+  return { api, loader, scripts, ready, timers };
 }
 
 function flushMicrotasks() {
@@ -123,6 +134,31 @@ test('failed screen loads can be retried without keeping a rejected promise cach
   await assert.rejects(attempt, /UI_SCREEN_MODULE_LOAD_FAILED/);
   assert.equal(loader.diagnostics().inFlightCount, 0);
   assert.equal(loader.diagnostics().failureCount, 1);
+
+  const retry = loader.loadForContext({ route:'reports' });
+  await flushMicrotasks();
+  assert.equal(scripts.length, 2);
+  ready.add(scripts[1].__omegaLazyModule);
+  scripts[1].onload();
+  await retry;
+  assert.equal(loader.isLoadedForContext({ route:'reports' }), true);
+});
+
+test('screen module requests time out, clear their pending state and remain retryable', async () => {
+  const { loader, scripts, ready, timers } = createHarness();
+  const attempt = loader.loadForContext({ route:'reports' });
+  await flushMicrotasks();
+  assert.equal(scripts.length, 1);
+  const timeout = timers.find(timer => timer.delay === 7000);
+  assert.ok(timeout, 'a bounded seven-second request timer must be installed');
+  timeout.callback();
+  await assert.rejects(attempt, /UI_SCREEN_MODULE_LOAD_TIMEOUT/);
+  assert.equal(loader.diagnostics().inFlightCount, 0);
+  assert.equal(loader.diagnostics().failureCount, 1);
+  assert.equal(scripts[0].parentNode, null, 'the timed-out script element must be detached');
+
+  scripts[0].onerror();
+  assert.equal(loader.diagnostics().failureCount, 1, 'a late error must not count twice');
 
   const retry = loader.loadForContext({ route:'reports' });
   await flushMicrotasks();
