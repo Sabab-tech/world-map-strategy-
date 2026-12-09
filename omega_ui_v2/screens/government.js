@@ -287,6 +287,11 @@
       var category = CATEGORY_LABELS[row.category] || visual.category || row.category || 'Ministry';
       var minister = row.ministerName || 'Minister not assigned';
       var galleries = Array.isArray(visual.gallery) ? visual.gallery.slice(0, 2) : [];
+      var logo = safeAssetPath(visual.logo);
+      var logoMarkup = logo
+        ? cardImage(logo, visual.logoAlt || row.title + ' logo', 'omega-v2-ministry-logo-image') +
+          '<span class="omega-v2-ministry-logo-svg-badge">' + ministryEmblem(row) + '</span>'
+        : ministryEmblem(row);
       return '<article class="omega-v2-ministry-card" data-omega-v2-ministry-card data-search="' +
         esc((row.title + ' ' + row.subtitle + ' ' + row.id + ' ' + category + ' ' + minister).toLowerCase()) +
         '" data-category="' + esc(row.category) + '" data-ministry-id="' + esc(row.id) + '">' +
@@ -294,7 +299,7 @@
         '" aria-label="Open ' + esc(row.title) + '">' + cardImage(hero, visual.alt || row.title, 'omega-v2-ministry-cover') +
         '<span class="omega-v2-ministry-category">' + esc(category) + '</span></button>' +
         '<div class="omega-v2-ministry-card-content"><div class="omega-v2-ministry-card-heading">' +
-        '<div class="omega-v2-ministry-logo">' + ministryEmblem(row) + '</div>' +
+        '<div class="omega-v2-ministry-logo">' + logoMarkup + '</div>' +
         '<div class="omega-v2-ministry-heading-copy"><h3>' + esc(visual.title || row.title) + '</h3><p>' + esc(row.subtitle || visual.subtitle || '') + '</p></div></div>' +
         '<div class="omega-v2-ministry-card-meta"><span class="omega-v2-status" data-state="unknown">' + esc(row.status || 'NOT_RECORDED') + '</span>' +
         '<div class="omega-v2-ministry-person">' + ministerPortraitMarkup(row) + '<span>' + esc(minister) + '</span></div></div>' +
