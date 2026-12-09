@@ -185,7 +185,8 @@
   var defaultLoader = createLoader();
 
   function scheduleCommonScreenWarmup() {
-    if (!doc || !doc.head) return false;
+    var documentRef = g.document || null;
+    if (!documentRef || !documentRef.head) return false;
     function schedule() {
       var warmup = function () {
         // These shared presentation modules cover Government and generic ministry
@@ -202,8 +203,8 @@
         try { g.setTimeout(warmup, 1800); } catch (_) {}
       }
     }
-    if (doc.readyState === 'loading' && typeof doc.addEventListener === 'function') {
-      try { doc.addEventListener('DOMContentLoaded', schedule, { once:true }); return true; } catch (_) {}
+    if (documentRef.readyState === 'loading' && typeof documentRef.addEventListener === 'function') {
+      try { documentRef.addEventListener('DOMContentLoaded', schedule, { once:true }); return true; } catch (_) {}
     }
     schedule();
     return true;
