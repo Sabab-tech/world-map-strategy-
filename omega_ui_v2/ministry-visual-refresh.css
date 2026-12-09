@@ -2312,13 +2312,13 @@
   margin:7px 0 4px;
   min-width:0;
 }
-.omega-v2-ministry-rotator-heading>.omega-v2-ministry-icon--3d {
+.omega-v2-ministry-rotator-heading [data-omega-v2-rotation-icon]>.omega-v2-ministry-icon--3d {
   flex:0 0 44px;
   height:44px;
   margin:0;
   width:44px;
 }
-.omega-v2-ministry-rotator-heading>.omega-v2-ministry-icon--3d svg { height:25px; width:25px; }
+.omega-v2-ministry-rotator-heading [data-omega-v2-rotation-icon]>.omega-v2-ministry-icon--3d svg { height:25px; width:25px; }
 .omega-v2-ministry-rotator-heading h2 { margin:0; min-width:0; }
 
 /* Navigation loading is deliberately small and bounded on phone-sized screens. */
