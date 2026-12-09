@@ -2379,13 +2379,13 @@
   background:linear-gradient(145deg,#102f49,#061522);
   border:1px solid rgba(133,222,255,.78);
   border-radius:8px;
-  bottom:-3px;
+  bottom:2px;
   box-shadow:0 3px 8px rgba(0,0,0,.42),inset 0 1px rgba(255,255,255,.18);
   display:flex;
   height:27px;
   justify-content:center;
   position:absolute;
-  right:-3px;
+  right:2px;
   width:27px;
   z-index:2;
 }
