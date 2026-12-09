@@ -719,9 +719,13 @@
     var visualRegistry = g.OmegaUIV2MinistryVisualRegistry;
     var visual = visualRegistry && typeof visualRegistry.get === 'function' ? visualRegistry.get(id) : null;
     var visualLogo = visual && safeVisualPath(visual.logo);
-    var emblem = visualLogo
+    var ministrySvgEmblem = row && g.OmegaUIV2Government && typeof g.OmegaUIV2Government.ministryEmblem === 'function'
+      ? g.OmegaUIV2Government.ministryEmblem(row)
+      : '';
+    var uploadedMinistryLogo = visualLogo
       ? '<img class="omega-v2-ministry-detail-logo" loading="lazy" decoding="async" src="' + esc(visualLogo) + '" alt="' + esc(visual.logoAlt || visual.title || id) + '">'
-      : (row && g.OmegaUIV2Government && typeof g.OmegaUIV2Government.ministryEmblem === 'function' ? g.OmegaUIV2Government.ministryEmblem(row) : '');
+      : '';
+    var emblem = ministrySvgEmblem + uploadedMinistryLogo;
     var activeMinisterName = row && row.ministerName || 'Minister not recorded';
     var portraitSlot = row && g.OmegaUIV2Government && typeof g.OmegaUIV2Government.renderMinisterPortrait === 'function' ? g.OmegaUIV2Government.renderMinisterPortrait(row) : '';
     var visibleSections = allowedSections;

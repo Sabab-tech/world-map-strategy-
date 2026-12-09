@@ -297,6 +297,8 @@ test('executive government overview reuses its ministry rows without loading unu
       'the Trade & Commerce shortcut must open the canonical trade ministry');
     assert.match(root.innerHTML, /Open Trade &amp; Commerce/,
       'the Trade & Commerce card must have a clearly named action button');
+    assert.match(root.innerHTML, /omega-v2-ministry-icon--3d/,
+      'executive shortcut cards must render their 3D SVG emblem');
     const moreSource = readFileSync(new URL('../omega_ui_v2/app.js', import.meta.url), 'utf8');
     assert.match(moreSource, /title:'Trade & Commerce'.{0,180}ministry:'trade'/,
       'the More menu must use the same Trade & Commerce name and destination');
@@ -306,6 +308,23 @@ test('executive government overview reuses its ministry rows without loading unu
       else globalThis[key] = previous[key];
     }
   }
+});
+
+test('all 18 canonical Government ministries expose a 3D SVG emblem', () => {
+  const ids = globalThis.OmegaUIV2Navigation.ministryIds;
+  assert.equal(ids.length, 18);
+  for (const id of ids) {
+    const markup = globalThis.OmegaUIV2Government.ministryEmblem({ id });
+    assert.match(markup, /<svg/, id + ' must render an SVG icon');
+    assert.match(markup, /omega-v2-ministry-icon--3d/, id + ' must use the 3D icon treatment');
+    assert.ok(markup.includes('data-ministry-icon="' + id + '"'), id + ' must retain its canonical icon identity');
+  }
+});
+
+test('legacy Matrix Load copy is removed without deleting the loader observer hook', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="cabinet-loading-overlay" hidden aria-hidden="true"/);
+  assert.doesNotMatch(html, /Calibrating Ministerial Matrix/);
 });
 
 test('Government ministry rows show the canonical active minister for the explicitly selected country', () => {
