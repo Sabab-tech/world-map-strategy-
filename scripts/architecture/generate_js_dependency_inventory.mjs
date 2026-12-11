@@ -94,7 +94,7 @@ function lineNumber(text, offset) {
   return line;
 }
 
-function extractReferences(sourcePath, content, fileSet) {
+function extractReferences(sourcePath, content, fileSet, directorySet) {
   const refs = [];
   const seen = new Set();
   const ext = path.posix.extname(sourcePath).toLowerCase();
@@ -199,7 +199,7 @@ async function main() {
   const workflows = [];
   for (const entry of scanned) {
     const content = await fs.readFile(entry.absolute, 'utf8');
-    references.push(...extractReferences(entry.path, content, fileSet));
+    references.push(...extractReferences(entry.path, content, fileSet, directorySet));
     if (entry.path === 'package.json') {
       try {
         const manifest = JSON.parse(content);
