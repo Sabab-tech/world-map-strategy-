@@ -146,16 +146,28 @@
       return pending;
     }
 
-    function loadModules(files) {
+    function loadModules(files, onProgress) {
       var rows = unique(Array.isArray(files) ? files : []);
-      // Start every required fetch together; async=false on each script keeps
-      // evaluation in manifest order so dependent renderers remain deterministic.
-      return Promise.all(rows.map(function (file) { return loadFile(file); }))
-        .then(function () { return rows.slice(); });
+      var completed = 0;
+      function report(percent, file) {
+        if (typeof onProgress !== 'function') return;
+        try { onProgress(percent, file || null, completed, rows.length); } catch (_) {}
+      }
+      report(rows.length ? 0 : 100, null);
+      if (!rows.length) return Promise.resolve([]);
+      // Start only this route's required fetches together. async=false preserves
+      // manifest evaluation order; each successful module advances real load progress.
+      return Promise.all(rows.map(function (file) {
+        return loadFile(file).then(function (loadedFile) {
+          completed += 1;
+          report(Math.round(completed / rows.length * 100), loadedFile);
+          return loadedFile;
+        });
+      })).then(function () { return rows.slice(); });
     }
 
-    function loadForContext(context) {
-      return loadModules(modulesForContext(context));
+    function loadForContext(context, onProgress) {
+      return loadModules(modulesForContext(context), onProgress);
     }
 
     function isLoadedForContext(context) {
@@ -222,5 +234,5 @@
   g.OmegaUIV2ModuleLoader = api;
   g.Omega = g.Omega || {};
   g.Omega.UIV2ModuleLoader = api;
-  scheduleCommonScreenWarmup();
+  // Route renderers are fetched only after the player opens their destination.
 })(typeof window !== 'undefined' ? window : globalThis);
