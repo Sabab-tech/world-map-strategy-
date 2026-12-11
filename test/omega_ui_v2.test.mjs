@@ -977,10 +977,13 @@ test('UI v2 integration normalizes map-selected aliases before mounting country 
     assert.equal(result.ok, true);
     assert.equal(result.countryId, 'BGD');
     assert.equal(mountedOptions.countryId, 'BGD');
-    assert.equal(mountedOptions.countryOptions[0].id, 'BGD');
-    const selectable = new Set(mountedOptions.countryOptions.map(row => row.id));
+    assert.deepEqual(Array.from(mountedOptions.countryOptions), [], 'country options must remain unloaded during ministry entry');
+    assert.equal(typeof mountedOptions.loadCountryOptions, 'function');
+    const loadedCountryOptions = mountedOptions.loadCountryOptions('BGD');
+    assert.equal(loadedCountryOptions[0].id, 'BGD');
+    const selectable = new Set(loadedCountryOptions.map(row => row.id));
     for (const code of ['BGD','USA','JPN','CAN']) assert.ok(selectable.has(code), 'country browser must include canonical profile ' + code);
-    assert.equal(mountedOptions.countryOptions.length, 4, 'country options must be a deduplicated all-profile roster, not only countries with Home Ministry state');
+    assert.equal(loadedCountryOptions.length, 4, 'on-demand country options must remain a deduplicated all-profile roster');
     mountedOptions.onCountryChange('JP');
     assert.equal(globalThis.OmegaMinistryViewCountry, 'JPN', 'non-player browsing must select another country without changing the player-country action gate');
     mountedOptions.onCountryChange('BD');
@@ -2678,8 +2681,9 @@ test('screen render failures preserve a working navigation shell and skip duplic
       stopPropagation(){}
     });
     assert.equal(root.getAttribute('data-omega-v2-route'), 'more');
-    assert.match(main.innerHTML, /Preparing this section/);
-    assert.equal(frames.size, 1, 'navigation work must be deferred so the loading state can paint');
+    assert.equal(main.innerHTML, '', 'the old screen is cleared without adding a second in-content loader');
+    assert.equal(mainAttrs['aria-busy'], 'true');
+    assert.equal(frames.size, 1, 'navigation work must be deferred so the centered progress UI can paint');
     flushFrames();
     assert.match(main.innerHTML, /Command Center/);
     assert.equal(shellWrites, 1, 'rendering a new destination must not rebuild the whole app shell');
@@ -2770,12 +2774,13 @@ test('rapid navigation reuses the app shell, paints feedback, cancels stale rend
 
     clickRoute('overview');
     assert.equal(root.getAttribute('data-omega-v2-route'), 'overview');
-    assert.match(main.innerHTML, /Preparing this section/);
+    assert.equal(main.innerHTML, '', 'only the shared centered progress bar is shown during navigation');
     assert.equal(mainAttrs['aria-busy'], 'true');
 
     clickRoute('more');
     assert.equal(root.getAttribute('data-omega-v2-route'), 'more');
-    assert.match(main.innerHTML, /Preparing this section/);
+    assert.equal(main.innerHTML, '', 'no oversized in-screen loader is rendered');
+    assert.equal(mainAttrs['aria-busy'], 'true');
     assert.equal(frames.size, 1, 'the new tap replaces the previous screen render rather than queueing both');
     assert.equal(shellWrites, 1, 'the header and bottom navigation must survive subsequent route changes');
     flushFrames();
@@ -2881,8 +2886,9 @@ test('cabinet exit updates the world-map layer immediately and cancels stale cle
     assert.equal(prepareCount, 1, 'world-map layer state must be updated synchronously on exit');
     assert.equal(worldMapActive, false);
     assert.equal(closeCount, 0, 'heavy cabinet teardown must be deferred until after the loading frame');
-    assert.match(main.innerHTML, /Returning to the world map/);
-    assert.equal(frames.size, 1, 'the deferred teardown should be scheduled after the loading state');
+    assert.equal(main.innerHTML, '', 'cabinet exit uses the same centered loading bar without a second in-screen panel');
+    assert.equal(mainAttrs['aria-busy'], 'true');
+    assert.equal(frames.size, 1, 'the deferred teardown should be scheduled after the loading frame');
 
     worldMapActive = true;
     const reopened = globalThis.OmegaUIV2App.mount(root, options);
