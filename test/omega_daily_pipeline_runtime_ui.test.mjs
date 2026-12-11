@@ -74,7 +74,7 @@ test('Industry exposes a player-country factory input action backed by the exist
   assert.match(industry,/startedCount/);
   assert.match(industry,/awaitingCount/);
   assert.match(industry,/warehouseTransferCount/);
-  assert.match(industry,/blockedRows\\[0\\]\\.reason/);
+  assert.match(industry,/blockedRows\[0\]\.reason/);
   assert.match(network,/async function processPendingFactoryInputs\(countryId\)/);
   assert.match(network,/transferFactoryInputsFromWarehouse\(cid,asset,recipe/);
   assert.match(network,/startFactoryProductionCycle\(\{countryId:cid,factoryId:fid/);
