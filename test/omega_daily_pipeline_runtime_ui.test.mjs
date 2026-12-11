@@ -68,6 +68,10 @@ test('Industry exposes a player-country factory input action backed by the exist
   const industry=read('omega_ui_v2/screens/industry.js');
   const network=read('omega_resource_industrial_network_v1.js');
   assert.match(industry,/data-omega-v2-industry-action="run-production"/);
+  const serviceWorker=read('omega-offline-map-sw.js');
+  assert.match(serviceWorker,/CACHE_NAME = "omega-offline-atlas-shell-v173"/);
+  assert.match(serviceWorker,/"\.\/omega_resource_command_center_ui_v1\.js"/);
+  assert.match(serviceWorker,/"\.\/omega_ui_v2\/screens\/industry\.js"/);
   assert.match(industry,/canOperateSelectedCountry/);
   assert.match(industry,/network\.processPendingFactoryInputs\(countryId\)/);
   assert.match(industry,/completedCount/);
@@ -85,6 +89,8 @@ test('Industry exposes a player-country factory input action backed by the exist
 test('Trade & Commerce exposes a bilateral negotiation form that verifies the player-country market before sending a proposal', () => {
   const market=read('omega_resource_command_center_ui_v1.js');
   assert.match(market,/data-market-view="negotiate"/);
+  assert.match(market,/options\.initialView === 'commodities' \? 'commodities' : 'intentions';/);
+  assert.match(market,/if \(options\.initialView === 'negotiate'\) selectedMarketView = 'negotiate'/);
   assert.match(market,/data-market-negotiation-form/);
   assert.match(market,/name="targetCountryId"/);
   assert.match(market,/name="direction"/);
@@ -96,6 +102,8 @@ test('Trade & Commerce exposes a bilateral negotiation form that verifies the pl
     market.indexOf("root.addEventListener\('input', function (event)",market.indexOf("root.addEventListener\('submit', function (event)")));
   assert.match(submit,/simulation\.session&&simulation\.session\.playerCountryId/);
   assert.match(submit,/player!==normaliseCountry\(form\.getAttribute\('data-player-country'\)/);
+  assert.match(submit,/const targetRaw=valueOf\('targetCountryId'\)/);
+  assert.match(submit,/target=targetRaw\?normaliseCountry\(targetRaw\):''/);
   assert.ok(submit.indexOf('bilateral.syncMarket(player,target)')>=0);
   assert.ok(submit.indexOf('bilateral.createProposal(player, {')>submit.indexOf('bilateral.syncMarket(player,target)'),
     'market intelligence must be verified before the bilateral proposal is created');
