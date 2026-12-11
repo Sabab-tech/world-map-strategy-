@@ -1166,22 +1166,43 @@
       refCatalog:{allReferences:[...dedup.values()]}
     };
   }
-  function compile(){
+  function prepareCompileContext(){
     try{g.Omega?.ResourceProductionModelV2?.patch?.();}catch(_){}
     const p4=g.GSRSK_Part04||g.GSRSK_ResourceIdentityEngine;
     const p5=g.GSRSK_Part05||g.GSRSK_ResourceReserveExtractionEngine;
     const knowledge=buildKnowledge();
     if(!knowledge||!p4?.compileIdentities||!p5?.compileReserves)return{status:'WAITING_DEPENDENCIES'};
-    const identityResult=p4.compileIdentities(knowledge,null,null);
+    return{status:'READY',p4,p5,knowledge};
+  }
+  function compileIdentityStage(context){
+    const identityResult=context.p4.compileIdentities(context.knowledge,null,null);
     if(!identityResult?.registry)return{status:'FAILED',reason:'RESOURCE_IDENTITY_COMPILATION_FAILED',detail:clone(identityResult)};
     const identityRegistry=g.OmegaResourceProductionModelV2?.normalizeIdentityRegistry?.(identityResult.registry)||identityResult.registry;
-    const reserveResult=p5.compileReserves(identityRegistry,null,knowledge,{});
-
+    return{status:'READY',identityResult,identityRegistry,p5:context.p5,knowledge:context.knowledge};
+  }
+  function compileReserveStage(context){
+    const reserveResult=context.p5.compileReserves(context.identityRegistry,null,context.knowledge,{});
     if(!reserveResult?.registry)return{status:'FAILED',reason:'RESOURCE_RESERVE_COMPILATION_FAILED',detail:clone(reserveResult)};
-    g.__OmegaResourceIdentityRegistry=identityRegistry;
+    g.__OmegaResourceIdentityRegistry=context.identityRegistry;
     g.__OmegaResourceReserveRegistry=reserveResult.registry;
-    g.__OmegaResourceKnowledgeModel=knowledge;
-    return{status:'READY',identity:identityResult,reserve:reserveResult};
+    g.__OmegaResourceKnowledgeModel=context.knowledge;
+    return{status:'READY',identity:context.identityResult,reserve:reserveResult};
+  }
+  function compile(){
+    const prepared=prepareCompileContext();
+    if(prepared.status!=='READY')return prepared;
+    const identity=compileIdentityStage(prepared);
+    if(identity.status!=='READY')return identity;
+    return compileReserveStage(identity);
+  }
+  async function compileCooperatively(){
+    const prepared=prepareCompileContext();
+    if(prepared.status!=='READY')return prepared;
+    await yieldResourceInitializationToUi();
+    const identity=compileIdentityStage(prepared);
+    if(identity.status!=='READY')return identity;
+    await yieldResourceInitializationToUi();
+    return compileReserveStage(identity);
   }
   function applyPersistedReserveStates(){
     const r=g.__OmegaResourceReserveRegistry;if(!r?.getReserveState)return;
@@ -3168,7 +3189,7 @@ function batchFromExtraction(x,record){
           return{status:'FAILED',reason:'CANONICAL_SITE_CATALOG_INCOMPLETE',detail:canonicalCatalogData};
         if(!engine()?.isReady)return{status:'FAILED',reason:'RESOURCE_MINISTRY_ENGINE_NOT_READY'};
         countryListCache=countries();
-        const compiled=compile();
+        const compiled=await compileCooperatively();
         if(compiled.status!=='READY')return compiled;
         applyPersistedReserveStates();install();
         const countryList=countryListCache?countryListCache.slice():countries();
