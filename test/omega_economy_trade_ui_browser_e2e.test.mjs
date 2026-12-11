@@ -367,7 +367,7 @@ test('real Chromium keeps all six Trade & Commerce destinations available on eve
 
     await page.setViewportSize({ width:360, height:800 });
     const navWidth = await nav.evaluate(el => ({ client:el.clientWidth, scroll:el.scrollWidth }));
-    check('the five-button command deck fits a 360px mobile screen without horizontal overflow',
+    check('the six-button command deck fits a 360px mobile screen without horizontal overflow',
       navWidth.scroll <= navWidth.client + 1, JSON.stringify(navWidth));
     check('the command deck remains compact on mobile',
       Number.parseFloat(await nav.locator('.omega-trade-command-button').first().evaluate(el => getComputedStyle(el).minHeight)) <= 60);
