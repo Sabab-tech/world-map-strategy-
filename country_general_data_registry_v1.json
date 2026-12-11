@@ -4,7 +4,7 @@
     "datasetId": "OMEGA_COUNTRY_GENERAL_DATA_REGISTRY_V1",
     "title": "OMEGA Unified Country General Data Registry",
     "description": "Canonical common-schema registry aggregating identity, basic facts, economy, demographics, general indexes, resource context, public-safety summary and a source-aware strategic country profile for every identity in countries.json.",
-    "generatedAt": "2026-12-11T17:06:14.950Z",
+    "generatedAt": "2026-12-11T17:42:07.782Z",
     "countryAndTerritoryCount": 249,
     "uniqueIso3Count": 249,
     "populationCoverage": {
