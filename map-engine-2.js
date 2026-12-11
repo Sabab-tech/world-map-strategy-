@@ -890,7 +890,7 @@ Game.DataLoader = {
                     const relationsPerFrame = RELATION_COUNTRIES_PER_FRAME;
                     // Bound pair calculations, not only source-country count. One source
                     // country against the full roster was still a long task on low-end phones.
-                    const relationTargetsPerFrame = this.isConstrainedDevice() ? 16 : 32;
+                    const relationTargetsPerFrame = loader.isConstrainedDevice() ? 16 : 32;
                     const scheduleRelationChunk = typeof window.requestAnimationFrame === 'function'
                         ? function (callback) { window.requestAnimationFrame(callback); }
                         : function (callback) { window.setTimeout(callback, 0); };
