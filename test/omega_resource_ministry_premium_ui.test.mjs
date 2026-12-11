@@ -43,7 +43,8 @@ test("Resource Ministry loads the active player's baseline and displays its live
     inventory:globalThis.OmegaCountryInventoryRuntime,
     startup:globalThis.OmegaResourceStartupBaseline,
     industrial:globalThis.OmegaResourceIndustrialCatalogData,
-    omega:globalThis.Omega
+    omega:globalThis.Omega,
+    mineUi:globalThis.OmegaResourceMineManagementUI
   };
   const calls = [];
   const listeners = Object.create(null);
@@ -132,6 +133,8 @@ test("Resource Ministry loads the active player's baseline and displays its live
     if (previous.industrial === undefined) delete globalThis.OmegaResourceIndustrialCatalogData;
     else globalThis.OmegaResourceIndustrialCatalogData = previous.industrial;
     if (previous.omega === undefined) delete globalThis.Omega; else globalThis.Omega = previous.omega;
+    if (previous.mineUi === undefined) delete globalThis.OmegaResourceMineManagementUI;
+    else globalThis.OmegaResourceMineManagementUI = previous.mineUi;
   }
 });
 
