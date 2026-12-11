@@ -478,8 +478,8 @@ test('map and ministry rendering stay responsive and scoped to the selected coun
     'city markers must be cleared immediately, even while resource-site loading is still in progress');
   assert.ok(resourceBinding.includes('async function discoverSourceSites(root)'),
     'large source discovery must yield rather than monopolize the WebView');
-  assert.ok(resourceBinding.includes('visited%400===0)await yieldResourceWorkToUi()'));
-  assert.ok(resourceBinding.includes('candidateIndex%300===0)await yieldResourceWorkToUi()'));
+  assert.ok(resourceBinding.includes('visited%40===0)await yieldResourceWorkToUi()'));
+  assert.ok(resourceBinding.includes('candidateIndex%30===0)await yieldResourceWorkToUi()'));
   assert.ok(resourceBinding.includes('await rebuildSiteIndexes()'));
   assert.ok(resourceBinding.includes('collectVisibleSites(sitesForCountry(activeCountry),bounds,matchesResource,MAX_MAP_RESOURCE_MARKERS)'),
     'nation scope must render only the selected country');
