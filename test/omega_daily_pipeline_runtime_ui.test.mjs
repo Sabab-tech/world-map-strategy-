@@ -62,3 +62,44 @@ test('NPC interactions remain on the existing bounded country scheduler', () => 
   assert.match(scheduler,/registerEventHandler/);
   assert.match(scheduler,/evaluateOpponent\(id,turn,'MACRO'\)/);
 });
+
+test('Industry exposes a player-country factory input action backed by the existing warehouse and cycle runtime', () => {
+  const industry=read('omega_ui_v2/screens/industry.js');
+  const network=read('omega_resource_industrial_network_v1.js');
+  assert.match(industry,/data-omega-v2-industry-action="run-production"/);
+  assert.match(industry,/canOperateSelectedCountry/);
+  assert.match(industry,/network\.processPendingFactoryInputs\(countryId\)/);
+  assert.match(industry,/completedCount/);
+  assert.match(industry,/startedCount/);
+  assert.match(industry,/awaitingCount/);
+  assert.match(industry,/warehouseTransferCount/);
+  assert.match(industry,/blockedRows\[0\]\.reason/);
+  assert.match(network,/async function processPendingFactoryInputs\(countryId\)/);
+  assert.match(network,/transferFactoryInputsFromWarehouse\(cid,asset,recipe/);
+  assert.match(network,/startFactoryProductionCycle\(\{countryId:cid,factoryId:fid/);
+  assert.doesNotMatch(industry,/new .*DailyWorkloadScheduler|registerDomain\(/,
+    'the Industry screen must use the authoritative industrial runtime, not install another scheduler');
+});
+
+test('Trade & Commerce exposes a bilateral negotiation form that verifies the player-country market before sending a proposal', () => {
+  const market=read('omega_resource_command_center_ui_v1.js');
+  assert.match(market,/data-market-view="negotiate"/);
+  assert.match(market,/data-market-negotiation-form/);
+  assert.match(market,/name="targetCountryId"/);
+  assert.match(market,/name="direction"/);
+  assert.match(market,/name="resourceId"/);
+  assert.match(market,/name="quantityPerDelivery"/);
+  assert.match(market,/name="unitPrice"/);
+  assert.match(market,/getProposals\(playerCountry\)/);
+  const submit=market.slice(market.indexOf("root.addEventListener\('submit', function (event)"),
+    market.indexOf("root.addEventListener\('input', function (event)",market.indexOf("root.addEventListener\('submit', function (event)")));
+  assert.match(submit,/simulation\.session&&simulation\.session\.playerCountryId/);
+  assert.match(submit,/player!==normaliseCountry\(form\.getAttribute\('data-player-country'\)/);
+  assert.ok(submit.indexOf('bilateral.syncMarket(player,target)')>=0);
+  assert.ok(submit.indexOf('bilateral.createProposal(player,{')>submit.indexOf('bilateral.syncMarket(player,target)'),
+    'market intelligence must be verified before the bilateral proposal is created');
+  assert.match(submit,/awaiting counterparty review/);
+  assert.match(submit,/Inventory and Treasury remain unchanged/);
+  assert.doesNotMatch(market,/function createNegotiationScheduler|registerDomain\(/,
+    'the negotiation screen must reuse the existing bilateral runtime');
+});
