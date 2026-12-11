@@ -1879,6 +1879,96 @@
     '</section>';
   }
 
+
+  function panelMarketNegotiation(country, feedback) {
+    const world=state()||{},simulation=world.simulation||{};
+    const playerCountry=normaliseCountry(
+      simulation.session&&simulation.session.playerCountryId||
+      simulation.playerCountryId||world.playerCountryId||country||''
+    );
+    const bilateral=g.OmegaBilateralTradeAgreementV1||g.Omega&&g.Omega.BilateralTradeAgreementV1;
+    const market=g.OmegaGlobalMarket||g.Omega&&g.Omega.GlobalMarket;
+    const others=countryList().filter(function(code){
+      return /^[A-Z]{3}$/.test(code)&&code!==playerCountry&&code!=='GLOBAL'&&code!=='WORLD';
+    });
+    let productRows=[];
+    try{productRows=market&&typeof market.productCatalog==='function'?market.productCatalog():[];}catch(_){productRows=[];}
+    if(!Array.isArray(productRows))productRows=[];
+    if(!productRows.length){
+      productRows=resources(playerCountry).map(function(row){
+        return Object.assign({},row,{id:row.id||row.resourceId,productType:'RAW_RESOURCE'});
+      });
+    }
+    const seenProducts=new Set();
+    const usableProducts=productRows.filter(function(row){
+      const id=String(row&&(row.id||row.productId||row.resourceId)||'').trim();
+      if(!id||seenProducts.has(id))return false;
+      seenProducts.add(id);return true;
+    });
+    const targetOptions=others.map(function(code){
+      return '<option value="'+esc(code)+'">'+esc(code)+'</option>';
+    }).join('');
+    const productOptions=usableProducts.map(function(row){
+      const id=String(row.id||row.productId||row.resourceId||'');
+      const type=String(row.productType||'COMMODITY').toUpperCase();
+      const name=String(row.name||row.title||resourceName(id)||id);
+      return '<option value="'+esc(id)+'">'+esc(name)+' · '+esc(type.replace(/_/g,' ').toLowerCase())+'</option>';
+    }).join('');
+    const canSubmit=!!(playerCountry===normaliseCountry(country)&&
+      bilateral&&typeof bilateral.syncMarket==='function'&&typeof bilateral.createProposal==='function'&&
+      others.length&&usableProducts.length);
+    const stateRows=bilateral&&typeof bilateral.getProposals==='function'
+      ?bilateral.getProposals(playerCountry):{outbox:[],inbox:[]};
+    const proposals=(Array.isArray(stateRows&&stateRows.outbox)?stateRows.outbox:[])
+      .concat(Array.isArray(stateRows&&stateRows.inbox)?stateRows.inbox:[])
+      .slice(-12).reverse();
+    const contracts=bilateral&&typeof bilateral.getContracts==='function'
+      ?bilateral.getContracts(playerCountry):[];
+    const proposalMarkup=proposals.length?proposals.map(function(row){
+      const partner=row.inboxStatus?row.requestorCountryId:row.targetCountryId;
+      const status=row.inboxStatus||row.status||'UNKNOWN';
+      return '<article class="omega-market-negotiation-record"><div><strong>'+esc(row.proposalId||'Proposal')+'</strong><span>'+esc(status)+'</span></div>'+
+        '<small>'+esc(partner||'Counterparty not recorded')+' · '+esc(row.direction||'')+' · '+esc(row.resourceId||'Product unavailable')+'</small>'+
+        '<small>'+esc(row.quantityPerDelivery||'—')+' per delivery @ '+esc(row.unitPrice||'—')+' · '+esc(row.priceModel||'FIXED')+'</small></article>';
+    }).join(''):'<p class="omega-market-negotiation-empty">No bilateral proposals have been sent or received yet.</p>';
+    const contractMarkup=Array.isArray(contracts)&&contracts.length?contracts.slice(-8).reverse().map(function(row){
+      return '<article class="omega-market-negotiation-record"><div><strong>'+esc(row.agreementId||'Agreement')+'</strong><span>'+esc(row.status||'UNKNOWN')+'</span></div>'+
+        '<small>'+esc(row.partnerCountryId||'Counterparty unavailable')+' · '+esc(row.role||'')+' · '+esc(row.resourceId||'Product unavailable')+'</small>'+
+        '<small>'+esc(row.quantityPerDelivery||'—')+' per delivery · '+esc(row.intervalDays||'—')+' day interval</small></article>';
+    }).join(''):'<p class="omega-market-negotiation-empty">No active bilateral agreement is recorded.</p>';
+    const blockedReason=playerCountry!==normaliseCountry(country)
+      ?'This country view is read-only. Return to your active player country to negotiate.'
+      :!bilateral?'The bilateral agreement runtime is unavailable.'
+      :!others.length?'No other country is currently available in the country registry.'
+      :!usableProducts.length?'No tradeable commodity is registered in the current product catalog.'
+      :'';
+    const form='<form class="omega-market-negotiation-form" data-market-negotiation-form="true" data-player-country="'+esc(playerCountry)+'">'+
+      '<header><span>NEW BILATERAL COMMITMENT</span><h3>Negotiate with another country</h3>'+
+      '<p>Send a proposal for counterparty review. Goods and payment move only after an agreement is accepted and a delivery settles.</p></header>'+
+      '<div class="omega-market-negotiation-grid">'+
+      '<label>Partner country<select name="targetCountryId" required>'+targetOptions+'</select></label>'+
+      '<label>Direction<select name="direction" required><option value="IMPORT">Import from partner</option><option value="EXPORT">Export to partner</option></select></label>'+
+      '<label>Commodity<select name="resourceId" required>'+productOptions+'</select></label>'+
+      '<label>Quantity per delivery<input name="quantityPerDelivery" type="number" min="0.000001" step="any" inputmode="decimal" required placeholder="Enter quantity"></label>'+
+      '<label>Offered unit price<input name="unitPrice" type="number" min="0.000001" step="any" inputmode="decimal" required placeholder="Enter unit price"></label>'+
+      '<label>Pricing model<select name="priceModel"><option value="FIXED">Fixed price</option><option value="MARKET_LINKED">Market linked</option></select></label>'+
+      '<label>Agreement term<select name="durationMonths"><option value="12">12 months</option><option value="24">24 months</option><option value="60">5 years</option><option value="84">7 years</option><option value="120">10 years</option></select></label>'+
+      '<label>Delivery interval<select name="intervalDays"><option value="30">Every 30 days</option><option value="90">Every 90 days</option><option value="180">Every 180 days</option><option value="365">Every 365 days</option></select></label>'+
+      '<label>Quantity tolerance (%)<input name="quantityTolerancePct" type="number" min="0" max="50" step="0.1" value="5"></label>'+
+      '</div>'+
+      '<p class="omega-market-negotiation-note">The bilateral runtime validates market evidence, supply, domestic demand, existing commitments, sanctions and payment capacity. A proposal may be rejected or countered; this form does not reserve stock or debit Treasury.</p>'+
+      (blockedReason?'<p class="omega-market-negotiation-warning" role="status">'+esc(blockedReason)+'</p>':'')+
+      '<button type="submit" '+(canSubmit?'':'disabled')+'>Validate and send proposal</button></form>';
+    return '<section class="omega-market-negotiation" data-market-negotiation="true">'+
+      '<header class="omega-market-negotiation-heading"><div><span>TRADE &amp; COMMERCE · PLAYER COUNTRY '+esc(playerCountry)+'</span>'+
+      '<h2>Bilateral trade desk</h2><p>Propose imports and exports directly; review counterparty responses and active contracts here.</p></div></header>'+
+      (feedback?'<p class="omega-market-negotiation-feedback" role="status" aria-live="polite">'+esc(feedback)+'</p>':'')+
+      form+
+      '<section><h3>Recent proposals</h3><div class="omega-market-negotiation-records">'+proposalMarkup+'</div></section>'+
+      '<section><h3>Active agreements</h3><div class="omega-market-negotiation-records">'+contractMarkup+'</div></section>'+
+      '</section>';
+  }
+
   function panelMarketTransactions(country) {
     const trade = g.OmegaGlobalTrade || g.Omega && g.Omega.GlobalTrade;
     if (!trade || typeof trade.getWorldActivity !== 'function')
@@ -2532,7 +2622,8 @@
     }
     const selectedCountry = activeCountry(country || options.countryId || countryId);
     selectedMarketView = options.initialView === 'transactions' ? 'transactions' :
-      options.initialView === 'commodities' ? 'commodities' : 'intentions';
+      options.initialView === 'commodities' ? 'commodities' :
+      options.initialView === 'negotiate' ? 'negotiate' : 'intentions';
     root.__omegaMarketDashboardOptions = {
       countryId: selectedCountry,
       onClose: typeof options.onClose === 'function' ? options.onClose : null
@@ -2604,11 +2695,13 @@
       const marketViewTabs = '<nav class="omega-market-view-tabs" aria-label="World market views">' +
         '<button type="button" data-market-view="intentions" aria-current="' + (selectedMarketView === 'intentions' ? 'page' : 'false') + '">Country Intentions</button>' +
         '<button type="button" data-market-view="commodities" aria-current="' + (selectedMarketView === 'commodities' ? 'page' : 'false') + '">Commodities</button>' +
-        '<button type="button" data-market-view="transactions" aria-current="' + (selectedMarketView === 'transactions' ? 'page' : 'false') + '">Transactions</button></nav>';
+        '<button type="button" data-market-view="transactions" aria-current="' + (selectedMarketView === 'transactions' ? 'page' : 'false') + '">Transactions</button>' +
+        '<button type="button" data-market-view="negotiate" aria-current="' + (selectedMarketView === 'negotiate' ? 'page' : 'false') + '">Negotiate</button></nav>';
       const marketBody = selectedMarketView === 'transactions'
         ? panelMarketTransactions(scopedCountry)
-        : selectedMarketView === 'intentions' ? panelMarketIntentions(scopedCountry, marketIntentFeedback)
-          : panelMarket(scopedCountry);
+        : selectedMarketView === 'negotiate' ? panelMarketNegotiation(scopedCountry, marketIntentFeedback)
+          : selectedMarketView === 'intentions' ? panelMarketIntentions(scopedCountry, marketIntentFeedback)
+            : panelMarket(scopedCountry);
       const activityCss = '.omega-market-view-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}' +
         '.omega-market-view-tabs button{min-height:36px;padding:7px 12px;border:1px solid #28516d;border-radius:8px;background:#0b2034;color:#d5edf8;font:inherit;font-size:11px;font-weight:800}' +
         '.omega-market-view-tabs button[aria-current="page"]{border-color:#22c9ff;background:#0b4260;color:#f0fbff}' +
@@ -2640,6 +2733,7 @@
         '.omega-market-intent-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.omega-market-intent-values>div{min-width:0;padding:7px;border:1px solid #1a354b;border-radius:6px;background:#061321}.omega-market-intent-values small{display:block;color:#7f9db4;font-size:9px}.omega-market-intent-values strong{display:block;margin-top:2px;color:#d9edfa;font-size:11px;overflow-wrap:anywhere}' +
         '.omega-market-intent-actions{display:flex;justify-content:flex-end}.omega-market-intent-actions button{min-height:34px;padding:7px 11px;border:1px solid #258d9f;border-radius:7px;background:linear-gradient(145deg,#0b5963,#0b3147);color:#e0fbff;font:inherit;font-size:10px;font-weight:800;cursor:pointer}.omega-market-intent-actions button:active{transform:translateY(1px)}' +
         '.omega-market-intent-feedback{padding:10px;border:1px solid #28768a;border-radius:8px;background:#082738;color:#c8f4ff;font-size:11px}.omega-market-intentions-empty{padding:20px;border:1px dashed #34546b;border-radius:9px;color:#9ab7ca;text-align:center;font-size:11px}' +
+        '.omega-market-negotiation{display:flex;flex-direction:column;gap:12px;min-width:0;color:#e3f5ff}.omega-market-negotiation-heading{padding:12px;border:1px solid #276184;border-radius:10px;background:linear-gradient(135deg,#0b2945,#071626)}.omega-market-negotiation-heading span,.omega-market-negotiation-form header>span{font-size:9px;font-weight:850;letter-spacing:.1em;color:#6cddff}.omega-market-negotiation-heading h2{margin:4px 0;font-size:20px}.omega-market-negotiation-heading p,.omega-market-negotiation-form header p{margin:0;color:#9bb9ce;font-size:11px;line-height:1.5}.omega-market-negotiation-form{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid #28516d;border-radius:10px;background:#081a2b}.omega-market-negotiation-form h3{margin:3px 0 5px;color:#e5f7ff;font-size:16px}.omega-market-negotiation-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.omega-market-negotiation-grid label{display:flex;flex-direction:column;gap:4px;min-width:0;color:#b9d6e8;font-size:10px;font-weight:700}.omega-market-negotiation-grid input,.omega-market-negotiation-grid select{width:100%;min-width:0;min-height:38px;box-sizing:border-box;padding:8px;border:1px solid #31536d;border-radius:7px;background:#030d18;color:#ecf7ff;font:inherit;font-size:11px}.omega-market-negotiation-note{margin:0;color:#91afc4;font-size:10px;line-height:1.5}.omega-market-negotiation-warning,.omega-market-negotiation-feedback{margin:0;padding:9px;border:1px solid #8b6734;border-radius:7px;background:#261d11;color:#f4d9a9;font-size:10px;line-height:1.45}.omega-market-negotiation-feedback{border-color:#28768a;background:#082738;color:#c8f4ff}.omega-market-negotiation-form>button{min-height:40px;padding:8px 13px;border:1px solid #2aaba0;border-radius:8px;background:linear-gradient(145deg,#0d7169,#0d3c4f);color:#eafffb;font:inherit;font-size:11px;font-weight:850}.omega-market-negotiation-form>button:disabled{opacity:.45;cursor:not-allowed}.omega-market-negotiation>section{display:flex;flex-direction:column;gap:7px}.omega-market-negotiation>section h3{margin:0;color:#b9e8f8;font-size:13px}.omega-market-negotiation-records{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.omega-market-negotiation-record{min-width:0;padding:9px;border:1px solid #23445e;border-radius:8px;background:#071725;overflow-wrap:anywhere}.omega-market-negotiation-record>div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.omega-market-negotiation-record strong{color:#e0f5ff;font-size:10px}.omega-market-negotiation-record span{color:#8fe5ce;font-size:9px;font-weight:800}.omega-market-negotiation-record small{display:block;margin-top:4px;color:#9cb6c9;font-size:9px}.omega-market-negotiation-empty{padding:12px;border:1px dashed #34546b;border-radius:8px;color:#9ab7ca;text-align:center;font-size:10px}@media(max-width:600px){.omega-market-negotiation-grid,.omega-market-negotiation-records{grid-template-columns:1fr}}' +
         '@media(max-width:600px){.omega-market-intent-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.omega-market-intent-values{grid-template-columns:repeat(2,minmax(0,1fr))}.omega-market-intent-country{flex-wrap:wrap}.omega-market-intent-badge{margin-left:28px}}';
       const rendered = '<style>' + css() + embeddedCss + activityCss + '</style>' +
         '<div class="omega-rescc-shell omega-rescc-shell--market omega-rescc-market-embedded" role="region" aria-label="Global Commodity Market">' +
@@ -2777,7 +2871,8 @@
           if (event.preventDefault) event.preventDefault();
           const nextView = target.getAttribute('data-market-view');
           selectedMarketView = nextView === 'transactions' ? 'transactions' :
-            nextView === 'commodities' ? 'commodities' : 'intentions';
+            nextView === 'commodities' ? 'commodities' :
+            nextView === 'negotiate' ? 'negotiate' : 'intentions';
           marketIntentFeedback = '';
           renderEmbedded();
           return;
@@ -2895,6 +2990,65 @@
           if (typeof current.onClose === 'function') current.onClose();
           else root.innerHTML = '';
         }
+      });
+      root.addEventListener('submit', function (event) {
+        const form=event&&event.target&&event.target.closest
+          ?event.target.closest('form[data-market-negotiation-form]'):null;
+        if(!form||!root.contains(form))return;
+        if(event.preventDefault)event.preventDefault();
+        function valueOf(name){
+          const field=form.elements&&form.elements[name];
+          return field&&field.value!==undefined?String(field.value).trim():'';
+        }
+        const current=state()||{},simulation=current.simulation||{};
+        const player=normaliseCountry(simulation.session&&simulation.session.playerCountryId||
+          simulation.playerCountryId||current.playerCountryId||'');
+        const target=normaliseCountry(valueOf('targetCountryId'));
+        const resourceId=valueOf('resourceId');
+        const direction=valueOf('direction').toUpperCase();
+        const quantity=Number(valueOf('quantityPerDelivery'));
+        const unitPrice=Number(valueOf('unitPrice'));
+        const durationMonths=Number(valueOf('durationMonths'));
+        const intervalDays=Number(valueOf('intervalDays'));
+        const priceModel=valueOf('priceModel').toUpperCase()==='MARKET_LINKED'?'MARKET_LINKED':'FIXED';
+        const bilateral=g.OmegaBilateralTradeAgreementV1||g.Omega&&g.Omega.BilateralTradeAgreementV1;
+        if(!player||!/^[A-Z]{3}$/.test(player)||player!==normaliseCountry(form.getAttribute('data-player-country')||'')){
+          marketIntentFeedback='Proposal rejected: the active player country changed. Reopen the negotiation desk before submitting.';
+        }else if(!target||!/^[A-Z]{3}$/.test(target)||target===player||
+            !resourceId||!['IMPORT','EXPORT'].includes(direction)||
+            !Number.isFinite(quantity)||quantity<=0||!Number.isFinite(unitPrice)||unitPrice<=0||
+            !Number.isFinite(durationMonths)||durationMonths<=0||!Number.isFinite(intervalDays)||intervalDays<=0){
+          marketIntentFeedback='Proposal rejected: choose another country, a registered commodity, and positive quantity and price values.';
+        }else if(!bilateral||typeof bilateral.syncMarket!=='function'||typeof bilateral.createProposal!=='function'){
+          marketIntentFeedback='Proposal unavailable: the authoritative bilateral trade runtime is not ready.';
+        }else{
+          try{
+            const syncResult=bilateral.syncMarket(player,target);
+            const syncBody=syncResult&&syncResult.status==='APPLIED'&&syncResult.result?syncResult.result:syncResult;
+            if(!syncBody||syncBody.accepted!==true){
+              marketIntentFeedback='No proposal sent: market intelligence for '+target+' could not be verified ('+
+                String(syncBody&&(syncBody.reason||syncBody.status)||'MARKET_SYNC_FAILED')+').';
+            }else{
+              const proposal=bilateral.createProposal(player,{
+                targetCountryId:target,direction:direction,resourceId:resourceId,
+                quantityPerDelivery:quantity,unitPrice:unitPrice,priceModel:priceModel,
+                marketAdjustmentPct:0,durationMonths:durationMonths,intervalDays:intervalDays,
+                paymentSchedule:'PER_DELIVERY_ON_SETTLEMENT',
+                quantityTolerancePct:Math.max(0,Math.min(50,Number(valueOf('quantityTolerancePct'))||0)),
+                terminationPenaltyPct:0,relationshipPenaltyPoints:5
+              });
+              marketIntentFeedback=proposal&&proposal.accepted===true
+                ?'Proposal '+String(proposal.proposal&&proposal.proposal.proposalId||'')+
+                  ' sent to '+target+'. It is awaiting counterparty review; no cargo or payment has moved.'
+                :'Proposal not accepted: '+String(proposal&&(proposal.reason||proposal.status)||'BILATERAL_PROPOSAL_NOT_ACCEPTED')+
+                  '. Inventory and Treasury remain unchanged.';
+            }
+          }catch(error){
+            marketIntentFeedback='Proposal failed safely: '+String(error&&error.message||error)+'. No goods or payment were moved.';
+          }
+        }
+        selectedMarketView='negotiate';
+        renderEmbedded();
       });
       root.addEventListener('input', function (event) {
         const field = event.target;
