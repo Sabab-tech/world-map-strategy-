@@ -471,7 +471,8 @@
       { id:'commodities', label:'Commodity<br>Market', section:'market', tab:'commodities', attributes:'data-omega-v2-ministry-section="market" data-omega-v2-trade-market-tab="commodities"', icon:'commodities' },
       { id:'settlement', label:'Trade<br>Settlement', section:'settlement', attributes:'data-omega-v2-ministry-section="settlement"', icon:'settlement' },
       { id:'transactions', label:'Transactions', section:'market', tab:'transactions', attributes:'data-omega-v2-ministry-section="market" data-omega-v2-trade-market-tab="transactions"', icon:'transactions' },
-      { id:'black-market', label:'Black<br>Market', section:'market', tab:'black-market', attributes:'data-omega-v2-ministry-section="market" data-omega-v2-trade-market-tab="black-market"', icon:'black-market' }
+      { id:'black-market', label:'Black<br>Market', section:'market', tab:'black-market', attributes:'data-omega-v2-ministry-section="market" data-omega-v2-trade-market-tab="black-market"', icon:'black-market' },
+      { id:'negotiate', label:'Negotiate', section:'market', tab:'negotiate', attributes:'data-omega-v2-ministry-section="market" data-omega-v2-trade-market-tab="negotiate"', icon:'transactions' }
     ];
     return '<nav class="omega-trade-command-nav" data-omega-trade-command-nav role="navigation" aria-label="Trade & Commerce navigation">' +
       routes.map(function (route, index) {
@@ -690,7 +691,7 @@
     var domain = domainRecord(country, id);
     var allowedSections = id === 'trade' ? ['dashboard','settlement','market'] : SECTIONS.filter(function (key) { return key !== 'market' && key !== 'settlement'; });
     var section = allowedSections.indexOf(options.section) >= 0 ? options.section : 'dashboard';
-    var marketTab = options.marketTab === 'black-market' ? 'black-market' : options.marketTab === 'transactions' ? 'transactions' : 'commodities';
+    var marketTab = options.marketTab === 'black-market' ? 'black-market' : options.marketTab === 'transactions' ? 'transactions' : options.marketTab === 'negotiate' ? 'negotiate' : 'commodities';
     var rawRows = scalarRows(domain && domain.record);
     var categories = options.sectionData && Array.isArray(options.sectionData[section]) ? options.sectionData[section] : null;
     var content;
@@ -733,7 +734,8 @@
       var tradePageTitle = section === 'dashboard' ? 'Overview'
         : section === 'settlement' ? 'Trade Settlement'
         : marketTab === 'black-market' ? 'Black Market'
-        : marketTab === 'transactions' ? 'Market Transactions' : 'Market Commodities';
+        : marketTab === 'transactions' ? 'Market Transactions'
+        : marketTab === 'negotiate' ? 'Bilateral Trade Negotiation' : 'Market Commodities';
       var tradeSubtitle = 'Country ' + esc(country || 'Not recorded') + ' · international markets, completed transactions and bilateral commitments';
       var tradeHeader = '<header class="omega-v2-heading omega-trade-command-heading">' +
         '<div class="omega-v2-ministry-detail-mark">' + emblem +
@@ -775,7 +777,7 @@
           var nextMarketTab = tab.getAttribute('data-omega-v2-trade-market-tab');
           scheduleRender(root, Object.assign({}, current, {
             section:nextSection,
-            marketTab:nextMarketTab === 'black-market' || nextMarketTab === 'transactions' ? nextMarketTab : (nextSection === 'market' ? 'commodities' : current.marketTab),
+            marketTab:nextMarketTab === 'black-market' || nextMarketTab === 'transactions' || nextMarketTab === 'negotiate' ? nextMarketTab : (nextSection === 'market' ? 'commodities' : current.marketTab),
             settlementTab:nextSection === 'settlement' ? 'imports' : current.settlementTab
           }));
           return;
@@ -789,7 +791,7 @@
         var marketTabButton = target.closest('[data-omega-v2-trade-market-tab]');
         if (marketTabButton && root.contains(marketTabButton)) {
           var marketOptions = root.__omegaV2MinistryDetailOptions || {};
-          scheduleRender(root, Object.assign({}, marketOptions, { section:'market', marketTab:marketTabButton.getAttribute('data-omega-v2-trade-market-tab') }), 'Opening ' + (marketTabButton.getAttribute('data-omega-v2-trade-market-tab') === 'black-market' ? 'Black Market' : marketTabButton.getAttribute('data-omega-v2-trade-market-tab') === 'transactions' ? 'Market Transactions' : 'Market Commodities'));
+          scheduleRender(root, Object.assign({}, marketOptions, { section:'market', marketTab:marketTabButton.getAttribute('data-omega-v2-trade-market-tab') }), 'Opening ' + (marketTabButton.getAttribute('data-omega-v2-trade-market-tab') === 'black-market' ? 'Black Market' : marketTabButton.getAttribute('data-omega-v2-trade-market-tab') === 'transactions' ? 'Market Transactions' : marketTabButton.getAttribute('data-omega-v2-trade-market-tab') === 'negotiate' ? 'Bilateral Trade Negotiation' : 'Market Commodities'));
           return;
         }
         var route = target.closest('[data-omega-v2-detail-navigate]');
@@ -815,7 +817,7 @@
         var marketUI = g.OmegaResourceCommandCenterUI || (g.Omega && g.Omega.ResourceCommandCenterUI);
         if (marketHost && marketUI && typeof marketUI.renderMarketDashboard === 'function') {
           var mountResult = marketUI.renderMarketDashboard(marketHost, country, {
-            initialView:marketTab === 'transactions' ? 'transactions' : 'intentions',
+            initialView:marketTab === 'transactions' ? 'transactions' : marketTab === 'negotiate' ? 'negotiate' : 'intentions',
             onRegisterCleanup:options.onRegisterCleanup,
             onClose:function () {
               var current = root.__omegaV2MinistryDetailOptions || options;
