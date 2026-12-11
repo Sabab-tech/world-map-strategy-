@@ -1601,6 +1601,9 @@ test('opening one ministry reads only that ministry active-minister profile', ()
   };
   globalThis.OmegaMinisterStateRegistry = { getActiveMinisterSummary() { return null; } };
   try {
+    const overviewRows = globalThis.OmegaUIV2Government.getMinistryRows('BGD',false);
+    assert.equal(overviewRows.length,3);
+    assert.deepEqual(reads,[],'the overview list must not resolve every ministry active-minister profile');
     const row = globalThis.OmegaUIV2Government.getMinistry('trade','BGD');
     assert.equal(row.id,'trade');
     assert.equal(row.ministerName,'trade Minister');
