@@ -1882,10 +1882,8 @@
 
   function panelMarketNegotiation(country, feedback) {
     const world=state()||{},simulation=world.simulation||{};
-    const playerCountry=normaliseCountry(
-      simulation.session&&simulation.session.playerCountryId||
-      simulation.playerCountryId||world.playerCountryId||country||''
-    );
+    const playerRaw=simulation.session&&simulation.session.playerCountryId||simulation.playerCountryId||world.playerCountryId||'';
+    const playerCountry=playerRaw?normaliseCountry(playerRaw):'';
     const bilateral=g.OmegaBilateralTradeAgreementV1||g.Omega&&g.Omega.BilateralTradeAgreementV1;
     const market=g.OmegaGlobalMarket||g.Omega&&g.Omega.GlobalMarket;
     const others=countryList().filter(function(code){
@@ -3001,8 +2999,8 @@
           return field&&field.value!==undefined?String(field.value).trim():'';
         }
         const current=state()||{},simulation=current.simulation||{};
-        const player=normaliseCountry(simulation.session&&simulation.session.playerCountryId||
-          simulation.playerCountryId||current.playerCountryId||'');
+        const playerRaw=simulation.session&&simulation.session.playerCountryId||simulation.playerCountryId||current.playerCountryId||'';
+        const player=playerRaw?normaliseCountry(playerRaw):'';
         const target=normaliseCountry(valueOf('targetCountryId'));
         const resourceId=valueOf('resourceId');
         const direction=valueOf('direction').toUpperCase();
