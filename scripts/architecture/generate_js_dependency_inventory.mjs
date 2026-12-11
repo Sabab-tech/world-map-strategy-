@@ -13,6 +13,14 @@ const DEFAULT_OUTPUT = path.join(ROOT, 'docs', 'architecture', 'JS_DEPENDENCY_IN
 const SOURCE_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.html', '.htm', '.css', '.yml', '.yaml', '.xml']);
 const IGNORE_DIRS = new Set(['.git', 'node_modules', '.cache', '.next', 'coverage']);
 const FILE_REFERENCE_RE = /(?:\.{1,2}\/|\/)?[A-Za-z0-9_@./-]+\.(?:geojson|json|mjs|cjs|html?|css|svg|csv|xml|txt|ya?ml|sh|py|js)(?:\?[A-Za-z0-9_=&.-]+)?/g;
+const DOMAIN_RULES = [
+  { id: 'resources-industry-logistics', pattern: /resource|mine|mining|industrial|industry|factory|warehouse|logistics|shipment|extraction/i },
+  { id: 'finance-treasury-banking', pattern: /finance|treasury|forex|monetary|bank|fiscal|tax|national.accounts|economic.transmission|macro.stability|currency/i },
+  { id: 'markets-trade-commerce', pattern: /market|trade|commerce|export|import|settlement|commercial|investment|enterprise|sanction|bilateral/i },
+  { id: 'food-agriculture', pattern: /food|agriculture|crop|farm/i },
+  { id: 'national-economy-demand', pattern: /economy|economic|macro|demand|supply|gdp|population|price|consumption|production/i }
+];
+const ECONOMY_DOMAINS = DOMAIN_RULES.map(rule => rule.id);
 
 function parseArgs(argv) {
   const out = { output: DEFAULT_OUTPUT, check: false, help: false };
@@ -134,7 +142,7 @@ function extractReferences(sourcePath, content, fileSet, directorySet) {
       const resolved = resolveLocal(sourcePath, specifier, pattern.kind, fileSet, directorySet);
       const line = lineNumber(content, match.index);
       const snippet = content.split('\n')[line - 1] || '';
-      refs.push({ source: sourcePath, sourceRole: roleOf(sourcePath, path.posix.extname(sourcePath).toLowerCase()), kind: pattern.kind, specifier, target: resolved.target, resolution: resolved.resolution, confidence: pattern.confidence, line, evidence: snippet.trim().slice(0, 180) });
+      refs.push({ source: sourcePath, sourceRole: roleOf(sourcePath, path.posix.extname(sourcePath).toLowerCase()), sourceDomains: domainsOf(sourcePath), kind: pattern.kind, specifier, target: resolved.target, targetDomains: resolved.target ? domainsOf(resolved.target) : [], resolution: resolved.resolution, confidence: pattern.confidence, line, evidence: snippet.trim().slice(0, 180) });
     }
   }
   FILE_REFERENCE_RE.lastIndex = 0;
@@ -155,6 +163,11 @@ function extractReferences(sourcePath, content, fileSet, directorySet) {
 
 function extensionOf(filePath) {
   return path.posix.extname(filePath).toLowerCase() || '[none]';
+}
+
+function domainsOf(filePath) {
+  const matches = DOMAIN_RULES.filter(rule => rule.pattern.test(filePath)).map(rule => rule.id);
+  return matches.length ? matches : ['general'];
 }
 
 function roleOf(filePath, extension) {
@@ -182,7 +195,7 @@ async function main() {
     if (path.resolve(entry.absolute) === path.resolve(args.output) || path.resolve(entry.absolute) === DEFAULT_OUTPUT) continue;
     const stat = await fs.stat(entry.absolute);
     const extension = extensionOf(entry.path);
-    files.push({ path: entry.path, extension, bytes: stat.size, role: roleOf(entry.path, extension) });
+    files.push({ path: entry.path, extension, bytes: stat.size, role: roleOf(entry.path, extension), domains: domainsOf(entry.path) });
     fileSet.add(entry.path);
   }
   files.sort((a, b) => a.path.localeCompare(b.path));
@@ -221,9 +234,11 @@ async function main() {
   workflows.sort((a, b) => a.path.localeCompare(b.path));
   const countsByExtension = {};
   const countsByRole = {};
+  const countsByDomain = {};
   for (const file of files) {
     countsByExtension[file.extension] = (countsByExtension[file.extension] || 0) + 1;
     countsByRole[file.role] = (countsByRole[file.role] || 0) + 1;
+    for (const domain of file.domains) countsByDomain[domain] = (countsByDomain[domain] || 0) + 1;
   }
   const auditableReferences = references.filter(ref => ref.confidence !== 'low');
   const lowConfidenceCandidateCount = references.length - auditableReferences.length;
@@ -241,6 +256,7 @@ async function main() {
       generator: 'scripts/architecture/generate_js_dependency_inventory.mjs',
       excludes: [...IGNORE_DIRS].sort(),
       scannedExtensions: [...SOURCE_EXTENSIONS].sort(),
+      domainTags: DOMAIN_RULES.map(rule => rule.id),
       notes: [
         'Static reference scan only; it does not execute application code.',
         'High confidence covers literal imports, HTML/CSS references and path API calls.',
@@ -260,6 +276,11 @@ async function main() {
       lowConfidenceCandidateCount,
       countsByExtension,
       countsByRole,
+      countsByDomain,
+      economyFileCount: files.filter(file => file.domains.some(domain => ECONOMY_DOMAINS.includes(domain))).length,
+      economyReferenceCount: auditableReferences.filter(ref => [...ref.sourceDomains, ...ref.targetDomains].some(domain => ECONOMY_DOMAINS.includes(domain))).length,
+      resolvedEconomyReferenceCount: auditableReferences.filter(ref => ref.resolution === 'resolved' && [...ref.sourceDomains, ...ref.targetDomains].some(domain => ECONOMY_DOMAINS.includes(domain))).length,
+      unresolvedEconomyLocalReferenceCount: auditableReferences.filter(ref => ref.resolution === 'unresolved-local' && [...ref.sourceDomains, ...ref.targetDomains].some(domain => ECONOMY_DOMAINS.includes(domain))).length,
       countsByReferenceKind: countsByKind,
       countsByResolution
     },
