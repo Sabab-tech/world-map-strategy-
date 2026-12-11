@@ -603,7 +603,7 @@ test('world geometry becomes usable before supporting datasets and resumes witho
     'independent supporting files must load concurrently instead of serial network round trips');
   assert.match(startup, /const startupData = await Promise\.all\([\s\S]*?startupData\[index\]/,
     'parallel supporting data must be applied deterministically in declared source order');
-  assert.match(startup, /await Promise\.resolve\(Game\.Diplomacy\.generateAllBilateralRelations\(chunk\)\)/,
+  assert.match(startup, /await Promise\.resolve\(Game\.Diplomacy\.generateAllBilateralRelations\(sourceChunk, targetChunk\)\)/,
     'relation-generation chunks must finish before the next chunk or finalization starts');
   assert.doesNotMatch(startup, /setTimeout\(processRelationChunk/,
     'relation generation must not escape into an unawaited background task');
