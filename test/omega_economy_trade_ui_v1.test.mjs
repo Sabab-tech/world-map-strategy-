@@ -393,7 +393,6 @@ test('Transactions shortcut mounts the existing Market Transactions view directl
   assert.match(root.innerHTML,/data-omega-v2-trade-market-tab="transactions"/);
 });
 
-test('Trade & Commerce opens directly on a selected-country financial and trade overview', () => {
 test('Negotiate navigation mounts the existing bilateral proposal form directly', () => {
   cleanGlobals();
   installEconomyFixture();
@@ -429,7 +428,7 @@ test('Negotiate navigation mounts the existing bilateral proposal form directly'
   assert.match(root.innerHTML,/data-omega-v2-trade-market-tab="negotiate"/);
 });
 
-
+test('Trade & Commerce opens directly on a selected-country financial and trade overview', () => {
   cleanGlobals();
   installEconomyFixture();
   globalThis.OmegaUIV2Government = {
