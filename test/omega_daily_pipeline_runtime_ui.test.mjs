@@ -41,6 +41,10 @@ test('Market status stays live during the turn while expensive market rendering 
   assert.match(market,/OMEGA_DAILY_PIPELINE_STATUS_UPDATED/);
   assert.match(market,/marketEventMatchesDashboardCountry\(event,scopedCountry\)/);
   assert.match(market,/updateMarketDailyPipelineStatusPanel\(root,scopedCountry\)/);
+  const marketHandlers=market.slice(market.indexOf('marketRuntimeEvents.forEach'),market.indexOf("try { if (root.addEventListener) root.addEventListener('focusout'"));
+  assert.match(marketHandlers,/OMEGA_DAILY_PIPELINE_STATUS_UPDATED/);
+  assert.match(marketHandlers,/scheduleMarketDashboardRefresh\(name\)/,
+    'world-wide NPC trade activity must still refresh the shared market view');
   const statusHandler=market.slice(market.indexOf("if(name==='OMEGA_DAILY_PIPELINE_STATUS_UPDATED')"),
     market.indexOf('scheduleMarketDashboardRefresh(name);',market.indexOf("if(name==='OMEGA_DAILY_PIPELINE_STATUS_UPDATED')")));
   assert.match(statusHandler,/updateMarketDailyPipelineStatusPanel/);

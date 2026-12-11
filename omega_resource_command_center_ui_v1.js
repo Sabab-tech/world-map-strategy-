@@ -2588,7 +2588,8 @@
         payload.sourceCountryId,payload.buyerCountryId,payload.sellerCountryId,payload.targetCountryId,
         payload.counterpartyCountryId,payload.destinationCountryId]
         .filter(value=>value!==undefined&&value!==null&&String(value).trim()!=='')
-        .map(value=>activeCountry(value));
+        .map(value=>activeCountry(value))
+        .filter(value=>value&&value!=='GLOBAL'&&value!=='WORLD');
       return !values.length||values.includes(activeCountry(countryCode));
     }
 
@@ -2744,12 +2745,15 @@
     }
     marketRuntimeEvents.forEach(function (name) {
       var handler = function (event) {
-        const scopedCountry=activeCountry((root.__omegaMarketDashboardOptions||{}).countryId||selectedCountry);
-        if(!marketEventMatchesDashboardCountry(event,scopedCountry))return;
         if(name==='OMEGA_DAILY_PIPELINE_STATUS_UPDATED'){
+          const scopedCountry=activeCountry((root.__omegaMarketDashboardOptions||{}).countryId||selectedCountry);
+          if(!marketEventMatchesDashboardCountry(event,scopedCountry))return;
           updateMarketDailyPipelineStatusPanel(root,scopedCountry);
           return;
         }
+        // The market dashboard also presents world-wide NPC trade activity. Keep
+        // those country-scoped events flowing into the global view; only the
+        // player's daily production-phase indicator is filtered to one country.
         scheduleMarketDashboardRefresh(name);
       };
       try {
