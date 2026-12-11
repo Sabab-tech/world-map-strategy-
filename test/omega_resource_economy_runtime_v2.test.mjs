@@ -922,6 +922,34 @@ test('national demand batch consumption writes each resource ledger and event on
   assert.equal(emitted.length,2,'idempotent replay must not emit duplicate inventory events');
 });
 
+
+test('national demand consumption indexes resource batches during the existing logistics scan',()=>{
+  const source=readFileSync('omega_resource_economy_runtime_v2.js','utf8');
+  const mapsStart=source.indexOf('function consumptionLedgerMaps(');
+  const mapsEnd=source.indexOf('function applyMineWarehouseConsumption(',mapsStart);
+  assert.ok(mapsStart>=0&&mapsEnd>mapsStart,'the shared logistics mapping function must exist');
+  const maps=source.slice(mapsStart,mapsEnd);
+  assert.match(maps,/includeBatchIndex===true/,
+    'the extra resource index must be opt-in so individual debits do not pay for it');
+  assert.match(maps,/sourceBatches\.forEach\(function\(batch,batchIndex\)/,
+    'resource positions must be recorded in the existing source-batch pass');
+  assert.match(maps,/batchIndicesByResource\[resourceId\]\.push\(position\)/,
+    'the existing pass must retain every matching batch position in source order');
+  assert.equal((maps.match(/sourceBatches\.forEach\(/g)||[]).length,2,
+    'only one scan is defined per mutually exclusive indexed/fallback path');
+
+  const handlerStart=source.indexOf('function consumeInventoryBatchHandler(cmd,ctx){');
+  const handlerEnd=source.indexOf('function applyProductionHandler(cmd,ctx){',handlerStart);
+  assert.ok(handlerStart>=0&&handlerEnd>handlerStart,'the authoritative batch consumer must exist');
+  const handler=source.slice(handlerStart,handlerEnd);
+  assert.match(handler,/consumptionLedgerMaps\(networkBefore,c,sourceBatches,\{includeBatchIndex:true\}\)/,
+    'national demand must request the combined index from its logistics pass');
+  assert.match(handler,/maps\.batchIndicesByResource&&maps\.batchIndicesByResource\[normalizedRid\]/,
+    'resource consumption must use the combined index');
+  assert.doesNotMatch(handler,/sourceBatches\.forEach\(/,
+    'the batch consumer must not rescan the complete source ledger after logistics mapping');
+});
+
 test('daily inventory reconciliation keeps read-only industrial state zero-copy and indexes legacy batch IDs once',()=>{
   const source=readFileSync('omega_resource_economy_runtime_v2.js','utf8');
   const start=source.indexOf('function reconcileHandler(cmd,ctx){');
