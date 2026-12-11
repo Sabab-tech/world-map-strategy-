@@ -4281,6 +4281,7 @@
       status:String(status||'UNKNOWN').toUpperCase(),turn:turn(),updatedAtMs:Date.now()
     });
     const snapshot={countryId:cid,turn:turn(),status:domains.overall?.status||'RUNNING',
+      lastChangedDomain:domain,phaseStatus:String(status||'UNKNOWN').toUpperCase(),
       updatedAtMs:Date.now(),domains};
     if(domain==='overall')snapshot.status=domains.overall.status;
     g.__OMEGA_DAILY_PIPELINE_STATUS__=snapshot;

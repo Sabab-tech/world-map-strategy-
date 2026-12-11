@@ -4476,6 +4476,7 @@
     OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED:['factories','inventory','production-lines'],
     OMEGA_INDUSTRIAL_PRODUCTION_COMPLETED:['factories','production-lines'],
     OMEGA_RESOURCE_ECONOMY_UPDATED:['factories','production-lines'],
+    OMEGA_DAILY_PIPELINE_STATUS_UPDATED:['factories','production-lines','inventory','national-inventory','research','projects'],
     OMEGA_RESOURCE_BUYER_ORDER_CREATED:['factories','production-lines'],
     OMEGA_RESOURCE_BUYER_ORDER_SETTLED:['factories','production-lines'],
     OMEGA_RESOURCE_DOMESTIC_SALE_SETTLED:['factories','production-lines'],
@@ -4494,6 +4495,47 @@
     OMEGA_PRIVATE_ENTERPRISE_BASELINE_READY:['companies','production-lines'],
     OMEGA_PRIVATE_ENTERPRISE_BASELINE_FAILED:['companies','production-lines']
   });
+
+  function industryDailyPipelinePanelContent(country) {
+    var cid=canonicalCountry(country),raw=g.__OMEGA_DAILY_PIPELINE_STATUS__;
+    var snapshot=raw&&canonicalCountry(raw.countryId)===cid?raw:null;
+    var domains=snapshot&&snapshot.domains&&typeof snapshot.domains==='object'?snapshot.domains:{};
+    var stages=[
+      ['resources','MINES / RAW STOCK'],
+      ['industrial','FACTORY PRODUCTION'],
+      ['food','FOOD SUPPLY'],
+      ['treasury','TREASURY'],
+      ['market','COMMODITY MARKET']
+    ];
+    var changed=String(snapshot&&snapshot.lastChangedDomain||'').toLowerCase();
+    var phaseStatus=String(snapshot&&snapshot.phaseStatus||'').toUpperCase();
+    var activeLabel=stages.find(function(row){return row[0]===changed;});
+    var cards=stages.map(function(row){
+      var item=domains[row[0]]||{},status=String(item.status||'WAITING').toUpperCase();
+      var active=status==='RUNNING'||(row[0]===changed&&phaseStatus==='RUNNING');
+      var summary=String(item.summary||item.reason||(status==='WAITING'?'Waiting for this stage':'Status recorded'));
+      var border=active?'rgba(49,205,255,.85)':status==='COMPLETED'?'rgba(58,210,157,.55)':'rgba(111,149,183,.28)';
+      return '<article data-omega-daily-pipeline-stage="'+row[0]+'" data-status="'+esc(status)+'" style="flex:1 1 128px;min-width:0;padding:7px 9px;border:1px solid '+border+';border-radius:8px;background:'+(active?'rgba(11,65,91,.72)':'rgba(5,21,38,.58)')+'">'+
+        '<small style="display:block;color:#8fb4ce;font-size:9px;letter-spacing:.06em">'+row[1]+'</small>'+
+        '<strong style="display:block;margin:3px 0;color:'+(active?'#84e4ff':status==='COMPLETED'?'#8de4bd':'#d4e2ed')+';font-size:10px">'+status+'</strong>'+
+        '<span style="display:block;color:#94aabd;font-size:9px;line-height:1.35">'+esc(summary)+'</span></article>';
+    }).join('');
+    var headline=snapshot?'DAY '+esc(snapshot.turn)+' · '+esc(cid):'WAITING FOR FIRST GAME DAY';
+    var activity=phaseStatus==='RUNNING'&&activeLabel?'ACTIVE: '+activeLabel[1]:(snapshot?'LAST: '+String(activeLabel&&activeLabel[1]||changed||'TURN UPDATE'):'AWAITING TURN');
+    return '<header style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:7px"><strong style="color:#d9f3ff;font-size:10px;letter-spacing:.08em">LIVE DAILY EXECUTION</strong><span style="color:#8fdcff;font-size:9px;font-weight:800">'+headline+' · '+esc(activity)+'</span></header>'+
+      '<div style="display:flex;flex-wrap:wrap;gap:6px">'+cards+'</div>';
+  }
+  function industryDailyPipelinePanelMarkup(country) {
+    return '<section data-omega-daily-pipeline data-country-id="'+esc(canonicalCountry(country))+'" aria-live="polite" style="margin:8px 0 10px;padding:9px;border:1px solid rgba(71,158,205,.34);border-radius:10px;background:linear-gradient(135deg,rgba(7,30,51,.94),rgba(5,18,34,.9))">'+
+      industryDailyPipelinePanelContent(country)+'</section>';
+  }
+  function updateIndustryDailyPipelineStatusPanel(root,country) {
+    var panel=root&&root.querySelector&&root.querySelector('[data-omega-daily-pipeline]');
+    if(!panel)return false;
+    panel.innerHTML=industryDailyPipelinePanelContent(country);
+    if(panel.setAttribute)panel.setAttribute('data-country-id',canonicalCountry(country));
+    return true;
+  }
 
   function industryEventAffectsTab(eventName, tab) {
     var tabs = INDUSTRY_RUNTIME_EVENT_TABS[eventName];
@@ -4582,6 +4624,12 @@
         if (sourceCountry && selectedCountry && sourceCountry !== selectedCountry) return;
         if (eventName === 'OMEGA_SIMULATION_TURN_COMMITTED') {
           updateFactoryInputCoverageSnapshotV1(event);
+        }
+        if(eventName==='OMEGA_DAILY_PIPELINE_STATUS_UPDATED'){
+          updateIndustryDailyPipelineStatusPanel(root,selectedCountry);
+          var detail=event&&event.detail||{},changed=String(detail.lastChangedDomain||'').toLowerCase(),
+            phase=String(detail.phaseStatus||'').toUpperCase();
+          if(changed!=='industrial'||!['COMPLETED','FAILED'].includes(phase))return;
         }
         scheduleIndustryRuntimeRefresh(root, eventName);
       };
@@ -4987,7 +5035,7 @@
       '<div class="omega-v2-factory-command fp-stage" data-glow="hover" data-active-tab="' + esc(active) + '" data-factory-view="' + esc(active === 'factories' ? factoryView : 'assets') + '" aria-label="Factory production control">' +
       factoryBackdropMarkup +
       (root.__omegaV2IndustryNotice ? '<div class="omega-v2-factory-notice" role="status">' + esc(root.__omegaV2IndustryNotice) + '</div>' : '') +
-      compactTabs + summaryMarkup + panelBody + '<div class="fp-deck" aria-hidden="true"></div></div>' +
+      compactTabs + industryDailyPipelinePanelMarkup(model.countryId) + summaryMarkup + panelBody + '<div class="fp-deck" aria-hidden="true"></div></div>' +
       (root.__omegaV2IndustryBuildFactoryType ? factoryProjectModal(model, root.__omegaV2IndustryBuildFactoryType) : '') + '</section>';
 
     syncFactoryDetailPanel(root, model);

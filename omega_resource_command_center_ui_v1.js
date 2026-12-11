@@ -2539,6 +2539,60 @@
     };
 
     let marketIntentFeedback = '';
+    function marketDailyPipelinePanelContent(countryCode) {
+      const cid=activeCountry(countryCode),raw=g.__OMEGA_DAILY_PIPELINE_STATUS__;
+      const snapshot=raw&&activeCountry(raw.countryId)===cid?raw:null;
+      const domains=snapshot&&snapshot.domains&&typeof snapshot.domains==='object'?snapshot.domains:{};
+      const stages=[
+        ['resources','MINES / RAW STOCK'],
+        ['industrial','FACTORY PRODUCTION'],
+        ['food','FOOD SUPPLY'],
+        ['treasury','TREASURY'],
+        ['market','COMMODITY MARKET']
+      ];
+      const changed=String(snapshot?.lastChangedDomain||'').toLowerCase();
+      const phaseStatus=String(snapshot?.phaseStatus||'').toUpperCase();
+      const activeLabel=stages.find(row=>row[0]===changed);
+      const cards=stages.map(row=>{
+        const item=domains[row[0]]||{},status=String(item.status||'WAITING').toUpperCase();
+        const active=status==='RUNNING'||(row[0]===changed&&phaseStatus==='RUNNING');
+        const summary=String(item.summary||item.reason||(status==='WAITING'?'Waiting for this stage':'Status recorded'));
+        const border=active?'rgba(49,205,255,.85)':status==='COMPLETED'?'rgba(58,210,157,.55)':'rgba(111,149,183,.28)';
+        return '<article data-omega-daily-pipeline-stage="'+row[0]+'" data-status="'+esc(status)+'" style="flex:1 1 128px;min-width:0;padding:7px 9px;border:1px solid '+border+';border-radius:8px;background:'+(active?'rgba(11,65,91,.72)':'rgba(5,21,38,.58)')+'">'+
+          '<small style="display:block;color:#8fb4ce;font-size:9px;letter-spacing:.06em">'+row[1]+'</small>'+
+          '<strong style="display:block;margin:3px 0;color:'+(active?'#84e4ff':status==='COMPLETED'?'#8de4bd':'#d4e2ed')+';font-size:10px">'+status+'</strong>'+
+          '<span style="display:block;color:#94aabd;font-size:9px;line-height:1.35">'+esc(summary)+'</span></article>';
+      }).join('');
+      const headline=snapshot?'DAY '+esc(snapshot.turn)+' · '+esc(cid):'WAITING FOR FIRST GAME DAY';
+      const activity=phaseStatus==='RUNNING'&&activeLabel?'ACTIVE: '+activeLabel[1]:(snapshot?'LAST: '+String(activeLabel?.[1]||changed||'TURN UPDATE'):'AWAITING TURN');
+      return '<header style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:7px"><strong style="color:#d9f3ff;font-size:10px;letter-spacing:.08em">LIVE DAILY EXECUTION</strong><span style="color:#8fdcff;font-size:9px;font-weight:800">'+headline+' · '+esc(activity)+'</span></header>'+
+        '<div style="display:flex;flex-wrap:wrap;gap:6px">'+cards+'</div>';
+    }
+    function marketDailyPipelinePanelMarkup(countryCode) {
+      return '<section data-omega-daily-pipeline data-country-id="'+esc(activeCountry(countryCode))+'" aria-live="polite" style="margin:8px 0 10px;padding:9px;border:1px solid rgba(71,158,205,.34);border-radius:10px;background:linear-gradient(135deg,rgba(7,30,51,.94),rgba(5,18,34,.9))">'+
+        marketDailyPipelinePanelContent(countryCode)+'</section>';
+    }
+    function updateMarketDailyPipelineStatusPanel(root,countryCode) {
+      const panel=root&&root.querySelector&&root.querySelector('[data-omega-daily-pipeline]');
+      if(!panel)return false;
+      panel.innerHTML=marketDailyPipelinePanelContent(countryCode);
+      if(panel.setAttribute)panel.setAttribute('data-country-id',activeCountry(countryCode));
+      return true;
+    }
+    function marketEventMatchesDashboardCountry(event,countryCode) {
+      const detail=event&&event.detail&&typeof event.detail==='object'?event.detail:{};
+      const payload=detail.payload&&typeof detail.payload==='object'?detail.payload:detail;
+      const values=[detail.countryId,detail.countryCode,detail.playerCountryId,detail.sourceCountryId,
+        detail.buyerCountryId,detail.sellerCountryId,detail.targetCountryId,detail.counterpartyCountryId,
+        detail.destinationCountryId,payload.countryId,payload.countryCode,payload.playerCountryId,
+        payload.sourceCountryId,payload.buyerCountryId,payload.sellerCountryId,payload.targetCountryId,
+        payload.counterpartyCountryId,payload.destinationCountryId]
+        .filter(value=>value!==undefined&&value!==null&&String(value).trim()!=='')
+        .map(value=>activeCountry(value))
+        .filter(value=>value&&value!=='GLOBAL'&&value!=='WORLD');
+      return !values.length||values.includes(activeCountry(countryCode));
+    }
+
     function renderEmbedded(updateMode) {
       const current = root.__omegaMarketDashboardOptions || {};
       const scopedCountry = activeCountry(current.countryId || selectedCountry);
@@ -2589,7 +2643,8 @@
         '@media(max-width:600px){.omega-market-intent-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.omega-market-intent-values{grid-template-columns:repeat(2,minmax(0,1fr))}.omega-market-intent-country{flex-wrap:wrap}.omega-market-intent-badge{margin-left:28px}}';
       const rendered = '<style>' + css() + embeddedCss + activityCss + '</style>' +
         '<div class="omega-rescc-shell omega-rescc-shell--market omega-rescc-market-embedded" role="region" aria-label="Global Commodity Market">' +
-        marketViewTabs + '<main class="omega-rescc-content">' + marketBody + '</main></div>';
+        marketViewTabs + marketDailyPipelinePanelMarkup(scopedCountry) +
+        '<main class="omega-rescc-content">' + marketBody + '</main></div>';
       if (updateMode === 'detail') {
         const detailStart = rendered.indexOf('<main class="omega-market-detail">');
         const detailBodyStart = detailStart >= 0 ? rendered.indexOf('>', detailStart) + 1 : -1;
@@ -2622,6 +2677,7 @@
       'OMEGA_RESOURCE_INVENTORY_RECONCILED', 'OMEGA_RESOURCE_FACTORY_INPUT_AVAILABLE',
       'OMEGA_RESOURCE_FINISHED_GOODS_AVAILABLE', 'OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED',
       'OMEGA_RESOURCE_ECONOMY_UPDATED', 'OMEGA_MARKET_PRICE_UPDATED',
+      'OMEGA_DAILY_PIPELINE_STATUS_UPDATED',
       'OMEGA_FINANCE_STATE_UPDATED', 'OMEGA_GOVERNMENT_BANKING_TRADE_SETTLED'
     ];
     var marketRefreshTimer = null;
@@ -2688,7 +2744,18 @@
       }
     }
     marketRuntimeEvents.forEach(function (name) {
-      var handler = function () { scheduleMarketDashboardRefresh(name); };
+      var handler = function (event) {
+        if(name==='OMEGA_DAILY_PIPELINE_STATUS_UPDATED'){
+          const scopedCountry=activeCountry((root.__omegaMarketDashboardOptions||{}).countryId||selectedCountry);
+          if(!marketEventMatchesDashboardCountry(event,scopedCountry))return;
+          updateMarketDailyPipelineStatusPanel(root,scopedCountry);
+          return;
+        }
+        // The market dashboard also presents world-wide NPC trade activity. Keep
+        // those country-scoped events flowing into the global view; only the
+        // player's daily production-phase indicator is filtered to one country.
+        scheduleMarketDashboardRefresh(name);
+      };
       try {
         if (typeof g.addEventListener === 'function') {
           g.addEventListener(name, handler);

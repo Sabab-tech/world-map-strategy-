@@ -562,9 +562,51 @@
     OMEGA_FACTORY_PRODUCTION_CYCLE_PAUSED: ['dashboard','inventory','reports'],
     OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED: ['dashboard','inventory','reports'],
     OMEGA_SIMULATION_TURN_COMMITTED: ['dashboard','mines','inventory','logistics','reports'],
+    OMEGA_DAILY_PIPELINE_STATUS_UPDATED: ['dashboard','mines','inventory','logistics','reports'],
     OMEGA_RESOURCE_STARTUP_BASELINE_COMPLETED: ['dashboard','mines','inventory','logistics','reports'],
     OMEGA_RESOURCE_PLAYER_COUNTRY_READY: ['dashboard','mines','inventory','logistics','reports']
   };
+
+  function dailyPipelinePanelContent(country) {
+    var cid=key(country),raw=g.__OMEGA_DAILY_PIPELINE_STATUS__;
+    var snapshot=raw&&key(raw.countryId)===cid?raw:null;
+    var domains=snapshot&&snapshot.domains&&typeof snapshot.domains==='object'?snapshot.domains:{};
+    var stages=[
+      ['resources','MINES / RAW WAREHOUSE'],
+      ['industrial','FACTORY PRODUCTION'],
+      ['food','FOOD & AGRICULTURE'],
+      ['treasury','TREASURY'],
+      ['market','COMMODITY MARKET']
+    ];
+    var changed=String(snapshot&&snapshot.lastChangedDomain||'').toLowerCase();
+    var phaseStatus=String(snapshot&&snapshot.phaseStatus||'').toUpperCase();
+    var activeLabel=stages.find(function(row){return row[0]===changed;});
+    var cards=stages.map(function(row){
+      var item=domains[row[0]]||{},status=String(item.status||'WAITING').toUpperCase();
+      var active=status==='RUNNING'||(row[0]===changed&&phaseStatus==='RUNNING');
+      var summary=String(item.summary||item.reason||(status==='WAITING'?'Waiting for this stage':'Status recorded'));
+      var border=active?'rgba(49,205,255,.85)':status==='COMPLETED'?'rgba(58,210,157,.55)':'rgba(111,149,183,.28)';
+      return '<article data-omega-daily-pipeline-stage="'+row[0]+'" data-status="'+esc(status)+'" style="flex:1 1 128px;min-width:0;padding:7px 9px;border:1px solid '+border+';border-radius:8px;background:'+(active?'rgba(11,65,91,.72)':'rgba(5,21,38,.58)')+'">'+
+        '<small style="display:block;color:#8fb4ce;font-size:9px;letter-spacing:.06em">'+row[1]+'</small>'+
+        '<strong style="display:block;margin:3px 0;color:'+(active?'#84e4ff':status==='COMPLETED'?'#8de4bd':'#d4e2ed')+';font-size:10px">'+status+'</strong>'+
+        '<span style="display:block;color:#94aabd;font-size:9px;line-height:1.35">'+esc(summary)+'</span></article>';
+    }).join('');
+    var headline=snapshot?'DAY '+esc(snapshot.turn)+' · '+esc(cid):'WAITING FOR FIRST GAME DAY';
+    var activity=phaseStatus==='RUNNING'&&activeLabel?'ACTIVE: '+activeLabel[1]:(snapshot?'LAST: '+String(activeLabel&&activeLabel[1]||changed||'TURN UPDATE'):'AWAITING TURN');
+    return '<header style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:7px"><strong style="color:#d9f3ff;font-size:10px;letter-spacing:.08em">LIVE DAILY EXECUTION</strong><span style="color:#8fdcff;font-size:9px;font-weight:800">'+headline+' · '+esc(activity)+'</span></header>'+
+      '<div style="display:flex;flex-wrap:wrap;gap:6px">'+cards+'</div>';
+  }
+  function dailyPipelinePanelMarkup(country) {
+    return '<section data-omega-daily-pipeline data-country-id="'+esc(key(country))+'" aria-live="polite" style="margin:8px 0 10px;padding:9px;border:1px solid rgba(71,158,205,.34);border-radius:10px;background:linear-gradient(135deg,rgba(7,30,51,.94),rgba(5,18,34,.9))">'+
+      dailyPipelinePanelContent(country)+'</section>';
+  }
+  function updateDailyPipelineStatusPanel(root,country) {
+    var panel=root&&root.querySelector&&root.querySelector('[data-omega-daily-pipeline]');
+    if(!panel)return false;
+    panel.innerHTML=dailyPipelinePanelContent(country);
+    if(panel.setAttribute)panel.setAttribute('data-country-id',key(country));
+    return true;
+  }
 
   function resourceRuntimeEventAffectsTab(eventName, tab) {
     var tabs = RESOURCE_RUNTIME_EVENT_TABS[eventName];
@@ -2344,7 +2386,8 @@
       '<div class="omega-v2-eyebrow">RESOURCE COMMAND</div><h1 class="omega-v2-title">Mine Production Ministry</h1><p class="omega-v2-subtitle">' + esc(countryLabel) +
       ' · Resource Extraction · National Wealth</p></div></div><div class="omega-v2-resource-heading-actions">' + countrySelectMarkup(countryKey) +
       '<span class="omega-v2-status" data-state="' + (model.ready ? 'operational' : 'attention') + '">' +
-      fmt(model.sites.filter(eligible).length) + ' mines</span></div></header>' + notice + baselineStatusMarkup + tabMarkup + '<div data-omega-v2-resource-content>' + contentMarkup + '</div></section>';
+      fmt(model.sites.filter(eligible).length) + ' mines</span></div></header>' + notice + baselineStatusMarkup +
+      dailyPipelinePanelMarkup(countryKey) + tabMarkup + '<div data-omega-v2-resource-content>' + contentMarkup + '</div></section>';
     if (!root.__omegaV2ResourceBound && typeof root.addEventListener === 'function') {
       root.addEventListener('input', function (event) {
         if (!event || !event.target) return;
@@ -2639,7 +2682,7 @@
           'OMEGA_RESOURCE_IMPORT_COMPLETED','OMEGA_RESOURCE_EXPORT_COMPLETED','OMEGA_RESOURCE_CONSUMPTION_COMPLETED',
           'OMEGA_RESOURCE_FACTORY_INPUT_AVAILABLE','OMEGA_FACTORY_INPUT_SHIPMENT_DELIVERED',
           'OMEGA_FACTORY_PRODUCTION_CYCLE_STARTED','OMEGA_FACTORY_PRODUCTION_CYCLE_PAUSED',
-          'OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED','OMEGA_SIMULATION_TURN_COMMITTED','OMEGA_RESOURCE_STARTUP_BASELINE_COMPLETED',
+          'OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED','OMEGA_SIMULATION_TURN_COMMITTED','OMEGA_DAILY_PIPELINE_STATUS_UPDATED','OMEGA_RESOURCE_STARTUP_BASELINE_COMPLETED',
           'OMEGA_RESOURCE_PLAYER_COUNTRY_READY'].forEach(function (name) {
           var handler = function (event) {
             if (!root.__omegaV2ResourceActive || !root.__omegaV2ResourceOptions) return;
@@ -2647,6 +2690,12 @@
             if (!resourceRuntimeEventAffectsTab(name, activeTab)) return;
             var eventCountry = resourceRuntimeEventCountry(event);
             if (eventCountry && eventCountry !== key(root.__omegaV2CurrentCountryKey)) return;
+            if(name==='OMEGA_DAILY_PIPELINE_STATUS_UPDATED'){
+              updateDailyPipelineStatusPanel(root,root.__omegaV2CurrentCountryKey);
+              var detail=event&&event.detail||{},changed=String(detail.lastChangedDomain||'').toLowerCase(),
+                phase=String(detail.phaseStatus||'').toUpperCase();
+              if(changed!=='resources'||!['COMPLETED','FAILED'].includes(phase))return;
+            }
             var pendingEvents = root.__omegaV2ResourceRefreshEvents ||
               (root.__omegaV2ResourceRefreshEvents = Object.create(null));
             pendingEvents[name] = true;
