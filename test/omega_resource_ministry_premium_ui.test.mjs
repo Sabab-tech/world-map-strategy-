@@ -95,7 +95,22 @@ test("Resource Ministry loads the active player's baseline and displays its live
       "the Resource Ministry must keep the live inventory view visible during opening-baseline initialization");
     assert.match(screenRoot.innerHTML, /Raw Resource Inventory/,
       "baseline loading must not replace the whole ministry with a blocking loading screen");
+    assert.match(screenRoot.innerHTML, /data-omega-v2-open-mine-production/,
+      "the standard Resource Ministry dashboard must expose the existing Mine Production controls");
     await screenRoot.__omegaV2ResourceLoadPromise;
+
+    const productionOpens = [];
+    globalThis.OmegaResourceMineManagementUI = {
+      open(view, countryId) { productionOpens.push({ view, countryId }); }
+    };
+    const productionButton = { disabled:false };
+    const clickHandler = (listeners.click || []).find(Boolean);
+    assert.equal(typeof clickHandler, "function", "Resource Ministry binds delegated gameplay controls");
+    clickHandler({ target:{ closest(selector) {
+      return selector === "[data-omega-v2-open-mine-production]" ? productionButton : null;
+    } } });
+    assert.deepEqual(productionOpens, [{ view:"my-mines", countryId:"BGD" }],
+      "the dashboard control must open the existing player-country mine runtime without creating its own stock");
 
     assert.deepEqual(calls, ["BGD"], "the startup baseline must only receive the selected player country");
     assert.equal(screenRoot.__omegaV2ResourceLoadedCountry, "BGD");
