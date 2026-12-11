@@ -224,7 +224,7 @@ test('real Chromium keeps all six Trade & Commerce destinations available on eve
       { name:'Transactions', route:'transactions', selector:'[data-omega-trade-route="transactions"]', section:'market', tab:'transactions', host:'[data-omega-v2-trade-market-host]', heading:'Market Transactions' },
       { name:'Trade Settlement', route:'settlement', selector:'[data-omega-trade-route="settlement"]', section:'settlement', tab:null, host:'.omega-trade-settlement', heading:'Trade Settlement' },
       { name:'Overview', route:'overview', selector:'[data-omega-trade-route="overview"]', section:'dashboard', tab:null, host:'[data-omega-trade-overview="true"]', heading:'National trade overview' },
-      { name:'Bilateral Trade Negotiation', route:'negotiate', selector:'[data-omega-trade-route="negotiate"]', section:'market', tab:'negotiate', host:'[data-omega-v2-trade-market-host]', heading:'Negotiate bilateral agreement' }
+      { name:'Bilateral Trade Negotiation', route:'negotiate', selector:'[data-omega-trade-route="negotiate"]', section:'market', tab:'negotiate', host:'[data-omega-v2-trade-market-host]', heading:'Negotiate with another country' }
     ];
 
     check('the six upper navigation destinations appear in the requested fixed order',
