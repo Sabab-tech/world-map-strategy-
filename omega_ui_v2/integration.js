@@ -282,7 +282,8 @@
         initialGovernmentView:mountOptions.initialGovernmentView === 'all-ministries' ? 'all-ministries' : 'executive-ministry',
         initialHistory:Array.isArray(mountOptions.initialHistory) ? mountOptions.initialHistory : [],
         countryId:country,
-        countryOptions:availableCountryOptions(country),
+        countryOptions:[],
+        loadCountryOptions:function (id) { return availableCountryOptions(id || country); },
         onBackToMap:closeToWorldMap,
         onPrepareBackToMap:prepareCloseToWorldMap,
         onCountryChange:function (id) {

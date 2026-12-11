@@ -26,22 +26,17 @@
       var style = g.document.createElement('style');
       style.id = styleId;
       style.textContent =
-        '#omega-action-progress-v1{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translate(-50%,-150%);opacity:0;z-index:2147482000;width:min(560px,calc(100vw - 20px));padding:10px 12px 9px;border:1px solid #496782;border-radius:10px;background:rgba(7,20,34,.97);box-shadow:0 12px 36px rgba(0,0,0,.34),inset 0 1px rgba(255,255,255,.08);color:#eaf4fc;font:12px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;pointer-events:none;transition:transform .16s ease,opacity .16s ease;box-sizing:border-box}' +
-        '#omega-action-progress-v1.is-visible{transform:translate(-50%,0);opacity:1}' +
+        '#omega-action-progress-v1{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;opacity:0;z-index:2147482000;width:100vw;height:100vh;padding:24px;background:rgba(3,10,18,.48);backdrop-filter:blur(2px);color:#eaf4fc;font:12px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;pointer-events:none;transition:opacity .14s ease;box-sizing:border-box}' +
+        '#omega-action-progress-v1.is-visible{opacity:1}' +
         '#omega-action-progress-v1 *{box-sizing:border-box}' +
-        '#omega-action-progress-v1 .oap-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}' +
-        '#omega-action-progress-v1 .oap-title{font-size:11px;font-weight:850;letter-spacing:.07em;text-transform:uppercase;color:#b9dff7;min-width:0;overflow-wrap:anywhere}' +
-        '#omega-action-progress-v1 .oap-value{flex:0 0 auto;color:#e7f4ff;font-size:11px;font-variant-numeric:tabular-nums}' +
-        '#omega-action-progress-v1 .oap-detail{margin-top:3px;color:#b5c7d8;overflow-wrap:anywhere}' +
-        '#omega-action-progress-v1 .oap-track{height:4px;margin-top:8px;border-radius:20px;background:#24394e;overflow:hidden}' +
-        '#omega-action-progress-v1 .oap-fill{display:block;width:34%;height:100%;border-radius:20px;background:linear-gradient(90deg,#4da6dc,#8bd6ef);transform:translateX(-120%);animation:oap-slide 1s ease-in-out infinite}' +
+        '#omega-action-progress-v1 .oap-track{display:block;width:min(240px,calc(100vw - 64px));height:3px;margin:0;border-radius:20px;background:rgba(153,176,199,.28);overflow:hidden}' +
+        '#omega-action-progress-v1 .oap-fill{display:block;width:34%;height:100%;border-radius:20px;background:linear-gradient(90deg,#4da6dc,#a5d9f2);transform:translateX(-120%);animation:oap-slide 1s ease-in-out infinite}' +
         '#omega-action-progress-v1[data-mode="determinate"] .oap-fill{width:0;transform:none;animation:none;transition:width .14s linear}' +
         '#omega-action-progress-v1[data-state="complete"] .oap-fill{width:100%;transform:none;animation:none;background:#6bc6a5}' +
-        '#omega-action-progress-v1[data-state="error"]{border-color:#9d5959}' +
-        '#omega-action-progress-v1[data-state="error"] .oap-title{color:#ffcece}' +
         '#omega-action-progress-v1[data-state="error"] .oap-fill{width:100%;transform:none;animation:none;background:#d87979}' +
+        '#omega-action-progress-v1 .oap-value{display:block;min-width:48px;margin:0;color:#edf6ff;font-size:11px;font-weight:600;letter-spacing:.04em;text-align:center;font-variant-numeric:tabular-nums}' +
         '@keyframes oap-slide{0%{transform:translateX(-120%)}100%{transform:translateX(340%)}}' +
-        '@media(prefers-reduced-motion:reduce){#omega-action-progress-v1{transition:none}#omega-action-progress-v1 .oap-fill{animation:none;transform:none;width:100%}}';
+        '@media(prefers-reduced-motion:reduce){#omega-action-progress-v1{transition:none}#omega-action-progress-v1 .oap-fill{animation:none;transform:none;width:34%}}';
       (g.document.head || g.document.documentElement).appendChild(style);
     }
     root = g.document.getElementById(rootId);
@@ -54,11 +49,9 @@
       root.setAttribute('aria-hidden', 'true');
       root.setAttribute('data-state', 'idle');
       root.innerHTML =
-        '<div class="oap-head"><strong class="oap-title" data-oap-title>WORKING</strong>' +
-        '<span class="oap-value" data-oap-value>In progress</span></div>' +
-        '<div class="oap-detail" data-oap-detail>Preparing action…</div>' +
         '<div class="oap-track" role="progressbar" aria-label="Action progress" aria-valuemin="0" aria-valuemax="100">' +
-        '<span class="oap-fill" data-oap-fill></span></div>';
+        '<span class="oap-fill" data-oap-fill></span></div>' +
+        '<span class="oap-value" data-oap-value>—%</span>';
       (g.document.body || g.document.documentElement).appendChild(root);
     }
     return root;
@@ -102,7 +95,7 @@
     if (titleEl && title != null) titleEl.textContent = text(title);
     if (detailEl && detail != null) detailEl.textContent = text(detail);
     var value = el.querySelector('[data-oap-value]');
-    if (value) value.textContent = job.percent === null ? (state === 'working' ? 'In progress' : (state === 'complete' ? 'Complete' : 'Needs attention')) : Math.round(job.percent) + '%';
+    if (value) value.textContent = job.percent === null ? '—%' : Math.round(job.percent) + '%';
     return true;
   }
   function handleFor(job) {

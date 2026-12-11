@@ -977,10 +977,13 @@ test('UI v2 integration normalizes map-selected aliases before mounting country 
     assert.equal(result.ok, true);
     assert.equal(result.countryId, 'BGD');
     assert.equal(mountedOptions.countryId, 'BGD');
-    assert.equal(mountedOptions.countryOptions[0].id, 'BGD');
-    const selectable = new Set(mountedOptions.countryOptions.map(row => row.id));
+    assert.deepEqual(Array.from(mountedOptions.countryOptions), [], 'country options must remain unloaded during ministry entry');
+    assert.equal(typeof mountedOptions.loadCountryOptions, 'function');
+    const loadedCountryOptions = mountedOptions.loadCountryOptions('BGD');
+    assert.equal(loadedCountryOptions[0].id, 'BGD');
+    const selectable = new Set(loadedCountryOptions.map(row => row.id));
     for (const code of ['BGD','USA','JPN','CAN']) assert.ok(selectable.has(code), 'country browser must include canonical profile ' + code);
-    assert.equal(mountedOptions.countryOptions.length, 4, 'country options must be a deduplicated all-profile roster, not only countries with Home Ministry state');
+    assert.equal(loadedCountryOptions.length, 4, 'on-demand country options must remain a deduplicated all-profile roster');
     mountedOptions.onCountryChange('JP');
     assert.equal(globalThis.OmegaMinistryViewCountry, 'JPN', 'non-player browsing must select another country without changing the player-country action gate');
     mountedOptions.onCountryChange('BD');
@@ -1504,8 +1507,11 @@ test('Government entry mount synchronizes existing layer, sidebar and map visibi
     manager:globalThis.OmegaLayerManager,
     country:globalThis.OmegaMinistryViewCountry,
     updateBack:globalThis.updateGlobalBackButtonVisibility,
-    game:globalThis.Game
+    game:globalThis.Game,
+    countryRuntime:globalThis.OmegaCountryRuntimeData
   };
+  let mountedOptions = null;
+  let profileListReads = 0;
   const attributes = Object.create(null);
   const dashboard = { style:{}, setAttribute() {}, removeAttribute() {} };
   const world = { style:{} };
@@ -1536,7 +1542,8 @@ test('Government entry mount synchronizes existing layer, sidebar and map visibi
       classList:{ add(key){ bodyClasses.add(key); } }
     }
   };
-  globalThis.OmegaUIV2App = { mount() { return { ok:true, mounted:true, route:'government' }; } };
+  globalThis.OmegaUIV2App = { mount(_root, options) { mountedOptions = options; return { ok:true, mounted:true, route:'government' }; } };
+  globalThis.OmegaCountryRuntimeData = { listProfiles() { profileListReads += 1; return []; } };
   globalThis.Game = { Map:{ active:true, setUiActive(active) { this.active=active === true; return true; } } };
   globalThis.OmegaLayerManager = manager;
   globalThis.OmegaMinistryViewCountry = 'BGD';
@@ -1555,6 +1562,12 @@ test('Government entry mount synchronizes existing layer, sidebar and map visibi
     assert.equal(world.style.pointerEvents,'none');
     assert.equal(dashboard.style.display,'none');
     assert.equal(root.style.display,'flex');
+    assert.equal(profileListReads,0,'opening Government must not enumerate the full country roster');
+    assert.deepEqual(Array.from(mountedOptions.countryOptions),[]);
+    assert.equal(typeof mountedOptions.loadCountryOptions,'function');
+    const countryOptions = mountedOptions.loadCountryOptions('BGD');
+    assert.equal(profileListReads,1,'country profiles load only after the country picker is requested');
+    assert.ok(Array.from(countryOptions).some(row => row.id === 'BGD'));
   } finally {
     if (previous.document === undefined) delete globalThis.document; else globalThis.document=previous.document;
     if (previous.app === undefined) delete globalThis.OmegaUIV2App; else globalThis.OmegaUIV2App=previous.app;
@@ -1562,6 +1575,48 @@ test('Government entry mount synchronizes existing layer, sidebar and map visibi
     if (previous.country === undefined) delete globalThis.OmegaMinistryViewCountry; else globalThis.OmegaMinistryViewCountry=previous.country;
     if (previous.updateBack === undefined) delete globalThis.updateGlobalBackButtonVisibility; else globalThis.updateGlobalBackButtonVisibility=previous.updateBack;
     if (previous.game === undefined) delete globalThis.Game; else globalThis.Game=previous.game;
+    if (previous.countryRuntime === undefined) delete globalThis.OmegaCountryRuntimeData; else globalThis.OmegaCountryRuntimeData=previous.countryRuntime;
+  }
+});
+
+test('opening one ministry reads only that ministry active-minister profile', () => {
+  const previous = {
+    cabinet:globalThis.OmegaCabinetUI,
+    recruitment:globalThis.OmegaMinisterRecruitment,
+    selector:globalThis.OmegaLiveMinisterSelectorV9,
+    registry:globalThis.OmegaMinisterStateRegistry,
+    navigation:globalThis.OmegaUIV2Navigation
+  };
+  const reads = [];
+  globalThis.OmegaCabinetUI = { ministriesDatabase:{
+    trade:{ id:'trade', title:'Trade & Commerce' },
+    energy_mining:{ id:'energy_mining', title:'Energy & Mining' },
+    production:{ id:'production', title:'Industry & Production' }
+  } };
+  globalThis.OmegaMinisterRecruitment = {
+    normalizeCountryCode(value) { return String(value || '').toUpperCase(); }
+  };
+  globalThis.OmegaLiveMinisterSelectorV9 = {
+    active(ministryId,countryId) {
+      reads.push(String(ministryId) + ':' + String(countryId));
+      return { profile:{ baseName:String(ministryId) + ' Minister' } };
+    }
+  };
+  globalThis.OmegaMinisterStateRegistry = { getActiveMinisterSummary() { return null; } };
+  try {
+    const overviewRows = globalThis.OmegaUIV2Government.getMinistryRows('BGD',false);
+    assert.equal(overviewRows.length,3);
+    assert.deepEqual(reads,[],'the overview list must not resolve every ministry active-minister profile');
+    const row = globalThis.OmegaUIV2Government.getMinistry('trade','BGD');
+    assert.equal(row.id,'trade');
+    assert.equal(row.ministerName,'trade Minister');
+    assert.deepEqual(reads,['trade:BGD']);
+  } finally {
+    if (previous.cabinet === undefined) delete globalThis.OmegaCabinetUI; else globalThis.OmegaCabinetUI=previous.cabinet;
+    if (previous.recruitment === undefined) delete globalThis.OmegaMinisterRecruitment; else globalThis.OmegaMinisterRecruitment=previous.recruitment;
+    if (previous.selector === undefined) delete globalThis.OmegaLiveMinisterSelectorV9; else globalThis.OmegaLiveMinisterSelectorV9=previous.selector;
+    if (previous.registry === undefined) delete globalThis.OmegaMinisterStateRegistry; else globalThis.OmegaMinisterStateRegistry=previous.registry;
+    if (previous.navigation === undefined) delete globalThis.OmegaUIV2Navigation; else globalThis.OmegaUIV2Navigation=previous.navigation;
   }
 });
 
@@ -2626,8 +2681,9 @@ test('screen render failures preserve a working navigation shell and skip duplic
       stopPropagation(){}
     });
     assert.equal(root.getAttribute('data-omega-v2-route'), 'more');
-    assert.match(main.innerHTML, /Preparing this section/);
-    assert.equal(frames.size, 1, 'navigation work must be deferred so the loading state can paint');
+    assert.equal(main.innerHTML, '', 'the old screen is cleared without adding a second in-content loader');
+    assert.equal(mainAttrs['aria-busy'], 'true');
+    assert.equal(frames.size, 1, 'navigation work must be deferred so the centered progress UI can paint');
     flushFrames();
     assert.match(main.innerHTML, /Command Center/);
     assert.equal(shellWrites, 1, 'rendering a new destination must not rebuild the whole app shell');
@@ -2718,12 +2774,13 @@ test('rapid navigation reuses the app shell, paints feedback, cancels stale rend
 
     clickRoute('overview');
     assert.equal(root.getAttribute('data-omega-v2-route'), 'overview');
-    assert.match(main.innerHTML, /Preparing this section/);
+    assert.equal(main.innerHTML, '', 'only the shared centered progress bar is shown during navigation');
     assert.equal(mainAttrs['aria-busy'], 'true');
 
     clickRoute('more');
     assert.equal(root.getAttribute('data-omega-v2-route'), 'more');
-    assert.match(main.innerHTML, /Preparing this section/);
+    assert.equal(main.innerHTML, '', 'no oversized in-screen loader is rendered');
+    assert.equal(mainAttrs['aria-busy'], 'true');
     assert.equal(frames.size, 1, 'the new tap replaces the previous screen render rather than queueing both');
     assert.equal(shellWrites, 1, 'the header and bottom navigation must survive subsequent route changes');
     flushFrames();
@@ -2829,8 +2886,9 @@ test('cabinet exit updates the world-map layer immediately and cancels stale cle
     assert.equal(prepareCount, 1, 'world-map layer state must be updated synchronously on exit');
     assert.equal(worldMapActive, false);
     assert.equal(closeCount, 0, 'heavy cabinet teardown must be deferred until after the loading frame');
-    assert.match(main.innerHTML, /Returning to the world map/);
-    assert.equal(frames.size, 1, 'the deferred teardown should be scheduled after the loading state');
+    assert.equal(main.innerHTML, '', 'cabinet exit uses the same centered loading bar without a second in-screen panel');
+    assert.equal(mainAttrs['aria-busy'], 'true');
+    assert.equal(frames.size, 1, 'the deferred teardown should be scheduled after the loading frame');
 
     worldMapActive = true;
     const reopened = globalThis.OmegaUIV2App.mount(root, options);

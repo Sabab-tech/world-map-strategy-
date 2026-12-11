@@ -587,20 +587,61 @@
     if (backButton) backButton.disabled = !state.history.length && state.route === 'map';
     if (root.setAttribute) root.setAttribute('data-omega-v2-route', state.route);
   }
-  function ensureShell(root, state) {
-    if (state.shellMounted) return;
-    var countryChoices = Array.isArray(state.options.countryOptions) ? state.options.countryOptions : [];
-    var countryControl = countryChoices.length
-      ? '<select class="omega-v2-country-select" data-omega-v2-country aria-label="Selected country">' + countryChoices.map(function (item) {
+  function countrySelectMarkup(state, countryChoices) {
+    var choices = Array.isArray(countryChoices) ? countryChoices : [];
+    return '<select class="omega-v2-country-select" data-omega-v2-country aria-label="Selected country">' +
+      choices.map(function (item) {
         var rawId = typeof item === 'string' ? item : item.id || item.iso3 || item.countryCode || item.value;
-        // Country option records from integration already carry canonical ISO-3 IDs.
-        // Avoid 197 repeated runtime profile lookups during the first cabinet frame.
         var id = String(rawId == null ? '' : rawId).trim().toUpperCase();
         if (!/^[A-Z]{3}$/.test(id)) id = canonicalCountry(rawId);
         var label = typeof item === 'string' ? item : item.name || item.label || id;
         return '<option value="' + esc(id) + '"' + (String(id).toUpperCase() === String(state.countryId).toUpperCase() ? ' selected' : '') + '>' + esc(label) + '</option>';
-      }).join('') + '</select>'
-      : '<span class="omega-v2-country-badge">COUNTRY ' + esc(state.countryId || 'NOT RECORDED') + '</span>';
+      }).join('') + '</select>';
+  }
+  function openCountryPicker(root, trigger) {
+    var state = stateFor(root);
+    var loadOptions = state && state.options && state.options.loadCountryOptions;
+    if (!state || typeof loadOptions !== 'function' || !trigger) return false;
+    trigger.disabled = true;
+    trigger.textContent = 'Loading…';
+    function restoreTrigger() {
+      if (!trigger) return;
+      trigger.disabled = false;
+      trigger.textContent = 'COUNTRY ' + (state.countryId || 'NOT RECORDED');
+    }
+    function applyChoices(value) {
+      var choices = Array.isArray(value) ? value : [];
+      state.options.countryOptions = choices;
+      if (!choices.length) {
+        restoreTrigger();
+        return false;
+      }
+      trigger.outerHTML = countrySelectMarkup(state, choices);
+      var select = root.querySelector && root.querySelector('[data-omega-v2-country]');
+      if (select && typeof select.focus === 'function') select.focus();
+      return true;
+    }
+    try {
+      var result = loadOptions(state.countryId);
+      if (result && typeof result.then === 'function') {
+        Promise.resolve(result).then(applyChoices, restoreTrigger);
+        return true;
+      }
+      return applyChoices(result);
+    } catch (_) {
+      restoreTrigger();
+      return false;
+    }
+  }
+  function ensureShell(root, state) {
+    if (state.shellMounted) return;
+    var countryChoices = Array.isArray(state.options.countryOptions) ? state.options.countryOptions : [];
+    var canLoadCountryOptions = typeof state.options.loadCountryOptions === 'function';
+    var countryControl = countryChoices.length
+      ? countrySelectMarkup(state, countryChoices)
+      : (canLoadCountryOptions
+          ? '<button type="button" class="omega-v2-button omega-v2-button--quiet" data-omega-v2-open-country-picker aria-label="Choose another country">COUNTRY ' + esc(state.countryId || 'NOT RECORDED') + '</button>'
+          : '<span class="omega-v2-country-badge">COUNTRY ' + esc(state.countryId || 'NOT RECORDED') + '</span>');
     root.classList.add('omega-v2-app-root');
     root.innerHTML = '<div class="omega-v2-app-frame">' +
       '<header class="omega-v2-app-header"><button class="omega-v2-button omega-v2-button--quiet" type="button" data-omega-v2-back aria-label="Go back">‹ Back</button><div class="omega-v2-app-brand"><span class="omega-v2-brand-mark">Ω</span><div><strong>OMEGA</strong><small>GLOBAL COMMAND</small></div></div>' +
@@ -727,7 +768,7 @@
       if (main.setAttribute) main.setAttribute('aria-busy', 'true');
       // A section/tab refresh is not a route transition. Keep the current DOM
       // visible until its replacement is ready; only route changes show this loader.
-      if (replaceMain) main.innerHTML = renderLoadingMarkup(state, label || ('Opening ' + navigationLabel(state)));
+      if (replaceMain) main.innerHTML = '';
     }
     state.navigationPending = true;
     if (root.setAttribute) root.setAttribute('data-omega-v2-navigation-pending', 'true');
@@ -742,6 +783,7 @@
         })
       : null;
     state.navigationProgressHandle = progressHandle;
+    if (progressHandle && typeof progressHandle.setProgress === 'function') progressHandle.setProgress(0);
     var navigationStartedAt = monotonicNow();
     var navigationCallbackStartedAt = null;
     var navigationTimingRecorded = false;
@@ -805,12 +847,22 @@
       if (!loader || typeof loader.loadForContext !== 'function' ||
           (typeof loader.isLoadedForContext === 'function' && loader.isLoadedForContext(state))) {
         try {
+          if (progressHandle && typeof progressHandle.setProgress === 'function') progressHandle.setProgress(92);
           return completeProgress(runCurrentDestination());
         } catch (error) {
           return failProgress(error);
         }
       }
-      return loader.loadForContext(state).then(runCurrentDestination).then(completeProgress, failProgress);
+      return loader.loadForContext(state, function (percent) {
+        if (!progressHandle || stateFor(root) !== state || state.navigationProgressHandle !== progressHandle) return;
+        var fraction = Math.max(0, Math.min(100, Number(percent) || 0));
+        progressHandle.setProgress(Math.min(90, Math.round(5 + fraction * 0.85)));
+      }).then(function () {
+        if (progressHandle && stateFor(root) === state && state.navigationProgressHandle === progressHandle) {
+          progressHandle.setProgress(92);
+        }
+        return runCurrentDestination();
+      }).then(completeProgress, failProgress);
     });
     return true;
   }
@@ -1057,6 +1109,12 @@
       root.addEventListener('click', function (event) {
         var target = event && event.target;
         if (!target || typeof target.closest !== 'function') return;
+        var countryPicker = target.closest('[data-omega-v2-open-country-picker]');
+        if (countryPicker && root.contains(countryPicker)) {
+          if (event.preventDefault) event.preventDefault();
+          openCountryPicker(root, countryPicker);
+          return;
+        }
         // Only consume navigation clicks that this host handles below. Other
         // screen controls may rely on active document-level delegated handlers;
         // swallowing every button here made those controls appear unresponsive.

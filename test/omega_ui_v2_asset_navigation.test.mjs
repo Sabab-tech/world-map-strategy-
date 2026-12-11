@@ -304,7 +304,8 @@ test("same-screen section refresh preserves the visible screen and records timin
   const end = app.indexOf("function scheduleNavigationRender(root)", start);
   assert.ok(start >= 0 && end > start);
   const transition = app.slice(start, end);
-  assert.ok(transition.includes("if (replaceMain) main.innerHTML = renderLoadingMarkup"));
+  assert.ok(transition.includes("if (replaceMain) main.innerHTML = '';"), "route changes clear the old screen and rely on the shared centered progress bar");
+  assert.ok(!transition.includes("renderLoadingMarkup"), "route transitions must not create a second in-screen loading panel");
   assert.ok(transition.includes("navigationEvents"));
   assert.ok(transition.includes("queueWaitMs"));
   assert.ok(transition.includes("callbackDurationMs"));

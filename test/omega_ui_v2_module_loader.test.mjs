@@ -4,14 +4,16 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('../omega_ui_v2/module-loader.js', import.meta.url), 'utf8');
+const progressSource = readFileSync(new URL('../omega_action_progress_v1.js', import.meta.url), 'utf8');
 
 function createHarness() {
   const scripts = [];
   const ready = new Set();
   const timers = [];
+  const documentListeners = [];
   const document = {
     readyState:'loading',
-    addEventListener() {},
+    addEventListener(name, handler, options) { documentListeners.push({ name, handler, options }); },
     createElement(tag) {
       assert.equal(tag, 'script');
       return { setAttribute(name, value) { this[name] = value; } };
@@ -40,12 +42,47 @@ function createHarness() {
     baseUrl:'./',
     isReady(file) { return ready.has(file); },
   });
-  return { api, loader, scripts, ready, timers };
+  return { api, loader, scripts, ready, timers, documentListeners };
 }
 
 function flushMicrotasks() {
   return Promise.resolve().then(() => Promise.resolve());
 }
+
+test('route modules are not preloaded during idle startup before a destination is opened', () => {
+  const { scripts, timers, documentListeners } = createHarness();
+  assert.equal(scripts.length, 0, 'opening the application shell must not download ministry screens');
+  assert.equal(timers.length, 0, 'idle startup must not schedule ministry preload work');
+  assert.equal(documentListeners.length, 0, 'the module loader must not register a background warmup');
+});
+
+test('route module loader reports completed modules as numeric progress', async () => {
+  const { loader, scripts, ready } = createHarness();
+  const progress = [];
+  const task = loader.loadForContext({ route:'home-affairs' }, (percent, file, completed, total) => {
+    progress.push({ percent, file, completed, total });
+  });
+  await flushMicrotasks();
+  assert.deepEqual(progress.map(row => row.percent), [0]);
+  ready.add(scripts[0].__omegaLazyModule);
+  scripts[0].onload();
+  await flushMicrotasks();
+  assert.deepEqual(progress.map(row => row.percent), [0, 50]);
+  ready.add(scripts[1].__omegaLazyModule);
+  scripts[1].onload();
+  await task;
+  assert.deepEqual(progress.map(row => row.percent), [0, 50, 100]);
+  assert.deepEqual(progress.slice(1).map(row => row.completed), [1, 2]);
+  assert.ok(progress.every(row => row.total === 2));
+});
+
+test('shared loading UI is centered and contains only a thin bar and percentage', () => {
+  assert.match(progressSource, /position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center/);
+  assert.match(progressSource, /height:3px/);
+  assert.match(progressSource, /width:min\(240px,calc\(100vw - 64px\)\)/);
+  assert.match(progressSource, /<span class="oap-value" data-oap-value>—%<\/span>/);
+  assert.doesNotMatch(progressSource, /class="oap-title"|class="oap-detail"/);
+});
 
 test('route manifests request only the presentation modules used by that screen', () => {
   const { api } = createHarness();
