@@ -170,9 +170,7 @@
     return rows.length ? rows[0] : null;
   }
   function findMinistry(id, countryId) {
-    var rows = ministryRows(countryId);
-    for (var i = 0; i < rows.length; i += 1) if (rows[i].id === String(id)) return rows[i];
-    return null;
+    return getMinistryById(id, countryId);
   }
   function callOpenMinistry(id, options) {
     if (options && typeof options.onOpenMinistry === 'function') return options.onOpenMinistry(id, findMinistry(id, options.countryId || activeCountry()));
