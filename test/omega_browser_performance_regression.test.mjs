@@ -451,7 +451,7 @@ test('map and ministry rendering stay responsive and scoped to the selected coun
     'relation generation must support bounded source and target country slices');
   assert.ok(map.includes('RELATION_COUNTRIES_PER_FRAME = this.isConstrainedDevice() ? 1 : 2'));
   assert.ok(map.includes('generateAllBilateralRelations(sourceChunk, targetChunk)'));
-  assert.ok(map.includes('relationTargetsPerFrame = this.isConstrainedDevice() ? 16 : 32'),
+  assert.ok(map.includes('relationTargetsPerFrame = loader.isConstrainedDevice() ? 16 : 32'),
     'each animation frame must process a bounded number of country-pair relations');
   assert.ok(map.includes('targetCountries.forEach(c2 => {'),
     'target-country slicing must bound the inner relation loop');
