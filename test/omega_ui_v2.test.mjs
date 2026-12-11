@@ -3934,8 +3934,9 @@ test('market presentation keeps raw, factory-role and food lanes separate and us
   assert.match(market,/'<span class="omega-market-product-copy"><strong>' \+ esc\(row\.name \|\| row\.id\) \+ '<\/strong><\/span>'/,
     'the commodity name must be the only text under the product icon');
   assert.match(ministry,/Market Commodities/);
-  assert.match(ministry,/initialView:marketTab === 'transactions' \? 'transactions' : 'intentions'/);
+  assert.match(ministry,/initialView:marketTab === 'transactions' \? 'transactions' : marketTab === 'negotiate' \? 'negotiate' : 'intentions'/);
   assert.match(ministry,/data-omega-v2-trade-market-tab="black-market"/);
+  assert.match(ministry,/data-omega-v2-trade-market-tab="negotiate"/);
   assert.doesNotMatch(ministry,/disabled[^>]*data-omega-v2-trade-market-tab="black-market"/);
   assert.match(ministry,/data-omega-v2-black-market-host/);
   const blackMarketScripts = [
