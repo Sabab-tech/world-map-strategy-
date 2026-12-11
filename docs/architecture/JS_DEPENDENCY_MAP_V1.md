@@ -14,11 +14,11 @@ The recursive Git tree at the baseline contains:
 | Tracked blob files | 1,048 |
 | Root-level JavaScript files | 151 |
 | Root-level JSON files | 113 |
-| Automated test files under `test/` and `tests/` | 186 |
-| Build / data / test helper scripts under `scripts/` | 34 |
-| GitHub Actions workflow files | 37, all under `.github/workflows/` |
+| Automated test files under `test/` and `tests/` | 182 |
+| Build / data / test helper scripts under `scripts/` | 35 |
+| GitHub Actions workflow files | 36, all under `.github/workflows/` |
 
-Counts are from the Git tree snapshot, not a runtime measurement. The 37 workflow files must remain in `.github/workflows/`; GitHub Actions discovers workflow definitions from that location. Android-specific workflows/tests are listed in the repository but are outside the verification scope for this mapping.
+Counts are from the Git tree snapshot, not a runtime measurement. A re-count of baseline commit `6707de8930af60d3e201786067ebc03f4f48728a` on 2026-12-11 confirms 36 GitHub Actions workflow files (all under `.github/workflows/`), 182 test files, and 35 files under `scripts/`. Keep all 36 workflow files in `.github/workflows/`; GitHub Actions discovers workflow definitions from that location. Android-specific workflows/tests are listed in the repository but are outside the verification scope for this mapping.
 
 ## 2. Runtime loading graph (verified path references)
 
