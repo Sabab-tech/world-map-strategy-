@@ -53,11 +53,11 @@ test('event queue and deduplication survive scheduler recreation',()=>{
  assert.equal(second.scheduler.diagnostics().pendingEvents,before);
  assert.ok(second.state.simulation.worldSimulationScheduler.pendingEvents.some(row=>row.eventId==='WAR-1'));
 });
-test('low-resource mobile profiles limit background country work to one active and one macro country per day',async()=>{
+test('low-resource mobile profiles limit background country work to two active and four macro countries per day',async()=>{
  const h=harness(197,null,'Mobile');h.state.simulation.turn=1;h.simulation.clock.turn=1;
  const result=await h.participant.handler({}, {turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation});
  assert.equal(result.status,'COMPLETED');assert.equal(result.budget.profile,'CONSTRAINED');
- assert.equal(result.active.selected,1);assert.equal(result.macro.selected,1);
+ assert.equal(result.active.selected,2);assert.equal(result.macro.selected,4);
  assert.ok(h.yields()>=result.active.selected+result.macro.selected);
 });
 test('same turn commits are idempotent',async()=>{
