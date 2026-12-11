@@ -127,7 +127,7 @@
     try { var active = selector.active(ministryId, countryKey); return active && (active.profile || active.staticProfile) || null; }
     catch (_) { return null; }
   }
-  function ministryRows(countryId, includeActiveMinisterDetails) {
+  function ministryRows(countryId, includeActiveMinisterDetails, onlyMinistryId) {
     var db = ministryDatabase();
     var rows = [];
     var countryKey = normalizeCountryId(countryId || activeCountry());
@@ -139,6 +139,7 @@
         var row = db[id];
         if (!row) return;
         var canonicalId = String(row.id || id);
+        if (onlyMinistryId && canonicalId !== String(onlyMinistryId) && id !== String(onlyMinistryId)) return;
         var activeProfile = includeActiveMinisterDetails === false ? {} : (activeMinisterProfile(canonicalId, countryKey) || {});
         rows.push({
           id: canonicalId,
@@ -158,9 +159,15 @@
     }
     var navigation = g.OmegaUIV2Navigation;
     var ids = navigation && Array.isArray(navigation.ministryIds) ? navigation.ministryIds : [];
-    return ids.map(function (id) {
+    return ids.filter(function (id) { return !onlyMinistryId || id === String(onlyMinistryId); }).map(function (id) {
       return { id: id, title: id.replace(/[_-]+/g, ' ').replace(/\b\w/g, function (ch) { return ch.toUpperCase(); }), subtitle: '', category: 'other', status: 'NOT_RECORDED', ministerName: null, avatar: null, source: 'OmegaUIV2Navigation fallback', raw: null };
     });
+  }
+  function getMinistryById(id, countryId) {
+    var target = String(id || '').trim();
+    if (!target) return null;
+    var rows = ministryRows(countryId, true, target);
+    return rows.length ? rows[0] : null;
   }
   function findMinistry(id, countryId) {
     var rows = ministryRows(countryId);
@@ -782,6 +789,7 @@
     openRecruitment: openRecruitment,
     renderExecutiveOverview: overviewHtml,
     getMinistryRows: ministryRows,
+    getMinistry: getMinistryById,
     ministryEmblem: ministryEmblem,
     renderMinisterPortrait: ministerPortraitMarkup,
     stopAutoRotation: stopMinistryRotation,
