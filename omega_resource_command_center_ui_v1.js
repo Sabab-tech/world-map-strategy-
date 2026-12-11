@@ -2620,8 +2620,8 @@
     }
     const selectedCountry = activeCountry(country || options.countryId || countryId);
     selectedMarketView = options.initialView === 'transactions' ? 'transactions' :
-      options.initialView === 'commodities' ? 'commodities' :
-      options.initialView === 'negotiate' ? 'negotiate' : 'intentions';
+      options.initialView === 'commodities' ? 'commodities' : 'intentions';
+    if (options.initialView === 'negotiate') selectedMarketView = 'negotiate';
     root.__omegaMarketDashboardOptions = {
       countryId: selectedCountry,
       onClose: typeof options.onClose === 'function' ? options.onClose : null
@@ -3027,7 +3027,7 @@
               marketIntentFeedback='No proposal sent: market intelligence for '+target+' could not be verified ('+
                 String(syncBody&&(syncBody.reason||syncBody.status)||'MARKET_SYNC_FAILED')+').';
             }else{
-              const proposal=bilateral.createProposal(player,{
+              const proposal=bilateral.createProposal(player, {
                 targetCountryId:target,direction:direction,resourceId:resourceId,
                 quantityPerDelivery:quantity,unitPrice:unitPrice,priceModel:priceModel,
                 marketAdjustmentPct:0,durationMonths:durationMonths,intervalDays:intervalDays,
