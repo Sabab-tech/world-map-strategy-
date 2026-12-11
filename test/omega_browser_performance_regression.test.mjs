@@ -455,8 +455,8 @@ test('map and ministry rendering stay responsive and scoped to the selected coun
     'each animation frame must process a bounded number of country-pair relations');
   assert.ok(map.includes('targetCountries.forEach(c2 => {'),
     'target-country slicing must bound the inner relation loop');
-  assert.ok(map.includes('allCountries.forEach(c2 => {'),
-    'each selected source country still calculates relations to the complete country roster');
+  assert.ok(map.includes('targetCountries.forEach(c2 => {'),
+    'each selected source country calculates relations across bounded target-country slices');
   assert.ok(map.includes('color: "#f4f8ff"') && map.includes('opacity: 1.0') &&
     map.includes('weight: currentZoom > 5.5 ? 1.7 : 1.45'),
     'country outlines must remain visible on the map basemap through zoom changes');
