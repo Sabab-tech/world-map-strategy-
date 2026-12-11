@@ -3864,9 +3864,11 @@ function batchFromExtraction(x,record){
       if(siteId&&!dataSiteIndex.has(siteId))dataSiteIndex.set(siteId,index);
     }
     const syncContext={dataSiteIndex,indexesChanged:false};
-    let registeredCount=0,enrichedCount=0,rejectedCount=0;
+    let registeredCount=0,enrichedCount=0,rejectedCount=0,processedRows=0;
     const seen=new Set();
     for(const input of Array.isArray(rows)?rows:[]){
+      if(processedRows>0&&processedRows%64===0)await yieldResourceInitializationToUi();
+      processedRows++;
       const candidateId=String(input?.siteId||input?.siteReferenceKey||input?.sourceSiteRecord?.siteId||input?.sourceSiteRecord?.id||'').trim();
       if(!candidateId||seen.has(candidateId))continue;
       seen.add(candidateId);
