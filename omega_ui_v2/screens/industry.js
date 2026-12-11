@@ -4544,7 +4544,7 @@
   function updateIndustryDailyPipelineStatusPanel(root,country) {
     var panel=root&&root.querySelector&&root.querySelector('[data-omega-daily-pipeline]');
     if(!panel)return false;
-    panel.innerHTML=industryDailyPipelinePanelContent(country);
+    panel.innerHTML=industryDailyPipelinePanelMarkup(country,root.__omegaV2IndustryModel,root);
     if(panel.setAttribute)panel.setAttribute('data-country-id',canonicalCountry(country));
     return true;
   }
@@ -4676,6 +4676,7 @@
     var countryKey = String(model.countryId || '');
     warmFactoryPlanningData(root, options, model);
     if (root.__omegaV2IndustryCountryId !== countryKey) {
+      root.__omegaV2IndustryOperationNotice = '';
       root.__omegaV2IndustryCountryId = countryKey;
       root.__omegaV2IndustryFactoryViewExplicit = false;
       root.__omegaV2IndustryFactoryView = 'types';
