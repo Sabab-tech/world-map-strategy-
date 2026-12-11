@@ -1634,6 +1634,22 @@
       return this.resolvePlayerCountry();
     }
 
+    ensureSessionId(session){
+      if(!session||typeof session!=='object')throw new Error('SIMULATION_SESSION_REQUIRED');
+      const existing=String(session.sessionId||'').trim();
+      if(existing){
+        session.sessionId=existing;
+        return existing;
+      }
+      // Legacy saves created before session identity was mandatory use the
+      // restored calendar turn as a deterministic migration anchor. The ID is
+      // written into the authoritative session and then persisted by autosave.
+      const turn=Math.max(0,Math.floor(finite(this.clock.turn,0)));
+      const sessionId='OMEGA-SESSION-'+Math.max(0,turn+1);
+      session.sessionId=sessionId;
+      return sessionId;
+    }
+
     createSession(options={}){
       const countryId=String(options.playerCountryId||options.countryId||this.getPlayerCountryId()||'').trim().toUpperCase();
       this.clock.stop();
@@ -1673,6 +1689,7 @@
         if(!resolved)throw new Error('PLAYER_COUNTRY_REQUIRED');
         session.playerCountryId=resolved;
       }
+      this.ensureSessionId(session);
       session.status='RUNNING';
       session.startedTurn=this.clock.turn;
       this.world.setSession(session);
@@ -1699,6 +1716,7 @@
     resumeSession(){
       const session=this.world.state.simulation?.session||{};
       if(!session.playerCountryId)throw new Error('PLAYER_COUNTRY_REQUIRED');
+      this.ensureSessionId(session);
       this.status='RUNNING';
       session.status='RUNNING';
       this.world.setSession(session);
@@ -2047,6 +2065,8 @@
       this.clock.restore(restoredClock);
       this.world.state.simulation.turn=this.clock.turn;
       this.world.state.simulation.date=this.clock.simulationDate();
+      const restoredSession=this.world.state.simulation.session||{};
+      if(String(restoredSession.playerCountryId||'').trim())this.ensureSessionId(restoredSession);
       this.commandQueue.restore(snapshot.commands);
       this.events.restore(snapshot.events);
       if(snapshot.ministryRuntime&&this.ministryRuntime?.loadState)this.ministryRuntime.loadState(snapshot.ministryRuntime);
