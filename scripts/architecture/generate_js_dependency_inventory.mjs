@@ -175,7 +175,7 @@ async function main() {
   const files = [];
   const fileSet = new Set();
   for (const entry of discovered) {
-    if (path.resolve(entry.absolute) === path.resolve(args.output)) continue;
+    if (path.resolve(entry.absolute) === path.resolve(args.output) || path.resolve(entry.absolute) === DEFAULT_OUTPUT) continue;
     const stat = await fs.stat(entry.absolute);
     const extension = extensionOf(entry.path);
     files.push({ path: entry.path, extension, bytes: stat.size, role: roleOf(entry.path, extension) });
@@ -183,7 +183,7 @@ async function main() {
   }
   files.sort((a, b) => a.path.localeCompare(b.path));
   const scanned = discovered.filter(entry => SOURCE_EXTENSIONS.has(extensionOf(entry.path)) || entry.path === 'package.json')
-    .filter(entry => path.resolve(entry.absolute) !== path.resolve(args.output))
+    .filter(entry => path.resolve(entry.absolute) !== path.resolve(args.output) && path.resolve(entry.absolute) !== DEFAULT_OUTPUT)
     .sort((a, b) => a.path.localeCompare(b.path));
   const references = [];
   const packageScripts = [];
