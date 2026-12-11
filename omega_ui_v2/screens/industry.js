@@ -4525,9 +4525,21 @@
     return '<header style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:7px"><strong style="color:#d9f3ff;font-size:10px;letter-spacing:.08em">LIVE DAILY EXECUTION</strong><span style="color:#8fdcff;font-size:9px;font-weight:800">'+headline+' · '+esc(activity)+'</span></header>'+
       '<div style="display:flex;flex-wrap:wrap;gap:6px">'+cards+'</div>';
   }
-  function industryDailyPipelinePanelMarkup(country) {
+  function industryDailyPipelinePanelMarkup(country,model,root) {
+    var network=safeNetwork();
+    var canOperate=!!(model&&model.canOperateSelectedCountry===true);
+    var busy=!!(root&&root.__omegaV2IndustryProductionRunActive===true);
+    var available=!!(network&&typeof network.processPendingFactoryInputs==='function');
+    var notice=String(root&&root.__omegaV2IndustryOperationNotice||'');
+    var action='<div style="display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid rgba(71,158,205,.22)">'+
+      '<span style="color:#9bb7cb;font-size:10px;line-height:1.4">Allocate available warehouse batches to eligible factories and start validated production cycles. Deliveries, stock and cycle ledgers remain under the industrial runtime.</span>'+
+      '<button type="button" data-omega-v2-industry-action="run-production" '+(!canOperate||!available||busy?'disabled':'')+
+      ' title="'+esc(!canOperate?'Available only for the active player country':!available?'Factory input runtime unavailable':'Allocate inputs and start eligible factory cycles')+
+      '" style="min-height:34px;padding:7px 11px;border:1px solid #1a9f9b;border-radius:7px;background:linear-gradient(145deg,#0b665e,#10364c);color:#e5fffc;font:inherit;font-size:10px;font-weight:800">'+
+      (busy?'Allocating inputs…':'Allocate inputs & start factories')+'</button></div>'+
+      (notice?'<p data-omega-industry-operation-notice role="status" aria-live="polite" style="margin:7px 0 0;padding:8px;border-left:2px solid #31b8cb;background:rgba(5,25,40,.72);color:#d5edf8;font-size:10px;line-height:1.45">'+esc(notice)+'</p>':'');
     return '<section data-omega-daily-pipeline data-country-id="'+esc(canonicalCountry(country))+'" aria-live="polite" style="margin:8px 0 10px;padding:9px;border:1px solid rgba(71,158,205,.34);border-radius:10px;background:linear-gradient(135deg,rgba(7,30,51,.94),rgba(5,18,34,.9))">'+
-      industryDailyPipelinePanelContent(country)+'</section>';
+      industryDailyPipelinePanelContent(country)+action+'</section>';
   }
   function updateIndustryDailyPipelineStatusPanel(root,country) {
     var panel=root&&root.querySelector&&root.querySelector('[data-omega-daily-pipeline]');
@@ -5035,7 +5047,7 @@
       '<div class="omega-v2-factory-command fp-stage" data-glow="hover" data-active-tab="' + esc(active) + '" data-factory-view="' + esc(active === 'factories' ? factoryView : 'assets') + '" aria-label="Factory production control">' +
       factoryBackdropMarkup +
       (root.__omegaV2IndustryNotice ? '<div class="omega-v2-factory-notice" role="status">' + esc(root.__omegaV2IndustryNotice) + '</div>' : '') +
-      compactTabs + industryDailyPipelinePanelMarkup(model.countryId) + summaryMarkup + panelBody + '<div class="fp-deck" aria-hidden="true"></div></div>' +
+      compactTabs + industryDailyPipelinePanelMarkup(model.countryId,model,root) + summaryMarkup + panelBody + '<div class="fp-deck" aria-hidden="true"></div></div>' +
       (root.__omegaV2IndustryBuildFactoryType ? factoryProjectModal(model, root.__omegaV2IndustryBuildFactoryType) : '') + '</section>';
 
     syncFactoryDetailPanel(root, model);
@@ -5048,7 +5060,7 @@
         if (!fallback || image.getAttribute('src') === fallback) return;
         image.setAttribute('src', fallback);
       }, true);
-      root.addEventListener('click', function (event) {
+      root.addEventListener('click', async function (event) {
         var target = event && event.target;
         if (!target || typeof target.closest !== 'function') return;
         var lockedFactoryCard = target.closest('[data-detail-locked="true"]');
@@ -5492,6 +5504,54 @@
         if (commandAction && root.contains(commandAction) && !commandAction.disabled) {
           var activeModel = root.__omegaV2IndustryModel || model;
           var actionName = commandAction.getAttribute('data-omega-v2-industry-action');
+          if (actionName === 'run-production') {
+            var countryId = canonicalCountry(activeModel && activeModel.countryId || '');
+            var network = safeNetwork();
+            if (!activeModel || activeModel.canOperateSelectedCountry !== true || !countryId ||
+                countryId !== playerCountryId()) {
+              root.__omegaV2IndustryOperationNotice = 'Rejected: factory input allocation and production are restricted to the active player country.';
+              scheduleRender(root,Object.assign({},root.__omegaV2IndustryOptions||options||{},{tab:root.__omegaV2IndustryTab||'factories'}));
+              return;
+            }
+            if (!network || typeof network.processPendingFactoryInputs !== 'function') {
+              root.__omegaV2IndustryOperationNotice = 'Factory input runtime unavailable. No inventory or production state was changed.';
+              scheduleRender(root,Object.assign({},root.__omegaV2IndustryOptions||options||{},{tab:root.__omegaV2IndustryTab||'factories'}));
+              return;
+            }
+            if (root.__omegaV2IndustryProductionRunActive === true) return;
+            root.__omegaV2IndustryProductionRunActive = true;
+            root.__omegaV2IndustryOperationNotice = 'Checking warehouse batches, transport requirements, factory inputs, workforce and utilities…';
+            var runOptions = Object.assign({},root.__omegaV2IndustryOptions||options||{},
+              {countryId:countryId,tab:root.__omegaV2IndustryTab||'factories'});
+            scheduleRender(root,runOptions,'Allocating factory inputs');
+            try {
+              var result = await network.processPendingFactoryInputs(countryId);
+              var completed = Math.max(0,Number(result&&result.completedCount)||0);
+              var started = Math.max(0,Number(result&&result.startedCount)||0);
+              var awaiting = Math.max(0,Number(result&&result.awaitingCount)||0);
+              var transfers = Math.max(0,Number(result&&result.warehouseTransferCount)||0);
+              var requests = Math.max(0,Number(result&&result.inputRequestCount)||0);
+              var blockedRows = Array.isArray(result&&result.blocked)?result.blocked:[];
+              var status = String(result&&result.status||'UNKNOWN').toUpperCase();
+              root.__omegaV2IndustryOperationNotice =
+                'Factory supply run '+status+' · '+completed+' cycle(s) completed · '+started+' cycle(s) started · '+
+                awaiting+' awaiting delivery · '+transfers+' warehouse transfer(s) · '+requests+' input request(s) · '+
+                blockedRows.length+' blocked factory/factories.'+
+                (blockedRows.length?' First blocker: '+String(blockedRows[0].reason||'FACTORY_INPUT_BLOCKED').replace(/_/g,' ').toLowerCase()+'.':'')+
+                (result&&result.reason?' Reason: '+String(result.reason).replace(/_/g,' ').toLowerCase()+'.':'');
+              if(!completed&&!started&&!awaiting&&!blockedRows.length){
+                root.__omegaV2IndustryOperationNotice+=' No eligible factory cycle was started; check commissioned assets and recorded inputs.';
+              }
+            } catch (error) {
+              root.__omegaV2IndustryOperationNotice = 'Factory input allocation failed safely: '+String(error&&error.message||error)+'. No success was assumed.';
+            } finally {
+              root.__omegaV2IndustryProductionRunActive = false;
+              if(root.__omegaV2IndustryCountryId===countryId){
+                scheduleRender(root,runOptions,'Refreshing factory input and production records');
+              }
+            }
+            return;
+          }
           if (actionName === 'open-mines' || actionName === 'open-extraction') {
             var mineUi = g.OmegaResourceMineManagementUI || (g.Omega && g.Omega.ResourceMineManagementUI);
             if (mineUi && typeof mineUi.open === 'function') {
