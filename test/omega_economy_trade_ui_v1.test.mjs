@@ -471,7 +471,7 @@ test('Trade & Commerce opens directly on a selected-country financial and trade 
 });
 
 
-test('Trade & Commerce keeps the five premium navigation destinations fixed across every section', () => {
+test('Trade & Commerce keeps all six navigation destinations fixed across every section', () => {
   cleanGlobals();
   installEconomyFixture();
   globalThis.OmegaUIV2Government = {
@@ -499,7 +499,7 @@ test('Trade & Commerce keeps the five premium navigation destinations fixed acro
     assert.equal((root.innerHTML.match(/class="omega-trade-command-button/g) || []).length,6);
     const offsets = ordered.map(label => root.innerHTML.indexOf(label));
     assert.ok(offsets.every((offset,index) => offset >= 0 && (index === 0 || offset > offsets[index-1])),
-      'the same five destinations remain in the same order');
+      'all six destinations remain in the same order');
     assert.match(root.innerHTML,/aria-current="page"/);
     if (route.marketTab === 'black-market') {
       assert.match(root.innerHTML,/data-omega-v2-black-market-host/);
