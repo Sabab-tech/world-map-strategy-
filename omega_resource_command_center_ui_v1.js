@@ -1912,15 +1912,15 @@
       const name=String(row.name||row.title||resourceName(id)||id);
       return '<option value="'+esc(id)+'">'+esc(name)+' · '+esc(type.replace(/_/g,' ').toLowerCase())+'</option>';
     }).join('');
-    const canSubmit=!!(playerCountry===normaliseCountry(country)&&
+    const canSubmit=!!(playerCountry&&playerCountry===normaliseCountry(country)&&
       bilateral&&typeof bilateral.syncMarket==='function'&&typeof bilateral.createProposal==='function'&&
       others.length&&usableProducts.length);
-    const stateRows=bilateral&&typeof bilateral.getProposals==='function'
+    const stateRows=playerCountry&&bilateral&&typeof bilateral.getProposals==='function'
       ?bilateral.getProposals(playerCountry):{outbox:[],inbox:[]};
     const proposals=(Array.isArray(stateRows&&stateRows.outbox)?stateRows.outbox:[])
       .concat(Array.isArray(stateRows&&stateRows.inbox)?stateRows.inbox:[])
       .slice(-12).reverse();
-    const contracts=bilateral&&typeof bilateral.getContracts==='function'
+    const contracts=playerCountry&&bilateral&&typeof bilateral.getContracts==='function'
       ?bilateral.getContracts(playerCountry):[];
     const proposalMarkup=proposals.length?proposals.map(function(row){
       const partner=row.inboxStatus?row.requestorCountryId:row.targetCountryId;
@@ -1934,8 +1934,10 @@
         '<small>'+esc(row.partnerCountryId||'Counterparty unavailable')+' · '+esc(row.role||'')+' · '+esc(row.resourceId||'Product unavailable')+'</small>'+
         '<small>'+esc(row.quantityPerDelivery||'—')+' per delivery · '+esc(row.intervalDays||'—')+' day interval</small></article>';
     }).join(''):'<p class="omega-market-negotiation-empty">No active bilateral agreement is recorded.</p>';
-    const blockedReason=playerCountry!==normaliseCountry(country)
-      ?'This country view is read-only. Return to your active player country to negotiate.'
+    const blockedReason=!playerCountry
+      ?'Select a player country and start a game session before negotiating.'
+      :playerCountry!==normaliseCountry(country)
+        ?'This country view is read-only. Return to your active player country to negotiate.'
       :!bilateral?'The bilateral agreement runtime is unavailable.'
       :!others.length?'No other country is currently available in the country registry.'
       :!usableProducts.length?'No tradeable commodity is registered in the current product catalog.'
@@ -3001,7 +3003,8 @@
         const current=state()||{},simulation=current.simulation||{};
         const playerRaw=simulation.session&&simulation.session.playerCountryId||simulation.playerCountryId||current.playerCountryId||'';
         const player=playerRaw?normaliseCountry(playerRaw):'';
-        const target=normaliseCountry(valueOf('targetCountryId'));
+        const targetRaw=valueOf('targetCountryId');
+        const target=targetRaw?normaliseCountry(targetRaw):'';
         const resourceId=valueOf('resourceId');
         const direction=valueOf('direction').toUpperCase();
         const quantity=Number(valueOf('quantityPerDelivery'));
