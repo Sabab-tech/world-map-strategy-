@@ -1,0 +1,97 @@
+name: OMEGA JavaScript Dependency Inventory
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '**/*.js'
+      - '**/*.mjs'
+      - '**/*.cjs'
+      - '**/*.html'
+      - '**/*.htm'
+      - '**/*.css'
+      - '**/*.yml'
+      - '**/*.yaml'
+      - '**/*.json'
+      - '**/*.md'
+      - '!docs/architecture/JS_DEPENDENCY_INVENTORY_V1.json'
+      - 'package.json'
+      - 'scripts/architecture/generate_js_dependency_inventory.mjs'
+      - '.github/workflows/omega-js-dependency-inventory.yml'
+  push:
+    branches: [main]
+    paths:
+      - '**/*.js'
+      - '**/*.mjs'
+      - '**/*.cjs'
+      - '**/*.html'
+      - '**/*.htm'
+      - '**/*.css'
+      - '**/*.yml'
+      - '**/*.yaml'
+      - '**/*.json'
+      - '**/*.md'
+      - '!docs/architecture/JS_DEPENDENCY_INVENTORY_V1.json'
+      - 'package.json'
+      - 'scripts/architecture/generate_js_dependency_inventory.mjs'
+      - '.github/workflows/omega-js-dependency-inventory.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: omega-js-dependency-inventory
+  cancel-in-progress: true
+
+jobs:
+  generate:
+    name: Generate static dependency inventory
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Generate machine-readable inventory
+        run: |
+          node scripts/architecture/generate_js_dependency_inventory.mjs \
+            --output .dependency-artifact/JS_DEPENDENCY_INVENTORY_V1.json
+      - name: Upload dependency inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: omega-js-dependency-inventory
+          path: .dependency-artifact/JS_DEPENDENCY_INVENTORY_V1.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Commit inventory snapshot to the pull request branch
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const content = fs.readFileSync('.dependency-artifact/JS_DEPENDENCY_INVENTORY_V1.json', 'utf8');
+            const path = 'docs/architecture/JS_DEPENDENCY_INVENTORY_V1.json';
+            const branch = context.payload.pull_request.head.ref;
+            const { owner, repo } = context.repo;
+            let sha;
+            try {
+              const current = await github.rest.repos.getContent({ owner, repo, path, ref: branch });
+              if (Array.isArray(current.data)) throw new Error('Inventory path unexpectedly resolves to a directory');
+              sha = current.data.sha;
+              if (current.data.content && Buffer.from(current.data.content, 'base64').toString('utf8') === content) {
+                core.info('Inventory snapshot is unchanged; no branch commit is needed.');
+                return;
+              }
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+            await github.rest.repos.createOrUpdateFileContents({
+              owner, repo, path, branch,
+              message: 'docs: update generated JavaScript dependency inventory',
+              content: Buffer.from(content, 'utf8').toString('base64'),
+              ...(sha ? { sha } : {})
+            });
