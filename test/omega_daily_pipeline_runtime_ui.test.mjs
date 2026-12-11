@@ -97,7 +97,7 @@ test('Trade & Commerce exposes a bilateral negotiation form that verifies the pl
   assert.match(submit,/simulation\.session&&simulation\.session\.playerCountryId/);
   assert.match(submit,/player!==normaliseCountry\(form\.getAttribute\('data-player-country'\)/);
   assert.ok(submit.indexOf('bilateral.syncMarket(player,target)')>=0);
-  assert.ok(submit.indexOf('bilateral.createProposal(player,{')>submit.indexOf('bilateral.syncMarket(player,target)'),
+  assert.ok(submit.indexOf('bilateral.createProposal(player, {')>submit.indexOf('bilateral.syncMarket(player,target)'),
     'market intelligence must be verified before the bilateral proposal is created');
   assert.match(submit,/awaiting counterparty review/);
   assert.match(submit,/Inventory and Treasury remain unchanged/);
