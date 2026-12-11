@@ -1,0 +1,63 @@
+name: OMEGA JavaScript Dependency Inventory
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '**/*.js'
+      - '**/*.mjs'
+      - '**/*.cjs'
+      - '**/*.html'
+      - '**/*.htm'
+      - '**/*.css'
+      - '**/*.yml'
+      - '**/*.yaml'
+      - 'package.json'
+      - 'scripts/architecture/generate_js_dependency_inventory.mjs'
+      - '.github/workflows/omega-js-dependency-inventory.yml'
+  push:
+    branches: [main]
+    paths:
+      - '**/*.js'
+      - '**/*.mjs'
+      - '**/*.cjs'
+      - '**/*.html'
+      - '**/*.htm'
+      - '**/*.css'
+      - '**/*.yml'
+      - '**/*.yaml'
+      - 'package.json'
+      - 'scripts/architecture/generate_js_dependency_inventory.mjs'
+      - '.github/workflows/omega-js-dependency-inventory.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omega-js-dependency-inventory
+  cancel-in-progress: true
+
+jobs:
+  generate:
+    name: Generate static dependency inventory
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Generate machine-readable inventory
+        run: |
+          node scripts/architecture/generate_js_dependency_inventory.mjs \
+            --output .dependency-artifact/JS_DEPENDENCY_INVENTORY_V1.json
+      - name: Upload dependency inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: omega-js-dependency-inventory
+          path: .dependency-artifact/JS_DEPENDENCY_INVENTORY_V1.json
+          if-no-files-found: error
+          retention-days: 30
