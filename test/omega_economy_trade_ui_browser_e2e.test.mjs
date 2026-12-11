@@ -227,7 +227,7 @@ test('real Chromium keeps all six Trade & Commerce destinations available on eve
       { name:'Bilateral Trade Negotiation', route:'negotiate', selector:'[data-omega-trade-route="negotiate"]', section:'market', tab:'negotiate', host:'[data-omega-v2-trade-market-host]', heading:'Negotiate bilateral agreement' }
     ];
 
-    check('the five upper navigation destinations appear in the requested fixed order',
+    check('the six upper navigation destinations appear in the requested fixed order',
       JSON.stringify(await navRouteOrder()) === JSON.stringify(expectedRouteOrder));
     check('the bottom TRADE OPERATIONS action block is removed',
       !/04 \/ TRADE OPERATIONS/.test(await main.innerText()));
