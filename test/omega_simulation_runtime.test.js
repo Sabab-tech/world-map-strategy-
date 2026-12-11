@@ -360,6 +360,39 @@ test('legacy save snapshots remain loadable but are explicitly marked unverified
 });
 
 
+test('legacy sessions without an ID are migrated before daily economy execution',()=>{
+  const {sandbox,state}=makeSandbox();
+  loadScript('omega_simulation_runtime.js',sandbox);
+  const sim=sandbox.Omega.Simulation;
+  sim.configure({state});
+  state.simulation.turn=17;
+  state.simulation.session={
+    playerCountryId:'BANGLADESH',
+    status:'PAUSED',
+    createdTurn:2,
+    lastCommittedTurn:17
+  };
+  const snapshot=sim.saveState();
+  delete snapshot.worldState.simulation.session.sessionId;
+  delete snapshot.checksum;
+  state.simulation.session={playerCountryId:'BANGLADESH',status:'STOPPED'};
+  sim.loadState(snapshot);
+  const restored=state.simulation.session;
+  assert.equal(restored.playerCountryId,'BANGLADESH',
+    'legacy migration must preserve the saved player country');
+  assert.equal(restored.sessionId,'OMEGA-SESSION-18',
+    'the legacy session ID must be stable and anchored to the restored day');
+  assert.equal(restored.status,'PAUSED',
+    'session migration must not change the saved pause state');
+  assert.equal(sim.saveState().worldState.simulation.session.sessionId,'OMEGA-SESSION-18',
+    'the migrated ID must be part of the next canonical save');
+
+  sim.resumeSession();
+  assert.equal(state.simulation.session.sessionId,'OMEGA-SESSION-18');
+  assert.equal(state.simulation.session.playerCountryId,'BANGLADESH');
+  assert.equal(state.simulation.session.status,'RUNNING');
+});
+
 test('authoritative world-engine saves do not duplicate root-owned market and country state',()=>{
   const {sandbox,state}=makeSandbox();
   state.worldEcosystem={

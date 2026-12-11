@@ -358,7 +358,7 @@ test('Trade & Commerce opens Country Intentions by default and preserves explici
   assert.match(ui, /selectedMarketView = options\.initialView === 'transactions' \? 'transactions' :/);
   assert.match(ui, /options\.initialView === 'commodities' \? 'commodities' : 'intentions'/);
   assert.match(ui, /data-market-view="intentions"/);
-  assert.match(tradeMinistryUi, /initialView:marketTab === 'transactions' \? 'transactions' : 'intentions'/);
+  assert.match(tradeMinistryUi, /initialView:marketTab === 'transactions' \? 'transactions' : marketTab === 'negotiate' \? 'negotiate' : 'intentions'/);
   assert.equal(tradeMinistryUi.includes('transactionViewButton.click()'), false,
     'the requested initial market view must be selected before the first render, not by a synthetic click');
 });

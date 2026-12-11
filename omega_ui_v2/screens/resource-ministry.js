@@ -1527,6 +1527,7 @@
       '</div><div class="omega-v2-mine-summary-grid"><section class="omega-v2-card omega-v2-mine-summary"><h2>Mine portfolio · ' + esc(countryLabel) +
       '</h2><p>Review mine projects, daily output and supply availability for this country.</p><div class="omega-v2-mine-summary-links">' +
       '<button class="omega-v2-button omega-v2-button--primary" data-omega-v2-resource-tab="mines">Mines</button>' +
+      '<button class="omega-v2-button omega-v2-button--quiet" data-omega-v2-open-mine-production>Production Controls</button>' +
       '<button class="omega-v2-button omega-v2-button--quiet" data-omega-v2-resource-tab="logistics">Stock &amp; Logistics</button>' +
       '<button class="omega-v2-button omega-v2-button--quiet" data-omega-v2-resource-tab="inventory">Inventory / Warehouse</button>' +
       '<button class="omega-v2-button omega-v2-button--quiet" data-omega-v2-resource-tab="reports">Reports</button></div></section>' +
@@ -2353,7 +2354,8 @@
         '<div class="omega-v2-empty">Charts appear when production records have been created by the game.</div>');
     var selectedDetail = active === 'mines' ? selectedSiteDetail(selectedMine) : '';
     var mineMarkup = active === 'mines'
-      ? '<div class="omega-v2-filterbar omega-v2-mine-filterbar"><input type="search" aria-label="Search mine sites" placeholder="Search mines..." data-omega-v2-site-search>' +
+      ? '<div class="omega-v2-mine-production-entry"><button type="button" class="omega-v2-button omega-v2-button--primary" data-omega-v2-open-mine-production>Open Production Controls</button><span class="omega-v2-card-meta">Start or review country-wide mine extraction in the existing Mine Management runtime.</span></div>' +
+        '<div class="omega-v2-filterbar omega-v2-mine-filterbar"><input type="search" aria-label="Search mine sites" placeholder="Search mines..." data-omega-v2-site-search>' +
         '<select aria-label="Filter by resource" data-omega-v2-resource-filter>' + '<option value="all">All resources</option>' +
         Array.from(new Set(model.sites.map(function (item) { return item.resourceId; })).values()).map(function (id) {
           return '<option value="' + esc(id) + '">' + esc(resourceLabel(id)) + '</option>';
@@ -2522,6 +2524,25 @@
           return;
         }
         var tab = target.closest('[data-omega-v2-resource-tab]');
+        var mineProductionEntry = target.closest('[data-omega-v2-open-mine-production]');
+        if (mineProductionEntry && root.contains(mineProductionEntry) && !mineProductionEntry.disabled) {
+          var productionOptions = root.__omegaV2ResourceOptions || {};
+          var productionCountry = selectedCountryKey(productionOptions.countryId || root.__omegaV2CurrentCountryKey || countryKey);
+          var activeProductionCountry = livePlayerCountryKey();
+          var mineProductionUi = g.OmegaResourceMineManagementUI || (g.Omega && g.Omega.ResourceMineManagementUI);
+          if (!activeProductionCountry || productionCountry !== activeProductionCountry) {
+            root.__omegaV2ResourceNotice = 'Mine production is available only for the active player country.';
+            scheduleRender(root, Object.assign({}, productionOptions, { tab:root.__omegaV2ResourceTab || 'dashboard' }));
+          } else if (!mineProductionUi || typeof mineProductionUi.open !== 'function') {
+            root.__omegaV2ResourceNotice = 'Mine production controls are unavailable in this session. No stock was changed.';
+            scheduleRender(root, Object.assign({}, productionOptions, { tab:root.__omegaV2ResourceTab || 'dashboard' }));
+          } else {
+            root.__omegaV2ResourceNotice = '';
+            mineProductionUi.open('my-mines', productionCountry);
+          }
+          return;
+        }
+
         if (tab && root.contains(tab)) {
           root.__omegaV2ResourceTab = tab.getAttribute('data-omega-v2-resource-tab') || 'dashboard';
           scheduleRender(root, Object.assign({}, root.__omegaV2ResourceOptions || {}, { tab:root.__omegaV2ResourceTab }));

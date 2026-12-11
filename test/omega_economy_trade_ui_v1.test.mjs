@@ -342,6 +342,7 @@ test('Trade Settlement renders without a domain data record and does not merge s
   assert.match(dashboard.innerHTML,/Commodity<br>Market/);
   assert.match(dashboard.innerHTML,/Black<br>Market/);
   assert.match(dashboard.innerHTML,/Transactions/);
+  assert.match(dashboard.innerHTML,/Negotiate/);
   assert.match(dashboard.innerHTML,/Trade<br>Settlement/);
   assert.doesNotMatch(dashboard.innerHTML,/04 \/ TRADE OPERATIONS|omega-trade-action-card/,
     'all trade destinations are in the permanent upper navigation, not a duplicate bottom panel');
@@ -350,6 +351,7 @@ test('Trade Settlement renders without a domain data record and does not merge s
   assert.match(dashboard.innerHTML,/data-omega-trade-overview="true"/);
   assert.match(dashboard.innerHTML,/data-omega-v2-ministry-section="market"/);
   assert.match(dashboard.innerHTML,/data-omega-v2-trade-market-tab="black-market"/);
+  assert.match(dashboard.innerHTML,/data-omega-v2-trade-market-tab="negotiate"/);
   assert.match(dashboard.innerHTML,/data-omega-v2-ministry-section="settlement"/);
   assert.match(dashboard.innerHTML,/data-omega-v2-ministry-section="market" data-omega-v2-trade-market-tab="transactions"/);
 });
@@ -389,6 +391,41 @@ test('Transactions shortcut mounts the existing Market Transactions view directl
     'the transaction ledger is selected before the shared market UI renders');
   assert.match(root.innerHTML,/Market Transactions/);
   assert.match(root.innerHTML,/data-omega-v2-trade-market-tab="transactions"/);
+});
+
+test('Negotiate navigation mounts the existing bilateral proposal form directly', () => {
+  cleanGlobals();
+  installEconomyFixture();
+  globalThis.OmegaUIV2Government = {
+    getMinistryRows() { return [{ id:'trade', title:'Trade & Commerce', ministerName:'Not recorded' }]; }
+  };
+  let requestedInitialView = null;
+  const marketHost = { textContent:'' };
+  globalThis.OmegaResourceCommandCenterUI = {
+    renderMarketDashboard(host, country, options) {
+      assert.equal(host, marketHost);
+      assert.equal(country, 'BGD');
+      requestedInitialView = options.initialView;
+      return { ok:true };
+    }
+  };
+  const root = {
+    classList:{ add(){} },
+    addEventListener(){},
+    contains(){ return true; },
+    querySelector(selector) {
+      return selector === '[data-omega-v2-trade-market-host]' ? marketHost : null;
+    },
+    innerHTML:''
+  };
+  const result = globalThis.OmegaUIV2MinistryDetail.render(root,{
+    ministryId:'trade', countryId:'BGD', section:'market', marketTab:'negotiate'
+  });
+  assert.equal(result.ok,true);
+  assert.equal(result.marketMounted,true);
+  assert.equal(requestedInitialView,'negotiate');
+  assert.match(root.innerHTML,/Bilateral Trade Negotiation/);
+  assert.match(root.innerHTML,/data-omega-v2-trade-market-tab="negotiate"/);
 });
 
 test('Trade & Commerce opens directly on a selected-country financial and trade overview', () => {
@@ -434,7 +471,7 @@ test('Trade & Commerce opens directly on a selected-country financial and trade 
 });
 
 
-test('Trade & Commerce keeps the five premium navigation destinations fixed across every section', () => {
+test('Trade & Commerce keeps all six navigation destinations fixed across every section', () => {
   cleanGlobals();
   installEconomyFixture();
   globalThis.OmegaUIV2Government = {
@@ -449,19 +486,20 @@ test('Trade & Commerce keeps the five premium navigation destinations fixed acro
     { section:'market', marketTab:'commodities', label:'Commodity<br>Market' },
     { section:'settlement', label:'Trade<br>Settlement' },
     { section:'market', marketTab:'transactions', label:'Transactions' },
-    { section:'market', marketTab:'black-market', label:'Black<br>Market' }
+    { section:'market', marketTab:'black-market', label:'Black<br>Market' },
+    { section:'market', marketTab:'negotiate', label:'Negotiate' }
   ];
-  const ordered = ['Overview','Commodity<br>Market','Trade<br>Settlement','Transactions','Black<br>Market'];
+  const ordered = ['Overview','Commodity<br>Market','Trade<br>Settlement','Transactions','Black<br>Market','Negotiate'];
   routes.forEach(route => {
     const result = globalThis.OmegaUIV2MinistryDetail.render(root,{
       ministryId:'trade', countryId:'BGD', section:route.section, marketTab:route.marketTab
     });
     assert.equal(result.ok,true);
     assert.match(root.innerHTML,/data-omega-trade-command-nav/);
-    assert.equal((root.innerHTML.match(/class="omega-trade-command-button/g) || []).length,5);
+    assert.equal((root.innerHTML.match(/class="omega-trade-command-button/g) || []).length,6);
     const offsets = ordered.map(label => root.innerHTML.indexOf(label));
     assert.ok(offsets.every((offset,index) => offset >= 0 && (index === 0 || offset > offsets[index-1])),
-      'the same five destinations remain in the same order');
+      'all six destinations remain in the same order');
     assert.match(root.innerHTML,/aria-current="page"/);
     if (route.marketTab === 'black-market') {
       assert.match(root.innerHTML,/data-omega-v2-black-market-host/);
