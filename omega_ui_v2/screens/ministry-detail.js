@@ -19,9 +19,13 @@
   };
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]; }); }
   function pickNumber(v) { if (v === null || v === undefined || v === '') return null; var n = Number(v); return Number.isFinite(n) ? n : null; }
-  function getMinistry(id) {
+  function getMinistry(id, countryId) {
     var government = g.OmegaUIV2Government;
-    var rows = government && typeof government.getMinistryRows === 'function' ? government.getMinistryRows() : [];
+    if (government && typeof government.getMinistry === 'function') {
+      return government.getMinistry(id, countryId);
+    }
+    var rows = government && typeof government.getMinistryRows === 'function'
+      ? government.getMinistryRows(countryId, false) : [];
     for (var i = 0; i < rows.length; i += 1) if (rows[i].id === String(id)) return rows[i];
     return null;
   }
@@ -687,7 +691,7 @@
     if (!root) return { ok:false, code:'MINISTRY_DETAIL_ROOT_REQUIRED' };
     var id = String(options.ministryId || '').trim();
     var country = String(options.countryId || g.OmegaMinistryViewCountry || (g.OmegaCabinetUI && g.OmegaCabinetUI.activeCountry) || g.currentActiveCountry || '').trim().toUpperCase();
-    var row = getMinistry(id);
+    var row = getMinistry(id, country);
     var domain = domainRecord(country, id);
     var allowedSections = id === 'trade' ? ['dashboard','settlement','market'] : SECTIONS.filter(function (key) { return key !== 'market' && key !== 'settlement'; });
     var section = allowedSections.indexOf(options.section) >= 0 ? options.section : 'dashboard';
