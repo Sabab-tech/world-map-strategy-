@@ -51,10 +51,12 @@ function classifyExternal(specifier, kind) {
   return null;
 }
 
-function resolveLocal(sourcePath, specifier, kind, fileSet) {
+function resolveLocal(sourcePath, specifier, kind, fileSet, directorySet) {
   const clean = normalizeSpecifier(specifier);
   const external = classifyExternal(clean, kind);
   if (external) return { target: null, resolution: external };
+  if (kind === 'runtime-path-api' && clean.startsWith('/api/')) return { target: null, resolution: 'server-api-route' };
+  if (kind === 'runtime-path-api' && clean.startsWith('/tmp/')) return { target: null, resolution: 'external-temp-path' };
   if (!clean || clean.includes('<') || clean.includes('>') || clean.includes('$' + '{') || clean.includes('*')) {
     return { target: null, resolution: clean.includes('*') ? 'glob-pattern' : 'dynamic-or-nonliteral' };
   }
@@ -81,8 +83,9 @@ function resolveLocal(sourcePath, specifier, kind, fileSet) {
   for (const candidate of expanded) {
     const normalized = path.posix.normalize(candidate).replace(/^\.\//, '');
     if (fileSet.has(normalized)) return { target: normalized, resolution: 'resolved' };
+    if (directorySet.has(normalized)) return { target: normalized || '.', resolution: 'resolved-directory' };
   }
-  return { target: null, resolution: clean.startsWith('.') || clean.startsWith('/') ? 'unresolved-local' : 'unresolved-path-candidate' };
+  return { target: null, resolution: path.posix.extname(clean) && (clean.startsWith('.') || clean.startsWith('/')) ? 'unresolved-local' : 'unresolved-path-candidate' };
 }
 
 function lineNumber(text, offset) {
@@ -128,10 +131,10 @@ function extractReferences(sourcePath, content, fileSet) {
       const key = [pattern.kind, specifier, match.index].join('|');
       if (seen.has(key)) continue;
       seen.add(key);
-      const resolved = resolveLocal(sourcePath, specifier, pattern.kind, fileSet);
+      const resolved = resolveLocal(sourcePath, specifier, pattern.kind, fileSet, directorySet);
       const line = lineNumber(content, match.index);
       const snippet = content.split('\n')[line - 1] || '';
-      refs.push({ source: sourcePath, kind: pattern.kind, specifier, target: resolved.target, resolution: resolved.resolution, confidence: pattern.confidence, line, evidence: snippet.trim().slice(0, 180) });
+      refs.push({ source: sourcePath, sourceRole: roleOf(sourcePath, path.posix.extname(sourcePath).toLowerCase()), kind: pattern.kind, specifier, target: resolved.target, resolution: resolved.resolution, confidence: pattern.confidence, line, evidence: snippet.trim().slice(0, 180) });
     }
   }
   FILE_REFERENCE_RE.lastIndex = 0;
@@ -142,7 +145,7 @@ function extractReferences(sourcePath, content, fileSet) {
     const key = ['literal-asset-path', specifier, match.index].join('|');
     if (seen.has(key)) continue;
     seen.add(key);
-    const resolved = resolveLocal(sourcePath, specifier, 'literal-asset-path', fileSet);
+    const resolved = resolveLocal(sourcePath, specifier, 'literal-asset-path', fileSet, directorySet);
     const line = lineNumber(content, match.index);
     const snippet = content.split('\n')[line - 1] || '';
     refs.push({ source: sourcePath, kind: 'literal-asset-path', specifier, target: resolved.target, resolution: resolved.resolution, confidence: 'low', line, evidence: snippet.trim().slice(0, 180) });
@@ -155,6 +158,7 @@ function extensionOf(filePath) {
 }
 
 function roleOf(filePath, extension) {
+  if (filePath.startsWith('legacy-ui/')) return 'archived-legacy-ui';
   if (filePath.startsWith('.github/workflows/')) return 'github-actions-workflow';
   if (filePath === 'package.json') return 'package-manifest';
   if (filePath.startsWith('test/') || filePath.startsWith('tests/')) return 'test';
@@ -182,6 +186,11 @@ async function main() {
     fileSet.add(entry.path);
   }
   files.sort((a, b) => a.path.localeCompare(b.path));
+  const directorySet = new Set(['.']);
+  for (const filePath of fileSet) {
+    const parts = filePath.split('/');
+    for (let i = 1; i < parts.length; i += 1) directorySet.add(parts.slice(0, i).join('/'));
+  }
   const scanned = discovered.filter(entry => SOURCE_EXTENSIONS.has(extensionOf(entry.path)) || entry.path === 'package.json')
     .filter(entry => path.resolve(entry.absolute) !== path.resolve(args.output) && path.resolve(entry.absolute) !== DEFAULT_OUTPUT)
     .sort((a, b) => a.path.localeCompare(b.path));
@@ -246,6 +255,8 @@ async function main() {
       referenceCount: auditableReferences.length,
       resolvedReferenceCount: auditableReferences.filter(ref => ref.resolution === 'resolved').length,
       unresolvedLocalReferenceCount: auditableReferences.filter(ref => ref.resolution === 'unresolved-local').length,
+      activeUnresolvedLocalReferenceCount: auditableReferences.filter(ref => ref.resolution === 'unresolved-local' && ['javascript-runtime-or-module', 'browser-entry-or-presentation'].includes(ref.sourceRole)).length,
+      archivedUnresolvedLocalReferenceCount: auditableReferences.filter(ref => ref.resolution === 'unresolved-local' && ref.sourceRole === 'archived-legacy-ui').length,
       lowConfidenceCandidateCount,
       countsByExtension,
       countsByRole,
