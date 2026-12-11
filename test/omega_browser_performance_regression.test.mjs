@@ -447,10 +447,14 @@ test('map and ministry rendering stay responsive and scoped to the selected coun
   assert.ok(economy.includes('function countryAliases(value)'));
   assert.ok(reports.includes('function countryAliases(value)'),
     'country-name keyed economy buckets must resolve from the selected ISO3 country');
-  assert.ok(map.includes('generateAllBilateralRelations(countrySubset)'),
-    'relation generation must support a small source-country slice');
+  assert.ok(map.includes('generateAllBilateralRelations(countrySubset, targetCountrySubset)'),
+    'relation generation must support bounded source and target country slices');
   assert.ok(map.includes('RELATION_COUNTRIES_PER_FRAME = this.isConstrainedDevice() ? 1 : 2'));
-  assert.ok(map.includes('generateAllBilateralRelations(chunk)'));
+  assert.ok(map.includes('generateAllBilateralRelations(sourceChunk, targetChunk)'));
+  assert.ok(map.includes('relationTargetsPerFrame = this.isConstrainedDevice() ? 16 : 32'),
+    'each animation frame must process a bounded number of country-pair relations');
+  assert.ok(map.includes('targetCountries.forEach(c2 => {'),
+    'target-country slicing must bound the inner relation loop');
   assert.ok(map.includes('allCountries.forEach(c2 => {'),
     'each selected source country still calculates relations to the complete country roster');
   assert.ok(map.includes('color: "#f4f8ff"') && map.includes('opacity: 1.0') &&
