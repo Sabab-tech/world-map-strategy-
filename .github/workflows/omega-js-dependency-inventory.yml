@@ -29,6 +29,9 @@ on:
       - '**/*.css'
       - '**/*.yml'
       - '**/*.yaml'
+      - '**/*.json'
+      - '**/*.md'
+      - '!docs/architecture/JS_DEPENDENCY_INVENTORY_V1.json'
       - 'package.json'
       - 'scripts/architecture/generate_js_dependency_inventory.mjs'
       - '.github/workflows/omega-js-dependency-inventory.yml'
@@ -79,12 +82,16 @@ jobs:
               const current = await github.rest.repos.getContent({ owner, repo, path, ref: branch });
               if (Array.isArray(current.data)) throw new Error('Inventory path unexpectedly resolves to a directory');
               sha = current.data.sha;
+              if (current.data.content && Buffer.from(current.data.content, 'base64').toString('utf8') === content) {
+                core.info('Inventory snapshot is unchanged; no branch commit is needed.');
+                return;
+              }
             } catch (error) {
               if (error.status !== 404) throw error;
             }
             await github.rest.repos.createOrUpdateFileContents({
               owner, repo, path, branch,
-              message: 'docs: add generated JavaScript dependency inventory',
+              message: 'docs: update generated JavaScript dependency inventory',
               content: Buffer.from(content, 'utf8').toString('base64'),
               ...(sha ? { sha } : {})
             });
