@@ -84,6 +84,8 @@ test('site binding sync avoids resource-mutation bootstrap and repeated whole-ca
 
   const sync = section('async function syncBoundSiteRegistry(rows=[])', 'function onSiteBindingReady()');
   assert.match(sync, /dataSiteIndex=catalogData\?new Map\(\):null/);
+  assert.match(sync, /processedRows%64===0\)await yieldResourceInitializationToUi\(\)/,
+    'large site-binding reconciliation must yield during canonical registry merges');
   assert.match(sync, /mergeBoundSiteIntoCanonical\(input,syncContext\)/);
   assert.doesNotMatch(sync, /findIndex\(/,
     'the canonical site array must not be linearly searched for every incoming site');
