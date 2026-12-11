@@ -216,9 +216,11 @@ async function main() {
     countsByExtension[file.extension] = (countsByExtension[file.extension] || 0) + 1;
     countsByRole[file.role] = (countsByRole[file.role] || 0) + 1;
   }
+  const auditableReferences = references.filter(ref => ref.confidence !== 'low');
+  const lowConfidenceCandidateCount = references.length - auditableReferences.length;
   const countsByKind = {};
   const countsByResolution = {};
-  for (const ref of references) {
+  for (const ref of auditableReferences) {
     countsByKind[ref.kind] = (countsByKind[ref.kind] || 0) + 1;
     countsByResolution[ref.resolution] = (countsByResolution[ref.resolution] || 0) + 1;
   }
@@ -241,9 +243,10 @@ async function main() {
     summary: {
       trackedFileCount: files.length,
       scannedSourceCount: scanned.length,
-      referenceCount: references.length,
-      resolvedReferenceCount: references.filter(ref => ref.resolution === 'resolved').length,
-      unresolvedLocalReferenceCount: references.filter(ref => ref.resolution === 'unresolved-local').length,
+      referenceCount: auditableReferences.length,
+      resolvedReferenceCount: auditableReferences.filter(ref => ref.resolution === 'resolved').length,
+      unresolvedLocalReferenceCount: auditableReferences.filter(ref => ref.resolution === 'unresolved-local').length,
+      lowConfidenceCandidateCount,
       countsByExtension,
       countsByRole,
       countsByReferenceKind: countsByKind,
@@ -252,9 +255,10 @@ async function main() {
     packageScripts,
     workflows,
     files,
-    references
+    references: auditableReferences
   };
-  const output = JSON.stringify(inventory, null, 2) + '\n';
+  // Compact serialization keeps the checked-in inventory comfortably below API limits.
+  const output = JSON.stringify(inventory) + '\n';
   if (args.check) {
     let existing = '';
     try { existing = await fs.readFile(args.output, 'utf8'); } catch {}
