@@ -207,3 +207,12 @@ This addendum supersedes the earlier statement that industrial phase separation 
 - Focused UI, clock, resource, industrial, economy, save and architecture regressions are run on the exact PR head.
 - Browser E2E and Android device/WebView tests remain excluded for this milestone. Android APK compilation, when run by CI, is a build only and is not an Android test.
 - A failed checkpoint or reconciliation remains a failure; no checkpoint is advanced by a green-looking UI or a later market phase.
+
+### Follow-up correction — legacy resource day and national-demand batch indexing
+
+- A legacy save with no resource execution evidence must not backfill historical mine output, but its current unprocessed game day must remain eligible. The first resource checkpoint baseline therefore ends at `targetTurn - 1`; the active day is processed by the existing resource phase.
+- If reliable resource evidence exists, the latest recorded extraction or blocked attempt remains the baseline. Existing session-created-turn behavior is unchanged.
+- National-demand consumption builds its per-resource source-batch position index inside the existing logistics batch scan. The consumer does not perform a second full scan of the country batch ledger.
+- The extra resource index is opt-in; unrelated single-resource debit paths do not allocate it.
+- These changes preserve resource identity, stock quantities, warehouse ownership, reservations, transaction order, ledger rows, save shape and checkpoint reconciliation. Historical periods are not synthesized.
+- Regression coverage exercises both the current-day legacy checkpoint boundary and the single-pass national-demand batch index.

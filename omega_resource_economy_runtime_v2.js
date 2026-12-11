@@ -315,16 +315,25 @@
   function indexedPositions(index,key){
     return index&&index.get(String(key==null?'':key))||[];
   }
-  function consumptionLedgerMaps(network,countryId,batchRows){
+  function consumptionLedgerMaps(network,countryId,batchRows,options){
     var flows=new Map(),flowIndexByBatch=new Map(),reservedByBatch=Object.create(null),factoryInTransitByBatch=Object.create(null),
       flowRows=Array.isArray(network&&network.siteFlowLedger)?network.siteFlowLedger:[],
       sourceBatches=Array.isArray(batchRows)?batchRows:[],
-      structural=countryId?logisticsIndexForCountry(countryId,network):null;
+      structural=countryId?logisticsIndexForCountry(countryId,network):null,
+      batchIndicesByResource=options&&options.includeBatchIndex===true?Object.create(null):null;
+    function indexBatchPosition(batch,position){
+      if(!batchIndicesByResource)return;
+      var resourceId=tok(batch&&(batch.resourceId||batch.materialIdentity));
+      if(!resourceId)return;
+      if(!batchIndicesByResource[resourceId])batchIndicesByResource[resourceId]=[];
+      batchIndicesByResource[resourceId].push(position);
+    }
     var activeStatuses=new Set(['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE','BLOCKED_LEDGER_MISMATCH',
       'BLOCKED_BATCH_LEDGER_MISMATCH','BLOCKED_FACTORY_MISSING']);
     if(structural){
       var shipments=structural.shipmentRows||[],reservations=structural.reservationRows||[],seen=new Set();
-      sourceBatches.forEach(function(batch){
+      sourceBatches.forEach(function(batch,batchIndex){
+        indexBatchPosition(batch,batchIndex);
         var batchId=String(batch&&batch.batchId||'').trim();
         if(!batchId||seen.has(batchId))return;
         seen.add(batchId);
@@ -360,8 +369,10 @@
         });
       }
       return{flowByBatch:flows,flowIndexByBatch:flowIndexByBatch,
-        reservedByBatch:reservedByBatch,factoryInTransitByBatch:factoryInTransitByBatch};
+        reservedByBatch:reservedByBatch,factoryInTransitByBatch:factoryInTransitByBatch,
+        batchIndicesByResource:batchIndicesByResource};
     }
+    if(batchIndicesByResource)sourceBatches.forEach(indexBatchPosition);
     flowRows.forEach(function(flow,index){
       if(flow&&flow.batchId){
         var batchId=String(flow.batchId);
@@ -397,7 +408,8 @@
       });
     }
     return{flowByBatch:flows,flowIndexByBatch:flowIndexByBatch,
-      reservedByBatch:reservedByBatch,factoryInTransitByBatch:factoryInTransitByBatch};
+      reservedByBatch:reservedByBatch,factoryInTransitByBatch:factoryInTransitByBatch,
+      batchIndicesByResource:batchIndicesByResource};
   }
   // Apply site-flow consumption with copy-on-write. National demand may issue many
   // per-resource consume commands in one turn; deep-cloning the entire logistics
@@ -814,15 +826,8 @@
     if(processedBoundary&&!processedBoundary.ok)
       return{accepted:false,reason:'CROSS_COUNTRY_PROCESSED_WAREHOUSE_BREACH',countryId:c,detail:clone(processedBoundary)};
     var networkBefore=ctx.stateTransaction.peek('resource.industrialNetwork')||{},
-      maps=consumptionLedgerMaps(networkBefore,c,sourceBatches),
+      maps=consumptionLedgerMaps(networkBefore,c,sourceBatches,{includeBatchIndex:true}),
       flowByBatch=maps.flowByBatch,reservedByBatch=maps.reservedByBatch;
-    var batchIndicesByResource=Object.create(null);
-    sourceBatches.forEach(function(row,index){
-      var normalized=tok(row&&(row.resourceId||row.materialIdentity));
-      if(!normalized)return;
-      if(!batchIndicesByResource[normalized])batchIndicesByResource[normalized]=[];
-      batchIndicesByResource[normalized].push(index);
-    });
     var rawAvailable=whBefore&&whBefore.availableByResource&&typeof whBefore.availableByResource==='object'
         ?Object.assign({},whBefore.availableByResource):null,
       processedAvailable=pwhBefore&&pwhBefore.availableByResource&&typeof pwhBefore.availableByResource==='object'
@@ -897,7 +902,7 @@
         processedBudget=warehouseFreeQuantityIndexed(processedWarehouseView,processedWarehouseKeyByToken,processedWarehouseReservedKeyByToken,rid),
         remaining=q,itemUsed=[],rawDebit=0,processedDebit=0,
         itemConsumedBySiteBatch=Object.create(null),itemBatchUpdates=[],itemLotUpdates=[];
-      var indices=batchIndicesByResource[normalizedRid]||[];
+      var indices=maps.batchIndicesByResource&&maps.batchIndicesByResource[normalizedRid]||[];
       for(var index=0;index<indices.length&&remaining>1e-9;index++){
         var batchIndex=indices[index],batchIndexKey=String(batchIndex),
           sourceBatch=Object.prototype.hasOwnProperty.call(batchUpdatesByIndex,batchIndexKey)
@@ -3813,8 +3818,9 @@
       baseline=createdTurn;
     }else{
       // A pre-checkpoint save with no resource execution evidence must not
-      // retroactively mint resources for every turn since the campaign began.
-      baseline=targetTurn;
+      // retroactively mint resources for every historical turn. Keep only the
+      // current turn pending so the first post-migration day still extracts.
+      baseline=Math.max(0,targetTurn-1);
     }
     return Math.max(0,Math.min(targetTurn,Math.floor(baseline)));
   }
