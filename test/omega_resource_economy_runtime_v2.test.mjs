@@ -923,6 +923,31 @@ test('national demand batch consumption writes each resource ledger and event on
 });
 
 
+test('legacy resource checkpoint migration preserves the current day without historical backfill',()=>{
+  const source=readFileSync('omega_resource_economy_runtime_v2.js','utf8');
+  const start=source.indexOf('function resourcePhaseBaselineTurn(');
+  const end=source.indexOf('function industrialPhasePeriodIdentity(',start);
+  assert.ok(start>=0&&end>start,'the resource checkpoint baseline helper must exist');
+  const helper=source.slice(start,end);
+  const numeric=value=>value===undefined||value===null||value===''?null:
+    (Number.isFinite(Number(value))?Number(value):null);
+  function baseline(resource,targetTurn,session){
+    const context={bucket:()=>resource,num:numeric};
+    return vm.runInNewContext(helper+';resourcePhaseBaselineTurn("BGD",'+
+      String(targetTurn)+','+JSON.stringify(session||{})+')',context);
+  }
+  assert.equal(baseline({},12,{}),11,
+    'a legacy save with no extraction evidence must process the current turn, not mark it complete');
+  assert.equal(baseline({},1,{}),0,
+    'the first game day must remain eligible after a legacy-save migration');
+  assert.equal(baseline({mineProductionLedger:[{turn:7,quantity:20}]},12,{}),7,
+    'known extraction history must remain the no-backfill boundary');
+  assert.equal(baseline({mineOutputs:{M1:{turn:9,status:'BLOCKED',blockReason:'NO_RESERVE'}}},12,{}),9,
+    'known blocked extraction attempts must remain the no-backfill boundary');
+  assert.equal(baseline({},12,{createdTurn:12}),12,
+    'a session created on the current turn must retain its existing baseline semantics');
+});
+
 test('national demand consumption indexes resource batches during the existing logistics scan',()=>{
   const source=readFileSync('omega_resource_economy_runtime_v2.js','utf8');
   const mapsStart=source.indexOf('function consumptionLedgerMaps(');
