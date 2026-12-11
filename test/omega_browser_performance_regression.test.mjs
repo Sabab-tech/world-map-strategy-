@@ -447,12 +447,16 @@ test('map and ministry rendering stay responsive and scoped to the selected coun
   assert.ok(economy.includes('function countryAliases(value)'));
   assert.ok(reports.includes('function countryAliases(value)'),
     'country-name keyed economy buckets must resolve from the selected ISO3 country');
-  assert.ok(map.includes('generateAllBilateralRelations(countrySubset)'),
-    'relation generation must support a small source-country slice');
+  assert.ok(map.includes('generateAllBilateralRelations(countrySubset, targetCountrySubset)'),
+    'relation generation must support bounded source and target country slices');
   assert.ok(map.includes('RELATION_COUNTRIES_PER_FRAME = this.isConstrainedDevice() ? 1 : 2'));
-  assert.ok(map.includes('generateAllBilateralRelations(chunk)'));
-  assert.ok(map.includes('allCountries.forEach(c2 => {'),
-    'each selected source country still calculates relations to the complete country roster');
+  assert.ok(map.includes('generateAllBilateralRelations(sourceChunk, targetChunk)'));
+  assert.ok(map.includes('relationTargetsPerFrame = loader.isConstrainedDevice() ? 16 : 32'),
+    'each animation frame must process a bounded number of country-pair relations');
+  assert.ok(map.includes('targetCountries.forEach(c2 => {'),
+    'target-country slicing must bound the inner relation loop');
+  assert.ok(map.includes('targetCountries.forEach(c2 => {'),
+    'each selected source country calculates relations across bounded target-country slices');
   assert.ok(map.includes('color: "#f4f8ff"') && map.includes('opacity: 1.0') &&
     map.includes('weight: currentZoom > 5.5 ? 1.7 : 1.45'),
     'country outlines must remain visible on the map basemap through zoom changes');
@@ -474,8 +478,8 @@ test('map and ministry rendering stay responsive and scoped to the selected coun
     'city markers must be cleared immediately, even while resource-site loading is still in progress');
   assert.ok(resourceBinding.includes('async function discoverSourceSites(root)'),
     'large source discovery must yield rather than monopolize the WebView');
-  assert.ok(resourceBinding.includes('visited%400===0)await yieldResourceWorkToUi()'));
-  assert.ok(resourceBinding.includes('candidateIndex%300===0)await yieldResourceWorkToUi()'));
+  assert.ok(resourceBinding.includes('visited%40===0)await yieldResourceWorkToUi()'));
+  assert.ok(resourceBinding.includes('candidateIndex%30===0)await yieldResourceWorkToUi()'));
   assert.ok(resourceBinding.includes('await rebuildSiteIndexes()'));
   assert.ok(resourceBinding.includes('collectVisibleSites(sitesForCountry(activeCountry),bounds,matchesResource,MAX_MAP_RESOURCE_MARKERS)'),
     'nation scope must render only the selected country');
@@ -599,7 +603,7 @@ test('world geometry becomes usable before supporting datasets and resumes witho
     'independent supporting files must load concurrently instead of serial network round trips');
   assert.match(startup, /const startupData = await Promise\.all\([\s\S]*?startupData\[index\]/,
     'parallel supporting data must be applied deterministically in declared source order');
-  assert.match(startup, /await Promise\.resolve\(Game\.Diplomacy\.generateAllBilateralRelations\(chunk\)\)/,
+  assert.match(startup, /await Promise\.resolve\(Game\.Diplomacy\.generateAllBilateralRelations\(sourceChunk, targetChunk\)\)/,
     'relation-generation chunks must finish before the next chunk or finalization starts');
   assert.doesNotMatch(startup, /setTimeout\(processRelationChunk/,
     'relation generation must not escape into an unawaited background task');

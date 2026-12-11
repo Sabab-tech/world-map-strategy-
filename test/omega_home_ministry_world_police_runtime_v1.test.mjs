@@ -515,3 +515,10 @@ test('missed case response deadlines persist an overdue flag and lower satisfact
   globalThis.Game.state.interior.BD.police = saved;
   globalThis.Game.state.simulation.simulationTimeMs = savedTime;
 });
+
+
+test('automatic world police baseline bootstrap yields after each country on constrained startup', () => {
+  const runtime = readFileSync(new URL('../omega_home_ministry_world_police_runtime_v1.js', import.meta.url), 'utf8');
+  assert.match(runtime, /bootstrapCountryPoliceBaselinesCooperatively\(payload\.countries, \{ chunkSize: 1 \}\)/,
+    'the idle bootstrap must not group eight country writes into one long main-thread task');
+});

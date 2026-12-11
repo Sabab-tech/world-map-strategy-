@@ -78,7 +78,7 @@ function gridCellFor(site){
 async function rebuildSiteIndexes(){
  sitesById.clear();sitesByCountry.clear();sitesByGrid.clear();
  for(let index=0;index<sites.length;index++){
-  if(index>0&&index%400===0)await yieldResourceWorkToUi();
+  if(index>0&&index%40===0)await yieldResourceWorkToUi();
   const site=sites[index],siteId=String(site&&site.siteId||'').trim();
   if(!siteId)continue;
   sitesById.set(siteId,site);
@@ -572,7 +572,7 @@ async function discoverSourceSites(root){
   const frame=stack.pop(),node=frame&&frame.node;
   if(!node||typeof node!=='object'||seenObjects.has(node))continue;
   seenObjects.add(node);visited++;
-  if(visited%400===0)await yieldResourceWorkToUi();
+  if(visited%40===0)await yieldResourceWorkToUi();
   if(Array.isArray(node)){
    for(let i=node.length-1;i>=0;i--)stack.push({node:node[i],path:frame.path,countryHint:frame.countryHint,insideSiteCollection:frame.insideSiteCollection});
    continue;
@@ -827,7 +827,7 @@ async function init(){
   for(const group of candidateGroups){
    for(const sourceCandidate of group.rows){
     candidateIndex++;
-    if(candidateIndex%300===0)await yieldResourceWorkToUi();
+    if(candidateIndex%30===0)await yieldResourceWorkToUi();
     const candidate=group.normalize?(normalizeSourceSite(sourceCandidate,sourceCandidate.countryId)||sourceCandidate):sourceCandidate;
     const normalized=normalizeSourceSite(candidate,candidate.countryId)||candidate;
    const id=String(normalized.siteId||'').trim(),coords=coordsOf(normalized);

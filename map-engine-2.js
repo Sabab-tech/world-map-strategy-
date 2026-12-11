@@ -304,10 +304,12 @@ Game.Diplomacy = {
         "RUSSIA": { "CHINA": { hist: 30, dipl: 40 }, "UKRAINE": { hist: -95, dipl: -95 } }
     },
 
-    generateAllBilateralRelations(countrySubset) {
+    generateAllBilateralRelations(countrySubset, targetCountrySubset) {
         const allCountries = Object.keys(Game.state.economy || {});
         const requestedCountries = Array.isArray(countrySubset) ? new Set(countrySubset) : null;
+        const requestedTargets = Array.isArray(targetCountrySubset) ? new Set(targetCountrySubset) : null;
         const countries = requestedCountries ? allCountries.filter(country => requestedCountries.has(country)) : allCountries;
+        const targetCountries = requestedTargets ? allCountries.filter(country => requestedTargets.has(country)) : allCountries;
         if (allCountries.length === 0 || countries.length === 0) return;
 
         Game.state.relations = Game.state.relations || {};
@@ -328,7 +330,7 @@ Game.Diplomacy = {
             const salienceA = salience[c1] || salience[c1.replace(/_/g, " ")] || null;
             const paramsA = salienceA ? salienceA.parameters : null;
 
-            allCountries.forEach(c2 => {
+            targetCountries.forEach(c2 => {
                 if (c1 === c2) return;
 
                 const A = Game.state.economy[c1] || {};
@@ -886,20 +888,37 @@ Game.DataLoader = {
                 const relationCountries = Object.keys(Game.state.economy || {});
                 if (Game.Diplomacy && typeof Game.Diplomacy.generateAllBilateralRelations === 'function' && relationCountries.length) {
                     const relationsPerFrame = RELATION_COUNTRIES_PER_FRAME;
+                    // Bound pair calculations, not only source-country count. One source
+                    // country against the full roster was still a long task on low-end phones.
+                    const relationTargetsPerFrame = loader.isConstrainedDevice() ? 16 : 32;
                     const scheduleRelationChunk = typeof window.requestAnimationFrame === 'function'
                         ? function (callback) { window.requestAnimationFrame(callback); }
                         : function (callback) { window.setTimeout(callback, 0); };
                     let relationCursor = 0;
+                    let targetCursor = 0;
+                    let relationPairsCompleted = 0;
+                    const totalRelationPairs = relationCountries.length * Math.max(0, relationCountries.length - 1);
                     while (relationCursor < relationCountries.length) {
+                        const sourceChunk = relationCountries.slice(relationCursor, relationCursor + relationsPerFrame);
+                        const targetChunk = relationCountries.slice(targetCursor, targetCursor + relationTargetsPerFrame);
                         await new Promise(function (resolve) { scheduleRelationChunk(resolve); });
-                        const chunk = relationCountries.slice(relationCursor, relationCursor + relationsPerFrame);
-                        await Promise.resolve(Game.Diplomacy.generateAllBilateralRelations(chunk));
-                        relationCursor += chunk.length;
-                        const relationProgress = relationCountries.length
-                            ? relationCursor / relationCountries.length : 1;
+                        await Promise.resolve(Game.Diplomacy.generateAllBilateralRelations(sourceChunk, targetChunk));
+                        relationPairsCompleted += sourceChunk.length * targetChunk.length;
+                        // Self-relations are skipped by the authority; remove them from the
+                        // progress estimate so the final stage reaches 100% exactly.
+                        for (const country of sourceChunk) {
+                            if (targetChunk.includes(country)) relationPairsCompleted -= 1;
+                        }
+                        targetCursor += relationTargetsPerFrame;
+                        if (targetCursor >= relationCountries.length) {
+                            targetCursor = 0;
+                            relationCursor += sourceChunk.length;
+                        }
+                        const relationProgress = totalRelationPairs
+                            ? Math.min(1, relationPairsCompleted / totalRelationPairs) : 1;
                         loader.setStartupProgress(
                             82 + relationProgress * 16,
-                            'Preparing diplomatic links (' + relationCursor + '/' + relationCountries.length + ')…',
+                            'Preparing diplomatic links (' + Math.min(totalRelationPairs, relationPairsCompleted) + '/' + totalRelationPairs + ')…',
                             'loading'
                         );
                     }

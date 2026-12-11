@@ -21,6 +21,9 @@ test('Resource Endowment boot initializes core datasets sequentially and yields 
   assert.ok(reserve >= 0 && yieldAfterReserve > reserve && catalog > yieldAfterReserve && yieldAfterCatalog > catalog);
   assert.doesNotMatch(init, /Promise\.all\([^)]*load(?:ResearchEvidence|LosslessResourceReference|MasterResourceResearch)Data/);
   assert.match(init, /coreOnly=options\?\.coreOnly===true/);
+  assert.match(source, /async function compileCooperatively\(\)/,
+    'identity and reserve compilation must yield separately instead of sharing one long post-map task');
+  assert.match(init, /const compiled=await compileCooperatively\(\)/);
 });
 
 test('research and lossless enrichment runs sequentially as a retryable supplemental stage', () => {
@@ -81,6 +84,8 @@ test('site binding sync avoids resource-mutation bootstrap and repeated whole-ca
 
   const sync = section('async function syncBoundSiteRegistry(rows=[])', 'function onSiteBindingReady()');
   assert.match(sync, /dataSiteIndex=catalogData\?new Map\(\):null/);
+  assert.match(sync, /processedRows%64===0\)await yieldResourceInitializationToUi\(\)/,
+    'large site-binding reconciliation must yield during canonical registry merges');
   assert.match(sync, /mergeBoundSiteIntoCanonical\(input,syncContext\)/);
   assert.doesNotMatch(sync, /findIndex\(/,
     'the canonical site array must not be linearly searched for every incoming site');
