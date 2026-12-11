@@ -3818,8 +3818,9 @@
       baseline=createdTurn;
     }else{
       // A pre-checkpoint save with no resource execution evidence must not
-      // retroactively mint resources for every turn since the campaign began.
-      baseline=targetTurn;
+      // retroactively mint resources for every historical turn. Keep only the
+      // current turn pending so the first post-migration day still extracts.
+      baseline=Math.max(0,targetTurn-1);
     }
     return Math.max(0,Math.min(targetTurn,Math.floor(baseline)));
   }
