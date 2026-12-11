@@ -30,6 +30,7 @@ test('Mining and factory screens update the stage indicator immediately and refr
   const industry=read('omega_ui_v2/screens/industry.js');
   assert.match(industry,/data-omega-daily-pipeline/);
   assert.match(industry,/OMEGA_DAILY_PIPELINE_STATUS_UPDATED/);
+  assert.match(industry,/panel\.innerHTML=industryDailyPipelinePanelMarkup\(country,root\.__omegaV2IndustryModel,root\)/);
   assert.match(industry,/updateIndustryDailyPipelineStatusPanel\(root,selectedCountry\)/);
   assert.match(industry,/changed!=='industrial'\|\|!\['COMPLETED','FAILED'\]\.includes\(phase\)/);
   assert.match(industry,/sourceCountry && selectedCountry && sourceCountry !== selectedCountry/);
@@ -56,9 +57,58 @@ test('Market status stays live during the turn while expensive market rendering 
 
 test('NPC interactions remain on the existing bounded country scheduler', () => {
   const scheduler=read('omega_world_simulation_scheduler_v1.js');
-  assert.match(scheduler,/CONSTRAINED_MACRO_COUNTRIES_PER_TURN:1/);
-  assert.match(scheduler,/CONSTRAINED_ACTIVE_COUNTRIES_PER_TURN:1/);
+  assert.match(scheduler,/CONSTRAINED_MACRO_COUNTRIES_PER_TURN:4/);
+  assert.match(scheduler,/CONSTRAINED_ACTIVE_COUNTRIES_PER_TURN:2/);
   assert.match(scheduler,/registerCountryHandler/);
   assert.match(scheduler,/registerEventHandler/);
   assert.match(scheduler,/evaluateOpponent\(id,turn,'MACRO'\)/);
+});
+
+test('Industry exposes a player-country factory input action backed by the existing warehouse and cycle runtime', () => {
+  const industry=read('omega_ui_v2/screens/industry.js');
+  const network=read('omega_resource_industrial_network_v1.js');
+  assert.match(industry,/data-omega-v2-industry-action="run-production"/);
+  const serviceWorker=read('omega-offline-map-sw.js');
+  assert.match(serviceWorker,/CACHE_NAME = "omega-offline-atlas-shell-v173"/);
+  assert.match(serviceWorker,/"\.\/omega_resource_command_center_ui_v1\.js"/);
+  assert.match(serviceWorker,/"\.\/omega_ui_v2\/screens\/industry\.js"/);
+  assert.match(industry,/canOperateSelectedCountry/);
+  assert.match(industry,/network\.processPendingFactoryInputs\(countryId\)/);
+  assert.match(industry,/completedCount/);
+  assert.match(industry,/startedCount/);
+  assert.match(industry,/awaitingCount/);
+  assert.match(industry,/warehouseTransferCount/);
+  assert.match(industry,/blockedRows\[0\]\.reason/);
+  assert.match(network,/async function processPendingFactoryInputs\(countryId\)/);
+  assert.match(network,/transferFactoryInputsFromWarehouse\(cid,asset,recipe/);
+  assert.match(network,/startFactoryProductionCycle\(\{countryId:cid,factoryId:fid/);
+  assert.doesNotMatch(industry,/new .*DailyWorkloadScheduler|registerDomain\(/,
+    'the Industry screen must use the authoritative industrial runtime, not install another scheduler');
+});
+
+test('Trade & Commerce exposes a bilateral negotiation form that verifies the player-country market before sending a proposal', () => {
+  const market=read('omega_resource_command_center_ui_v1.js');
+  assert.match(market,/data-market-view="negotiate"/);
+  assert.match(market,/options\.initialView === 'commodities' \? 'commodities' : 'intentions';/);
+  assert.match(market,/if \(options\.initialView === 'negotiate'\) selectedMarketView = 'negotiate'/);
+  assert.match(market,/data-market-negotiation-form/);
+  assert.match(market,/name="targetCountryId"/);
+  assert.match(market,/name="direction"/);
+  assert.match(market,/name="resourceId"/);
+  assert.match(market,/name="quantityPerDelivery"/);
+  assert.match(market,/name="unitPrice"/);
+  assert.match(market,/getProposals\(playerCountry\)/);
+  const submit=market.slice(market.indexOf("root.addEventListener\('submit', function (event)"),
+    market.indexOf("root.addEventListener\('input', function (event)",market.indexOf("root.addEventListener\('submit', function (event)")));
+  assert.match(submit,/simulation\.session&&simulation\.session\.playerCountryId/);
+  assert.match(submit,/player!==normaliseCountry\(form\.getAttribute\('data-player-country'\)/);
+  assert.match(submit,/const targetRaw=valueOf\('targetCountryId'\)/);
+  assert.match(submit,/target=targetRaw\?normaliseCountry\(targetRaw\):''/);
+  assert.ok(submit.indexOf('bilateral.syncMarket(player,target)')>=0);
+  assert.ok(submit.indexOf('bilateral.createProposal(player, {')>submit.indexOf('bilateral.syncMarket(player,target)'),
+    'market intelligence must be verified before the bilateral proposal is created');
+  assert.match(submit,/awaiting counterparty review/);
+  assert.match(submit,/Inventory and Treasury remain unchanged/);
+  assert.doesNotMatch(market,/function createNegotiationScheduler|registerDomain\(/,
+    'the negotiation screen must reuse the existing bilateral runtime');
 });

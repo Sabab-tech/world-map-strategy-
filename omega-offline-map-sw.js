@@ -3,7 +3,7 @@
  */
 "use strict";
 // Bump this shell namespace for every deployed app-shell release so installed clients refresh cached scripts and styles.
-const CACHE_NAME = "omega-offline-atlas-shell-v172";
+const CACHE_NAME = "omega-offline-atlas-shell-v173";
 const DATA_CACHE_NAME = "omega-country-data-v1";
 const DATA_CACHE_MAX_ENTRIES = 48;
 const DATA_CACHE_MAX_BYTES = 48 * 1024 * 1024;
