@@ -428,6 +428,33 @@ test('Negotiate navigation mounts the existing bilateral proposal form directly'
   assert.match(root.innerHTML,/data-omega-v2-trade-market-tab="negotiate"/);
 });
 
+
+test('every ministry opens on its Overview before other sections are selected', () => {
+  cleanGlobals();
+  globalThis.OmegaUIV2Government = {
+    getMinistryRows() { return [{ id:'education', title:'Education', ministerName:'Minister not recorded' }]; }
+  };
+  globalThis.OmegaCountryDataGateway = {
+    getDomainRecord() { return { ok:false, record:null, reason:'NO_DOMAIN_RECORD' }; }
+  };
+  const root = {
+    classList:{ add(){} },
+    addEventListener(){},
+    contains(){ return true; },
+    innerHTML:''
+  };
+  const result = globalThis.OmegaUIV2MinistryDetail.render(root,{
+    ministryId:'education', countryId:'BGD'
+  });
+  assert.equal(result.ok,true);
+  assert.equal(result.section,'dashboard');
+  assert.match(root.innerHTML,/data-omega-v2-ministry-section="dashboard"[^>]*aria-pressed="true">Overview/);
+  assert.match(root.innerHTML,/data-omega-v2-ministry-section="operations"/);
+  assert.match(root.innerHTML,/data-omega-v2-ministry-section="assets"/);
+  assert.match(root.innerHTML,/data-omega-v2-ministry-section="budget"/);
+});
+
+
 test('Trade & Commerce opens directly on a selected-country financial and trade overview', () => {
   cleanGlobals();
   installEconomyFixture();
