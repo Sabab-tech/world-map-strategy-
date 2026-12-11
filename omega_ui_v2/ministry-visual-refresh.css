@@ -1666,7 +1666,7 @@
   box-shadow:inset 0 1px rgba(255,255,255,.14),inset 0 -2px rgba(0,0,0,.32),0 9px 24px rgba(0,0,0,.28),0 0 22px rgba(22,151,205,.1);
   display:grid;
   gap:6px;
-  grid-template-columns:repeat(5,minmax(0,1fr));
+  grid-template-columns:repeat(6,minmax(0,1fr));
   margin:12px 0 15px;
   min-width:0;
   padding:7px;
@@ -1781,7 +1781,7 @@
 }
 .omega-v2-trade-market-page { min-width:0; }
 @media (max-width:560px) {
-  .omega-trade-command-nav { gap:4px; margin:9px 0 12px; padding:5px; border-radius:12px; }
+  .omega-trade-command-nav { gap:4px; margin:9px 0 12px; padding:5px; border-radius:12px; grid-template-columns:repeat(6,minmax(58px,1fr)); overflow-x:auto; overscroll-behavior-x:contain; }
   .omega-trade-command-button { border-radius:9px; height:56px; grid-template-rows:25px 1fr 2px; min-height:54px; padding:2px 1px 1px; }
   .omega-trade-command-icon { height:27px; width:31px; }
   .omega-trade-command-svg { height:27px; width:32px; }
@@ -1789,7 +1789,7 @@
   .omega-trade-command-index { font-size:5px; }
 }
 @media (max-width:360px) {
-  .omega-trade-command-nav { gap:3px; padding:4px; }
+  .omega-trade-command-nav { gap:3px; padding:4px; grid-template-columns:repeat(6,minmax(58px,1fr)); }
   .omega-trade-command-button { min-height:51px; }
   .omega-trade-command-label { font-size:7px; }
 }
