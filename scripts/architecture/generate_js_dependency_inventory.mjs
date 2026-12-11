@@ -12,7 +12,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const DEFAULT_OUTPUT = path.join(ROOT, 'docs', 'architecture', 'JS_DEPENDENCY_INVENTORY_V1.json');
 const SOURCE_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.html', '.htm', '.css', '.yml', '.yaml', '.xml']);
 const IGNORE_DIRS = new Set(['.git', 'node_modules', '.cache', '.next', 'coverage']);
-const FILE_REFERENCE_RE = /(?:\.{1,2}\/|\/)?[A-Za-z0-9_@./-]+\.(?:js|mjs|cjs|json|css|html?|svg|geojson|csv|xml|txt|ya?ml|sh|py)(?:\?[A-Za-z0-9_=&.-]+)?/g;
+const FILE_REFERENCE_RE = /(?:\.{1,2}\/|\/)?[A-Za-z0-9_@./-]+\.(?:geojson|json|mjs|cjs|html?|css|svg|csv|xml|txt|ya?ml|sh|py|js)(?:\?[A-Za-z0-9_=&.-]+)?/g;
 
 function parseArgs(argv) {
   const out = { output: DEFAULT_OUTPUT, check: false, help: false };
@@ -94,17 +94,31 @@ function lineNumber(text, offset) {
 function extractReferences(sourcePath, content, fileSet) {
   const refs = [];
   const seen = new Set();
-  const patterns = [
-    { kind: 'js-static-import', confidence: 'high', regex: /\b(?:import|export)\s+[^'" ;\n]*?\s+from\s*(['"])([^'"]+)\1/g },
-    { kind: 'js-side-effect-import', confidence: 'high', regex: /\bimport\s*(['"])([^'"]+)\1/g },
-    { kind: 'js-dynamic-import', confidence: 'high', regex: /\bimport\s*\(\s*(['"])([^'"]+)\1/g },
-    { kind: 'node-require', confidence: 'high', regex: /\brequire(?:\.resolve)?\s*\(\s*(['"])([^'"]+)\1/g },
-    { kind: 'html-src-or-href', confidence: 'high', regex: /\b(?:src|href)\s*=\s*(['"])([^'"]+)\1/gi },
-    { kind: 'css-import', confidence: 'high', regex: /@import\s+(?:url\(\s*)?(['"]?)([^'"')\s;]+)\1/gi },
-    { kind: 'css-url', confidence: 'high', regex: /url\(\s*(['"]?)([^'"()]+)\1\s*\)/gi },
-    { kind: 'runtime-path-api', confidence: 'medium', regex: /\b(?:fetch|importScripts|readFileSync|readFile|writeFileSync|existsSync|statSync|accessSync|copyFileSync)\s*\(\s*(['"])([^'"]+)\1/g },
-    { kind: 'module-relative-url', confidence: 'medium', regex: /\bnew\s+URL\s*\(\s*(['"])([^'"]+)\1/g }
-  ];
+  const ext = path.posix.extname(sourcePath).toLowerCase();
+  const patterns = [];
+  if (['.js', '.mjs', '.cjs', '.html', '.htm'].includes(ext)) {
+    patterns.push(
+      { kind: 'js-static-import', confidence: 'high', regex: /\b(?:import|export)\s+[^'" ;\n]*?\s+from\s*(['"])([^'"]+)\1/g },
+      { kind: 'js-side-effect-import', confidence: 'high', regex: /\bimport\s*(['"])([^'"]+)\1/g },
+      { kind: 'js-dynamic-import', confidence: 'high', regex: /\bimport\s*\(\s*(['"])([^'"]+)\1/g },
+      { kind: 'node-require', confidence: 'high', regex: /\brequire(?:\.resolve)?\s*\(\s*(['"])([^'"]+)\1/g }
+    );
+  }
+  if (['.html', '.htm'].includes(ext)) {
+    patterns.push({ kind: 'html-src-or-href', confidence: 'high', regex: /\b(?:src|href)\s*=\s*(['"])([^'"]+)\1/gi });
+  }
+  if (ext === '.css') {
+    patterns.push(
+      { kind: 'css-import', confidence: 'high', regex: /@import\s+(?:url\(\s*)?(['"]?)([^'"')\s;]+)\1/gi },
+      { kind: 'css-url', confidence: 'high', regex: /url\(\s*(['"]?)([^'"()]+)\1\s*\)/gi }
+    );
+  }
+  if (['.js', '.mjs', '.cjs', '.html', '.htm'].includes(ext)) {
+    patterns.push(
+      { kind: 'runtime-path-api', confidence: 'medium', regex: /\b(?:fetch|importScripts|readFileSync|readFile|writeFileSync|existsSync|statSync|accessSync|copyFileSync)\s*\(\s*(['"])([^'"]+)\1/g },
+      { kind: 'module-relative-url', confidence: 'medium', regex: /\bnew\s+URL\s*\(\s*(['"])([^'"]+)\1/g }
+    );
+  }
   for (const pattern of patterns) {
     pattern.regex.lastIndex = 0;
     let match;
