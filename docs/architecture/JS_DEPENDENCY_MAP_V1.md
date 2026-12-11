@@ -112,3 +112,17 @@ The table identifies ownership domains for future folder planning. It does not a
 ## 7. Known limitation
 
 This version records verified repository-wide counts and concrete boot/server/browser/cache/package path references. It is a first-pass dependency map, not a complete per-symbol call graph: the game uses classic scripts, globals, dynamic imports, runtime-generated script tags, and data-driven loading. Those edges need an automated scan plus runtime validation before any JavaScript relocation.
+
+## 8. Machine-readable dependency inventory
+
+The repository also contains a repeatable static inventory:
+
+- Generator: `scripts/architecture/generate_js_dependency_inventory.mjs`
+- Snapshot: `docs/architecture/JS_DEPENDENCY_INVENTORY_V1.json`
+- Automation: `.github/workflows/omega-js-dependency-inventory.yml`
+
+Run `node scripts/architecture/generate_js_dependency_inventory.mjs` from the repository root to refresh the snapshot. The generator is read-only apart from that declared output file. The workflow runs the same scanner for relevant pull requests and pushes, uploads the generated JSON, and updates the snapshot in the pull request branch when it changes.
+
+The JSON records repository file paths, extensions, sizes, coarse ownership roles, package scripts, workflow steps, and literal import/asset/path references. Reference edges carry a confidence level, source line, resolution classification, and a short evidence excerpt. High- and medium-confidence edges are listed individually; low-confidence literal-string matches are summarized separately to avoid presenting guessed paths as verified dependencies.
+
+Directory references, server API routes, temporary runner paths, archived `legacy-ui/` sources, and unresolved local file paths are classified separately. This remains a static first-pass map: runtime-generated URLs, globals, registration side effects, and dynamic values still require targeted runtime review before moving files.
