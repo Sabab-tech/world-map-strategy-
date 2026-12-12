@@ -231,8 +231,7 @@
     var pause = g.document.querySelector('[data-omega-action="pause"]');
     var recoverableError = status === 'ERROR' && !!(sim && sim.clock && typeof sim.loadSlot === 'function');
     if (toggle) {
-      var toggleLabel = running ? 'PAUSE TIME' : status === 'PAUSED' ? 'RESUME TIME' :
-        status === 'ERROR' ? 'TIME ERROR' : 'START TIME';
+      var toggleLabel = running ? 'PAUSE TIME' : status === 'PAUSED' ? 'RESUME TIME' : status === 'ERROR' ? 'TIME ERROR' : 'START TIME';
       if (recoverableError) toggleLabel = 'RESTORE LAST COMPLETE DAY';
       toggle.textContent = running ? 'Ⅱ' : recoverableError ? '↶' : '▶';
       toggle.setAttribute('aria-label', recoverableError ? 'Restore last complete game day' :
