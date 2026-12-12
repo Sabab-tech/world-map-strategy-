@@ -828,9 +828,21 @@
     syncSelectedCountry(country);
     try {
       var status = String(sim.status || '').toUpperCase();
-      if (status === 'PAUSED') sim.resumeSession();
-      else if (status !== 'RUNNING' || explicitStart) sim.startSession({ playerCountryId: country });
+      var needsEngineWake = false;
+      if (status === 'PAUSED') {
+        sim.resumeSession();
+        needsEngineWake = true;
+      } else if (status !== 'RUNNING' || explicitStart) {
+        sim.startSession({ playerCountryId: country });
+        needsEngineWake = true;
+      }
       if (sim.clock.speed !== speed) sim.clock.setSpeed(speed);
+      if (needsEngineWake) {
+        var clockApp = g.Omega && g.Omega.App;
+        if (clockApp && typeof clockApp.resumeSimulationLoop === 'function') {
+          safeCall(function () { clockApp.resumeSimulationLoop(); });
+        }
+      }
       backgroundRunsEnabled = true;
       setSaveStatus('GAME RUNNING · AUTOSAVE ON');
       // restoreOnReady() has already loaded or written the session checkpoint.
