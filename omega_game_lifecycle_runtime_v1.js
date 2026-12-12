@@ -267,7 +267,7 @@
     var manualBusy = manualCommandInFlight || !!(sim && sim.manualAdvanceInProgress);
     var countryReady = !!(sim && playerCountry(sim));
     var clockUnavailable = status === 'ERROR' ? !recoverableError : !countryReady;
-    var speedUnavailable = manualBusy || clockUnavailable;
+    var speedUnavailable = manualBusy || clockUnavailable || status === 'ERROR';
     var clockButtons = g.document.querySelectorAll('[data-omega-speed], .speed-btn');
     for (var c = 0; c < clockButtons.length; c++) {
       clockButtons[c].disabled = speedUnavailable;
