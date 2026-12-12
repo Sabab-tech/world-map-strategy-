@@ -1362,7 +1362,7 @@ test('compact gameplay clock keeps date, Treasury and a live accessible day-prog
 
   assert.match(lifecycle, /function ensurePauseButton\(\)/);
   assert.match(lifecycle, /button\.setAttribute\('data-omega-action', 'pause'\)/);
-  assert.match(lifecycle, /toggle\.textContent = running \? 'Ⅱ' : '▶'/);
+  assert.match(lifecycle, /toggle\.textContent = running \? 'Ⅱ' : recoverableError \? '↶' : '▶'/);
   assert.match(lifecycle, /toggle\.disabled = clockUnavailable;/);
   assert.match(activeDockCss, /top: calc\(env\(safe-area-inset-top, 0px\) \+ 52px\) !important;/);
   assert.match(activeDockCss, /right: 8px !important;/);
@@ -1380,6 +1380,71 @@ test('compact gameplay clock keeps date, Treasury and a live accessible day-prog
   assert.ok(hudStart >= 0 && hudEnd > hudStart);
   assert.match(lifecycle.slice(hudStart, hudEnd), /updateClockProgress\(\)/,
     'a committed turn also refreshes the visible progress indicator');
+});
+
+test('an error-state clock control restores the last complete checkpoint before resuming', async () => {
+  const { win, sim, gameState } = createRuntime();
+  const toggle = {
+    textContent: '',
+    title: '',
+    disabled: false,
+    attributes: new Map([['data-omega-action', 'toggle']]),
+    setAttribute(name, value) { this.attributes.set(name, String(value)); },
+    getAttribute(name) { return this.attributes.has(name) ? this.attributes.get(name) : null; },
+    hasAttribute(name) { return this.attributes.has(name); },
+    closest() { return this; }
+  };
+  const nodes = new Map([['[data-omega-action="toggle"]', toggle]]);
+  const { documentListeners, lifecycle } = attachLifecycle(win, sim, nodes);
+  await lifecycle.restore();
+
+  // Simulate a failed day after an earlier durable checkpoint.
+  gameState.economy.BGD.treasury = 17;
+  sim.status = 'ERROR';
+  sim.lastError = 'TURN_PARTICIPANT_FAILED:test.daily-clock:synthetic failure';
+  sim.clock.pause();
+  sim.world.state.simulation.session.status = 'ERROR';
+  lifecycle.updateHud();
+
+  assert.equal(toggle.disabled, false,
+    'the primary clock control must remain available for checkpoint recovery');
+  assert.equal(toggle.getAttribute('aria-label'), 'Restore last complete game day');
+
+  const click = () => {
+    const event = {
+      target: toggle,
+      cancelable: true,
+      preventDefault() {},
+      stopImmediatePropagation() {},
+      stopPropagation() {}
+    };
+    for (const handler of documentListeners.get('click') || []) handler(event);
+  };
+  click();
+
+  for (let attempt = 0; attempt < 200 &&
+      lifecycle.getDiagnostics().checkpointRecoveryInProgress; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 1));
+  }
+  for (let attempt = 0; attempt < 200 &&
+      !lifecycle.getDiagnostics().status.includes('LAST COMPLETE DAY RESTORED'); attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 1));
+  }
+
+  assert.match(lifecycle.getDiagnostics().status, /LAST COMPLETE DAY RESTORED/);
+  assert.equal(sim.status, 'PAUSED');
+  assert.equal(sim.clock.speed, 0);
+  assert.equal(sim.clock.turn, 0);
+  assert.equal(sim.lastError, null);
+  assert.equal(gameState.economy.BGD.treasury, 1250000,
+    'recovery must restore the durable country state, not retain partial failed-day mutations');
+  assert.equal(toggle.disabled, false);
+  assert.equal(toggle.getAttribute('aria-label'), 'Resume game');
+
+  click();
+  assert.equal(sim.status, 'RUNNING');
+  assert.equal(sim.clock.speed, 1,
+    'the user must be able to resume after the last complete checkpoint is restored');
 });
 
 test('the single play/pause control toggles without losing the selected game speed', () => {
