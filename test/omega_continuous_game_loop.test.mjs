@@ -133,6 +133,8 @@ test('browser clock driver polls and publishes clock ticks without awaiting day 
     'the clock UI heartbeat must be published while daily work is still pending');
   assert.match(engineLoop, /scheduleEngineLoop\(SIMULATION_FRAME_INTERVAL_MS\)/,
     'the next clock poll must be scheduled independently of the day-commit promise');
+  assert.match(compositionSource, /window\.Omega\.App\.resumeSimulationLoop\s*=\s*resumeEngineTimer/,
+    'the Play/Resume lifecycle must have an explicit wake-up path to the browser clock driver');
 });
 
 test('coordinator buffers in-flight elapsed time without a one-day queue cap', () => {
