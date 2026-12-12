@@ -278,6 +278,12 @@
                     lastTime = performance.now();
                     scheduleEngineLoop(0);
                 }
+                // Expose an idempotent wake-up hook for the authoritative Play/Resume
+                // control. The event-ledger subscriptions remain the primary lifecycle
+                // path; this direct handoff also recovers if that notification is missed.
+                if (window.Omega.App && typeof window.Omega.App === "object") {
+                    window.Omega.App.resumeSimulationLoop = resumeEngineTimer;
+                }
                 // A paused/stopped session has no scheduled background engine work.
                 if (simulationRuntime?.events && typeof simulationRuntime.events.subscribe === "function") {
                     // Session lifecycle events live on the canonical in-memory ledger, not window.
