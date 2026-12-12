@@ -1467,6 +1467,8 @@ test('the single play/pause control toggles without losing the selected game spe
   };
   const nodes = new Map([['[data-omega-action="toggle"]', toggle]]);
   const { documentListeners } = attachLifecycle(win, sim, nodes);
+  let engineWakeCalls = 0;
+  win.Omega.App.resumeSimulationLoop = () => { engineWakeCalls += 1; };
   const click = target => {
     const event = {
       target,
@@ -1489,10 +1491,14 @@ test('the single play/pause control toggles without losing the selected game spe
   assert.equal(toggle.getAttribute('aria-label'), 'Pause game');
   assert.equal(toggle.getAttribute('aria-pressed'), 'true');
   assert.equal(toggle.disabled, false, 'the visible toggle remains usable while the game is running');
+  assert.equal(engineWakeCalls, 1,
+    'starting from the primary clock control must wake the browser engine loop directly');
 
   click(speedThree);
   assert.equal(sim.status, 'RUNNING');
   assert.equal(sim.clock.speed, 3);
+  assert.equal(engineWakeCalls, 1,
+    'changing speed must not create a duplicate engine loop wake');
 
   click(toggle);
   assert.equal(sim.status, 'PAUSED');
@@ -1505,6 +1511,8 @@ test('the single play/pause control toggles without losing the selected game spe
   assert.equal(sim.status, 'RUNNING');
   assert.equal(sim.clock.speed, 3, "resuming must restore the player's last selected speed");
   assert.equal(toggle.textContent, 'Ⅱ');
+  assert.equal(engineWakeCalls, 2,
+    'resuming from the primary clock control must wake the browser engine loop directly');
 });
 
 
