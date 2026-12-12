@@ -39,6 +39,7 @@
   var restoreFinished = false;
   var restoredFromSave = false;
   var manualCommandInFlight = false;
+  var checkpointRecoveryInProgress = false;
   var hudUpdateFrame = null;
   var hudUpdateTimer = null;
   var pendingResourceHudRefresh = false;
@@ -228,10 +229,14 @@
     var running = status === 'RUNNING' && !(sim.clock && sim.clock.paused);
     var toggle = g.document.querySelector('[data-omega-action="toggle"]');
     var pause = g.document.querySelector('[data-omega-action="pause"]');
+    var recoverableError = status === 'ERROR' && !!(sim && sim.clock && typeof sim.loadSlot === 'function');
     if (toggle) {
       var toggleLabel = running ? 'PAUSE TIME' : status === 'PAUSED' ? 'RESUME TIME' : status === 'ERROR' ? 'TIME ERROR' : 'START TIME';
-      toggle.textContent = running ? 'Ⅱ' : '▶';
-      toggle.setAttribute('aria-label', status === 'ERROR' ? 'Game unavailable' : running ? 'Pause game' : status === 'PAUSED' ? 'Resume game' : 'Start game');
+      if (recoverableError) toggleLabel = 'RESTORE LAST COMPLETE DAY';
+      toggle.textContent = running ? 'Ⅱ' : recoverableError ? '↶' : '▶';
+      toggle.setAttribute('aria-label', recoverableError ? 'Restore last complete game day' :
+        status === 'ERROR' ? 'Game unavailable' : running ? 'Pause game' :
+          status === 'PAUSED' ? 'Resume game' : 'Start game');
       toggle.title = toggleLabel;
       toggle.setAttribute('aria-pressed', running ? 'true' : 'false');
     }
@@ -261,8 +266,8 @@
     setText('[data-omega-game-status]', status);
     var manualBusy = manualCommandInFlight || !!(sim && sim.manualAdvanceInProgress);
     var countryReady = !!(sim && playerCountry(sim));
-    var clockUnavailable = status === 'ERROR' || !countryReady;
-    var speedUnavailable = manualBusy || clockUnavailable;
+    var clockUnavailable = status === 'ERROR' ? !recoverableError : !countryReady;
+    var speedUnavailable = manualBusy || clockUnavailable || status === 'ERROR';
     var clockButtons = g.document.querySelectorAll('[data-omega-speed], .speed-btn');
     for (var c = 0; c < clockButtons.length; c++) {
       clockButtons[c].disabled = speedUnavailable;
@@ -617,6 +622,7 @@
 
   function saveNow(options) {
     options = options || {};
+    if (checkpointRecoveryInProgress && options.recoveryWrite !== true) return Promise.resolve(false);
     var sim = runtime();
     if (!sim || typeof sim.saveSlot !== 'function') return Promise.resolve(false);
     if (saveInProgress) return saveInFlightPromise || Promise.resolve(true);
@@ -841,6 +847,121 @@
     }
   }
 
+  async function recoverFromLastCompleteCheckpoint() {
+    var sim = runtime();
+    if (!sim || !sim.clock || typeof sim.loadSlot !== 'function' || checkpointRecoveryInProgress) return false;
+    if (sim.stepInProgress || sim.frameInProgress || sim.manualAdvanceInProgress) {
+      setSaveStatus('WAIT FOR CURRENT DAY TO SETTLE');
+      updateHud();
+      return false;
+    }
+
+    checkpointRecoveryInProgress = true;
+    backgroundRunsEnabled = false;
+    if (stateSaveTimer !== null) {
+      try { g.clearTimeout(stateSaveTimer); } catch (_) {}
+      stateSaveTimer = null;
+    }
+    stateSaveFirstAt = 0;
+    // Discard only queued writes. An already-started coherent write is allowed
+    // to finish before a checkpoint is restored, so it cannot race the recovery.
+    saveQueued = false;
+    saveQueuedForce = false;
+    saveQueuedCommittedTurn = false;
+    saveQueuedDetachedSnapshot = false;
+
+    try {
+      if (saveInFlightPromise) await saveInFlightPromise;
+
+      var restored = false;
+      var canonicalError = null;
+      try {
+        await sim.loadSlot(SLOT);
+        if (String(sim.status || '').toUpperCase() === 'ERROR') {
+          throw new Error('CANONICAL_CHECKPOINT_IS_IN_ERROR_STATE');
+        }
+        var canonicalCountry = playerCountry(sim);
+        if (!canonicalCountry) throw new Error('SAVED_PLAYER_COUNTRY_MISSING');
+        syncSelectedCountry(canonicalCountry);
+        lastSavedTurn = Math.max(0, Math.floor(number(sim.clock && sim.clock.turn) || 0));
+        lastSavedAt = Date.now();
+        lastSavedStorage = 'CANONICAL';
+        restored = true;
+      } catch (error) {
+        canonicalError = error;
+      }
+
+      // The older local and lifecycle IndexedDB backups are recovery sources
+      // only. Never load a checkpoint that already records an ERROR state.
+      if (!restored) {
+        var candidates = [];
+        var local = parseLocalSave();
+        if (local) candidates.push(local);
+        var indexed = null;
+        try { indexed = await readIndexedSave(); } catch (_) {}
+        if (indexed && indexed.snapshot) candidates.push(indexed);
+        candidates.sort(function (a, b) {
+          var turnDifference = savedTurn(b) - savedTurn(a);
+          if (turnDifference) return turnDifference;
+          return (number(b.savedAt) || 0) - (number(a.savedAt) || 0);
+        });
+        for (var i = 0; i < candidates.length; i++) {
+          var snapshot = candidates[i] && candidates[i].snapshot;
+          var session = snapshot && snapshot.worldState && snapshot.worldState.simulation &&
+            snapshot.worldState.simulation.session;
+          var snapshotStatus = String(snapshot && snapshot.status || '').toUpperCase();
+          var sessionStatus = String(session && session.status || '').toUpperCase();
+          if (snapshotStatus === 'ERROR' || sessionStatus === 'ERROR' ||
+              !countryCode(session && session.playerCountryId)) continue;
+          if (loadCandidate(sim, candidates[i]) && String(sim.status || '').toUpperCase() !== 'ERROR') {
+            lastSavedStorage = candidates[i].slot === 'local' ? 'LOCAL_BACKUP' : 'LEGACY_INDEXEDDB_BACKUP';
+            restored = true;
+            break;
+          }
+        }
+      }
+
+      if (!restored) {
+        throw canonicalError || new Error('NO_VALID_LAST_COMPLETE_CHECKPOINT');
+      }
+
+      var country = playerCountry(sim);
+      if (!country) throw new Error('RESTORED_PLAYER_COUNTRY_MISSING');
+      syncSelectedCountry(country);
+      var savedSpeed = number(sim.clock && sim.clock.speed);
+      if (savedSpeed !== null && savedSpeed > 0) lastKnownSpeed = savedSpeed;
+      try { sim.clock.setSpeed(0); } catch (_) {}
+      if (typeof sim.pauseSession === 'function') sim.pauseSession();
+      else sim.status = 'PAUSED';
+      if (String(sim.status || '').toUpperCase() === 'ERROR') {
+        throw new Error('RESTORED_CHECKPOINT_COULD_NOT_BE_PAUSED');
+      }
+
+      restoredFromSave = true;
+      restoreFailed = false;
+      mutationRevision += 1;
+      if (stateSaveTimer !== null) {
+        try { g.clearTimeout(stateSaveTimer); } catch (_) {}
+        stateSaveTimer = null;
+      }
+      stateSaveFirstAt = 0;
+      var saved = await saveNow({ force: true, recoveryWrite: true });
+      var recoveredTurn = Math.max(0, Math.floor(number(sim.clock && sim.clock.turn) || 0));
+      setSaveStatus(saved
+        ? 'LAST COMPLETE DAY RESTORED · DAY ' + (recoveredTurn + 1) + ' · PRESS PLAY'
+        : 'LAST COMPLETE DAY RESTORED · SAVE PENDING');
+      updateHud();
+      return true;
+    } catch (error) {
+      var detail = String(error && error.message || error).replace(/\s+/g, ' ').slice(0, 90);
+      setSaveStatus('RECOVERY FAILED · ' + detail);
+      updateHud();
+      return false;
+    } finally {
+      checkpointRecoveryInProgress = false;
+    }
+  }
+
   function beginManualAdvance(turns) {
     var sim = runtime();
     var count = number(turns);
@@ -974,7 +1095,7 @@
   }
 
   function scheduleStateSave() {
-    if (saveInProgress) return;
+    if (saveInProgress || checkpointRecoveryInProgress) return;
     mutationRevision += 1;
     var sim = runtime();
     // Preserve revisions during a turn; only the finalizer may snapshot a
@@ -1128,7 +1249,9 @@
         var current = runtime();
         var running = isSimulationRunning(current);
         var manualBusy = !!(manualCommandInFlight || current && current.manualAdvanceInProgress);
-        if (manualBusy) {
+        if (current && String(current.status || '').toUpperCase() === 'ERROR') {
+          recoverFromLastCompleteCheckpoint();
+        } else if (manualBusy) {
           // Do not start another clock while the current manual batch is settling.
           // During active work, cancel the remaining days and pause after this day.
           if (current && current.manualAdvanceInProgress) {
@@ -1325,6 +1448,7 @@
     stopAllBackgroundRuns: function () { return setSpeed(0); },
     startAllBackgroundRuns: function () { return setSpeed(lastKnownSpeed || 1, true); },
     restore: restoreOnReady,
+    recoverFromLastCompleteCheckpoint: recoverFromLastCompleteCheckpoint,
     getDiagnostics: function () {
       var sim = runtime();
       return {
@@ -1345,6 +1469,7 @@
         participantCount: sim && typeof sim.participantDiagnostics === 'function' ? sim.participantDiagnostics().length : null,
         restoreFinished: restoreFinished,
         restoreFailed: restoreFailed,
+        checkpointRecoveryInProgress: checkpointRecoveryInProgress,
         running: !!(sim && sim.status === 'RUNNING'),
         backgroundRunsEnabled: backgroundRunsEnabled,
         manualCommandInFlight: manualCommandInFlight,
