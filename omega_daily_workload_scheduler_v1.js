@@ -57,8 +57,11 @@
     if(!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(id))throw new Error('DAILY_WORKLOAD_DOMAIN_ID_INVALID');
     if(!domains.has(id)&&domains.size>=LIMITS.MAX_DOMAINS)throw new Error('DAILY_WORKLOAD_DOMAIN_LIMIT_REACHED');
     const enabled=options.enabled!==false;
+    const cadenceTurns=Math.max(1,Math.floor(num(options.cadenceTurns,1)));
     if(enabled&&(typeof options.getProgress!=='function'||typeof options.runSlice!=='function'))
       throw new Error('DAILY_WORKLOAD_DOMAIN_RUNNER_REQUIRED:'+id);
+    if(enabled&&cadenceTurns>1&&typeof options.skipSlice!=='function')
+      throw new Error('DAILY_WORKLOAD_ROTATION_NOOP_HANDLER_REQUIRED:'+id);
     const previous=domains.get(id);
     const entry={
       id,label:String(options.label||id).slice(0,100),
@@ -66,7 +69,7 @@
       priority:num(options.priority,100),
       dependencies:[...new Set((Array.isArray(options.dependencies)?options.dependencies:[]).map(x=>String(x||'').trim().toLowerCase()).filter(Boolean))],
       enabled,disabledReason:enabled?null:String(options.disabledReason||'DISABLED'),
-      cadenceTurns:Math.max(1,Math.floor(num(options.cadenceTurns,1))),
+      cadenceTurns,
       rotationOffset:Math.max(0,Math.floor(num(options.rotationOffset,0))),
       getProgress:enabled?options.getProgress:null,
       runSlice:enabled?options.runSlice:null,
