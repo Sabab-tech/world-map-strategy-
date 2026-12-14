@@ -149,6 +149,14 @@ conflictCountryIds.forEach((id,index)=>assert.notEqual(api.getCountrySourceVersi
   'a security event must invalidate every affected country'));
 assert.equal(api.getCountrySourceVersion('BD'),bdBeforeConflict,
   'a conflict between other countries must not invalidate Bangladesh intelligence');
+const bilateralVersions=conflictCountryIds.map(id=>api.getCountrySourceVersion(id));
+fake.dispatchEvent(new fake.CustomEvent('OMEGA_TRADE_SETTLEMENT_COMPLETED',{
+  detail:{payload:{sellerCountryId:conflictCountryIds[0],buyerCountryId:conflictCountryIds[1]}}
+}));
+conflictCountryIds.forEach((id,index)=>assert.notEqual(api.getCountrySourceVersion(id),bilateralVersions[index],
+  'a bilateral trade settlement must invalidate both seller and buyer countries'));
+assert.equal(api.getCountrySourceVersion('BD'),bdBeforeConflict,
+  'a bilateral settlement between other countries must not invalidate Bangladesh intelligence');
 const surplusRun=await api.evaluateCountry('BD',2);
 assert.equal(surplusRun.status,'COMPLETE','changed country evidence must trigger immediate re-analysis');
 const surplus=surplusRun.runtimeAnalysis.measurements.find(x=>x.kind==='RESOURCE_FLOW'&&x.resourceId==='crude_oil');
@@ -262,6 +270,31 @@ api.invalidateAllDerived();
 assert.equal(api.instance.scheduler.last.size,0,'source invalidation must reset the previous evaluation clock');
 const sourceRefreshRun=await api.evaluateCountry('BD',19);
 assert.equal(sourceRefreshRun.status,'COMPLETE','a source revision must force recalculation even within the same game turn');
+
+// A source change that arrives after the review captured its source token must
+// survive that review's commit and make the next turn eligible.
+assert.equal(api.markDirty('BD',['OUTPUT'],'TEST_IN_FLIGHT_SETUP'),true);
+const inFlightSourceVersion=api.getCountrySourceVersion('BD');
+const snapBeforeInFlight=api.instance.kernel.snap.bind(api.instance.kernel);
+let inFlightEventDispatched=false;
+api.instance.kernel.snap=(...args)=>{
+  const snapshot=snapBeforeInFlight(...args);
+  if(!inFlightEventDispatched){
+    inFlightEventDispatched=true;
+    fake.dispatchEvent(new fake.CustomEvent('OMEGA_RESOURCE_INVENTORY_CHANGED',{detail:{countryId:'BD'}}));
+  }
+  return snapshot;
+};
+const inFlightRun=await api.evaluateCountry('BD',20);
+api.instance.kernel.snap=snapBeforeInFlight;
+assert.equal(inFlightRun.status,'COMPLETE','the active review must complete with its captured evidence');
+assert.ok(inFlightEventDispatched,'the source event must occur during snapshot hydration');
+assert.notEqual(api.getCountrySourceVersion('BD'),inFlightSourceVersion,'the mid-review event must advance the country source version');
+assert.equal(api.instance.scheduler.dirty.has('BD'),true,'the in-flight source change must remain dirty after the old review commits');
+assert.equal(api.instance.scheduler.nextDue.get('BD'),21,'the in-flight source change must schedule the next simulation turn');
+const afterInFlightRun=await api.evaluateCountry('BD',21);
+assert.equal(afterInFlightRun.status,'COMPLETE','the retained in-flight change must trigger the next-turn review');
+assert.equal(api.instance.scheduler.dirty.has('BD'),false,'the follow-up review must consume the retained dirty state');
 
 const stressCountryIds=[...new Set(countries.slice(0,90).map(row=>row.code).filter(Boolean))];
 let stressTurn=10;
