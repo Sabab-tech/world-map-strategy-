@@ -36,6 +36,25 @@ const productionPeriodContext=()=>activeIndustrialProductionPeriod?{
   turn:activeIndustrialProductionPeriod.turn,
   productionPeriodId:activeIndustrialProductionPeriod.productionPeriodId
 }:null;
+const batchProductionTurn=batch=>{
+  for(const value of [batch?.productionPeriodTurn,batch?.timestampTurn,batch?.simulationTurn,
+    batch?.provenance?.simulationTurn,batch?.createdTurn]){
+    const parsed=num(value);
+    if(parsed!==null&&Number.isSafeInteger(parsed)&&parsed>=0)return parsed;
+  }
+  const periodId=String(batch?.productionPeriodId||batch?.provenance?.productionPeriodId||'');
+  const match=periodId.match(/:(\d+)$/);
+  return match?Math.max(0,Math.floor(Number(match[1]))):null;
+};
+const batchAvailableByPeriod=(batch,periodTurn=turn())=>{
+  const producedAt=batchProductionTurn(batch),target=num(periodTurn);
+  return producedAt===null||target===null||producedAt<=target;
+};
+const shipmentAvailableByPeriod=(shipment,periodTurn=turn())=>{
+  const createdAt=num(shipment?.productionPeriodTurn??shipment?.simulationTurn??shipment?.createdTurn??shipment?.plannedTurn);
+  const target=num(periodTurn);
+  return createdAt===null||target===null||createdAt<=target;
+};
 const daysPerTurn=()=>{
   const clock=g.Omega?.Simulation?.clock;
   const explicit=num(clock?.gameDaysPerTurn??clock?.daysPerTurn);
@@ -563,7 +582,7 @@ function dispatchResidualMineHauls(countryId){
     const route=siteLogisticsRouteFor(cid,flow.siteId);
     if(!route)continue;
     const source=batchesById.get(batchId);
-    if(!source)continue;
+    if(!source||!batchAvailableByPeriod(source))continue;
     const warehouseReceived=Math.max(0,num(flow.mineWarehouseReceivedQuantity)||0);
     const factoryDispatched=Math.max(0,num(flow.factoryDispatchedQuantity)||0);
     const unassignedWarehouseReceipt=Math.max(0,warehouseReceived-factoryDispatched);
@@ -2901,7 +2920,7 @@ function dispatchResidualSiteBatches(c){
     // The received-minus-factory-dispatched balance below decides if a factory leg can start.
     if(['PENDING_ROUTE_PROFILE','MINE_LOGISTICS_BLOCKED'].includes(String(flow.mineLogisticsStatus||'')))continue;
     const source=sourceBatchesById.get(batchId);
-    if(!source)continue;
+    if(!source||!batchAvailableByPeriod(source))continue;
     let remaining=Math.max(0,num(source.remainingQuantity!=null?source.remainingQuantity:source.quantity)||0);
     if(flow.mineLogisticsRouteId){
       const received=Math.max(0,num(flow.mineWarehouseReceivedQuantity)||0),factoryDispatched=Math.max(0,num(flow.factoryDispatchedQuantity)||0);
@@ -3128,7 +3147,8 @@ function dispatchResidualFactoryOutputs(countryId){
   }
   const finishedBatches=batches.filter(batch=>String(batch?.stage||'').toUpperCase()==='FINISHED'&&
     String(batch?.batchId||'').trim()&&String(batch?.resourceId||batch?.materialIdentity||'').trim()&&
-    Math.max(0,num(batch?.remainingQuantity!=null?batch.remainingQuantity:batch?.quantity)||0)>1e-9)
+    Math.max(0,num(batch?.remainingQuantity!=null?batch.remainingQuantity:batch?.quantity)||0)>1e-9&&
+    batchAvailableByPeriod(batch))
     .slice().sort((a,b)=>(Number(a?.createdTurn)||0)-(Number(b?.createdTurn)||0));
   for(const batch of finishedBatches){
     const batchId=String(batch?.batchId||'').trim(),rid=tok(batch?.resourceId||batch?.materialIdentity);
@@ -3327,9 +3347,9 @@ function advanceShipments(c){
   // before factory-bound deliveries. This preserves insertion order and shipment identity.
   const deliveryOrder=n.shipments.filter(shipment=>{
     const status=String(shipment?.status||'');
-    return status==='IN_TRANSIT'||status==='BLOCKED_ROUTE_BLOCKADE'||
+    return (status==='IN_TRANSIT'||status==='BLOCKED_ROUTE_BLOCKADE'||
       status==='BLOCKED_LEDGER_MISMATCH'||status==='BLOCKED_BATCH_LEDGER_MISMATCH'||
-      status==='BLOCKED_FACTORY_MISSING';
+      status==='BLOCKED_FACTORY_MISSING')&&shipmentAvailableByPeriod(shipment);
   }).sort((a,b)=>{
     const priority=shipment=>{
       const type=String(shipment?.shipmentType||'');
@@ -3338,6 +3358,7 @@ function advanceShipments(c){
     return priority(a)-priority(b);
   });
   for(const s of deliveryOrder){
+    if(!shipmentAvailableByPeriod(s))continue;
     const shipmentStatus=String(s.status||'');
     const retryableDeliveryBlock=['BLOCKED_LEDGER_MISMATCH','BLOCKED_BATCH_LEDGER_MISMATCH','BLOCKED_FACTORY_MISSING'].includes(shipmentStatus);
     if(retryableDeliveryBlock&&Number(s.lastDeliveryAttemptTurn??s.blockedTurn)===turn())continue;
@@ -5725,13 +5746,15 @@ function transferFactoryInputsFromWarehouse(countryId,asset,recipe,allocationTar
       !nonTransferable.has(String(batch?.status||'').toUpperCase())&&
       ['RAW','PROCESSED'].includes(factorySourceWarehouse(rs,batch).kind)&&
       Math.max(0,num(batch?.remainingQuantity!=null?batch.remainingQuantity:batch?.quantity)||0)>1e-9&&
-      batchBelongsToBoundFactorySite(rs,batch,boundSourceSiteId,flowSiteByBatchId,cid))
+      batchBelongsToBoundFactorySite(rs,batch,boundSourceSiteId,flowSiteByBatchId,cid)&&
+      batchAvailableByPeriod(batch))
       .sort((a,b)=>(num(a?.createdTurn)||0)-(num(b?.createdTurn)||0));
     const routeManagedBatches=batches.filter(batch=>tok(batch?.resourceId||batch?.materialIdentity)===rid&&
       siteFlowBatchIds.has(String(batch?.batchId||''))&&
       !nonTransferable.has(String(batch?.status||'').toUpperCase())&&
       Math.max(0,num(batch?.remainingQuantity!=null?batch.remainingQuantity:batch?.quantity)||0)>1e-9&&
-      batchBelongsToBoundFactorySite(rs,batch,boundSourceSiteId,flowSiteByBatchId));
+      batchBelongsToBoundFactorySite(rs,batch,boundSourceSiteId,flowSiteByBatchId)&&
+      batchAvailableByPeriod(batch));
     if(routeManagedBatches.length){
       blocked.push({resourceId:rid,reason:'SITE_BATCH_REQUIRES_RAW_TO_FACTORY_LOGISTICS',
         batchIds:routeManagedBatches.map(batch=>String(batch.batchId)),authority:'OMEGA_RESOURCE_INDUSTRIAL_NETWORK_V1'});
@@ -7828,7 +7851,8 @@ function evaluateTransportCoverage(countryId){
 }
 function api(){
   return Object.freeze({VERSION,loadCatalog,runCountryTurn,reconcileProductionPeriod,markProductionPeriodRecovery,loadSiteLogisticsRoutes,getTransportFleet,setTransportFleet,previewSiteTransport,planExtraction,planShipment,dispatchShipment,dispatchFactoryInputShipment,advanceShipments,quoteMineProject,startMineProject,startFactoryProject,startInfrastructureProject,startPadmaCorridorProject,advanceProjects,startTechnologyProject,executeFactoryCycle,executeSitePipeline,diagnostics,gameplayPipelineDiagnostics,factoryCatalogDiagnostics,factoryProductionRequirements,registerStartingFactoryAssets,factoryProductionStatus,decommissionFactory,decommissionMine,setMineOperatingStatus,quoteMineDemolition,destroyMineAssets,startFactoryProductionCycle,transferFactoryInputsFromWarehouse,processPendingFactoryInputs,factoryInputAvailabilityIndexDiagnostics,invalidateFactoryInputStructuralIndexes,getLogisticsStructuralIndex,
-    logisticsStructuralIndexDiagnostics,invalidateLogisticsStructuralIndexes,allocateFactoryInputProportionally,factoryUtilityDiagnostics,factoryConstructionMaterialQuote,reconcileFactoryEmployment,normalizeInfrastructure,candidateFactories,recipeFor,resourceMethod,buildRoute,getTerminalBuyerRoutes,getByProductLifecycle,processByProductLifecycle,reserveBatchesForCommitment,releaseBatchReservation,evaluateTransportCoverage});
+    logisticsStructuralIndexDiagnostics,invalidateLogisticsStructuralIndexes,allocateFactoryInputProportionally,factoryUtilityDiagnostics,factoryConstructionMaterialQuote,reconcileFactoryEmployment,normalizeInfrastructure,candidateFactories,recipeFor,resourceMethod,buildRoute,getTerminalBuyerRoutes,getByProductLifecycle,processByProductLifecycle,reserveBatchesForCommitment,releaseBatchReservation,evaluateTransportCoverage,
+    batchProductionTurn,batchAvailableByPeriod,shipmentAvailableByPeriod});
 }
 g.Omega=g.Omega||{};g.Omega.ResourceIndustrialNetwork=api();g.OmegaResourceIndustrialNetwork=g.Omega.ResourceIndustrialNetwork;
 
