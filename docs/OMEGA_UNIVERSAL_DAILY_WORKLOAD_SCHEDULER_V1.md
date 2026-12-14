@@ -48,6 +48,20 @@ Structural lookup data is reused across daily snapshots: batch-to-resource posit
 
 This does not cache mutable economic results. Each game day still reads the current batch quantities, warehouse balances, reservations, production inputs, extraction output and settlement state. Only the expensive structural scan/group/sort is reused; stock and production outcomes remain day-specific.
 
+## Measurement-driven NPC AI budget
+
+The world scheduler now persists a bounded rolling performance profile separately for constrained and standard devices. Every NPC country evaluation contributes its measured duration, main-thread blocking time and long-task observations to the active device profile. The recent sample window is capped at eight evaluations; the duration estimate uses an exponential moving average.
+
+The next game turn uses that profile to set the active-country and macro-country evaluation ceilings. With no usable samples, the existing limits remain unchanged (2 active + 4 macro on constrained devices; 4 active + 8 macro on standard devices). Once at least two samples exist, the scheduler targets 45% of the constrained turn budget or 55% of the standard turn budget for NPC evaluations. If measured cost exceeds that budget, the work cap is lowered, while retaining at least one active and one macro evaluation per turn. Sustained blocking or a recent long task applies a stricter cap (2 total constrained evaluations or 4 standard evaluations). The existing hard turn budget, event processing, player handlers, active-country priority and macro round-robin cursor remain authoritative; measured caps are upper bounds and the hard turn budget may stop work sooner.
+
+These measurements and limits are persisted under `simulation.worldSimulationScheduler.evaluationPerformanceV1` so they survive save/load and scheduler recreation. Constrained and standard device profiles do not contaminate each other's samples. Diagnostics and the per-turn result expose the selected limits and the reason for any reduction.
+
+## Why ministry-day rotation is not enabled yet
+
+Mining, industrial production and Food & Agriculture still reconcile a complete ledger period every game day. Resource and industrial checkpoints require contiguous period commits with extraction-to-warehouse and finished-goods reconciliation; Food independently requires `periodTurn === lastProcessedTurn + 1` and applies daily population consumption and production. The workload planner's `cadenceTurns` filter alone cannot safely skip a period: it would leave a checkpoint gap or cause the skipped periods to be caught up together on the next active day. Therefore the three daily workstreams remain enabled rather than pretending that a cadence change provides safe alternation.
+
+A correct staggered schedule needs explicit no-op period commits plus elapsed-time-aware extraction, factory-cycle/transport advancement and food consumption/seasonality across every skipped calendar day, with reconciliation evidence for each affected ledger. Those domain-runtime changes are not included in the NPC AI budget optimization. Do not change these cadences to three days until that full accounting path and its Mine → Warehouse → Factory → Finished Goods → Market / Food ledger regressions are implemented.
+
 ## Food & Agriculture boundary
 
 The agriculture_food domain now runs through `omega_food_agriculture_runtime_v1.js`. It owns `state.food[countryId].agricultureRuntimeV1.inventoryTonnes` and its own production/consumption/shortage ledger; it never writes to raw-resource inventory, mine ledgers, factory inputs or finished-goods warehouses. Population comes from the active country population state or `population.json`. Per-capita demand, opening food coverage, local production capacity and monthly seasonality are explicit game rules in `food_agriculture_rules_v1.json`, not claims of observed real-world stock or yields. If population evidence is missing, the period is checkpointed as `UNOBSERVED` and no quantity is fabricated. The module is loaded in the production page/server boot and offline service-worker asset set.
