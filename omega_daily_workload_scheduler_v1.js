@@ -265,7 +265,7 @@
         status:lastPlan.status,countryId:lastPlan.countryId,targetTurn:lastPlan.targetTurn,
         processedSlices:lastPlan.processedSlices,elapsedMs:lastPlan.elapsedMs,pending:lastPlan.pending,
         results:Array.isArray(lastPlan.results)?lastPlan.results.map(row=>({
-          id:row.id,periodTurn:row.periodTurn,status:row.status,durationMs:row.durationMs,
+          id:row.id,periodTurn:row.periodTurn,workKind:row.workKind||null,status:row.status,durationMs:row.durationMs,
           mainThreadBlockingMs:row.mainThreadBlockingMs??null,longTaskCount:row.longTaskCount??null,
           maxLongTaskMs:row.maxLongTaskMs??null,longAnimationFrameCount:row.longAnimationFrameCount??null
         })):[]}:store?.lastPlan||null};
