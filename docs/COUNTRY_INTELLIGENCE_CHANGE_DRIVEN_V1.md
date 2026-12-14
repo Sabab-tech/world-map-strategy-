@@ -34,7 +34,7 @@ The existing scheduler's per-turn country and event budgets remain authoritative
 
 ## Event coverage
 
-The invalidation list covers the game's existing event families for finance, command/ministry state, trade offers and settlement, resource inventory/production/import/export, factories and industry, projects and housing, market prices, treaties and diplomatic changes, military recruitment/training/equipment/readiness/force structure, intelligence beliefs/threat assessments, policy changes, and world shocks.
+The invalidation list covers the game's existing event families for finance, command/ministry state, trade offers and bilateral trade agreements, resource inventory/production/import/export, factories and industry, projects and housing, market prices, treaties and diplomatic changes, military recruitment/training/equipment/readiness/facility capacity/force structure, intelligence beliefs/threat assessments, war declarations, border-conflict escalation, and sanctions.
 
 When an event names a source and target (for example, a bilateral trade settlement), both resolvable country IDs are invalidated. Unknown IDs are ignored; a completely unidentifiable change falls back to the global source version.
 
