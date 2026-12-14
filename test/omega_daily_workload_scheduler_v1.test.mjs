@@ -196,9 +196,10 @@ test('Mining, Industry and Food rotate on separate days while every off-day rece
   assert.equal(diagnostics.find(row=>row.id==='resources').rotationOffset,0);
   assert.equal(diagnostics.find(row=>row.id==='industrial').rotationOffset,1);
   assert.equal(diagnostics.find(row=>row.id==='food').rotationOffset,2);
-  for(const id of Object.keys(progress)){
-    assert.equal(state.simulation.dailyWorkloadSchedulerV1.domains[id].lastStatus,'ROTATION_NOOP',
-      'the latest period is a no-op for each domain only when its latest scheduled day is off-rotation');
+  for(const [id,offset] of [['resources',0],['industrial',1],['food',2]]){
+    const expected=((9-1-offset)%3===0)?'COMPLETED':'ROTATION_NOOP';
+    assert.equal(state.simulation.dailyWorkloadSchedulerV1.domains[id].lastStatus,expected,
+      'scheduler persistence must retain active versus explicit no-op status for '+id);
   }
 });
 
