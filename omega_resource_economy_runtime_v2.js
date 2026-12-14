@@ -4357,6 +4357,7 @@
     }
     return{status:'COMPLETED',countryId,sessionId,lastProcessedTurn:last,processedPeriods:periods.length,
       periods,period:periods.length?periods[periods.length-1].period:null,
+      reconciliation:periods.length?periods[periods.length-1].reconciliation||null:null,
       unobserved:periods.length?periods[periods.length-1].unobserved===true:false};
   }
   var dailyWorkloadRegistrationScheduler=null,dailyWorkloadRegistrationEndowment=null,
