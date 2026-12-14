@@ -85,7 +85,7 @@ const SOURCE_CHANGE_EVENTS=Object.freeze([
   'OMEGA_FORCE_STRUCTURE_CHANGED','OMEGA_MARKET_PRICE_UPDATED','OMEGA_RESOURCE_ENDOWMENT_HYDRATED',
   'OMEGA_COUNTRY_DATA_REFRESHED'
 ]);
-const COUNTRY_ROW_ID_FIELDS=Object.freeze(['id','code','iso2','iso3','country_id','countryId','country_code','name','countryName','officialName']);
+const COUNTRY_ROW_ID_FIELDS=Object.freeze(['id','code','iso2','iso3','country_id','countryId','country_code','countryCode','name','countryName','officialName']);
 const CLONE=(v,s=new WeakMap())=>{if(v===null||typeof v!=='object')return v;if(s.has(v))return s.get(v);if(Array.isArray(v)){const a=[];s.set(v,a);for(const x of v)a.push(CLONE(x,s));return a;}const o={};s.set(v,o);for(const k of Object.keys(v))if(k!=='__proto__'&&k!=='constructor'&&typeof v[k]!=='function')o[k]=CLONE(v[k],s);return o;};
 const NUM=v=>{const n=Number(v);return Number.isFinite(n)?n:null},ID=v=>String(v??'').trim().toUpperCase();
 function DIRECTION(v){if(v==null)return null;if(typeof v==='string'){const x=v.trim().toUpperCase();if(['RISING','INCREASING','UP','GROWING','ESCALATING'].includes(x))return'RISING';if(['FALLING','DECREASING','DOWN','DECLINING','SHRINKING'].includes(x))return'FALLING';if(['HIGH','LOW','CRITICAL','STABLE','NORMAL','SURPLUS','DEFICIT','NONE'].includes(x))return x;return null;}if(typeof v==='object')for(const k of ['problemDirection','direction','trend','status','condition','state']){const d=DIRECTION(v[k]);if(d)return d;}return null;}
@@ -98,7 +98,7 @@ function REC(raw,c){
   const aliases=[want,canon?.id,canon?.code,canon?.iso2,canon?.iso3,canon?.name,canon?.countryName,canon?.officialName].filter(Boolean);
   const keys=[...new Set(aliases.flatMap(x=>{const z=String(x);return[z,ID(z),ID(z).replace(/[^A-Z0-9]+/g,'_')];}))];
   const d=raw?.countries??raw?.data??raw?.records??raw?.items??raw;
-  const match=r=>[r?.id,r?.code,r?.iso2,r?.iso3,r?.country_id,r?.countryId,r?.country_code,r?.name,r?.countryName,r?.officialName]
+  const match=r=>[r?.id,r?.code,r?.iso2,r?.iso3,r?.country_id,r?.countryId,r?.country_code,r?.countryCode,r?.name,r?.countryName,r?.officialName]
     .some(x=>keys.includes(String(x??''))||keys.includes(ID(x)));
   if(Array.isArray(d)){
     const indexed=rt?.gw?.findCountryRecord?.(raw,keys);
