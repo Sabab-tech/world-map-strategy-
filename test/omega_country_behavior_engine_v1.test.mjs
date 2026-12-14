@@ -88,6 +88,33 @@ test('runtime exposes a complete canonical country selection list without duplic
   assert.ok(rows.some(row => row.countryCode === 'US' && row.iso3 === 'USA'), 'United States should expose the canonical codes');
 });
 
+test('country behaviour profile cache follows country source revisions and returns defensive copies', async () => {
+  const { context, behavior } = await loadCountryEngines();
+  let sourceVersion = '0:0';
+  context.Omega.OpponentCountryRules = { getCountrySourceVersion: () => sourceVersion };
+  const buildsBefore = behavior.diagnostics().profileCache.builds;
+  const first = behavior.getBehaviorProfile('BGD');
+  const buildsAfterFirst = behavior.diagnostics().profileCache.builds;
+  assert.equal(buildsAfterFirst, buildsBefore + 1);
+  const second = behavior.getBehaviorProfile('BGD');
+  assert.equal(behavior.diagnostics().profileCache.builds, buildsAfterFirst,
+    'repeated reads at the same country source version must reuse the built profile');
+  assert.ok(behavior.diagnostics().profileCache.hits >= 1);
+  second.metrics.gdpUsd = -1;
+  const third = behavior.getBehaviorProfile('BGD');
+  assert.equal(third.metrics.gdpUsd, first.metrics.gdpUsd,
+    'cached profiles must be returned as defensive copies');
+  sourceVersion = '0:1';
+  const changed = behavior.getBehaviorProfile('BGD');
+  assert.equal(behavior.diagnostics().profileCache.builds, buildsAfterFirst + 1,
+    'a changed country source version must rebuild its behaviour profile');
+  assert.equal(changed.metrics.gdpUsd, first.metrics.gdpUsd);
+  assert.equal(behavior.invalidateCountry('BGD'), 1,
+    'explicit country invalidation must drop only that country profile');
+  behavior.getBehaviorProfile('BGD');
+  assert.equal(behavior.diagnostics().profileCache.builds, buildsAfterFirst + 2);
+});
+
 test('country behaviour profile is evidence-backed and differs with country macro data and game assets', async () => {
   const { behavior, adaptive } = await loadCountryEngines();
   const bangladesh = behavior.getBehaviorProfile('BGD');
