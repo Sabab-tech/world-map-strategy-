@@ -157,6 +157,13 @@ assert.equal(balanced.candidates[0].action,'HOLD');
 assert.equal(balanced.candidates[0].quantity,0);
 const unchangedAgain=await api.evaluateCountry('BD',4);
 assert.equal(unchangedAgain.status,'SKIPPED','a second unchanged review must remain asleep until the next due turn or source event');
+let periodicProfileRefreshes=[];
+fake.OmegaCountryBehaviorEngine={invalidateCountry(countryId){periodicProfileRefreshes.push(countryId);return 1;}};
+const periodicReviewTurn=api.instance.scheduler.nextDue.get('BD');
+const periodicReview=await api.evaluateCountry('BD',periodicReviewTurn);
+assert.equal(periodicReview.status,'COMPLETE','the periodic fallback must still refresh legacy state changes');
+assert.deepEqual(periodicProfileRefreshes,['BD'],
+  'a due review with no source event must evict only that country profile so silent legacy state changes are visible');
 
 const runtimeDecision=bd.decisions.find(x=>x.decisionOrigin==='RUNTIME_CALCULATION'&&x.runtimeMeasurement?.kind==='RESOURCE_FLOW');
 assert.ok(runtimeDecision);
