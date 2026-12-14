@@ -136,6 +136,24 @@ assert.match(advanceShipmentsSource,/const deliveryOrder=n\.shipments\.filter\(/
 assert.doesNotMatch(advanceShipmentsSource,/\[\.\.\.n\.shipments\]\.sort\(/,
   'delivered shipment history must not participate in the daily delivery-order sort');
 const N=context.Omega.ResourceIndustrialNetwork;
+
+// Dynamic processing must reuse one country-scoped structural index across all
+// candidate recipes/factories. Only live batch fields are read from indexed rows.
+const dynamicRecipeStart=shipmentQueueRuntimeSource.indexOf('function selectFactoryProductionRecipeForTurn(');
+const dynamicRecipeEnd=shipmentQueueRuntimeSource.indexOf('async function processPendingFactoryInputs(',dynamicRecipeStart);
+const dynamicRecipeSource=shipmentQueueRuntimeSource.slice(dynamicRecipeStart,dynamicRecipeEnd);
+assert.match(dynamicRecipeSource,/function selectFactoryProductionRecipeForTurn\(countryId,asset,availabilityIndex=null\)/);
+assert.match(dynamicRecipeSource,/batchesByResource\?\.get\(inputId\)/);
+assert.match(dynamicRecipeSource,/availabilityIndex\?\.flowSiteByBatchId/);
+assert.match(dynamicRecipeSource,/refreshFactoryInputAvailabilityIndex\(cid,availabilityIndex\)/,
+  'a yielded dynamic recipe pass must rebind current state arrays before reading indexed rows');
+assert.doesNotMatch(dynamicRecipeSource,/countryBatches\.filter\(/,
+  'dynamic recipe discovery must not rescan every national batch for each candidate input');
+assert.match(shipmentQueueRuntimeSource,
+  /async function processPendingFactoryInputs\(countryId\)\{[\s\S]*?let availabilityIndex=null[\s\S]*?if\(!availabilityIndex\)availabilityIndex=createFactoryInputAvailabilityIndex\(cid\)[\s\S]*?selectFactoryProductionRecipeForTurn\(cid,asset,availabilityIndex\)[\s\S]*?availabilityIndex=availabilityIndex[\s\S]*?planFactoryInputRequests\(cid,pendingPlans,availabilityIndex\)/,
+  'one post-cycle production-pass index must be shared with recipe selection and requisition planning');
+assert.match(shipmentQueueRuntimeSource,/assets=Array\.isArray\(options\.assets\)\?options\.assets:factoryAssets\(cid\)/);
+assert.match(shipmentQueueRuntimeSource,/reconcileFactoryEmployment\(cid,\{assets\}\)/);
 // Player identity may arrive from the global country selector as ISO-2 (BD), while
 // logistics assets/state are keyed by ISO-3 (BGD). Resolve through the repository's
 // canonical resource-country normalizer before applying the player-country scope gate.
