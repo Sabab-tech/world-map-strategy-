@@ -169,7 +169,7 @@ test('diagnostics identify the awaited turn participant while its promise is pen
   assert.equal(sim.diagnostics().activeTurnParticipant,null);
 });
 
-test('real-time frames retain elapsed game days and drain overdue work one day per frame',async()=>{
+test('automatic real-time frames wait 15 seconds after each completed day workload',async()=>{
   const {sandbox,state,events}=makeSandbox();
   loadScript('omega_simulation_runtime.js',sandbox);
   sandbox.Omega.Simulation.configure({state,worldEngine:{setAuthoritativeState(){},processSimulationTick(){return {advanced:true};}}});
@@ -177,18 +177,18 @@ test('real-time frames retain elapsed game days and drain overdue work one day p
   sim.createSession({playerCountryId:'BANGLADESH'});
   sim.startSession({playerCountryId:'BANGLADESH'});
 
-  const first=await sim.frame(15000*5);
-  assert.equal(first.steps,1,'a single coordinator frame must commit at most one in-game day');
+  const first=await sim.frame(15000);
+  assert.equal(first.steps,1,'the first completed interval commits one in-game day');
   assert.equal(sim.clock.turn,1);
-  assert.equal(sim.clock.accumulatorMs,15000*4,'the four overdue days must remain queued as clock debt');
-  assert.equal(sim.clock.droppedScaledTimeMs,0,'complete elapsed game days must not be discarded');
-
-  for(let expectedTurn=2;expectedTurn<=5;expectedTurn++){
-    const next=await sim.frame(0);
-    assert.equal(next.steps,1,'each follow-up frame must drain no more than one overdue day');
-    assert.equal(sim.clock.turn,expectedTurn);
-    assert.equal(sim.clock.accumulatorMs,(5-expectedTurn)*15000);
-  }
+  assert.equal(sim.clock.accumulatorMs,0,'the following day starts its timer only after current work completes');
+  const waiting=await sim.frame(14999);
+  assert.equal(waiting.steps,0,'a second day cannot begin before its fresh 15-second interval');
+  assert.equal(sim.clock.accumulatorMs,14999);
+  const second=await sim.frame(1);
+  assert.equal(second.steps,1);
+  assert.equal(sim.clock.turn,2);
+  assert.equal(sim.clock.accumulatorMs,0);
+  assert.equal(sim.clock.droppedScaledTimeMs,0);
   assert.equal(sim.diagnostics().timeDiscards.totalScaledMs,0);
   assert.equal(sim.diagnostics().timeDiscards.eventCount,0);
   assert.equal(events.filter(event=>event.type==='OMEGA_SIMULATION_TIME_DROPPED').length,0);
@@ -209,7 +209,7 @@ test('faster game speed preserves fractional calendar-day progress after a cappe
   const frame = await sim.frame(8000);
   assert.equal(frame.steps, 1, 'a 2x frame with 16 seconds of scaled time commits one day only');
   assert.equal(sim.clock.turn, 1);
-  assert.equal(sim.clock.accumulatorMs, 1000, 'the unconsumed partial day must be retained');
+  assert.equal(sim.clock.accumulatorMs, 0, 'the following day starts fresh after the completed workload');
   assert.equal(sim.clock.droppedScaledTimeMs, 0, 'no complete extra day was skipped');
 });
 test('frame scheduler advances one calendar day per fifteen-second driver interval',async()=>{
@@ -298,28 +298,26 @@ test('slow in-flight frames retain all elapsed time and drain it one day at a ti
   await turnStarted;
   for(let i=0;i<50;i++){
     const pending=sandbox.Omega.Simulation.frame(15000);
-    assert.equal((await pending).busy,true,'overlapping frames must enqueue time without starting another turn');
+    assert.equal((await pending).busy,true,'overlapping frames must not start another turn or add clock debt');
   }
   releaseFirstTurn();
   await activeFrame;
-  assert.equal(sandbox.Omega.Simulation.pendingRealDeltaMs,50*15000,
-    'all fifty in-flight poll intervals must remain queued');
-  assert.equal(sandbox.Omega.Simulation.clock.droppedScaledTimeMs,0,
-    'elapsed time must never be discarded because a day is still committing');
-
-  for(let expectedTurn=2;expectedTurn<=51;expectedTurn++){
-    const resumed=await sandbox.Omega.Simulation.frame(0);
-    assert.equal(resumed.steps,1,'each follow-up frame must commit only one overdue day');
-    assert.equal(sandbox.Omega.Simulation.clock.turn,expectedTurn);
-    assert.equal(sandbox.Omega.Simulation.clock.accumulatorMs,(51-expectedTurn)*15000);
-  }
-  assert.equal(sandbox.Omega.Simulation.pendingRealDeltaMs,0);
+  assert.equal(sandbox.Omega.Simulation.pendingRealDeltaMs,0,
+    'poll time during the active day must not count toward the next day');
+  assert.equal(sandbox.Omega.Simulation.clock.accumulatorMs,0);
   assert.equal(sandbox.Omega.Simulation.clock.droppedScaledTimeMs,0);
-  assert.equal(engineSteps,51,'the initial day and all fifty queued days must commit exactly once');
-
+  const premature=await sandbox.Omega.Simulation.frame(14999);
+  assert.equal(premature.steps,0,'a complete 15-second post-work interval is still required');
+  assert.equal(sandbox.Omega.Simulation.clock.turn,1);
+  const resumed=await sandbox.Omega.Simulation.frame(1);
+  assert.equal(resumed.steps,1);
+  assert.equal(sandbox.Omega.Simulation.clock.turn,2);
+  assert.equal(sandbox.Omega.Simulation.clock.accumulatorMs,0);
+  assert.equal(sandbox.Omega.Simulation.pendingRealDeltaMs,0);
+  assert.equal(engineSteps,2,'each completed post-work interval must commit exactly one day');
   const idle=await sandbox.Omega.Simulation.frame(0);
-  assert.equal(idle.steps,0,'the consumed frame backlog must not replay on later frames');
-  assert.equal(sandbox.Omega.Simulation.clock.turn,51);
+  assert.equal(idle.steps,0,'the next day must not replay after its timer was consumed');
+  assert.equal(sandbox.Omega.Simulation.clock.turn,2);
 });
 
 console.log('OMEGA SIMULATION AUTHORITY TESTS: PASS');
@@ -978,9 +976,10 @@ test('pausing during a slow turn discards pending real-time frames before resume
   const inFlight = sim.frame(15000);
   await started;
   await sim.frame(15000);
-  assert.equal(sim.pendingRealDeltaMs, 15000);
+  assert.equal(sim.pendingRealDeltaMs, 0,
+    'time polled while the active day is processing must not count toward the next day');
   sim.pauseSession();
-  assert.equal(sim.pendingRealDeltaMs, 0, 'pause must clear elapsed time queued behind an active turn');
+  assert.equal(sim.pendingRealDeltaMs, 0, 'pause must leave no elapsed time queued behind an active turn');
   release();
   await inFlight;
   assert.equal(sim.status, 'PAUSED');

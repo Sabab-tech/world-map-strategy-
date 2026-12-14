@@ -107,7 +107,7 @@ test('offline install precaches the shell but not the large resource registry sh
     'the Food & Agriculture runtime must be available offline');
   assert.ok(requested.some(path=>path.endsWith('/food_agriculture_rules_v1.json')),
     'the Food & Agriculture rules must be available offline');
-  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v177'),
+  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v178'),
     'the v177 app-shell revision must install so existing clients receive the latest clock runtime');
   assert.ok(!requested.some(path=>path.endsWith('/resource_site_master_registry_v1.json')));
   assert.ok(!requested.some(path=>/resource_site_logistics_routes_v1_part_\d+\.json$/.test(path)));
@@ -118,7 +118,7 @@ test('successful app-shell update retires the cached v176 UI scripts',async()=>{
   const h=createCacheHarness();
   await h.seedPreviousShell();
   await h.install();
-  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v177'));
+  assert.ok(h.cacheStores.has('omega-offline-atlas-shell-v178'));
   await h.activate();
   assert.equal(h.cacheStores.has('omega-offline-atlas-shell-v176'),false,
     'activation must retire the previous v176 cache that can serve stale clock and Trade scripts');

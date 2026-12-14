@@ -22,8 +22,8 @@
   const SESSION_VERSION=1;
   const DAY_MS=86400000;
   const STEP_MS=15000;
-  // A rendered frame commits at most one day. All additional elapsed time is
-  // retained as clock debt and drained on later frames without overlapping turns.
+  // One automatic game day is paced after the previous day's complete workload.
+  // In-flight processing time is not counted toward the next 15-second interval.
   const MAX_STEPS_PER_FRAME=1;
   const MAX_PARTICIPANTS_PER_SLICE=4;
   const MAX_EVENT_HISTORY=2000;
@@ -749,10 +749,9 @@
         this.accumulatorMs=projected;
         return 0;
       }
-      // Commit at most one day per frame, but retain every additional complete
-      // day as clock debt. The next coordinator frames drain that debt one day
-      // at a time, keeping the loop responsive without silently losing game time.
-      this.accumulatorMs=projected-STEP_MS;
+      // Commit at most one day per frame. Wall-time overshoot is not carried
+      // into another day: its countdown begins only after the current workload ends.
+      this.accumulatorMs=0;
       return MAX_STEPS_PER_FRAME;
     }
 
@@ -1113,11 +1112,30 @@
     }
   }
 
+  function normalizeDayPerformanceStats(value){
+    const row=value&&typeof value==='object'&&!Array.isArray(value)?value:{};
+    const completedDays=Math.max(0,Math.floor(finite(row.completedDays,0)));
+    const failedDays=Math.max(0,Math.floor(finite(row.failedDays,0)));
+    const totalWorkDurationMs=Math.max(0,finite(row.totalWorkDurationMs,0));
+    return{
+      schemaVersion:1,completedDays,failedDays,
+      totalWorkDurationMs:Number(totalWorkDurationMs.toFixed(2)),
+      averageWorkDurationMs:completedDays?Number((totalWorkDurationMs/completedDays).toFixed(2)):0,
+      maxWorkDurationMs:Number(Math.max(0,finite(row.maxWorkDurationMs,0)).toFixed(2)),
+      lastWorkDurationMs:Number(Math.max(0,finite(row.lastWorkDurationMs,0)).toFixed(2)),
+      lastCompletedTurn:Math.floor(finite(row.lastCompletedTurn,-1)),
+      lastFailedTurn:Math.floor(finite(row.lastFailedTurn,-1)),
+      lastStatus:String(row.lastStatus||'READY')
+    };
+  }
+
   class SimulationCoordinator{
     constructor(options={}){
       this.version=VERSION;
       this.clock=new SimulationClock(options.clock||{});
       this.world=new AuthoritativeWorldState(options.state);
+      this.dayPerformanceStats=normalizeDayPerformanceStats(
+        this.world.state.simulation?.performanceMetricsV1?.dailyWork);
       this.commandQueue=new DeterministicQueue(MAX_COMMAND_HISTORY);
       this.events=new SimulationEventLedger(MAX_EVENT_HISTORY);
       this.phaseHandlers=new Map();
@@ -1163,6 +1181,38 @@
       this.lastTurnFinalizerResults=[];
       this.scheduler=new UnifiedGameClockScheduler(this,global);
       this.installDefaultHandlers();
+    }
+
+    recordDayPerformance(turn,durationMs,status='COMPLETED'){
+      const root=this.world.state;
+      const metrics=root.simulation?.performanceMetricsV1;
+      const stored=metrics&&typeof metrics==='object'&&!Array.isArray(metrics)
+        ?metrics.dailyWork:this.dayPerformanceStats;
+      const stats=normalizeDayPerformanceStats(stored);
+      const targetTurn=Math.max(0,Math.floor(finite(turn,0)));
+      const elapsed=Math.max(0,finite(durationMs,0));
+      const normalizedStatus=String(status||'UNKNOWN').toUpperCase();
+      if(normalizedStatus==='COMPLETED'){
+        if(targetTurn>stats.lastCompletedTurn){
+          stats.completedDays+=1;
+          stats.totalWorkDurationMs=Number((stats.totalWorkDurationMs+elapsed).toFixed(2));
+          stats.averageWorkDurationMs=Number((stats.totalWorkDurationMs/stats.completedDays).toFixed(2));
+          stats.maxWorkDurationMs=Number(Math.max(stats.maxWorkDurationMs,elapsed).toFixed(2));
+          stats.lastWorkDurationMs=Number(elapsed.toFixed(2));
+          stats.lastCompletedTurn=targetTurn;
+        }
+      }else if(normalizedStatus==='FAILED'&&targetTurn>stats.lastFailedTurn&&targetTurn>stats.lastCompletedTurn){
+        stats.failedDays+=1;
+        stats.lastFailedTurn=targetTurn;
+        stats.lastWorkDurationMs=Number(elapsed.toFixed(2));
+      }
+      stats.lastStatus=normalizedStatus;
+      this.dayPerformanceStats=stats;
+      if(!root.simulation||typeof root.simulation!=='object'||Array.isArray(root.simulation))root.simulation={};
+      const current=root.simulation.performanceMetricsV1;
+      if(!current||typeof current!=='object'||Array.isArray(current))root.simulation.performanceMetricsV1={};
+      root.simulation.performanceMetricsV1.dailyWork=clone(stats);
+      return clone(stats);
     }
 
     registerTurnParticipant(id,handler,options={}){
@@ -1741,14 +1791,9 @@
       const delta=Math.max(0,finite(realDeltaMs,0));
       if(this.manualAdvanceInProgress)return {steps:0,turn:this.clock.turn,status:this.status,busy:true,reason:'MANUAL_ADVANCE_IN_PROGRESS'};
       if(this.frameInProgress){
-        if(this.status!=='RUNNING'||this.clock.paused){
-          this.pendingRealDeltaMs=0;
-        }else{
-          // The clock driver keeps polling while an asynchronous day is committing.
-          // Preserve the full elapsed interval; the coordinator still serializes all
-          // day commits, then drains this debt one day per subsequent frame.
-          this.pendingRealDeltaMs+=delta;
-        }
+        // Ignore elapsed time while a day is still running; the next interval
+        // begins only after its workload and finalizers have completed.
+        this.pendingRealDeltaMs=0;
         return {steps:0,turn:this.clock.turn,status:this.status,busy:true};
       }
       if(this.status!=='RUNNING')return {steps:0,turn:this.clock.turn,status:this.status};
@@ -1764,9 +1809,15 @@
         if(newlyDropped>0)this.recordDroppedScaledTime(newlyDropped,'CLOCK_MAX_STEPS_PER_FRAME');
         let completedSteps=0,last=null;
         for(let i=0;i<scheduledSteps&&this.status==='RUNNING';i++){
-          last=await this.step();
-          if(last&&last.skipped)break;
-          completedSteps+=1;
+          try{
+            last=await this.step();
+            if(last&&last.skipped)break;
+            completedSteps+=1;
+          }finally{
+            // Begin a fresh full interval after the entire prior-day pipeline.
+            this.clock.accumulatorMs=0;
+            this.pendingRealDeltaMs=0;
+          }
         }
         const frameEnded=typeof global.performance?.now==='function'?global.performance.now():Date.now();
         this.scheduler?.recordFrameExecution?.(frameEnded-frameStarted,completedSteps);
@@ -1914,6 +1965,10 @@
         phaseResults.COMMIT=clone(await runPhase('COMMIT',()=>this.phaseHandlers.get('COMMIT')({...context,commandResults,simulationResult:phaseResults.SIMULATE})));
         phaseResults.PUBLISH=clone(await runPhase('PUBLISH',()=>this.phaseHandlers.get('PUBLISH')({...context,commandResults,phaseResults})));
         phaseResults.CHECKPOINT=clone(await runPhase('CHECKPOINT',()=>this.phaseHandlers.get('CHECKPOINT')({...context,commandResults,phaseResults})));
+        // Exclude persistence from simulation work duration; all game domains and
+        // their reconciliation have completed at this point.
+        const workDurationMs=Math.max(0,monotonicNow()-stepStartedAt);
+        const dayPerformance=this.recordDayPerformance(turn,workDurationMs,'COMPLETED');
 
         // Mark the world/session as committed before the finalizer phase so its
         // durable snapshot contains the exact date, turn, and completion metadata.
@@ -1954,6 +2009,7 @@
         phaseTimings.TOTAL=this.recordPhaseDuration('TOTAL',stepStartedAt,monotonicNow(),{turn});
         this.lastTurnPhaseTimings=clone(phaseTimings);
         this.lastTurnPerformance={turn,totalDurationMs:phaseTimings.TOTAL.durationMs,
+          workDurationMs:Number(workDurationMs.toFixed(2)),dayPerformance:clone(dayPerformance),
           phases:clone(phaseTimings),domains:clone(this.lastTurnDomainResults),
           browser:global.OmegaBootPerformanceMonitor?.snapshot?.()||null,
           participants:this.lastTurnParticipantResults.map(row=>({
@@ -1970,8 +2026,11 @@
       }catch(error){
         phaseTimings.TOTAL=this.recordPhaseDuration('TOTAL',stepStartedAt,monotonicNow(),
           {turn:this.clock.turn,status:'FAILED'});
+        const failedWorkDurationMs=Math.max(0,monotonicNow()-stepStartedAt);
+        const dayPerformance=this.recordDayPerformance(this.clock.turn,failedWorkDurationMs,'FAILED');
         this.lastTurnPhaseTimings=clone(phaseTimings);
         this.lastTurnPerformance={turn:this.clock.turn,totalDurationMs:phaseTimings.TOTAL.durationMs,
+          workDurationMs:Number(failedWorkDurationMs.toFixed(2)),dayPerformance:clone(dayPerformance),
           phases:clone(phaseTimings),domains:clone(this.lastTurnDomainResults),
           browser:global.OmegaBootPerformanceMonitor?.snapshot?.(),
           participants:this.lastTurnParticipantResults.map(row=>({
@@ -2032,6 +2091,8 @@
       this.world.restore(snapshot.worldState,{returnSnapshot:false});
       // Migrate legacy hourly saves into the canonical daily-turn timeline.
       // A simulation turn is one game day; wall-clock speed is controlled separately.
+      this.dayPerformanceStats=normalizeDayPerformanceStats(
+        this.world.state.simulation?.performanceMetricsV1?.dailyWork);
       const restoredClock=clone(snapshot.clock);
       const clockTurn=Math.max(0,finite(restoredClock.turn,0));
       const worldTurn=Math.max(0,finite(snapshot.worldState.simulation?.turn,0));
@@ -2296,6 +2357,14 @@
         phaseTimings:this.phaseDiagnostics(),
         lastTurnPhaseTimings:clone(this.lastTurnPhaseTimings),
         lastTurnPerformance:clone(this.lastTurnPerformance),
+        dayPerformance:{
+          ...clone(this.dayPerformanceStats),
+          minimumPostWorkWaitMsAt1x:STEP_MS,
+          estimatedAverageDayCycleMsAt1x:this.dayPerformanceStats.completedDays
+            ?Number((STEP_MS+this.dayPerformanceStats.averageWorkDurationMs).toFixed(2)):null,
+          estimatedAverageDayCycleSecondsAt1x:this.dayPerformanceStats.completedDays
+            ?Number(((STEP_MS+this.dayPerformanceStats.averageWorkDurationMs)/1000).toFixed(3)):null
+        },
         lastTurnDomainResults:clone(this.lastTurnDomainResults),
         domainTimings:global.OmegaBootPerformanceMonitor?.getSpanDiagnostics?.('simulation.domain.')||[],
         performanceSpans:global.OmegaBootPerformanceMonitor?.getSpanDiagnostics?.()||[],

@@ -229,10 +229,11 @@
                         const simulation = window.Omega?.Simulation;
                         if (simulation && typeof simulation.frame === "function") {
                             const frameWork = simulation.frame(dt);
-                            // Do not await the daily pipeline here. This lets the 500 ms
-                            // clock/UI heartbeat continue while an async participant or
-                            // save is pending. frame() buffers elapsed time while busy.
-                            Promise.resolve(frameWork).catch(reportSimulationFailure);
+                            // Keep the clock/UI heartbeat live; completed work resets
+                            // the baseline so processing time cannot shorten next day's wait.
+                            Promise.resolve(frameWork).then(result => {
+                                if (Number(result?.steps || 0) > 0) lastTime = performance.now();
+                            }).catch(reportSimulationFailure);
 
                             if (simulation.clock) {
                                 const dispatchUiClockTick = () => {

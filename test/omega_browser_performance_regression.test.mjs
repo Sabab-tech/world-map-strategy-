@@ -296,9 +296,11 @@ test('production shell fully disconnects legacy UI scripts and caches the isolat
 test('slow simulation frames and data-heavy ministry panels bound repeated UI work', () => {
   const simulation = read('omega_simulation_runtime.js');
   assert.doesNotMatch(simulation, /MAX_PENDING_REAL_DELTA_MS|IN_FLIGHT_FRAME_QUEUE_CAP/,
-    'in-flight frame backlog must not be silently truncated');
-  assert.match(simulation, /this\.pendingRealDeltaMs\+=delta/,
-    'every elapsed interval must be retained while a day is committing');
+    'in-flight day work must not introduce a separate backlog cap');
+  assert.doesNotMatch(simulation, /this\.pendingRealDeltaMs\+=delta/,
+    'poll time during day work must not shorten the next post-work interval');
+  assert.match(simulation, /this\.pendingRealDeltaMs=0/,
+    'the queued interval must stay empty while a day is processing');
   assert.match(simulation, /const combinedDelta=delta\+this\.pendingRealDeltaMs/,
     'the complete pending interval must be passed into the canonical clock');
   assert.match(simulation, /recordDroppedScaledTime\(newlyDropped,'CLOCK_MAX_STEPS_PER_FRAME'\)/,
@@ -350,7 +352,11 @@ test('simulation coordinator throttles asynchronous work and pauses cleanly in t
   assert.match(root, /function engineLoop\(\)/);
   assert.match(root, /const frameWork = simulation\.frame\(dt\)/,
     'the paced driver must submit work without awaiting a potentially long daily transaction');
-  assert.match(root, /Promise\.resolve\(frameWork\)\.catch\(reportSimulationFailure\)/,
+  assert.match(root, /Promise\.resolve\(frameWork\)\.then\(result => \{/,
+    'the clock baseline must reset after a completed day without awaiting its workload');
+  assert.match(root, /if \(Number\(result\?\.steps \|\| 0\) > 0\) lastTime = performance\.now\(\)/,
+    'processing time must not count toward the next automatic day interval');
+  assert.match(root, /\.catch\(reportSimulationFailure\)/,
     'asynchronous turn failures must be reported without blocking the clock heartbeat');
   assert.doesNotMatch(root, /await simulation\.frame\(dt\)/,
     'the 500 ms heartbeat must not wait for the asynchronous daily transaction');
