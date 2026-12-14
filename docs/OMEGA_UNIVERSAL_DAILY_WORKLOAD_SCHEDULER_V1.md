@@ -41,6 +41,8 @@ The three-day order is now explicit and persisted: Day 1 Mining, Day 2 Industry,
 
 When a sector becomes active, it catches up its own authoritative economic checkpoint one calendar day at a time. Mining reuses `runCheckpointedResourceExtraction` and its P5 period IDs plus extraction-to-warehouse reconciliation. Industry reuses `runCheckpointedIndustrialProduction`, its due-cycle-before-requisition order, dated shipment advancement and finished-goods reconciliation. Food replays `runCountryDay` sequentially and validates crop production, consumption, shortage, closing stock and ledger evidence before committing each daily checkpoint.
 
+The scheduler diagnostics preserve `workKind: ACTIVE` versus `workKind: ROTATION_NOOP` in each committed result, so daily phase reporting distinguishes real economic work from a schedule-only checkpoint.
+
 The schedule cursor and economic checkpoint are deliberately separate. On a Mining off-day, for example, the schedule records a no-op for that calendar day; the mining economic checkpoint remains pending until the next Mining day replays the missed periods. Industry's dependency checks the same-day Mining schedule record (active or no-op), while production-period filtering prevents it from consuming a later mine batch during historical catch-up.
 
 A period slice is a whole reconciled domain period, not an arbitrary subset of factories. Industry keeps country-wide requisition planning so asset ordering cannot change allocation. One active-sector slice may replay multiple daily periods; it can exceed the soft time budget because each ledger period remains atomic. A failure leaves the active economic checkpoint and schedule cursor pending for recovery.
