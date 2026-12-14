@@ -140,6 +140,15 @@ const bdVersionBefore=api.getCountrySourceVersion('BD'),usVersionBefore=api.getC
 fake.dispatchEvent(new fake.CustomEvent('OMEGA_RESOURCE_INVENTORY_CHANGED',{detail:{countryId:'BD'}}));
 assert.notEqual(api.getCountrySourceVersion('BD'),bdVersionBefore,'a source event must advance only the affected country version');
 assert.equal(api.getCountrySourceVersion('US'),usVersionBefore,'unrelated country evidence must remain valid');
+const conflictCountryIds=(await api.listCountryIds()).filter(id=>id!=='BD').slice(0,2);
+assert.equal(conflictCountryIds.length,2);
+const conflictVersions=conflictCountryIds.map(id=>api.getCountrySourceVersion(id));
+const bdBeforeConflict=api.getCountrySourceVersion('BD');
+fake.dispatchEvent(new fake.CustomEvent('OMEGA_BORDER_CONFLICT_ESCALATED',{detail:{payload:{affectedCountryIds:conflictCountryIds}}}));
+conflictCountryIds.forEach((id,index)=>assert.notEqual(api.getCountrySourceVersion(id),conflictVersions[index],
+  'a security event must invalidate every affected country'));
+assert.equal(api.getCountrySourceVersion('BD'),bdBeforeConflict,
+  'a conflict between other countries must not invalidate Bangladesh intelligence');
 const surplusRun=await api.evaluateCountry('BD',2);
 assert.equal(surplusRun.status,'COMPLETE','changed country evidence must trigger immediate re-analysis');
 const surplus=surplusRun.runtimeAnalysis.measurements.find(x=>x.kind==='RESOURCE_FLOW'&&x.resourceId==='crude_oil');
