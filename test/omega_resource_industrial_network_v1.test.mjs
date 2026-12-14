@@ -147,13 +147,10 @@ assert.match(dynamicRecipeSource,/batchesByResource\?\.get\(inputId\)/);
 assert.match(dynamicRecipeSource,/availabilityIndex\?\.flowSiteByBatchId/);
 assert.doesNotMatch(dynamicRecipeSource,/countryBatches\.filter\(/,
   'dynamic recipe discovery must not rescan every national batch for each candidate input');
-const productionPassStart=shipmentQueueRuntimeSource.indexOf('async function processPendingFactoryInputs(countryId){');
-const productionPassEnd=shipmentQueueRuntimeSource.indexOf('function ',productionPassStart+40);
-const productionPassSource=shipmentQueueRuntimeSource.slice(productionPassStart,
-  productionPassEnd>productionPassStart?productionPassEnd:shipmentQueueRuntimeSource.length);
-assert.match(productionPassSource,/const availabilityIndex=createFactoryInputAvailabilityIndex\(cid\)/);
-assert.match(productionPassSource,/selectFactoryProductionRecipeForTurn\(cid,asset,availabilityIndex\)/);
-assert.match(productionPassSource,/planFactoryInputRequests\(cid,pendingPlans,availabilityIndex\)/);
+assert.match(shipmentQueueRuntimeSource,
+  /async function processPendingFactoryInputs\(countryId\)\{[\s\S]*?const availabilityIndex=createFactoryInputAvailabilityIndex\(cid\)[\s\S]*?selectFactoryProductionRecipeForTurn\(cid,asset,availabilityIndex\)[\s\S]*?planFactoryInputRequests\(cid,pendingPlans,availabilityIndex\)/,
+  'one post-cycle production-pass index must be shared with recipe selection and requisition planning');
+assert.match(shipmentQueueRuntimeSource,/assets=Array\.isArray\(options\.assets\)\?options\.assets:factoryAssets\(cid\)/);
 assert.match(shipmentQueueRuntimeSource,/reconcileFactoryEmployment\(cid,\{assets\}\)/);
 // Player identity may arrive from the global country selector as ISO-2 (BD), while
 // logistics assets/state are keyed by ISO-3 (BGD). Resolve through the repository's
