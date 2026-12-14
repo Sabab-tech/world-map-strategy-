@@ -749,11 +749,8 @@
         this.accumulatorMs=projected;
         return 0;
       }
-      // Commit at most one day per frame, but retain every additional complete
-      // day as clock debt. The next coordinator frames drain that debt one day
-      // at a time, keeping the loop responsive without silently losing game time.
-      // A committed day consumes this interval. Poll overshoot must not shorten
-      // the post-work wait for the next day.
+      // Commit at most one day per frame. Wall-time overshoot is not carried
+      // into another day: its countdown begins only after the current workload ends.
       this.accumulatorMs=0;
       return MAX_STEPS_PER_FRAME;
     }
