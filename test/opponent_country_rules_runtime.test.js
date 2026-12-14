@@ -235,6 +235,13 @@ assert.equal(diagnostics.dataTruth.syntheticFallbackTraceEntries,0);
 const originalRuntimeAnalyze=api.instance.runtimeFlow.analyze.bind(api.instance.runtimeFlow);
 let skippedRuntimeAnalysisCalls=0;
 api.instance.scheduler.dirty.delete('BD');
+// This test deliberately creates an unchanged scheduler baseline after the
+// earlier outcome test invalidated BD. Clearing the dirty set alone is not
+// sufficient: the source-version watermarks must match the current version.
+const unchangedSourceToken=api.instance.scheduler.sourceToken('BD');
+api.instance.scheduler.observedCountrySourceVersions.set('BD',unchangedSourceToken.countryVersion);
+api.instance.scheduler.observedGlobalSourceVersions.set('BD',unchangedSourceToken.globalVersion);
+api.instance.scheduler.initializedCountries.add('BD');
 api.instance.scheduler.nextDue.set('BD',20);
 const originalSnap=api.instance.kernel.snap.bind(api.instance.kernel);
 const originalGraphBuild=api.instance.graph.build.bind(api.instance.graph);
