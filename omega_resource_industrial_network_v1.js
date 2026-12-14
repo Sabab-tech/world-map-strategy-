@@ -6187,9 +6187,11 @@ async function processPendingFactoryInputs(countryId){
     // Universal dynamic processors choose an eligible commodity from tracked stock,
     // while all other facilities keep their canonical catalog recipe selection.
     const recipeMode=String(asset?.recipeMode||'').toUpperCase();
-    const dynamicSelection=['DYNAMIC_PROCESSING','DYNAMIC_RECIPE_SET'].includes(recipeMode)&&prior?.status!=='PAUSED'
-      ?selectFactoryProductionRecipeForTurn(cid,asset,
-        availabilityIndex||(availabilityIndex=createFactoryInputAvailabilityIndex(cid))):null;
+    let dynamicSelection=null;
+    if(['DYNAMIC_PROCESSING','DYNAMIC_RECIPE_SET'].includes(recipeMode)&&prior?.status!=='PAUSED'){
+      if(!availabilityIndex)availabilityIndex=createFactoryInputAvailabilityIndex(cid);
+      dynamicSelection=selectFactoryProductionRecipeForTurn(cid,asset,availabilityIndex);
+    }
     if(dynamicSelection&&dynamicSelection.status!=='READY'){
       factorySetProductionHealth(asset,'STOPPED',0,num(asset.capacityPerDay??asset.capacity),{
         reason:dynamicSelection.reason||'FACTORY_INPUT_SHORTAGE',detail:dynamicSelection});
@@ -6204,8 +6206,9 @@ async function processPendingFactoryInputs(countryId){
     const plan={asset,factoryId:fid,first,recipe,gate,allocations:{},requestIds:[]};
     pendingPlans.push(plan);planByFactory.set(fid,plan);
   }
-  availabilityIndex=refreshFactoryInputAvailabilityIndex(cid,
-    availabilityIndex||createFactoryInputAvailabilityIndex(cid));
+  availabilityIndex=availabilityIndex
+    ?refreshFactoryInputAvailabilityIndex(cid,availabilityIndex)
+    :createFactoryInputAvailabilityIndex(cid);
   const requisitions=planFactoryInputRequests(cid,pendingPlans,availabilityIndex);
 
   for(const asset of assets){
