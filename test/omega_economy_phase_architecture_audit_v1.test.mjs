@@ -38,9 +38,9 @@ test('resource economy remains the single player-country ordered execution owner
 test('universal workload planner owns player-domain order without replacing domain ledgers', () => {
   const planner = economy.slice(economy.indexOf('function runDailyWorkloadPlan'), economy.indexOf('function runTurnCore'));
   assert.ok(planner.indexOf("id:'resources'") < planner.indexOf("id:'industrial'"));
-  assert.match(planner,/id:'resources'[\\s\\S]{0,220}cadenceTurns:3,rotationOffset:0/);
-  assert.match(planner,/id:'industrial'[\\s\\S]{0,220}cadenceTurns:3,rotationOffset:1/);
-  assert.match(planner,/id:'food'[\\s\\S]{0,220}cadenceTurns:3,rotationOffset:2/);
+  assert.match(planner,/id:'resources'[\s\S]{0,220}cadenceTurns:3,rotationOffset:0/);
+  assert.match(planner,/id:'industrial'[\s\S]{0,220}cadenceTurns:3,rotationOffset:1/);
+  assert.match(planner,/id:'food'[\s\S]{0,220}cadenceTurns:3,rotationOffset:2/);
   assert.match(planner, /dependencies:\['resources'\]/);
   assert.match(planner, /pageId:'resource-ministry'/);
   assert.match(planner, /pageId:'industry'/);
