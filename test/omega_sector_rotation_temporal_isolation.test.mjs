@@ -16,8 +16,8 @@ function section(source,startToken,endToken){
 }
 
 test('historical factory periods cannot consume resource batches minted in a future period',()=>{
-  assert.match(industrial,/function batchProductionTurn\(batch\)/);
-  assert.match(industrial,/const batchAvailableByPeriod=\(batch,periodTurn=turn\(\)\)/);
+  assert.match(industrial,/const batchProductionTurn=batch=>/);
+  assert.match(industrial,/const batchAvailableByPeriod=\(batch,periodTurn=turn\(\)\)=>/);
   const mineDispatch=section(industrial,'function dispatchResidualMineHauls(countryId){','function receiveMineWarehouseShipment');
   assert.match(mineDispatch,/if\(!source\|\|!batchAvailableByPeriod\(source\)\)continue/);
   const siteDispatch=section(industrial,'function dispatchResidualSiteBatches(c){','function dispatchResidualFactoryOutputs');
