@@ -196,6 +196,57 @@
     model.periodHistory.push(row);
     if(model.periodHistory.length>MAX_PERIODS)model.periodHistory.splice(0,model.periodHistory.length-MAX_PERIODS);
   }
+  function reconcileFoodPeriod(model,sessionId,period){
+    const countryId=canonical(period?.countryId||model.countryId),periodTurn=Math.max(0,Math.floor(finite(period?.turn)||0)),
+      rows=Array.isArray(period?.cropRows)?period.cropRows:[],ledger=Array.isArray(model.ledger)?model.ledger:[],
+      seen=new Map(),failures=[];
+    for(const entry of ledger){
+      const transactionId=String(entry?.transactionId||'');
+      if(!transactionId)continue;
+      seen.set(transactionId,(seen.get(transactionId)||0)+1);
+    }
+    const close=(a,b)=>Number.isFinite(Number(a))&&Number.isFinite(Number(b))&&
+      Math.abs(Number(a)-Number(b))<=Math.max(1e-8,Math.abs(Number(b))*1e-9);
+    let produced=0,consumed=0,shortage=0,inventory=0;
+    if(rows.length!== (Array.isArray(rules.crops)?rules.crops.length:DEFAULT_RULES.crops.length))
+      failures.push('FOOD_CROP_ROW_COUNT_MISMATCH');
+    for(const row of rows){
+      const cropId=String(row?.cropId||''),prodId='FOOD-PROD-'+countryId+'-'+sessionId+'-'+periodTurn+'-'+cropId,
+        consId='FOOD-CONS-'+countryId+'-'+sessionId+'-'+periodTurn+'-'+cropId,
+        shortId='FOOD-SHORT-'+countryId+'-'+sessionId+'-'+periodTurn+'-'+cropId;
+      const prod=ledger.filter(entry=>entry?.transactionId===prodId),cons=ledger.filter(entry=>entry?.transactionId===consId),
+        short=ledger.filter(entry=>entry?.transactionId===shortId);
+      if(!cropId||seen.get(prodId)!==1||prod.length!==1||seen.get(consId)!==1||cons.length!==1)
+        failures.push('FOOD_PERIOD_LEDGER_TRANSACTION_MISMATCH:'+cropId);
+      if(!close(row.openingInventoryTonnes,Math.max(0,finite(row.openingInventoryTonnes)||0))||
+         !close(row.openingInventoryTonnes+row.productionTonnes,row.availableTonnes)||
+         !close(row.availableTonnes-row.consumedTonnes,row.inventoryTonnes)||
+         !close(row.demandTonnes,row.consumedTonnes+row.shortageTonnes)||
+         !close(model.inventoryTonnes[cropId],row.inventoryTonnes))
+        failures.push('FOOD_PERIOD_STOCK_FLOW_IDENTITY_MISMATCH:'+cropId);
+      if(prod.length===1&&(!close(prod[0].quantityTonnes,row.productionTonnes)||
+         !close(prod[0].balanceAfterTonnes,row.availableTonnes)))failures.push('FOOD_PERIOD_PRODUCTION_LEDGER_MISMATCH:'+cropId);
+      if(cons.length===1&&(!close(cons[0].quantityTonnes,row.consumedTonnes)||
+         !close(cons[0].balanceAfterTonnes,row.inventoryTonnes)))failures.push('FOOD_PERIOD_CONSUMPTION_LEDGER_MISMATCH:'+cropId);
+      if(Number(row.shortageTonnes)>1e-9){
+        if(short.length!==1||seen.get(shortId)!==1||
+           !close(short[0]?.quantityTonnes,row.shortageTonnes)||
+           !close(short[0]?.balanceAfterTonnes,row.inventoryTonnes))
+          failures.push('FOOD_PERIOD_SHORTAGE_LEDGER_MISMATCH:'+cropId);
+      }else if(short.length)failures.push('FOOD_PERIOD_UNEXPECTED_SHORTAGE_LEDGER:'+cropId);
+      produced+=Math.max(0,finite(row.productionTonnes)||0);
+      consumed+=Math.max(0,finite(row.consumedTonnes)||0);
+      shortage+=Math.max(0,finite(row.shortageTonnes)||0);
+      inventory+=Math.max(0,finite(row.inventoryTonnes)||0);
+    }
+    if(!close(produced,period.productionTonnes)||!close(consumed,period.consumedTonnes)||
+       !close(shortage,period.shortageTonnes)||!close(inventory,period.inventoryTonnes))
+      failures.push('FOOD_PERIOD_TOTALS_MISMATCH');
+    return failures.length?{ok:false,status:'FAILED',reason:failures[0],failures}:
+      {ok:true,status:'RECONCILED',evidenceId:'FOOD-RECONCILED:'+countryId+':'+encodeURIComponent(sessionId)+':'+periodTurn,
+        countryId,sessionId,periodTurn,cropCount:rows.length,productionTonnes:produced,
+        consumedTonnes:consumed,shortageTonnes:shortage,inventoryTonnes:inventory};
+  }
   function getProgress(context={}){
     const root=state(),countryId=canonical(context.countryId),session=root?.simulation?.session||{};
     const sessionId=String(context.sessionId||session.sessionId||'').trim();
@@ -215,7 +266,10 @@
       return{status:'FAILED',reason:'FOOD_ACTIVE_PLAYER_SESSION_IDENTITY_MISMATCH',countryId:countryId||null,periodTurn};
     if(periodTurn<1)return{status:'FAILED',reason:'FOOD_PERIOD_TURN_INVALID',periodTurn};
     await prepare();
-    const model=ensureCountryModel(root,countryId),checkpoint=ensureCheckpoint(model,sessionId,session,root,periodTurn);
+    // Stage the complete food-domain write locally. A failed reconciliation never
+    // leaves a partially-mutated inventory or cumulative ledger in the save state.
+    const persisted=ensureCountryModel(root,countryId),model=clone(persisted),
+      checkpoint=ensureCheckpoint(model,sessionId,session,root,periodTurn);
     if(periodTurn<=checkpoint.lastProcessedTurn)
       return{status:'COMPLETED',duplicate:true,periodTurn,lastProcessedTurn:checkpoint.lastProcessedTurn};
     if(periodTurn!==checkpoint.lastProcessedTurn+1)
@@ -225,13 +279,17 @@
     const population=getPopulation(root,countryId,periodTurn,dt);
     const date=monthDate(periodTurn,context),periodDate=date.toISOString().slice(0,10);
     if(population.value===null){
-      const period={turn:periodTurn,date:periodDate,status:'UNOBSERVED',reason:'POPULATION_EVIDENCE_UNAVAILABLE',
+      const evidenceId='FOOD-UNOBSERVED:'+countryId+':'+encodeURIComponent(sessionId)+':'+periodTurn;
+      const period={countryId,turn:periodTurn,date:periodDate,status:'UNOBSERVED',reason:'POPULATION_EVIDENCE_UNAVAILABLE',
         population:null,demandTonnes:null,productionTonnes:null,consumedTonnes:null,shortageTonnes:null,inventoryTonnes:null,
-        source:'NO_POPULATION_EVIDENCE'};
-      checkpoint.lastProcessedTurn=periodTurn;checkpoint.lastStatus='UNOBSERVED';checkpoint.lastPeriod=period;
+        source:'NO_POPULATION_EVIDENCE',
+        reconciliation:{status:'UNOBSERVED',evidenceId,reason:'NO_POPULATION_EVIDENCE',quantityPosted:false}};
+      checkpoint.lastProcessedTurn=periodTurn;checkpoint.lastStatus='UNOBSERVED';checkpoint.lastPeriod=clone(period);
       checkpoint.unobservedPeriods=(finite(checkpoint.unobservedPeriods)||0)+1;
-      appendPeriod(model,period);
-      return{status:'COMPLETED',period,unobserved:true,processedPeriods:1};
+      model.lastProcessedTurn=periodTurn;appendPeriod(model,period);
+      root.food[countryId].agricultureRuntimeV1=model;
+      return{status:'COMPLETED',period,unobserved:true,processedPeriods:1,lastProcessedTurn:periodTurn,
+        reconciliation:period.reconciliation};
     }
     const perCapita=Math.max(0,finite(rules.perCapitaDailyConsumptionTonnes)??DEFAULT_RULES.perCapitaDailyConsumptionTonnes);
     const dailyDemand=population.value*perCapita*(dt/DAY_MS);
@@ -270,7 +328,7 @@
       model.inventoryTonnes[crop.id]=closing;
       appendLedger(model,{transactionId:'FOOD-PROD-'+countryId+'-'+sessionId+'-'+periodTurn+'-'+crop.id,
         turn:periodTurn,periodDate,eventType:'AGRICULTURE_PRODUCTION',cropId:crop.id,quantityTonnes:production,
-        balanceAfterTonnes:opening+production,provenance:configuredCapacity!==null?'COUNTRY_AGRICULTURE_CAPACITY':'GAME_RULE_CAPACITY_BASELINE',
+        balanceAfterTonnes:available,provenance:configuredCapacity!==null?'COUNTRY_AGRICULTURE_CAPACITY':'GAME_RULE_CAPACITY_BASELINE',
         authority:'FOOD_AGRICULTURE_RUNTIME_V1'});
       appendLedger(model,{transactionId:'FOOD-CONS-'+countryId+'-'+sessionId+'-'+periodTurn+'-'+crop.id,
         turn:periodTurn,periodDate,eventType:'POPULATION_CONSUMPTION',cropId:crop.id,quantityTonnes:consumed,
@@ -279,28 +337,34 @@
         turn:periodTurn,periodDate,eventType:'FOOD_SHORTAGE',cropId:crop.id,quantityTonnes:shortage,
         balanceAfterTonnes:closing,provenance:'DEMAND_EXCEEDS_AVAILABLE_FOOD',authority:'FOOD_AGRICULTURE_RUNTIME_V1'});
       cropRows.push({cropId:crop.id,label:crop.label||crop.id,sharePct:share*100,demandTonnes:cropDemand,
-        productionTonnes:production,consumedTonnes:consumed,shortageTonnes:shortage,
-        inventoryTonnes:closing,stockCoverageDays:cropDemand>0?closing/cropDemand:null,
+        openingInventoryTonnes:opening,availableTonnes:available,productionTonnes:production,
+        consumedTonnes:consumed,shortageTonnes:shortage,inventoryTonnes:closing,
+        stockCoverageDays:cropDemand>0?closing/cropDemand:null,
         productionSource:configuredCapacity!==null?'COUNTRY_AGRICULTURE_CAPACITY':'GAME_RULE_CAPACITY_BASELINE'});
       totalDemand+=cropDemand;totalProduction+=production;totalConsumed+=consumed;totalShortage+=shortage;totalInventory+=closing;
     }
     model.cumulative.producedTonnes=nonNegative(model.cumulative.producedTonnes)+totalProduction;
     model.cumulative.consumedTonnes=nonNegative(model.cumulative.consumedTonnes)+totalConsumed;
     model.cumulative.shortageTonnes=nonNegative(model.cumulative.shortageTonnes)+totalShortage;
-    model.lastProcessedTurn=periodTurn;
-    const period={turn:periodTurn,date:periodDate,status:totalShortage>1e-8?'SHORTAGE':'BALANCED',
+    const period={countryId,turn:periodTurn,date:periodDate,status:totalShortage>1e-8?'SHORTAGE':'BALANCED',
       population:population.value,populationSource:population.source,populationGrowthRatePct:population.growthRatePct,
       demandTonnes:totalDemand,productionTonnes:totalProduction,consumedTonnes:totalConsumed,
       shortageTonnes:totalShortage,inventoryTonnes:totalInventory,seasonalProductionFactor:seasonalFactor,
       cropRows,unit:'TONNE',demandSource:'POPULATION_X_FOOD_RULES',
       productionSource:'COUNTRY_CAPACITY_OR_GAME_RULE_BASELINE'};
+    const reconciliation=reconcileFoodPeriod(model,sessionId,period);
+    if(!reconciliation.ok)
+      return{status:'FAILED',reason:reconciliation.reason,periodTurn,reconciliation};
+    period.reconciliation=reconciliation;
+    model.lastProcessedTurn=periodTurn;
     checkpoint.lastProcessedTurn=periodTurn;checkpoint.lastStatus=period.status;checkpoint.lastPeriod=clone(period);
     appendPeriod(model,period);
+    root.food[countryId].agricultureRuntimeV1=model;
     try{
       if(typeof g.dispatchEvent==='function'&&typeof g.CustomEvent==='function')
         g.dispatchEvent(new g.CustomEvent('OMEGA_FOOD_AGRICULTURE_UPDATED',{detail:{countryId,period:clone(period)}}));
     }catch(_){}
-    return{status:'COMPLETED',processedPeriods:1,period};
+    return{status:'COMPLETED',processedPeriods:1,period,lastProcessedTurn:periodTurn,reconciliation};
   }
   function getDashboard(countryValue){
     const root=state(),countryId=canonical(countryValue||root?.simulation?.session?.playerCountryId);
