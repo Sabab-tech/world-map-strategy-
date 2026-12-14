@@ -32,6 +32,9 @@ test('food domain owns a separate inventory/ledger and reconciles daily crop-gro
   const run=await api.runCountryDay({countryId:'BGD',sessionId:'FOOD-SESSION-1',periodTurn:1,
     simulation:h.context.Omega.Simulation});
   assert.equal(run.status,'COMPLETED');
+  assert.equal(run.lastProcessedTurn,1);
+  assert.equal(run.reconciliation.status,'RECONCILED');
+  assert.match(run.reconciliation.evidenceId,/^FOOD-RECONCILED:/);
   assert.equal(run.period.status,'BALANCED');
   assert.ok(run.period.population>0);
   assert.ok(run.period.productionTonnes>0);
@@ -45,6 +48,10 @@ test('food domain owns a separate inventory/ledger and reconciles daily crop-gro
   assert.equal(h.state.resource.BGD.inventory.iron_ore,500,'food processing must not modify raw resource inventory');
   assert.equal(h.state.warehouses.BGD.raw.iron_ore,500,'food processing must not modify raw warehouse authority');
   assert.ok(h.state.food[foodCountryId].agricultureRuntimeV1.inventoryTonnes.cereals>0);
+  for(const crop of run.period.cropRows){
+    assert.ok(Math.abs(crop.openingInventoryTonnes+crop.productionTonnes-crop.consumedTonnes-crop.inventoryTonnes)<1e-8,
+      crop.cropId+' food stock-flow must reconcile');
+  }
   assert.ok(h.events.some(event=>event.type==='OMEGA_FOOD_AGRICULTURE_UPDATED'));
 });
 test('food periods are idempotent across retries and save/load checkpoints',async()=>{
@@ -85,4 +92,23 @@ test('food records do not invent production or consumption when population evide
   const foodCountryId=h.api.getDashboard('BGD').countryId;
   assert.equal(h.state.food[foodCountryId].agricultureRuntimeV1.inventoryInitialized,false);
   assert.equal(h.state.food[foodCountryId].agricultureRuntimeV1.ledger.length,0);
+});
+
+test('food rotation catch-up reconciles each missed day exactly once in chronological order',async()=>{
+  const h=harness({population:1000000}),api=h.api,periods=[];
+  for(let periodTurn=1;periodTurn<=9;periodTurn++){
+    const result=await api.runCountryDay({countryId:'BGD',sessionId:'FOOD-SESSION-1',periodTurn,
+      simulation:h.context.Omega.Simulation});
+    assert.equal(result.status,'COMPLETED',JSON.stringify(result));
+    assert.equal(result.lastProcessedTurn,periodTurn);
+    assert.equal(result.reconciliation.status,'RECONCILED');
+    periods.push(result.period.turn);
+  }
+  assert.deepEqual(periods,[1,2,3,4,5,6,7,8,9]);
+  const foodCountryId=api.getDashboard('BGD').countryId;
+  const model=h.state.food[foodCountryId].agricultureRuntimeV1;
+  assert.equal(model.sessions['$FOOD-SESSION-1'].lastProcessedTurn,9);
+  const transactions=model.ledger.map(row=>row.transactionId).filter(Boolean);
+  assert.equal(new Set(transactions).size,transactions.length,'a replay must not duplicate food ledger transaction IDs');
+  assert.equal(model.periodHistory.filter(row=>row.status!=='UNOBSERVED').length,9);
 });
