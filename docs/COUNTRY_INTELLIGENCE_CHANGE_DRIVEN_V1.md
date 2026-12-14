@@ -28,7 +28,7 @@ Before `Kernel.snap()`, dataset field observation, gap/scenario analysis, resour
 - Country-specific source event: increment only the affected country's source version and make its next scheduled review eligible immediately.
 - Event with no resolvable country identity: mark the global source version; countries refresh in their bounded scheduler slots rather than starting an unbounded all-country pass.
 - Event arriving during a review: retain the dirty/version change and schedule another review on the next turn; it is not cleared by the in-flight review.
-- Periodic fallback: background countries are reviewed every seven turns; countries with observed pressure/scenarios are reviewed every three turns. This catches changes made by legacy sources that do not emit an invalidation event.
+- Periodic fallback: background countries are reviewed every seven turns; countries with observed pressure/scenarios are reviewed every three turns. At each due review, the country's derived behaviour profile is explicitly refreshed before the snapshot, so this catches silent changes made by legacy sources that do not emit an invalidation event.
 
 The existing scheduler's per-turn country and event budgets remain authoritative. A new event never triggers an unbounded all-country analysis loop.
 
