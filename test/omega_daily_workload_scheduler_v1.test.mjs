@@ -251,3 +251,10 @@ test('rotation catch-up commits off-days and continues across more than 365 elap
   assert.deepEqual(activeCounts,{resources:134,industrial:133,food:133});
   assert.equal(report.pending.length,0);
 });
+
+test('a rotated domain cannot register without an explicit no-op checkpoint handler',()=>{
+  const h=harness();
+  assert.throws(()=>h.api.registerDomain({id:'unsafe-rotation',cadenceTurns:3,rotationOffset:0,
+    getProgress(){return{lastProcessedTurn:0};},runSlice(){return{status:'COMPLETED'};}}),
+  /DAILY_WORKLOAD_ROTATION_NOOP_HANDLER_REQUIRED/);
+});
