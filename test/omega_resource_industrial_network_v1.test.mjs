@@ -150,7 +150,7 @@ assert.match(dynamicRecipeSource,/refreshFactoryInputAvailabilityIndex\(cid,avai
 assert.doesNotMatch(dynamicRecipeSource,/countryBatches\.filter\(/,
   'dynamic recipe discovery must not rescan every national batch for each candidate input');
 assert.match(shipmentQueueRuntimeSource,
-  /async function processPendingFactoryInputs\(countryId\)\{[\s\S]*?let availabilityIndex=null[\s\S]*?selectFactoryProductionRecipeForTurn\(cid,asset,[\s\S]*?availabilityIndex=createFactoryInputAvailabilityIndex\(cid\)[\s\S]*?availabilityIndex=refreshFactoryInputAvailabilityIndex\(cid,[\s\S]*?planFactoryInputRequests\(cid,pendingPlans,availabilityIndex\)/,
+  /async function processPendingFactoryInputs\(countryId\)\{[\s\S]*?let availabilityIndex=null[\s\S]*?if\(!availabilityIndex\)availabilityIndex=createFactoryInputAvailabilityIndex\(cid\)[\s\S]*?selectFactoryProductionRecipeForTurn\(cid,asset,availabilityIndex\)[\s\S]*?availabilityIndex=availabilityIndex[\s\S]*?planFactoryInputRequests\(cid,pendingPlans,availabilityIndex\)/,
   'one post-cycle production-pass index must be shared with recipe selection and requisition planning');
 assert.match(shipmentQueueRuntimeSource,/assets=Array\.isArray\(options\.assets\)\?options\.assets:factoryAssets\(cid\)/);
 assert.match(shipmentQueueRuntimeSource,/reconcileFactoryEmployment\(cid,\{assets\}\)/);
