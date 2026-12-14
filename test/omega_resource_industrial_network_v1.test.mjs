@@ -145,10 +145,12 @@ const dynamicRecipeSource=shipmentQueueRuntimeSource.slice(dynamicRecipeStart,dy
 assert.match(dynamicRecipeSource,/function selectFactoryProductionRecipeForTurn\(countryId,asset,availabilityIndex=null\)/);
 assert.match(dynamicRecipeSource,/batchesByResource\?\.get\(inputId\)/);
 assert.match(dynamicRecipeSource,/availabilityIndex\?\.flowSiteByBatchId/);
+assert.match(dynamicRecipeSource,/refreshFactoryInputAvailabilityIndex\(cid,availabilityIndex\)/,
+  'a yielded dynamic recipe pass must rebind current state arrays before reading indexed rows');
 assert.doesNotMatch(dynamicRecipeSource,/countryBatches\.filter\(/,
   'dynamic recipe discovery must not rescan every national batch for each candidate input');
 assert.match(shipmentQueueRuntimeSource,
-  /async function processPendingFactoryInputs\(countryId\)\{[\s\S]*?const availabilityIndex=createFactoryInputAvailabilityIndex\(cid\)[\s\S]*?selectFactoryProductionRecipeForTurn\(cid,asset,availabilityIndex\)[\s\S]*?planFactoryInputRequests\(cid,pendingPlans,availabilityIndex\)/,
+  /async function processPendingFactoryInputs\(countryId\)\{[\s\S]*?let availabilityIndex=null[\s\S]*?selectFactoryProductionRecipeForTurn\(cid,asset,[\s\S]*?availabilityIndex=createFactoryInputAvailabilityIndex\(cid\)[\s\S]*?availabilityIndex=refreshFactoryInputAvailabilityIndex\(cid,[\s\S]*?planFactoryInputRequests\(cid,pendingPlans,availabilityIndex\)/,
   'one post-cycle production-pass index must be shared with recipe selection and requisition planning');
 assert.match(shipmentQueueRuntimeSource,/assets=Array\.isArray\(options\.assets\)\?options\.assets:factoryAssets\(cid\)/);
 assert.match(shipmentQueueRuntimeSource,/reconcileFactoryEmployment\(cid,\{assets\}\)/);
