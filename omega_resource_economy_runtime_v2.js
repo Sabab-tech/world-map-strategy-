@@ -4266,16 +4266,17 @@
     return{lastProcessedTurn:Math.max(0,Math.floor(num(checkpoint.lastProcessedTurn)||0)),
       status:String(checkpoint.status||'READY'),pendingDays:Math.max(0,Math.floor(num(checkpoint.pendingDays)||0))};
   }
+  function isDailyWorkloadObject(value){return!!value&&typeof value==='object'&&!Array.isArray(value);}
   function dailyWorkloadScheduleEntry(domain,context={},foodRuntime){
     var root=context.root||state(),countryId=canonical(context.countryId),sessionId=String(context.sessionId||'').trim(),
       targetTurn=Math.max(0,Math.floor(num(context.targetTurn,turn()))),scopeKey=encodeURIComponent(countryId)+'|'+encodeURIComponent(sessionId);
-    if(!root||!isObject(root))throw new Error('DAILY_WORKLOAD_ROTATION_STATE_UNAVAILABLE');
-    if(!isObject(root.simulation))root.simulation={};
+    if(!root||!isDailyWorkloadObject(root))throw new Error('DAILY_WORKLOAD_ROTATION_STATE_UNAVAILABLE');
+    if(!isDailyWorkloadObject(root.simulation))root.simulation={};
     var schedulerState=root.simulation.dailyWorkloadSchedulerV1;
-    if(!isObject(schedulerState))schedulerState=root.simulation.dailyWorkloadSchedulerV1={schemaVersion:1,domains:{},counters:{slices:0,failures:0,plans:0}};
-    if(!isObject(schedulerState.domains))schedulerState.domains={};
+    if(!isDailyWorkloadObject(schedulerState))schedulerState=root.simulation.dailyWorkloadSchedulerV1={schemaVersion:1,domains:{},counters:{slices:0,failures:0,plans:0}};
+    if(!isDailyWorkloadObject(schedulerState.domains))schedulerState.domains={};
     var row=schedulerState.domains[domain];
-    if(!isObject(row))row=schedulerState.domains[domain]={};
+    if(!isDailyWorkloadObject(row))row=schedulerState.domains[domain]={};
     if(row.rotationScopeKey!==scopeKey||!Number.isSafeInteger(Number(row.lastScheduledTurn))){
       var baseline=dailyWorkloadEconomicProgress(domain,countryId,sessionId,foodRuntime,targetTurn);
       var baselineTurn=Math.max(0,Math.floor(num(baseline?.lastProcessedTurn)||0));
