@@ -71,7 +71,7 @@ test('NPC evaluation limits adapt to persisted performance without changing the 
   const doc = read('../docs/OMEGA_UNIVERSAL_DAILY_WORKLOAD_SCHEDULER_V1.md');
   assert.match(doc, /Measurement-driven NPC AI budget/);
   assert.match(doc, /Three-sector rotation contract/);
-  assert.match(doc, /periodTurn === lastProcessedTurn \+ 1/);
+  assert.match(doc, /runCountryDay.*in order/);
 });
 test('daily workload scheduler stays distinct from NPC and view-driven ministry schedulers', () => {
   assert.match(dailyWorkloadScheduler, /DailyWorkloadScheduler/);
