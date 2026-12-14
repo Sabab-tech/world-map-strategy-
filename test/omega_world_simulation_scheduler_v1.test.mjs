@@ -3,20 +3,21 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('../omega_world_simulation_scheduler_v1.js',import.meta.url),'utf8');
-function harness(count=197,existingState=null,userAgent=''){
+function harness(count=197,existingState=null,userAgent='',evaluationCostMs=0){
  const ids=[],profiles=[],byId=new Map();
  for(let i=0;i<count;i++){const id=String.fromCharCode(65+Math.floor(i/26))+String.fromCharCode(65+i%26),row={countryCode:id,iso3:'X'+String(i).padStart(2,'0')};ids.push(id);profiles.push(row);byId.set(id,row);}
- const participants=new Map(),listeners=new Set(),evaluations=[],queued=[],handled=[];let yields=0;
+ const participants=new Map(),listeners=new Set(),evaluations=[],queued=[],handled=[];let yields=0,simulatedClock=0;
  const state=existingState||{simulation:{turn:0,session:{playerCountryId:'AA',status:'RUNNING'}},projects:{BB:{registry:[{projectId:'P1',autonomy:true,status:'UNDER_CONSTRUCTION'}]}},military:{CC:{trainingQueue:[{trainingId:'T1',status:'IN_TRAINING'}]}},trade:{}};
  const simulation={world:{state},clock:{turn:0,stepDurationMs:10000},getPlayerCountryId:()=>state.simulation.session?.playerCountryId||null,registerTurnParticipant(id,handler,options){participants.set(id,{handler,options});return()=>participants.delete(id);},events:{subscribe(type,handler){if(type==='*')listeners.add(handler);return()=>listeners.delete(handler);}}};
  let rosterCalls=0;
- const rules={async listCountryIds(){rosterCalls++;return ids;},async evaluateCountry(countryId,turn){evaluations.push({countryId,turn});return{status:'COMPLETE',decisions:[{decisionId:'D-'+countryId+'-'+turn,scenarioId:'RESOURCE_DEFICIT',priorityScore:1,selected:{action:'IMPORT'}}]};},queueDecision(decision,turn){queued.push({decisionId:decision.decisionId,turn});return{commandId:decision.decisionId};}};
- const sandbox={console,Promise,Map,Set,WeakMap,Object,Array,Number,String,Math,Date,JSON,...(userAgent?{navigator:{userAgent,deviceMemory:2,hardwareConcurrency:4}}:{}),Omega:{Simulation:simulation,OpponentCountryRules:rules},OmegaCountryRuntimeData:{resolveCountry(v){return byId.get(String(v).toUpperCase())||null;},listProfiles(){return profiles;}},Game:{state},addEventListener(){},removeEventListener(){},setTimeout(callback){yields++;queueMicrotask(callback);return 0;}};
+ const rules={async listCountryIds(){rosterCalls++;return ids;},async evaluateCountry(countryId,turn){evaluations.push({countryId,turn});simulatedClock+=evaluationCostMs;return{status:'COMPLETE',decisions:[{decisionId:'D-'+countryId+'-'+turn,scenarioId:'RESOURCE_DEFICIT',priorityScore:1,selected:{action:'IMPORT'}}]};},queueDecision(decision,turn){queued.push({decisionId:decision.decisionId,turn});return{commandId:decision.decisionId};}};
+ const sandbox={console,Promise,Map,Set,WeakMap,Object,Array,Number,String,Math,Date,JSON,performance:{now:()=>simulatedClock},...(userAgent?{navigator:{userAgent,deviceMemory:2,hardwareConcurrency:4}}:{}),Omega:{Simulation:simulation,OpponentCountryRules:rules},OmegaCountryRuntimeData:{resolveCountry(v){return byId.get(String(v).toUpperCase())||null;},listProfiles(){return profiles;}},Game:{state},addEventListener(){},removeEventListener(){},setTimeout(callback){yields++;queueMicrotask(callback);return 0;}};
  vm.runInNewContext(source,sandbox,{filename:'omega_world_simulation_scheduler_v1.js'});
  const scheduler=sandbox.Omega.WorldSimulationScheduler,participant=participants.get('omega.world-simulation.scheduler.v1');
  assert.ok(participant,'scheduler must register one canonical turn participant');
  scheduler.registerCountryHandler('test.player-active-handler',async(cid,ctx)=>handled.push({countryId:cid,tier:ctx.tier,turn:ctx.turn}),{tiers:['PLAYER','ACTIVE']});
- return{ids,participants,listeners,evaluations,queued,handled,yields:()=>yields,rosterCalls:()=>rosterCalls,state,simulation,scheduler,participant,sandbox};
+ return{ids,participants,listeners,evaluations,queued,handled,yields:()=>yields,rosterCalls:()=>rosterCalls,state,simulation,scheduler,participant,sandbox,
+  setEvaluationCost(value){evaluationCostMs=Math.max(0,Number(value)||0);}};
 }
 test('100-game-day schedule is bounded and all 196 non-player test countries are evaluated',async()=>{
  const h=harness(197);
@@ -60,6 +61,32 @@ test('low-resource mobile profiles limit background country work to two active a
  assert.equal(result.active.selected,2);assert.equal(result.macro.selected,4);
  assert.ok(h.yields()>=result.active.selected+result.macro.selected);
 });
+test('adaptive NPC AI budget reduces costly country evaluations and restores measured limits from save state',async()=>{
+ const h=harness(197,null,'Mobile',12);
+ h.state.simulation.turn=1;h.simulation.clock.turn=1;
+ const first=await h.participant.handler({},{turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});
+ assert.equal(first.status,'COMPLETED');
+ const stored=h.state.simulation.worldSimulationScheduler.evaluationPerformanceV1.profiles.CONSTRAINED;
+ assert.ok(stored.sampleCount>=2,'NPC evaluations must persist their measured duration');
+ assert.ok(stored.averageDurationMs>=12,'the EMA must reflect the injected 12ms evaluation cost');
+ assert.ok(stored.recentSamples.length<=8,'persisted cost samples must stay bounded');
+ const previousEvaluations=h.evaluations.length;
+ h.state.simulation.turn=2;h.simulation.clock.turn=2;
+ const second=await h.participant.handler({},{turn:2,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});
+ assert.equal(second.status,'COMPLETED');
+ assert.equal(second.budget.adaptiveLimits.reason,'MEASURED_EVALUATION_COST');
+ assert.equal(second.budget.adaptiveLimits.evaluationLimit,2);
+ assert.equal(second.active.selected,1);
+ assert.equal(second.macro.selected,1);
+ assert.equal(h.evaluations.length-previousEvaluations,2,'the measured profile must cap the next turn at two evaluations');
+ const restored=harness(197,h.state,'Mobile',12);
+ restored.state.simulation.turn=3;restored.simulation.clock.turn=3;
+ const third=await restored.participant.handler({},{turn:3,countryId:'AA',playerCountryId:'AA',state:restored.state,simulation:restored.simulation,stepDurationMs:10000});
+ assert.equal(third.status,'COMPLETED');
+ assert.equal(third.budget.adaptiveLimits.evaluationLimit,2,'the adaptive ceiling must survive scheduler recreation');
+ assert.ok(restored.scheduler.diagnostics().evaluationPerformance.profiles.CONSTRAINED.sampleCount>=stored.sampleCount);
+});
+
 test('same turn commits are idempotent',async()=>{
  const h=harness(20);h.state.simulation.turn=1;const ctx={turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation};
  const first=await h.participant.handler({},ctx),before=h.evaluations.length,second=await h.participant.handler({},ctx);assert.equal(first.status,'COMPLETED');assert.equal(second.status,'ALREADY_PROCESSED');assert.equal(h.evaluations.length,before);
