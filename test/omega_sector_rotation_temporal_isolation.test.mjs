@@ -52,6 +52,7 @@ test('Mining uses distinct historical P5 ticks and Food commits each elapsed day
   const runner=section(economy,'async function runFoodAgricultureCatchUp(foodRuntime,context){','var dailyWorkloadRegistrationScheduler');
   assert.match(runner,/for\(var periodTurn=last\+1;periodTurn<=targetTurn;periodTurn\+\+\)/);
   assert.match(runner,/FOOD_PERIOD_CHECKPOINT_NOT_ADVANCED/);
+  assert.match(runner,/reconciliation:periods\.length\?periods\[periods\.length-1\]\.reconciliation\|\|null:null/);
   assert.match(food,/function reconcileFoodPeriod\(model,sessionId,period\)/);
   assert.match(food,/const reconciliation=reconcileFoodPeriod\(model,sessionId,period\)/);
   assert.match(food,/root\.food\[countryId\]\.agricultureRuntimeV1=model/);
