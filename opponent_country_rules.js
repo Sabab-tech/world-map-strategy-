@@ -865,9 +865,13 @@ class Runtime{
       this.tr.add({layer:'L24_MULTI_RATE_SCHEDULER',countryId:countryId,turn:t,action:'COUNTRY_TICK_HEARTBEAT',observed:true,skippedBeforeSnapshot:true});
       return{status:'SKIPPED',countryId:countryId,turn:t,mode:this.scheduler.lastMode.get(countryId)||'BACKGROUND',reason:'NOT_DUE',last:this.runs.get(countryId)||null};
     }
+    const sourceChanged=this.scheduler.hasSourceChanges(countryId,sourceToken);
+    // A periodic review is the safety net for legacy state writers that do not emit
+    // source events. Refresh that country's derived behaviour profile at the review
+    // boundary so the cache cannot hide a silent Game.state change.
+    if(!sourceChanged)try{g.OmegaCountryBehaviorEngine?.invalidateCountry?.(countryId);}catch(_){}
     const s=this.kernel.snap(countryId,t);s.rawState=WORLD();
     const demand=this.demand.run(s),supply=this.supply.run(s),gap=this.gap.run(s),events=this.events.run(s.countryId),scenarios=this.scenario.run(s,gap,events);
-    const sourceChanged=this.scheduler.hasSourceChanges(countryId,sourceToken);
     const mode=this.scheduler.mode(gap,scenarios,sourceChanged);
     // Runtime resource-flow analysis is the expensive derived pass; skip it when this country is not due.
     const runtimeAnalysis=this.runtimeFlow.analyze(s.countryId,s);
