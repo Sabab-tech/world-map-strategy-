@@ -2005,8 +2005,11 @@ test('daily resource workload registration reuses stable domains and runs the se
   const plan=source.slice(start,end);
   assert.match(plan,/if\(registrationChanged\)\{/,
     'stable scheduler and runtime references must reuse the already registered domain callbacks');
-  assert.match(plan,/id:'food'[\s\S]*enabled:foodReady[\s\S]*foodRuntime\.runCountryDay\(context\)/,
-    'the separate Food & Agriculture adapter must be enabled when its runtime is available');
+  assert.match(plan,/id:'food'[\s\S]*enabled:foodReady[\s\S]*runFoodAgricultureCatchUp\(foodRuntime,context\)/,
+    'Food & Agriculture must catch up every daily period only on its scheduled rotation day');
+  assert.match(plan,/id:'resources'[\s\S]*cadenceTurns:3,rotationOffset:0[\s\S]*skipSlice:function\(context\)/);
+  assert.match(plan,/id:'industrial'[\s\S]*cadenceTurns:3,rotationOffset:1[\s\S]*skipSlice:function\(context\)/);
+  assert.match(plan,/id:'food'[\s\S]*cadenceTurns:3,rotationOffset:2[\s\S]*skipSlice:function\(context\)/);
   assert.match(plan,/foodHandled:foodReady/,
     'the daily workload result must expose the Food & Agriculture domain outcome');
   assert.match(plan,/runCheckpointedResourceExtraction\(context\?\.countryId\|\|cid,endowment/,

@@ -57,8 +57,11 @@
     if(!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(id))throw new Error('DAILY_WORKLOAD_DOMAIN_ID_INVALID');
     if(!domains.has(id)&&domains.size>=LIMITS.MAX_DOMAINS)throw new Error('DAILY_WORKLOAD_DOMAIN_LIMIT_REACHED');
     const enabled=options.enabled!==false;
+    const cadenceTurns=Math.max(1,Math.floor(num(options.cadenceTurns,1)));
     if(enabled&&(typeof options.getProgress!=='function'||typeof options.runSlice!=='function'))
       throw new Error('DAILY_WORKLOAD_DOMAIN_RUNNER_REQUIRED:'+id);
+    if(enabled&&cadenceTurns>1&&typeof options.skipSlice!=='function')
+      throw new Error('DAILY_WORKLOAD_ROTATION_NOOP_HANDLER_REQUIRED:'+id);
     const previous=domains.get(id);
     const entry={
       id,label:String(options.label||id).slice(0,100),
@@ -66,9 +69,11 @@
       priority:num(options.priority,100),
       dependencies:[...new Set((Array.isArray(options.dependencies)?options.dependencies:[]).map(x=>String(x||'').trim().toLowerCase()).filter(Boolean))],
       enabled,disabledReason:enabled?null:String(options.disabledReason||'DISABLED'),
-      cadenceTurns:Math.max(1,Math.floor(num(options.cadenceTurns,1))),
+      cadenceTurns,
+      rotationOffset:Math.max(0,Math.floor(num(options.rotationOffset,0))),
       getProgress:enabled?options.getProgress:null,
       runSlice:enabled?options.runSlice:null,
+      skipSlice:enabled&&typeof options.skipSlice==='function'?options.skipSlice:null,
       sequence:previous?.sequence??(++sequence),
       token:{}
     };
@@ -88,7 +93,9 @@
       detail:raw.detail??null};
   }
   function due(entry,periodTurn){
-    return entry.cadenceTurns<=1||periodTurn%entry.cadenceTurns===0;
+    if(entry.cadenceTurns<=1)return true;
+    const offset=Math.max(0,Math.floor(num(entry.rotationOffset,0)))%entry.cadenceTurns;
+    return ((periodTurn-1-offset)%entry.cadenceTurns+entry.cadenceTurns)%entry.cadenceTurns===0;
   }
   async function runPlanInternal(input={}){
     const root=state();
@@ -134,7 +141,7 @@
       let selectedEntry=null,selectedTurn=0;
       for(const entry of registered){
         const current=entry._dailyWorkloadProgress||refresh(entry),next=current.lastProcessedTurn+1;
-        if(next>targetTurn||!due(entry,next))continue;
+        if(next>targetTurn)continue;
         let blocked=false;
         for(const depId of entry.dependencies){
           const dep=domains.get(depId);
@@ -151,16 +158,20 @@
       activeSlice={id:entry.id,label:entry.label,pageId:entry.pageId,countryId,sessionId,
         targetTurn,periodTurn,startedAt:runStarted};
       let value;
+      const activePeriod=due(entry,periodTurn);
       try{
-        value=await entry.runSlice({...ctx,periodTurn,day:periodTurn+1,
+        const sliceContext={...ctx,periodTurn,day:periodTurn+1,activePeriod,
           remainingSliceBudgetMs:Math.max(0,budgetMs-(now()-startedAt)),
-          sliceIndex:processedSlices});
+          sliceIndex:processedSlices};
+        if(activePeriod)value=await entry.runSlice(sliceContext);
+        else if(entry.skipSlice)value=await entry.skipSlice({...sliceContext,skipReason:'ROTATION_OFF_DAY'});
+        else value={status:'FAILED',reason:'ROTATION_NOOP_HANDLER_REQUIRED:'+entry.id};
       }catch(error){value={status:'FAILED',reason:String(error?.message||error)};}
       const endedAt=now();
       const durationMs=Math.max(0,endedAt-runStarted);
       const sliceStatus=String(value?.status||'UNKNOWN').toUpperCase();
       lastSlice={id:entry.id,label:entry.label,pageId:entry.pageId,countryId,sessionId,
-        targetTurn,periodTurn,status:sliceStatus,reason:value?.reason||null,
+        targetTurn,periodTurn,workKind:activePeriod?'ACTIVE':'ROTATION_NOOP',status:sliceStatus,reason:value?.reason||null,
         durationMs:Number(durationMs.toFixed(2))};
       activeSlice=null;
       const browserMetrics=recordDomainSpan(entry.id,runStarted,endedAt,
@@ -176,7 +187,7 @@
       if(status==='FAILED'||status==='BLOCKED'||status==='WAITING'||status==='NOT_AVAILABLE'){
         failure={domainId:entry.id,periodTurn,reason:value?.reason||status,result:value||null};
         totalFailures++;store.counters.failures=num(store.counters.failures)+1;
-        const row={id:entry.id,pageId:entry.pageId,periodTurn,status:'FAILED',
+        const row={id:entry.id,pageId:entry.pageId,periodTurn,workKind:activePeriod?'ACTIVE':'ROTATION_NOOP',status:'FAILED',
           reason:failure.reason,durationMs,...timingFields};
         results.push(row);store.domains[entry.id]={...(store.domains[entry.id]||{}),lastAttemptTurn:targetTurn,
           lastPeriodTurn:periodTurn,lastStatus:'FAILED',lastError:failure.reason,lastDurationMs:durationMs};
@@ -185,7 +196,7 @@
       if(nextProgress.lastProcessedTurn<periodTurn){
         failure={domainId:entry.id,periodTurn,reason:'DOMAIN_SLICE_DID_NOT_ADVANCE_RECONCILED_CHECKPOINT',result:value||null};
         totalFailures++;store.counters.failures=num(store.counters.failures)+1;
-        results.push({id:entry.id,pageId:entry.pageId,periodTurn,status:'FAILED',reason:failure.reason,durationMs,...timingFields});
+        results.push({id:entry.id,pageId:entry.pageId,periodTurn,workKind:activePeriod?'ACTIVE':'ROTATION_NOOP',status:'FAILED',reason:failure.reason,durationMs,...timingFields});
         store.domains[entry.id]={...(store.domains[entry.id]||{}),lastAttemptTurn:targetTurn,
           lastPeriodTurn:periodTurn,lastStatus:'PENDING',lastError:failure.reason,lastDurationMs:durationMs};
         break;
@@ -195,11 +206,11 @@
       const previous=store.domains[entry.id]||{};
       const average=previous.averageDurationMs===undefined?durationMs:
         (num(previous.averageDurationMs)*0.75+durationMs*0.25);
-      store.domains[entry.id]={lastAttemptTurn:targetTurn,lastPeriodTurn:periodTurn,
-        lastProcessedTurn:nextProgress.lastProcessedTurn,lastStatus:'COMPLETED',lastError:null,
+      store.domains[entry.id]={...previous,lastAttemptTurn:targetTurn,lastPeriodTurn:periodTurn,
+        lastProcessedTurn:nextProgress.lastProcessedTurn,lastStatus:activePeriod?'COMPLETED':'ROTATION_NOOP',lastError:null,
         lastDurationMs:Number(durationMs.toFixed(2)),averageDurationMs:Number(average.toFixed(2)),
         completedSlices:num(previous.completedSlices)+1,pageId:entry.pageId};
-      results.push({id:entry.id,pageId:entry.pageId,periodTurn,status:'COMPLETED',
+      results.push({id:entry.id,pageId:entry.pageId,periodTurn,workKind:activePeriod?'ACTIVE':'ROTATION_NOOP',status:'COMPLETED',
         lastProcessedTurn:nextProgress.lastProcessedTurn,durationMs:Number(durationMs.toFixed(2)),
         ...timingFields,result:value||null});
       // Always give the UI a chance between atomic domain-period transactions.
@@ -249,12 +260,12 @@
         stallWarning:activeElapsedMs>=LIMITS.SLICE_STALL_WARNING_MS}:null,
       lastSlice:lastSlice?{...lastSlice}:null,
       registeredDomains:[...domains.values()].map(row=>({id:row.id,label:row.label,pageId:row.pageId,
-        priority:row.priority,cadenceTurns:row.cadenceTurns,dependencies:row.dependencies,enabled:row.enabled,disabledReason:row.disabledReason})),
+        priority:row.priority,cadenceTurns:row.cadenceTurns,rotationOffset:row.rotationOffset,dependencies:row.dependencies,enabled:row.enabled,disabledReason:row.disabledReason})),
       domainCount:domains.size,totalSlices,totalFailures,totalYields,lastPlan:lastPlan?{
         status:lastPlan.status,countryId:lastPlan.countryId,targetTurn:lastPlan.targetTurn,
         processedSlices:lastPlan.processedSlices,elapsedMs:lastPlan.elapsedMs,pending:lastPlan.pending,
         results:Array.isArray(lastPlan.results)?lastPlan.results.map(row=>({
-          id:row.id,periodTurn:row.periodTurn,status:row.status,durationMs:row.durationMs,
+          id:row.id,periodTurn:row.periodTurn,workKind:row.workKind||null,status:row.status,durationMs:row.durationMs,
           mainThreadBlockingMs:row.mainThreadBlockingMs??null,longTaskCount:row.longTaskCount??null,
           maxLongTaskMs:row.maxLongTaskMs??null,longAnimationFrameCount:row.longAnimationFrameCount??null
         })):[]}:store?.lastPlan||null};

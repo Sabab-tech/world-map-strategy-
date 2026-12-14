@@ -1082,6 +1082,7 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
     'omega_resource_country_boundary_guard.js',
     'omega_resource_endowment_runtime.js',
     'omega_resource_industrial_network_v1.js',
+    'omega_food_agriculture_runtime_v1.js',
     'omega_resource_economy_runtime_v2.js'
   ];
   for (const file of modules) vm.runInContext(readText(file), g, { filename: file });
@@ -1172,15 +1173,17 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
   const observedEndowment = Object.assign({}, endowment, {
     initialize: (...args) => stage('resource-initialization', () => initialize(...args)),
     startCountryProduction: async function (countryId, ...args) {
-      extractionCalls.push({ countryId, turn: state.simulation.turn });
+      const periodTurn = Number(args?.[1]?.productionPeriodTurn ?? state.simulation.turn);
+      extractionCalls.push({ countryId, turn: state.simulation.turn, periodTurn });
       return stage('mine-extraction-and-warehouse-reconciliation',
-        () => startProduction(countryId, ...args));
+        () => startProduction(countryId, ...args), { periodTurn });
     }
   });
   const observedIndustry = Object.assign({}, industry, {
     runCountryTurn: async function (countryId, ...args) {
-      industrialCalls.push({ countryId, turn: state.simulation.turn });
-      return stage('industrial-production', () => runCountryTurn(countryId, ...args));
+      const periodTurn = Number(args?.[0]?.productionPeriodTurn ?? state.simulation.turn);
+      industrialCalls.push({ countryId, turn: state.simulation.turn, periodTurn });
+      return stage('industrial-production', () => runCountryTurn(countryId, ...args), { periodTurn });
     },
     reconcileProductionPeriod: function (countryId, periodTurn, periodId, result) {
       return stage('industrial-warehouse-reconciliation',
@@ -1192,6 +1195,22 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
   g.Omega.ResourceEndowmentRuntime = observedEndowment;
   g.OmegaResourceIndustrialNetwork = observedIndustry;
   g.Omega.ResourceIndustrialNetwork = observedIndustry;
+  const foodRuntime = g.Omega.FoodAgricultureRuntime || g.OmegaFoodAgricultureRuntime;
+  assert.ok(foodRuntime && typeof foodRuntime.getProgress === 'function' && typeof foodRuntime.runCountryDay === 'function',
+    'the Food & Agriculture runtime must be loaded before the workload scheduler registers domains');
+  const foodCalls = [];
+  const runFoodCountryDay = foodRuntime.runCountryDay.bind(foodRuntime);
+  const observedFoodRuntime = Object.assign({}, foodRuntime, {
+    getProgress: foodRuntime.getProgress.bind(foodRuntime),
+    runCountryDay: async function (context) {
+      const periodTurn = Number(context?.periodTurn);
+      foodCalls.push({ countryId: context?.countryId, turn: state.simulation.turn, periodTurn });
+      return stage('food-production-consumption-reconciliation',
+        () => runFoodCountryDay(context), { periodTurn });
+    }
+  });
+  g.Omega.FoodAgricultureRuntime = observedFoodRuntime;
+  g.OmegaFoodAgricultureRuntime = observedFoodRuntime;
 
   assert.ok(simulation.diagnostics().turnParticipants.some(row =>
     row.id === 'omega.resource-economy.player-country'),
@@ -1212,6 +1231,18 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
         activeExecution: result?.checkpoint?.activeExecution || null,
         lastError: result?.checkpoint?.lastError || null
       };
+    });
+    const foodProgress = g.Omega.FoodAgricultureRuntime.getProgress({
+      countryId: 'BGD', sessionId: session.sessionId, targetTurn: simulation.clock.turn
+    });
+    const scheduledDomains = state.simulation.dailyWorkloadSchedulerV1?.domains || {};
+    const rotation = ['resources', 'industrial', 'food'].map(domain => {
+      const row = scheduledDomains[domain] || {};
+      return { domain, lastScheduledTurn: Number(row.lastScheduledTurn || 0),
+        lastActiveTurn: Number(row.lastActiveTurn || 0),
+        lastReconciledThroughTurn: Number(row.lastReconciledThroughTurn || 0),
+        lastNoopTurn: row.lastNoopTurn ?? null, lastNoopEvidenceId: row.lastNoopEvidenceId || null,
+        lastStatus: row.lastStatus || null, rotationStatus: row.rotationStatus || null };
     });
     const resourceState = state.resource?.BGD || {};
     const resourcePeriodId = 'OMEGA_RESOURCE_DAY:' + encodeURIComponent(session.sessionId) + ':' +
@@ -1250,6 +1281,9 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
       participant: simulationDiagnostics.lastTurnParticipantResults,
       scheduler: schedulerDiagnostics.lastPlan,
       checkpoints,
+      foodProgress: { lastProcessedTurn: Number(foodProgress?.lastProcessedTurn || 0), status: foodProgress?.status || null,
+        detail: foodProgress?.detail || null },
+      rotation,
       resourcePeriodIntegrity,
       phaseTimings: simulationDiagnostics.lastTurnPhaseTimings,
       turnPerformance: simulationDiagnostics.lastTurnPerformance,
@@ -1259,6 +1293,14 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
     };
   }
 
+  const rotationOffsets = { resources: 0, industrial: 1, food: 2 };
+  const latestActiveTurn = (targetTurn, offset) => {
+    const first = offset + 1;
+    return targetTurn < first ? 0 : targetTurn - ((targetTurn - first) % 3);
+  };
+  const initialResourceTurn = Number(g.Omega.EconomyPhaseCheckpoints.get({domain:'resources',countryId:'BGD',sessionId:session.sessionId}).checkpoint.lastProcessedTurn||0);
+  const initialIndustrialTurn = Number(g.Omega.EconomyPhaseCheckpoints.get({domain:'industrial',countryId:'BGD',sessionId:session.sessionId}).checkpoint.lastProcessedTurn||0);
+  const initialFoodTurn = Number(g.Omega.FoodAgricultureRuntime.getProgress({countryId:'BGD',sessionId:session.sessionId,targetTurn:firstCommittedTurn}).lastProcessedTurn||0);
   // Use the actual clock one committed day at a time. This deliberately exercises
   // the same awaited participant and persisted checkpoint path as the browser game.
   for (let day = 1; day <= 8; day += 1) {
@@ -1289,17 +1331,41 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
       'the real World Engine tick must match the committed day ' + day);
     assert.equal(g.Omega.WorldSimulationScheduler.diagnostics().lastTurn, report.expectedTurn,
       'the world scheduler must not stop after an earlier day');
-    for (const domain of ['resources', 'industrial']) {
+    for (const domain of ['resources', 'industrial', 'food']) {
+      const offset = rotationOffsets[domain];
+      const active = ((report.expectedTurn - 1 - offset) % 3 + 3) % 3 === 0;
+      const expectedDomainTurn = latestActiveTurn(report.expectedTurn, offset);
       const result = (report.scheduler.results || []).find(row =>
         row.id === domain && row.periodTurn === report.expectedTurn);
       assert.ok(result && result.status === 'COMPLETED',
-        domain + ' period must reconcile on day ' + day + ': ' + JSON.stringify(report));
-      const checkpoint = report.checkpoints.find(row => row.domain === domain);
-      assert.equal(checkpoint.status, 'OK');
-      assert.equal(checkpoint.lastProcessedTurn, report.expectedTurn,
-        domain + ' checkpoint must commit the exact current turn on day ' + day + ': ' + JSON.stringify(report));
-      assert.equal(checkpoint.activeExecution, null,
-        domain + ' must not leave an active execution after day ' + day + ': ' + JSON.stringify(report));
+        domain + ' scheduled period must commit on day ' + day + ': ' + JSON.stringify(report));
+      assert.equal(result.workKind, active ? 'ACTIVE' : 'ROTATION_NOOP',
+        domain + ' must follow the three-day Mining → Industry → Food rotation on day ' + day);
+      const schedule = report.rotation.find(row => row.domain === domain);
+      assert.equal(schedule.lastScheduledTurn, report.expectedTurn,
+        domain + ' schedule cursor must remain contiguous on day ' + day);
+      assert.equal(schedule.lastActiveTurn, expectedDomainTurn,
+        domain + ' last active period must match its rotation slot on day ' + day);
+      assert.equal(schedule.lastReconciledThroughTurn, expectedDomainTurn,
+        domain + ' economic reconciliation cursor must remain separate from its schedule cursor');
+      assert.equal(schedule.lastStatus, active ? 'COMPLETED' : 'ROTATION_NOOP');
+      if (!active) {
+        assert.equal(schedule.lastNoopTurn, report.expectedTurn,
+          domain + ' off-day must have an explicit no-op checkpoint');
+        assert.match(String(schedule.lastNoopEvidenceId || ''), /^ROTATION-NOOP:/,
+          domain + ' off-day no-op must carry stable evidence');
+      }
+      if (domain === 'food') {
+        assert.equal(report.foodProgress.lastProcessedTurn, expectedDomainTurn,
+          'Food daily ledger checkpoint must catch up only on its scheduled days: ' + JSON.stringify(report));
+      } else {
+        const checkpoint = report.checkpoints.find(row => row.domain === domain);
+        assert.equal(checkpoint.status, 'OK');
+        assert.equal(checkpoint.lastProcessedTurn, expectedDomainTurn,
+          domain + ' economic checkpoint must equal its last active turn, not the schedule cursor');
+        assert.equal(checkpoint.activeExecution, null,
+          domain + ' must not leave an active execution after day ' + day + ': ' + JSON.stringify(report));
+      }
     }
 
     const publish = advanced.last?.phases?.PUBLISH;
@@ -1366,12 +1432,18 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
       assert.equal(dayThreeSnapshot.clock.turn, savedTurn);
       assert.equal(dayThreeSnapshot.worldState.simulation.subsystemTurns.worldEcosystem, savedTurn);
       for (const domain of ['resources', 'industrial']) {
+        const expectedTurn = latestActiveTurn(savedTurn, rotationOffsets[domain]);
         const beforeRestore = g.Omega.EconomyPhaseCheckpoints.get({
           domain, countryId: 'BGD', sessionId: session.sessionId
         });
-        assert.equal(beforeRestore.checkpoint.lastProcessedTurn, savedTurn,
-          domain + ' checkpoint must be complete before the Day 3 save');
+        assert.equal(beforeRestore.checkpoint.lastProcessedTurn, expectedTurn,
+          domain + ' economic checkpoint must persist at the last completed active period before the Day 3 save');
       }
+      assert.equal(g.Omega.FoodAgricultureRuntime.getProgress({countryId:'BGD',sessionId:session.sessionId,targetTurn:savedTurn}).lastProcessedTurn,
+        latestActiveTurn(savedTurn, rotationOffsets.food), 'Food checkpoint must be saved with its own rotation cursor');
+      for (const domain of ['resources','industrial','food'])
+        assert.equal(state.simulation.dailyWorkloadSchedulerV1.domains[domain].lastScheduledTurn,savedTurn,
+          domain + ' schedule cursor must be saved at Day 3');
 
       simulation.loadState(dayThreeSnapshot);
       assert.equal(simulation.clock.turn, savedTurn);
@@ -1379,26 +1451,38 @@ test('real Simulation Clock runs the Daily Workload Scheduler and reconciles Day
       assert.equal(state.simulation.subsystemTurns.worldEcosystem, savedTurn,
         'loading the Day 3 save must restore the real World Engine tick');
       for (const domain of ['resources', 'industrial']) {
+        const expectedTurn = latestActiveTurn(savedTurn, rotationOffsets[domain]);
         const afterRestore = g.Omega.EconomyPhaseCheckpoints.get({
           domain, countryId: 'BGD', sessionId: session.sessionId
         });
         assert.equal(afterRestore.status, 'OK');
-        assert.equal(afterRestore.checkpoint.lastProcessedTurn, savedTurn,
-          domain + ' checkpoint must survive the Day 3 save/load boundary');
+        assert.equal(afterRestore.checkpoint.lastProcessedTurn, expectedTurn,
+          domain + ' economic checkpoint must survive the Day 3 save/load boundary');
         assert.equal(afterRestore.checkpoint.activeExecution, null);
       }
+      assert.equal(g.Omega.FoodAgricultureRuntime.getProgress({countryId:'BGD',sessionId:session.sessionId,targetTurn:savedTurn}).lastProcessedTurn,
+        latestActiveTurn(savedTurn, rotationOffsets.food), 'Food checkpoint must survive the Day 3 save/load boundary');
+      for (const domain of ['resources','industrial','food'])
+        assert.equal(state.simulation.dailyWorkloadSchedulerV1.domains[domain].lastScheduledTurn,savedTurn,
+          domain + ' schedule cursor must survive save/load');
       assert.notEqual(simulation.status, 'ERROR');
     }
   }
 
-  assert.deepEqual(extractionCalls.map(row => row.turn),
-    Array.from({ length: 8 }, (_, index) => firstCommittedTurn + index),
-    'mine extraction must execute exactly once on each of the eight committed days');
-  assert.deepEqual(industrialCalls.map(row => row.turn),
-    Array.from({ length: 8 }, (_, index) => firstCommittedTurn + index),
-    'industrial production must execute exactly once on each of the eight committed days');
+  const finalTurn = firstCommittedTurn + 7;
+  const expectedPeriods = (offset, baseline) => {
+    const last = latestActiveTurn(finalTurn, offset);
+    return Array.from({ length: Math.max(0,last-baseline) }, (_, index) => baseline + index + 1);
+  };
+  assert.deepEqual(extractionCalls.map(row => row.periodTurn), expectedPeriods(rotationOffsets.resources,initialResourceTurn),
+    'Mining must replay every unprocessed daily extraction period when its sector becomes active');
+  assert.deepEqual(industrialCalls.map(row => row.periodTurn), expectedPeriods(rotationOffsets.industrial,initialIndustrialTurn),
+    'Industry must replay every unprocessed factory/transport period on its active days');
+  assert.deepEqual(foodCalls.map(row => row.periodTurn), expectedPeriods(rotationOffsets.food,initialFoodTurn),
+    'Food must replay every unprocessed daily population-consumption period on its active days');
   assert.ok(extractionCalls.every(row => row.countryId === 'BGD'));
   assert.ok(industrialCalls.every(row => row.countryId === 'BGD'));
+  assert.ok(foodCalls.every(row => row.countryId === 'BGD'));
   assert.equal(JSON.stringify(state.resource.KWT || null), foreignBefore,
     'other countries are not hydrated or mutated by the selected-country daily runner');
   assert.equal(dayReports.length, 8);

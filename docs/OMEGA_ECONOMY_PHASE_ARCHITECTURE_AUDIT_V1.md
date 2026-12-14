@@ -216,3 +216,29 @@ This addendum supersedes the earlier statement that industrial phase separation 
 - The extra resource index is opt-in; unrelated single-resource debit paths do not allocate it.
 - These changes preserve resource identity, stock quantities, warehouse ownership, reservations, transaction order, ledger rows, save shape and checkpoint reconciliation. Historical periods are not synthesized.
 - Regression coverage exercises both the current-day legacy checkpoint boundary and the single-pass national-demand batch index.
+
+## 14. Three-sector daily rotation implementation — 2026-12-14
+
+The player-country workload now uses a persisted three-day cycle without adding another clock or replacing any economic ledger owner:
+
+- Day 1, 4, 7…: Mining active; Industry and Food receive explicit no-op schedule commits.
+- Day 2, 5, 8…: Industry active; Mining and Food receive explicit no-op schedule commits.
+- Day 3, 6, 9…: Food active; Mining and Industry receive explicit no-op schedule commits.
+
+The scheduler's daily cursor is separate from each domain's economic checkpoint. It is persisted under the existing `state.simulation.dailyWorkloadSchedulerV1.domains` entries and scoped to the canonical player country + session. No-op records carry a stable period/evidence ID and do not mutate resource, factory, transport, finished-goods or food ledgers.
+
+On its active day, each domain catches up its own economic checkpoint sequentially through that calendar day:
+- Mining reuses the existing P5 extraction period identity and raw-warehouse reconciliation for every elapsed day.
+- Industry reuses the existing due-cycle-before-requisition runner and production checkpoint for every elapsed day. Batch and shipment period gates prevent a historical factory period from consuming or delivering material created in a later period.
+- Food runs each missing `runCountryDay` in order. Its model is staged locally; crop opening + production − consumption = closing inventory, shortage balance and production/consumption/shortage ledger entries are reconciled before the staged model is committed.
+
+Industry's same-day prerequisite checks the Resource schedule checkpoint. An explicit Resource no-op is a reconciled statement that no extraction is due on that calendar day; it does not pretend that the Resource economic checkpoint advanced. Actual economic progress remains visible separately as `lastActiveTurn` / `lastReconciledThroughTurn` in the rotation metadata and in the owning domain checkpoint.
+
+Regression coverage was added for:
+- nine consecutive days of exact Mining → Industry → Food active rotation;
+- explicit no-op period commits, missing no-op handler rejection and dependency failure blocking;
+- 400-day bounded catch-up without skipped schedule cursors;
+- future-period batch/shipment isolation in historical Industry catch-up;
+- daily Food stock-flow and transaction-ledger reconciliation across nine periods.
+
+CI verification is required on the exact PR head before merge. Browser E2E/Android remain outside this milestone; Android execution remains skipped.

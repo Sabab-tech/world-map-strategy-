@@ -4251,7 +4251,13 @@
     }
     return{status:'READY',countryId:canonical(countryId),sessionId:String(sessionId||''),targetTurn};
   }
-  function dailyWorkloadProgress(domain,countryId,sessionId){
+  function dailyWorkloadEconomicProgress(domain,countryId,sessionId,foodRuntime,throughTurn){
+    if(domain==='food'){
+      if(!foodRuntime||typeof foodRuntime.getProgress!=='function')
+        return{lastProcessedTurn:0,status:'FOOD_AGRICULTURE_RUNTIME_NOT_READY'};
+      return foodRuntime.getProgress({countryId:canonical(countryId),sessionId:String(sessionId||''),
+        targetTurn:throughTurn??Math.max(0,Math.floor(turn()))});
+    }
     var api=g.Omega?.EconomyPhaseCheckpoints;
     if(!api||typeof api.get!=='function')return{lastProcessedTurn:0,status:'CHECKPOINT_API_UNAVAILABLE'};
     var result=api.get({domain,countryId:canonical(countryId),sessionId:String(sessionId||'')});
@@ -4259,6 +4265,101 @@
     var checkpoint=result.checkpoint||{};
     return{lastProcessedTurn:Math.max(0,Math.floor(num(checkpoint.lastProcessedTurn)||0)),
       status:String(checkpoint.status||'READY'),pendingDays:Math.max(0,Math.floor(num(checkpoint.pendingDays)||0))};
+  }
+  function isDailyWorkloadObject(value){return!!value&&typeof value==='object'&&!Array.isArray(value);}
+  function dailyWorkloadScheduleEntry(domain,context={},foodRuntime){
+    var root=context.root||state(),countryId=canonical(context.countryId),sessionId=String(context.sessionId||'').trim(),
+      targetTurn=Math.max(0,Math.floor(num(context.targetTurn,turn()))),scopeKey=encodeURIComponent(countryId)+'|'+encodeURIComponent(sessionId);
+    if(!root||!isDailyWorkloadObject(root))throw new Error('DAILY_WORKLOAD_ROTATION_STATE_UNAVAILABLE');
+    if(!isDailyWorkloadObject(root.simulation))root.simulation={};
+    var schedulerState=root.simulation.dailyWorkloadSchedulerV1;
+    if(!isDailyWorkloadObject(schedulerState))schedulerState=root.simulation.dailyWorkloadSchedulerV1={schemaVersion:1,domains:{},counters:{slices:0,failures:0,plans:0}};
+    if(!isDailyWorkloadObject(schedulerState.domains))schedulerState.domains={};
+    var row=schedulerState.domains[domain];
+    if(!isDailyWorkloadObject(row))row=schedulerState.domains[domain]={};
+    if(row.rotationScopeKey!==scopeKey||!Number.isSafeInteger(Number(row.lastScheduledTurn))){
+      var baseline=dailyWorkloadEconomicProgress(domain,countryId,sessionId,foodRuntime,targetTurn);
+      var baselineTurn=Math.max(0,Math.floor(num(baseline?.lastProcessedTurn)||0));
+      row.rotationScopeKey=scopeKey;
+      row.lastScheduledTurn=baselineTurn;
+      row.lastActiveTurn=baselineTurn;
+      row.lastReconciledThroughTurn=baselineTurn;
+      row.lastNoopTurn=null;
+      row.lastNoopEvidenceId=null;
+      row.rotationNoopHistory=[];
+      row.rotationStatus='READY';
+    }
+    if(Number(row.lastScheduledTurn)>targetTurn)
+      throw new Error('DAILY_WORKLOAD_ROTATION_CURSOR_AHEAD_OF_CLOCK:'+domain+':'+row.lastScheduledTurn+':'+targetTurn);
+    return row;
+  }
+  function dailyWorkloadProgress(domain,context={},foodRuntime){
+    var countryId=canonical(context.countryId),sessionId=String(context.sessionId||'').trim(),
+      targetTurn=Math.max(0,Math.floor(num(context.targetTurn,turn()))),
+      row=dailyWorkloadScheduleEntry(domain,context,foodRuntime);
+    return{lastProcessedTurn:Math.max(0,Math.floor(num(row.lastScheduledTurn)||0)),
+      pendingDays:Math.max(0,targetTurn-Math.max(0,Math.floor(num(row.lastScheduledTurn)||0))),
+      status:String(row.rotationStatus||'READY'),
+      detail:{domain,lastActiveTurn:Math.max(0,Math.floor(num(row.lastActiveTurn)||0)),
+        lastReconciledThroughTurn:Math.max(0,Math.floor(num(row.lastReconciledThroughTurn)||0)),
+        lastNoopTurn:row.lastNoopTurn??null,scopeKey:row.rotationScopeKey,
+        countryId,sessionId}};
+  }
+  function commitDailyWorkloadRotationNoop(domain,context,foodRuntime){
+    var row=dailyWorkloadScheduleEntry(domain,context,foodRuntime),periodTurn=Math.max(0,Math.floor(num(context.periodTurn)||0));
+    if(periodTurn!==Number(row.lastScheduledTurn||0)+1)
+      return{status:'FAILED',reason:'DAILY_WORKLOAD_ROTATION_PERIOD_GAP',domain,expectedTurn:Number(row.lastScheduledTurn||0)+1,actualTurn:periodTurn};
+    var evidenceId='ROTATION-NOOP:'+domain+':'+row.rotationScopeKey+':'+periodTurn;
+    row.lastScheduledTurn=periodTurn;row.lastNoopTurn=periodTurn;row.lastNoopEvidenceId=evidenceId;
+    row.rotationStatus='ROTATION_NOOP_COMMITTED';
+    row.rotationNoopHistory=Array.isArray(row.rotationNoopHistory)?row.rotationNoopHistory:[];
+    row.rotationNoopHistory.push({periodTurn,status:'NOOP_COMMITTED',evidenceId,reason:'ROTATION_OFF_DAY'});
+    if(row.rotationNoopHistory.length>48)row.rotationNoopHistory.splice(0,row.rotationNoopHistory.length-48);
+    publishDailyPipelineStatus(context.countryId,domain,'SKIPPED',{
+      periodTurn,reason:null,summary:'Rotation off-day · explicit no-op checkpoint committed',
+      checkpointStatus:'NOOP_COMMITTED',reconciliationEvidenceId:evidenceId
+    });
+    return{status:'COMPLETED',outcome:'ROTATION_NOOP_COMMITTED',domain,periodTurn,evidenceId};
+  }
+  function commitDailyWorkloadActivePeriod(domain,context,foodRuntime,result){
+    var row=dailyWorkloadScheduleEntry(domain,context,foodRuntime),periodTurn=Math.max(0,Math.floor(num(context.periodTurn)||0)),
+      economic=dailyWorkloadEconomicProgress(domain,context.countryId,context.sessionId,foodRuntime,periodTurn);
+    if(periodTurn!==Number(row.lastScheduledTurn||0)+1)
+      return{ok:false,reason:'DAILY_WORKLOAD_ROTATION_PERIOD_GAP',expectedTurn:Number(row.lastScheduledTurn||0)+1,actualTurn:periodTurn};
+    if(Number(economic?.lastProcessedTurn||0)<periodTurn)
+      return{ok:false,reason:'DOMAIN_ECONOMIC_CHECKPOINT_NOT_CAUGHT_UP',domain,periodTurn,
+        lastProcessedTurn:Number(economic?.lastProcessedTurn||0)};
+    var reconciliation=result?.reconciliation||result?.period?.reconciliation||{};
+    var evidenceId=String(reconciliation?.evidenceId||result?.reconciliation?.evidenceId||
+      ('DOMAIN-CHECKPOINT:'+domain+':'+row.rotationScopeKey+':'+periodTurn));
+    row.lastScheduledTurn=periodTurn;row.lastActiveTurn=periodTurn;
+    row.lastReconciledThroughTurn=Number(economic.lastProcessedTurn);
+    row.lastActiveEvidenceId=evidenceId;row.rotationStatus='ACTIVE_RECONCILED';
+    return{ok:true,lastProcessedTurn:row.lastScheduledTurn,lastReconciledThroughTurn:row.lastReconciledThroughTurn,evidenceId};
+  }
+  async function runFoodAgricultureCatchUp(foodRuntime,context){
+    var countryId=canonical(context.countryId),sessionId=String(context.sessionId||'').trim(),
+      targetTurn=Math.max(0,Math.floor(num(context.periodTurn)||0)),periods=[];
+    var progress=foodRuntime.getProgress({countryId,sessionId,targetTurn});
+    var last=Math.max(0,Math.floor(num(progress?.lastProcessedTurn)||0));
+    if(last>targetTurn)return{status:'FAILED',reason:'FOOD_CHECKPOINT_AHEAD_OF_CLOCK',lastProcessedTurn:last,targetTurn};
+    for(var periodTurn=last+1;periodTurn<=targetTurn;periodTurn++){
+      var result=await foodRuntime.runCountryDay({...context,periodTurn});
+      if(String(result?.status||'').toUpperCase()!=='COMPLETED')
+        return{status:'FAILED',reason:result?.reason||'FOOD_PERIOD_EXECUTION_FAILED',
+          failedPeriodTurn:periodTurn,lastProcessedTurn:last,detail:result,periods};
+      var refreshed=foodRuntime.getProgress({countryId,sessionId,targetTurn});
+      var committedThrough=Math.max(0,Math.floor(num(refreshed?.lastProcessedTurn)||0));
+      if(committedThrough<periodTurn)
+        return{status:'FAILED',reason:'FOOD_PERIOD_CHECKPOINT_NOT_ADVANCED',
+          failedPeriodTurn:periodTurn,lastProcessedTurn:committedThrough,detail:result,periods};
+      last=committedThrough;periods.push(result);
+      if(periodTurn<targetTurn&&(periodTurn-last+periods.length)%4===0)await yieldFactoryRuntimeToUi();
+    }
+    return{status:'COMPLETED',countryId,sessionId,lastProcessedTurn:last,processedPeriods:periods.length,
+      periods,period:periods.length?periods[periods.length-1].period:null,
+      reconciliation:periods.length?periods[periods.length-1].reconciliation||null:null,
+      unobserved:periods.length?periods[periods.length-1].unobserved===true:false};
   }
   var dailyWorkloadRegistrationScheduler=null,dailyWorkloadRegistrationEndowment=null,
     dailyWorkloadRegistrationIndustrial=null,dailyWorkloadRegistrationFoodRuntime=null,
@@ -4317,82 +4418,110 @@
       industrialReady!==dailyWorkloadIndustrialReady||foodReady!==dailyWorkloadFoodReady;
     if(registrationChanged){
       scheduler.registerDomain({
-        id:'resources',label:'Mining & Raw Materials',pageId:'resource-ministry',priority:10,cadenceTurns:1,
-        enabled:resourcesReady,disabledReason:'RESOURCE_ENDOWMENT_RUNTIME_NOT_READY',
-        getProgress:function(context){
-          return dailyWorkloadProgress('resources',context?.countryId||cid,context?.sessionId||sessionId);
-        },
-        runSlice:function(context){
+        id:'resources',label:'Mining & Raw Materials',pageId:'resource-ministry',priority:10,
+        cadenceTurns:3,rotationOffset:0,enabled:resourcesReady,disabledReason:'RESOURCE_ENDOWMENT_RUNTIME_NOT_READY',
+        getProgress:function(context){return dailyWorkloadProgress('resources',context);},
+        skipSlice:function(context){return commitDailyWorkloadRotationNoop('resources',context);},
+        runSlice:async function(context){
           var sliceCountry=context?.countryId||cid,periodTurn=context?.periodTurn;
           publishDailyPipelineStatus(sliceCountry,'resources','RUNNING',{
-            periodTurn,reason:null,summary:'Extracting mine output and reconciling raw warehouse receipts'
+            periodTurn,reason:null,summary:'Mining rotation · reconciling every elapsed daily extraction period'
           });
-          return runCheckpointedResourceExtraction(context?.countryId||cid,endowment,{throughTurn:context.periodTurn})
-            .then(function(result){
-              var details=dailyPipelineResultDetails(result);
-              publishDailyPipelineStatus(sliceCountry,'resources',result?.status||'UNKNOWN',
-                Object.assign({periodTurn},details));
+          try{
+            var result=await runCheckpointedResourceExtraction(context?.countryId||cid,endowment,{throughTurn:periodTurn});
+            if(String(result?.status||'').toUpperCase()!=='COMPLETED'){
+              publishDailyPipelineStatus(sliceCountry,'resources',result?.status||'FAILED',
+                Object.assign({periodTurn},dailyPipelineResultDetails(result)));
               return result;
-            }).catch(function(error){
-              publishDailyPipelineStatus(sliceCountry,'resources','FAILED',{
-                periodTurn,reason:String(error&&error.message||error),summary:'Mine extraction stage threw an error'
-              });
-              throw error;
-            });
-        }
-      });
-      scheduler.registerDomain({
-        id:'industrial',label:'Industrial Production',pageId:'industry',priority:20,cadenceTurns:1,
-        dependencies:['resources'],enabled:industrialReady&&resourcesReady,
-        disabledReason:!resourcesReady?'RESOURCE_PHASE_REQUIRED':'INDUSTRIAL_RUNTIME_NOT_READY',
-        getProgress:function(context){
-          return dailyWorkloadProgress('industrial',context?.countryId||cid,context?.sessionId||sessionId);
-        },
-        runSlice:function(context){
-          var sliceCountry=context?.countryId||cid,periodTurn=context?.periodTurn;
-          publishDailyPipelineStatus(sliceCountry,'industrial','RUNNING',{
-            periodTurn,reason:null,summary:'Allocating factory inputs and executing production cycles'
-          });
-          return runCheckpointedIndustrialProduction(context?.countryId||cid,industrial,{throughTurn:context.periodTurn})
-            .then(function(result){
-              var details=dailyPipelineResultDetails(result);
-              publishDailyPipelineStatus(sliceCountry,'industrial',result?.status||'UNKNOWN',
-                Object.assign({periodTurn},details));
-              return result;
-            }).catch(function(error){
-              publishDailyPipelineStatus(sliceCountry,'industrial','FAILED',{
-                periodTurn,reason:String(error&&error.message||error),summary:'Industrial production stage threw an error'
-              });
-              throw error;
-            });
-        }
-      });
-      scheduler.registerDomain({
-        id:'food',label:'Food & Agriculture',pageId:'agriculture_food',priority:30,cadenceTurns:1,
-        enabled:foodReady,disabledReason:'FOOD_AGRICULTURE_RUNTIME_NOT_READY',
-        getProgress:function(context){
-          return foodReady?foodRuntime.getProgress(context):{lastProcessedTurn:targetTurn,status:'FOOD_AGRICULTURE_RUNTIME_NOT_READY'};
-        },
-        runSlice:function(context){
-          var sliceCountry=context?.countryId||cid,periodTurn=context?.periodTurn;
-          publishDailyPipelineStatus(sliceCountry,'food','RUNNING',{
-            periodTurn,reason:null,summary:'Growing food supply, meeting population demand and reconciling food stock'
-          });
-          return foodRuntime.runCountryDay(context).then(function(result){
-            var period=result?.period||{};
-            var summary=result?.unobserved?'Population evidence unavailable; no food quantities were posted':
-              'Produced '+Number(period.productionTonnes||0).toFixed(2)+' t · consumed '+
-              Number(period.consumedTonnes||0).toFixed(2)+' t · shortage '+Number(period.shortageTonnes||0).toFixed(2)+' t';
-            publishDailyPipelineStatus(sliceCountry,'food',result?.status||'UNKNOWN',{
-              periodTurn,reason:result?.reason||null,summary
-            });
-            return result;
-          }).catch(function(error){
-            publishDailyPipelineStatus(sliceCountry,'food','FAILED',{
-              periodTurn,reason:String(error&&error.message||error),summary:'Food & Agriculture period failed before reconciliation'
+            }
+            var committed=commitDailyWorkloadActivePeriod('resources',context,null,result);
+            if(!committed.ok)return{status:'FAILED',reason:committed.reason,detail:committed};
+            publishDailyPipelineStatus(sliceCountry,'resources','COMPLETED',
+              Object.assign({periodTurn,lastProcessedTurn:committed.lastProcessedTurn,
+                elapsedPeriods:result.processedPeriods??null},dailyPipelineResultDetails(result)));
+            return Object.assign({},result,{rotation:{status:'ACTIVE_RECONCILED',lastActiveTurn:periodTurn,
+              lastProcessedTurn:committed.lastProcessedTurn,evidenceId:committed.evidenceId}});
+          }catch(error){
+            publishDailyPipelineStatus(sliceCountry,'resources','FAILED',{
+              periodTurn,reason:String(error&&error.message||error),summary:'Mine extraction stage threw an error'
             });
             throw error;
+          }
+        }
+      });
+      scheduler.registerDomain({
+        id:'industrial',label:'Industrial Production',pageId:'industry',priority:20,
+        cadenceTurns:3,rotationOffset:1,dependencies:['resources'],enabled:industrialReady&&resourcesReady,
+        disabledReason:!resourcesReady?'RESOURCE_PHASE_REQUIRED':'INDUSTRIAL_RUNTIME_NOT_READY',
+        getProgress:function(context){return dailyWorkloadProgress('industrial',context);},
+        skipSlice:function(context){return commitDailyWorkloadRotationNoop('industrial',context);},
+        runSlice:async function(context){
+          var sliceCountry=context?.countryId||cid,periodTurn=context?.periodTurn;
+          publishDailyPipelineStatus(sliceCountry,'industrial','RUNNING',{
+            periodTurn,reason:null,summary:'Industry rotation · advancing factory cycles and transport across elapsed daily periods'
           });
+          try{
+            var result=await runCheckpointedIndustrialProduction(context?.countryId||cid,industrial,{throughTurn:periodTurn});
+            if(String(result?.status||'').toUpperCase()!=='COMPLETED'){
+              publishDailyPipelineStatus(sliceCountry,'industrial',result?.status||'FAILED',
+                Object.assign({periodTurn},dailyPipelineResultDetails(result)));
+              return result;
+            }
+            var committed=commitDailyWorkloadActivePeriod('industrial',context,null,result);
+            if(!committed.ok)return{status:'FAILED',reason:committed.reason,detail:committed};
+            publishDailyPipelineStatus(sliceCountry,'industrial','COMPLETED',
+              Object.assign({periodTurn,lastProcessedTurn:committed.lastProcessedTurn,
+                elapsedPeriods:result.processedPeriods??null},dailyPipelineResultDetails(result)));
+            return Object.assign({},result,{rotation:{status:'ACTIVE_RECONCILED',lastActiveTurn:periodTurn,
+              lastProcessedTurn:committed.lastProcessedTurn,evidenceId:committed.evidenceId}});
+          }catch(error){
+            publishDailyPipelineStatus(sliceCountry,'industrial','FAILED',{
+              periodTurn,reason:String(error&&error.message||error),summary:'Industrial production stage threw an error'
+            });
+            throw error;
+          }
+        }
+      });
+      scheduler.registerDomain({
+        id:'food',label:'Food & Agriculture',pageId:'agriculture_food',priority:30,
+        cadenceTurns:3,rotationOffset:2,enabled:foodReady,disabledReason:'FOOD_AGRICULTURE_RUNTIME_NOT_READY',
+        getProgress:function(context){return foodReady?dailyWorkloadProgress('food',context,foodRuntime):
+          {lastProcessedTurn:targetTurn,status:'FOOD_AGRICULTURE_RUNTIME_NOT_READY'};},
+        skipSlice:function(context){return commitDailyWorkloadRotationNoop('food',context,foodRuntime);},
+        runSlice:async function(context){
+          var sliceCountry=context?.countryId||cid,periodTurn=context?.periodTurn;
+          publishDailyPipelineStatus(sliceCountry,'food','RUNNING',{
+            periodTurn,reason:null,summary:'Food rotation · reconciling every elapsed day of production and population consumption'
+          });
+          try{
+            var result=await runFoodAgricultureCatchUp(foodRuntime,context);
+            if(String(result?.status||'').toUpperCase()!=='COMPLETED'){
+              publishDailyPipelineStatus(sliceCountry,'food','FAILED',{
+                periodTurn,reason:result?.reason||'FOOD_PERIOD_EXECUTION_FAILED',
+                summary:'Food catch-up stopped before all elapsed periods reconciled'
+              });
+              return result;
+            }
+            var committed=commitDailyWorkloadActivePeriod('food',context,foodRuntime,result);
+            if(!committed.ok)return{status:'FAILED',reason:committed.reason,detail:committed};
+            var period=result?.period||{};
+            var summary=result?.unobserved?'Population evidence unavailable; elapsed periods recorded as UNOBSERVED':
+              'Reconciled '+Number(result.processedPeriods||0)+' daily periods · produced '+
+              Number(period.productionTonnes||0).toFixed(2)+' t · consumed '+
+              Number(period.consumedTonnes||0).toFixed(2)+' t · shortage '+
+              Number(period.shortageTonnes||0).toFixed(2)+' t in latest period';
+            publishDailyPipelineStatus(sliceCountry,'food','COMPLETED',{
+              periodTurn,reason:null,summary,lastProcessedTurn:committed.lastProcessedTurn,
+              elapsedPeriods:result.processedPeriods,reconciliationEvidenceId:committed.evidenceId
+            });
+            return Object.assign({},result,{rotation:{status:'ACTIVE_RECONCILED',lastActiveTurn:periodTurn,
+              lastProcessedTurn:committed.lastProcessedTurn,evidenceId:committed.evidenceId}});
+          }catch(error){
+            publishDailyPipelineStatus(sliceCountry,'food','FAILED',{
+              periodTurn,reason:String(error&&error.message||error),summary:'Food & Agriculture catch-up failed before reconciliation'
+            });
+            throw error;
+          }
         }
       });
       dailyWorkloadRegistrationScheduler=scheduler;
@@ -4434,7 +4563,9 @@
     }
     if(report&&typeof report==='object'){
       report=Object.assign({},report,{catchUpPasses:catchUpPasses,domainResults:domainResults,
-        industrialHandled:resourcesReady&&industrialReady,foodHandled:foodReady});
+        industrialHandled:resourcesReady&&industrialReady,foodHandled:foodReady,
+        rotation:{enabled:true,cadenceTurns:3,cycle:['MINING','INDUSTRY','FOOD'],
+          activeSector:targetTurn%3===1?'MINING':targetTurn%3===2?'INDUSTRY':'FOOD'}});
     }
     return report;
   }

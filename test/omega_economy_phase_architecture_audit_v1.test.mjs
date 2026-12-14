@@ -38,14 +38,18 @@ test('resource economy remains the single player-country ordered execution owner
 test('universal workload planner owns player-domain order without replacing domain ledgers', () => {
   const planner = economy.slice(economy.indexOf('function runDailyWorkloadPlan'), economy.indexOf('function runTurnCore'));
   assert.ok(planner.indexOf("id:'resources'") < planner.indexOf("id:'industrial'"));
-  assert.match(planner,/id:'resources'[^\n]*cadenceTurns:1/);
-  assert.match(planner,/id:'industrial'[^\n]*cadenceTurns:1/);
+  assert.match(planner,/id:'resources'[\s\S]{0,220}cadenceTurns:3,rotationOffset:0/);
+  assert.match(planner,/id:'industrial'[\s\S]{0,220}cadenceTurns:3,rotationOffset:1/);
+  assert.match(planner,/id:'food'[\s\S]{0,220}cadenceTurns:3,rotationOffset:2/);
   assert.match(planner, /dependencies:\['resources'\]/);
   assert.match(planner, /pageId:'resource-ministry'/);
   assert.match(planner, /pageId:'industry'/);
   assert.ok(planner.includes("enabled:foodReady"));
-  assert.ok(planner.includes("foodRuntime.runCountryDay(context)"));
-  assert.match(planner, /throughTurn:context\.periodTurn/);
+  assert.ok(planner.includes('runFoodAgricultureCatchUp(foodRuntime,context)'));
+  assert.match(planner,/skipSlice:function\(context\)/);
+  assert.match(economy,/function commitDailyWorkloadRotationNoop\(/);
+  assert.match(economy,/function commitDailyWorkloadActivePeriod\(/);
+  assert.match(planner, /throughTurn:periodTurn/);
   assert.match(economy, /function seedDailyWorkloadCheckpointBaselines/);
   assert.match(economy, /resourcePhaseBaselineTurn\(countryId,targetTurn,session\)/);
   assert.match(economy, /source:'LEGACY_SAVE_MIGRATION'/);
@@ -66,8 +70,8 @@ test('NPC evaluation limits adapt to persisted performance without changing the 
   assert.match(worldScheduler, /meta\.lastProcessedTurn\.__SCHEDULER__=turn/);
   const doc = read('../docs/OMEGA_UNIVERSAL_DAILY_WORKLOAD_SCHEDULER_V1.md');
   assert.match(doc, /Measurement-driven NPC AI budget/);
-  assert.match(doc, /Why ministry-day rotation is not enabled yet/);
-  assert.match(doc, /periodTurn === lastProcessedTurn \+ 1/);
+  assert.match(doc, /Three-sector rotation contract/);
+  assert.match(doc, /Food replays `runCountryDay` sequentially/);
 });
 test('daily workload scheduler stays distinct from NPC and view-driven ministry schedulers', () => {
   assert.match(dailyWorkloadScheduler, /DailyWorkloadScheduler/);
