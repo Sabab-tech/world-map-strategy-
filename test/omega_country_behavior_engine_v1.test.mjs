@@ -91,6 +91,7 @@ test('runtime exposes a complete canonical country selection list without duplic
 test('country behaviour profile cache follows country source revisions and returns defensive copies', async () => {
   const { context, behavior } = await loadCountryEngines();
   let sourceVersion = '0:0';
+  context.Omega = context.Omega || {};
   context.Omega.OpponentCountryRules = { getCountrySourceVersion: () => sourceVersion };
   const buildsBefore = behavior.diagnostics().profileCache.builds;
   const first = behavior.getBehaviorProfile('BGD');
