@@ -1092,7 +1092,7 @@ const logisticsStructuralIndexStats={
 const factoryInputIndexStats={
   batchIndexBuildCount:0,batchIndexReuseCount:0,batchRowsIndexed:0,batchRowsAddedIncrementally:0,
   siteFlowIndexBuildCount:0,siteFlowIndexReuseCount:0,siteFlowRowsIndexed:0,siteFlowRowsAddedIncrementally:0,
-  siteFlowIndexIncrementalUpdates:0
+  siteFlowIndexIncrementalUpdates:0,dynamicRecipeBatchLookups:0,dynamicRecipeBatchRowsVisited:0
 };
 const NON_TRANSFERABLE_FACTORY_BATCH_STATUSES=new Set([
   'CONSUMED','SOLD','TRANSFERRED_OUT','EXHAUSTED','IN_TRANSIT','RESERVED','DECOMMISSIONED'
@@ -5523,7 +5523,7 @@ function factoryInputWarehouseAvailability(countryId,resourceId,recipe,asset=nul
   return available;
 }
 
-function planFactoryInputRequests(countryId,plans){
+function planFactoryInputRequests(countryId,plans,sharedAvailabilityIndex=null){
   const cid=canonicalCountry(countryId),network=netState(cid),groups=new Map();
   network.factoryInputRequests=Array.isArray(network.factoryInputRequests)?network.factoryInputRequests:[];
   // Only inspect indexed shipment positions for factory/resource pairs needed by
@@ -5562,7 +5562,7 @@ function planFactoryInputRequests(countryId,plans){
   }
   // Preserve the first matching request when old saves contain duplicate IDs,
   // matching Array.findIndex semantics without a repeated linear search.
-  const availabilityIndex=createFactoryInputAvailabilityIndex(cid);
+  const availabilityIndex=sharedAvailabilityIndex||createFactoryInputAvailabilityIndex(cid);
   const requestIndexById=new Map();
   for(let index=0;index<network.factoryInputRequests.length;index++){
     const requestId=String(network.factoryInputRequests[index]?.requestId||'');
@@ -6024,7 +6024,7 @@ function completeFactoryProductionCycle(countryId,asset,cycle,result){
     actualCompletionDate:cycle.actualCompletionDate||null,
     authority:'OMEGA_RESOURCE_INDUSTRIAL_NETWORK'};
 }
-function selectFactoryProductionRecipeForTurn(countryId,asset){
+function selectFactoryProductionRecipeForTurn(countryId,asset,availabilityIndex=null){
   const cid=canonicalCountry(countryId),type=normalizeFactoryType(asset?.factoryType||asset?.type||asset?.facilityType||'');
   const recipeMode=String(asset?.recipeMode||'').toUpperCase();
   const dynamicRecipeSet=recipeMode==='DYNAMIC_RECIPE_SET';
@@ -6037,16 +6037,19 @@ function selectFactoryProductionRecipeForTurn(countryId,asset){
       {status:'BLOCKED',reason:'FACTORY_INPUT_RESOURCE_NOT_SELECTED',factoryId:asset?.id||null};
   }
   const catalog=cat()||{},rules=catalog.processingRules||{},downstream=catalog.downstreamFactoryRecipes||{},
-    profile=catalog.factoryProfiles?.[type]||{},rs=resourceState(cid);
+    profile=catalog.factoryProfiles?.[type]||{},rs=availabilityIndex?.resourceState||resourceState(cid);
   const capacity=Math.max(0,num(asset?.capacityPerDay??asset?.capacity??asset?.productionCapacity??asset?.throughput)||0);
-  const countryBatches=Array.isArray(rs.batches)?rs.batches:[];
+  const countryBatches=Array.isArray(availabilityIndex?.batchRows)?availabilityIndex.batchRows:
+    (Array.isArray(rs.batches)?rs.batches:[]);
+  const batchesByResource=availabilityIndex?.batchesByResource instanceof Map?availabilityIndex.batchesByResource:null;
   const factoryStock=asset?.inputInventory&&typeof asset.inputInventory==='object'?asset.inputInventory:{};
   const factoryLots=Array.isArray(asset?.inputBatchLots)?asset.inputBatchLots:[];
   const inactive=new Set(['CONSUMED','SOLD','TRANSFERRED_OUT','EXHAUSTED','IN_TRANSIT','RESERVED','DECOMMISSIONED']);
   const boundSite=String(asset?.sourceSiteId||asset?.siteId||'').trim();
-  const flowRows=Array.isArray(rs.industrialNetwork?.siteFlowLedger)?rs.industrialNetwork.siteFlowLedger:[];
-  const flowSiteByBatchId=new Map(flowRows.filter(row=>row?.batchId&&row?.siteId)
-    .map(row=>[String(row.batchId),String(row.siteId)]));
+  const flowSiteByBatchId=availabilityIndex?.flowSiteByBatchId instanceof Map
+    ?availabilityIndex.flowSiteByBatchId
+    :new Map((Array.isArray(rs.industrialNetwork?.siteFlowLedger)?rs.industrialNetwork.siteFlowLedger:[])
+      .filter(row=>row?.batchId&&row?.siteId).map(row=>[String(row.batchId),String(row.siteId)]));
   let sources=[];
   if(dynamicRecipeSet){
     let recipeIds=Array.isArray(profile.recipeIds)?profile.recipeIds.slice():[];
@@ -6077,11 +6080,32 @@ function selectFactoryProductionRecipeForTurn(countryId,asset){
         !inactive.has(String(lot?.status||'').toUpperCase())&&!lot?.cycleReservationId)
         .reduce((sum,lot)=>sum+Math.max(0,num(lot?.remainingQuantity!=null?lot.remainingQuantity:lot?.quantity)||0),0);
       const nationalStock=mineConstructionStock(cid,inputId).available;
-      const batchQuantity=countryBatches.filter(batch=>tok(batch?.resourceId||batch?.materialIdentity)===inputId&&
-        !inactive.has(String(batch?.status||'').toUpperCase())&&
-        Math.max(0,num(batch?.remainingQuantity!=null?batch.remainingQuantity:batch?.quantity)||0)>1e-9&&
-        batchBelongsToBoundFactorySite(rs,batch,boundSite,flowSiteByBatchId,cid))
-        .reduce((sum,batch)=>sum+Math.max(0,num(batch?.remainingQuantity!=null?batch.remainingQuantity:batch?.quantity)||0),0);
+      factoryInputIndexStats.dynamicRecipeBatchLookups++;
+      let batchQuantity=0;
+      const indexedPositions=batchesByResource?.get(inputId);
+      if(Array.isArray(indexedPositions)){
+        // The shared country index stores only positions; every quantity, status and
+        // site binding is read from the current row during this production pass.
+        for(const position of indexedPositions){
+          const batch=countryBatches[position];
+          factoryInputIndexStats.dynamicRecipeBatchRowsVisited++;
+          if(!batch||inactive.has(String(batch?.status||'').toUpperCase()))continue;
+          const remaining=Math.max(0,num(batch?.remainingQuantity!=null?batch.remainingQuantity:batch?.quantity)||0);
+          if(remaining<=1e-9||!batchBelongsToBoundFactorySite(rs,batch,boundSite,flowSiteByBatchId,cid))continue;
+          batchQuantity+=remaining;
+        }
+      }else{
+        // Compatibility fallback for direct/isolated calls outside the normal
+        // country production pass, where no shared structural index is supplied.
+        for(const batch of countryBatches){
+          factoryInputIndexStats.dynamicRecipeBatchRowsVisited++;
+          if(tok(batch?.resourceId||batch?.materialIdentity)!==inputId||
+             inactive.has(String(batch?.status||'').toUpperCase()))continue;
+          const remaining=Math.max(0,num(batch?.remainingQuantity!=null?batch.remainingQuantity:batch?.quantity)||0);
+          if(remaining<=1e-9||!batchBelongsToBoundFactorySite(rs,batch,boundSite,flowSiteByBatchId,cid))continue;
+          batchQuantity+=remaining;
+        }
+      }
       const warehouseTracked=Math.min(Math.max(0,num(nationalStock)||0),batchQuantity);
       const available=factoryAvailable+warehouseTracked;
       const tracked=factoryTracked+warehouseTracked;
@@ -6104,7 +6128,7 @@ function selectFactoryProductionRecipeForTurn(countryId,asset){
 async function processPendingFactoryInputs(countryId){
   const cid=canonicalCountry(countryId),n=factoryCycleStore(cid),assets=factoryAssets(cid),
     completed=[],started=[],awaiting=[],blocked=[],transfers=[];
-  const employmentSummary=reconcileFactoryEmployment(cid);
+  const employmentSummary=reconcileFactoryEmployment(cid,{assets});
   const nav=g.navigator||{},ua=String(nav.userAgent||'');
   const constrained=/Android|Mobile|iPhone|iPad/i.test(ua)||Number(nav.deviceMemory||8)<=4||Number(nav.hardwareConcurrency||8)<=4;
   const yieldEvery=constrained?3:8;
@@ -6136,7 +6160,9 @@ async function processPendingFactoryInputs(countryId){
   }
 
   // Requisition planning is country-wide and happens before any factory transfers stock.
-  // This removes productionAssets ordering as an input-allocation advantage.
+  // Build the country-scoped structural positions once after due-cycle completions, then
+  // share them across every dynamic recipe check and the planner. Quantities stay live.
+  const availabilityIndex=createFactoryInputAvailabilityIndex(cid);
   const pendingPlans=[],planByFactory=new Map();
   for(const asset of assets){
     await yieldFactoryWork();
@@ -6153,7 +6179,7 @@ async function processPendingFactoryInputs(countryId){
     // while all other facilities keep their canonical catalog recipe selection.
     const recipeMode=String(asset?.recipeMode||'').toUpperCase();
     const dynamicSelection=['DYNAMIC_PROCESSING','DYNAMIC_RECIPE_SET'].includes(recipeMode)&&prior?.status!=='PAUSED'
-      ?selectFactoryProductionRecipeForTurn(cid,asset):null;
+      ?selectFactoryProductionRecipeForTurn(cid,asset,availabilityIndex):null;
     if(dynamicSelection&&dynamicSelection.status!=='READY'){
       factorySetProductionHealth(asset,'STOPPED',0,num(asset.capacityPerDay??asset.capacity),{
         reason:dynamicSelection.reason||'FACTORY_INPUT_SHORTAGE',detail:dynamicSelection});
@@ -6168,7 +6194,7 @@ async function processPendingFactoryInputs(countryId){
     const plan={asset,factoryId:fid,first,recipe,gate,allocations:{},requestIds:[]};
     pendingPlans.push(plan);planByFactory.set(fid,plan);
   }
-  const requisitions=planFactoryInputRequests(cid,pendingPlans);
+  const requisitions=planFactoryInputRequests(cid,pendingPlans,availabilityIndex);
 
   for(const asset of assets){
     await yieldFactoryWork();
@@ -6651,7 +6677,8 @@ function reconcileFactoryEmployment(countryId,options){
   options=options&&typeof options==='object'?options:{};
   const cid=canonicalCountry(countryId);
   if(!cid)return{status:'BLOCKED',reason:'FACTORY_EMPLOYMENT_COUNTRY_INVALID'};
-  const econ=econState(cid),profiles=cat()?.factoryProfiles||{},assets=factoryAssets(cid);
+  const econ=econState(cid),profiles=cat()?.factoryProfiles||{},
+    assets=Array.isArray(options.assets)?options.assets:factoryAssets(cid);
   let model=econ.factoryEmployment;
   if(!model||typeof model!=='object'||Array.isArray(model)){
     model={schemaVersion:'1.0.0',model:'SIMULATED_FACTORY_EMPLOYMENT_V1',baselineUnemployedCount:null,
