@@ -352,7 +352,11 @@ test('simulation coordinator throttles asynchronous work and pauses cleanly in t
   assert.match(root, /function engineLoop\(\)/);
   assert.match(root, /const frameWork = simulation\.frame\(dt\)/,
     'the paced driver must submit work without awaiting a potentially long daily transaction');
-  assert.match(root, /Promise\.resolve\(frameWork\)\.catch\(reportSimulationFailure\)/,
+  assert.match(root, /Promise\.resolve\(frameWork\)\.then\(result => \{/,
+    'the clock baseline must reset after a completed day without awaiting its workload');
+  assert.match(root, /if \(Number\(result\?\.steps \|\| 0\) > 0\) lastTime = performance\.now\(\)/,
+    'processing time must not count toward the next automatic day interval');
+  assert.match(root, /\.catch\(reportSimulationFailure\)/,
     'asynchronous turn failures must be reported without blocking the clock heartbeat');
   assert.doesNotMatch(root, /await simulation\.frame\(dt\)/,
     'the 500 ms heartbeat must not wait for the asynchronous daily transaction');
