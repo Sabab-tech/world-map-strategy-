@@ -15,34 +15,39 @@ It is a workload planner, not another game clock, economic database, country sch
 
 | Workstream | Existing page identity | Priority | Cadence | Dependency | Status |
 | --- | --- | ---: | --- | --- | --- |
-| Resource extraction / Mining | resource-ministry | 10 | Every game day (`cadenceTurns: 1`) | None | Enabled when the endowment runtime is ready |
-| Industrial production | industry | 20 | Every game day (`cadenceTurns: 1`) | Same-day Resource period must be reconciled first | Enabled when the industrial runtime is ready |
-| Food & Agriculture | agriculture_food | 30 | Every game day (`cadenceTurns: 1`) | Independent food inventory and population-demand ledger | Enabled when runtime and population evidence are available |
+| Resource extraction / Mining | resource-ministry | 10 | Every 3 game days (`cadenceTurns: 3`, offset 0: Days 1, 4, 7…) | First scheduled phase in each 3-day cycle | Enabled when the endowment runtime is ready |
+| Industrial production | industry | 20 | Every 3 game days (`cadenceTurns: 3`, offset 1: Days 2, 5, 8…) | Same-day Resource schedule checkpoint (active or explicit no-op) must commit first | Enabled when the industrial runtime is ready |
+| Food & Agriculture | agriculture_food | 30 | Every 3 game days (`cadenceTurns: 3`, offset 2: Days 3, 6, 9…) | Independent food inventory and population-demand ledger | Enabled when runtime and population evidence are available |
 
 The existing Resource Ministry, Industry and Agriculture & Food page identities are not renamed or removed. Page identity is metadata for workload visibility and future page-level reporting; opening a page does not start or pause authoritative simulation.
 
 ## Automatic planning algorithm
 
 1. Read the active player's canonical country and exact session ID. A missing or mismatched identity fails closed.
-2. Read each enabled workstream's own progress contract. Resource/Industrial retain their existing economy phase checkpoints; Food reads its own persisted country/session checkpoint. The scheduler does not copy or replace domain ledgers.
-3. Compute the next unprocessed period for each workstream.
-4. Remove work whose dependency is not yet reconciled. For example, Industrial period 12 cannot run until Resource period 12 has committed.
-5. Select the oldest eligible game period, then use the registered priority as the tie-breaker. This produces a dependency-safe sequence such as Resource 12 → Industrial 12 → Resource 13 → Industrial 13.
-6. Execute bounded work slices. The default maximum is four committed period slices on constrained/mobile devices and eight on standard devices. A soft elapsed-time budget is also applied; the mandatory first pass across enabled domains is not cut off by that soft budget.
-7. Yield to the browser between atomic domain-period operations. Existing mine extraction and factory-input processing retain their own cooperative yields.
-8. Advance no progress in the planner's view unless the owning domain checkpoint advanced after its existing ledger/warehouse reconciliation. A failed period remains pending and blocks its dependent work.
+2. Read each domain's persisted *schedule cursor* from `simulation.dailyWorkloadSchedulerV1.domains`; the actual Resource/Industrial and Food economic checkpoints remain with their existing owners.
+3. Compute each domain's next scheduled calendar day. Mining is active on cycle offset 0, Industry on offset 1, and Food on offset 2.
+4. On an off-rotation day, execute an explicit `NOOP_COMMITTED` schedule checkpoint with a stable evidence ID. It advances only the schedule cursor; it does not mint extraction, consume factory inputs, create finished goods, or post food quantities.
+5. On its active day, a domain replays every still-unprocessed economic day sequentially from its own actual checkpoint through the active day. Each daily ledger period must reconcile before the next is processed.
+6. Industry cannot begin its scheduled day until Mining's schedule checkpoint for that same calendar day is committed. Historical factory periods also filter source batches and shipments by their production/creation period, preventing future-period stock from being consumed early.
+7. Select the oldest eligible schedule day and use registered priority as the tie-breaker. This produces Day 1 Mining → Day 1 Industry no-op → Day 1 Food no-op, then Day 2 Mining no-op → Day 2 Industry → Day 2 Food no-op, then Day 3 Mining no-op → Day 3 Industry no-op → Day 3 Food.
+8. Execute bounded work slices. The default maximum is four schedule slices on constrained/mobile devices and eight on standard devices. A soft elapsed-time budget is also applied; the first pass across enabled domains is not cut off by that soft budget.
+9. Yield to the browser between atomic domain-period operations. A failed active period cannot advance its schedule cursor or economic checkpoint; a failed prerequisite blocks dependent work.
 
 A period slice is deliberately a whole reconciled domain period, not an arbitrary subset of factories. The industrial runtime performs country-wide requisition planning so factories do not gain an allocation advantage from asset order; splitting that transaction by factory would change its allocation semantics. Mine extraction already batches mine occurrences and yields inside its period runner.
 
-## Why this is not a hard-coded alternating day table
+## Three-sector rotation contract
 
-A fixed table such as “Day 1 industry, Day 2 mining, Day 3 food” can violate production dependencies, skip overdue periods, or run a factory before its raw-material period is reconciled. The planner instead computes the sequence from actual outstanding checkpoints on every turn. When a save contains multiple missed periods, the planner processes a bounded number and leaves the rest visibly pending; it does not mark unfinished days complete.
+The three-day order is now explicit and persisted: Day 1 Mining, Day 2 Industry, Day 3 Food, then repeat. `rotationOffset` defines each sector's position; `cadenceTurns` alone is never used to skip work. Every non-active sector receives an explicit no-op schedule commit with `status: NOOP_COMMITTED`, a period number and a stable evidence ID. This keeps the schedule cursor contiguous without writing fake economic ledger rows.
 
-The scheduler's bounded slices are periods of work, not a promise that every domain finishes in one browser frame. A single period can exceed the soft budget because existing ledger transactions are atomic. Such work yields internally where the domain already supports it and keeps its checkpoint pending until reconciliation succeeds.
+When a sector becomes active, it catches up its own authoritative economic checkpoint one calendar day at a time. Mining reuses `runCheckpointedResourceExtraction` and its P5 period IDs plus extraction-to-warehouse reconciliation. Industry reuses `runCheckpointedIndustrialProduction`, its due-cycle-before-requisition order, dated shipment advancement and finished-goods reconciliation. Food replays `runCountryDay` sequentially and validates crop production, consumption, shortage, closing stock and ledger evidence before committing each daily checkpoint.
+
+The schedule cursor and economic checkpoint are deliberately separate. On a Mining off-day, for example, the schedule records a no-op for that calendar day; the mining economic checkpoint remains pending until the next Mining day replays the missed periods. Industry's dependency checks the same-day Mining schedule record (active or no-op), while production-period filtering prevents it from consuming a later mine batch during historical catch-up.
+
+A period slice is a whole reconciled domain period, not an arbitrary subset of factories. Industry keeps country-wide requisition planning so asset ordering cannot change allocation. One active-sector slice may replay multiple daily periods; it can exceed the soft time budget because each ledger period remains atomic. A failure leaves the active economic checkpoint and schedule cursor pending for recovery.
 
 ## Daily cadence and reusable structural indexes
 
-Every enabled production workstream uses the same one-game-day cadence. The current order is Resource / Mining for day N, followed by Industrial / Factory production for that same day N, before either domain advances to day N+1. Factories are planned country-wide in one industrial period; the scheduler does not rotate factory groups or assign different ministries to alternating game days.
+The scheduler cursor advances every calendar day, but only the sector assigned to that day performs economic work. Mining's actual economic checkpoint may therefore lag behind its schedule cursor until the next Mining day; the active Mining runner catches up all intervening days. Industry and Food follow the same pattern. Factories remain planned country-wide inside each historical daily Industry period; the rotation does not split factories into groups.
 
 Structural lookup data is reused across daily snapshots: batch-to-resource positions remain indexed while batch identity and ordering are unchanged, and site-flow batch/site identity lookups are extended for newly appended rows. The caches are country-scoped and bounded. If row order or retained history changes in a way that invalidates positions, the relevant index is discarded and rebuilt.
 
@@ -56,11 +61,15 @@ The next game turn uses that profile to set the active-country and macro-country
 
 These measurements and limits are persisted under `simulation.worldSimulationScheduler.evaluationPerformanceV1` so they survive save/load and scheduler recreation. Constrained and standard device profiles do not contaminate each other's samples. Diagnostics and the per-turn result expose the selected limits and the reason for any reduction.
 
-## Why ministry-day rotation is not enabled yet
+## Rotation safety boundaries
 
-Mining, industrial production and Food & Agriculture still reconcile a complete ledger period every game day. Resource and industrial checkpoints require contiguous period commits with extraction-to-warehouse and finished-goods reconciliation; Food independently requires `periodTurn === lastProcessedTurn + 1` and applies daily population consumption and production. The workload planner's `cadenceTurns` filter alone cannot safely skip a period: it would leave a checkpoint gap or cause the skipped periods to be caught up together on the next active day. Therefore the three daily workstreams remain enabled rather than pretending that a cadence change provides safe alternation.
+- Mining catch-up retains one stable extraction period ID per missed day and reconciles positive mine ledger rows against raw warehouse receipts before each checkpoint commit.
+- Industry catch-up evaluates each missed production date with the existing active historical-period context. Mine batches, finished batches and shipments created after the period being replayed are excluded from its dispatch/delivery and factory-input candidate sets.
+- Factory cycles still complete before new requisitions are planned. Travel ETA, factory `finishTurn`/`finishDate`, construction progress and production period identity use the historical period being replayed, not the browser's latest wall-clock turn.
+- Food stages each daily update locally, validates the crop-group stock-flow identities and matching production/consumption/shortage ledger rows, then swaps the staged model into authoritative state. Failed reconciliation leaves the prior inventory and checkpoint untouched. Missing population evidence still creates an explicit `UNOBSERVED` no-quantity period.
+- The Resource, Industrial and Food ledgers remain independent. A schedule no-op is not represented as an extraction, shipment, factory transaction or food-consumption row.
 
-A correct staggered schedule needs explicit no-op period commits plus elapsed-time-aware extraction, factory-cycle/transport advancement and food consumption/seasonality across every skipped calendar day, with reconciliation evidence for each affected ledger. Those domain-runtime changes are not included in the NPC AI budget optimization. Do not change these cadences to three days until that full accounting path and its Mine → Warehouse → Factory → Finished Goods → Market / Food ledger regressions are implemented.
+The authoritative Simulation clock, selected country/session identity, world NPC scheduler and ministry UI pump are unchanged. This rotation does not make NPC countries run the detailed player economy, and ministry visibility does not control sector execution.
 
 ## Food & Agriculture boundary
 
@@ -78,14 +87,13 @@ The agriculture_food domain now runs through `omega_food_agriculture_runtime_v1.
 
 ## Regression coverage
 
-test/omega_daily_workload_scheduler_v1.test.mjs covers:
-- 100 daily turns and both enabled workstreams;
-- dependency-safe Resource → Industrial order;
-- automatic bounded catch-up slices;
-- failure blocking and later recovery;
-- exact player/session identity checks;
-- duplicate in-flight turn coalescing;
-- preservation of page IDs and separate Food inventory/production/consumption reconciliation.
+Regression coverage includes:
+- three-sector Day 1 Mining → Day 2 Industry → Day 3 Food order across repeated cycles;
+- explicit off-day no-op checkpoints, dependency blocking and failed active-period recovery;
+- bounded catch-up beyond 365 game days without losing scheduled days;
+- period-dated mine/finished batches and shipment temporal isolation during historical Industry catch-up;
+- Food per-day transactional stock-flow and ledger reconciliation;
+- exact player/session identity checks, duplicate in-flight coalescing and preservation of page IDs.
 
 The scheduler regression is included in npm run test:omega-economy-phase-audit. Browser E2E and Android tests are not part of this change. Android test execution remains skipped.
 
