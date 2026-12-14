@@ -2,7 +2,7 @@
 
 ## One authority for time
 
-The clock owned by `Omega.Simulation` is the sole authority for in-game time. At 1x speed, one completed turn advances one calendar day after 15 seconds of wall-clock time. 2x and 5x are multipliers applied to the same clock; they do not create separate sector clocks.
+The clock owned by `Omega.Simulation` is the sole authority for in-game time. At 1x speed, the first automatic day commits after 15 seconds. Once its complete workload and finalizers finish, a fresh 15-second interval begins before the next day can commit. Time spent running Mining, Industry, Food, country AI, foreign affairs, or other day participants does not count toward that next interval. This gives every completed day a full post-work interval instead of allowing slow turns to create a rapid catch-up burst. The 2x and 5x controls remain multipliers on the same canonical clock; they do not create separate sector clocks.
 
 Every completed turn uses the same `turn`, `stepDurationMs`, `simulationDate`, player country, and authoritative `Game.state`. Domain runtimes must derive elapsed game time from `context.stepDurationMs` or `Omega.Simulation.clock.stepDurationMs`. Do not interpret a turn as an hour or month, and do not run an independent game-time `setInterval`.
 
@@ -43,6 +43,8 @@ No browser application can guarantee a new write after the operating system has 
 ## World simulation scheduler
 
 The tier-aware world scheduler budgets up to four active and eight macro countries per committed game day on standard devices. Constrained mobile uses up to two active and four macro evaluations, yields after each country and uses a smaller turn budget. Pending events and duplicate IDs persist in existing world state, with priority protection for war, conflict and sanctions. The player keeps the existing detailed runtime. See `docs/OMEGA_WORLD_SIMULATION_SCHEDULER_V1.md` for the runtime contract, memory limits and 100-day regression boundaries.
+
+The clock diagnostics expose a cumulative day-work measurement in `Simulation.diagnostics().dayPerformance`: completed-day count, total work milliseconds, lifetime average, maximum and last work duration. The estimated 1x day cycle includes the required 15-second post-work wait plus the measured average work duration. The aggregate is stored in the existing simulation save state; it is telemetry only and does not alter economy ledgers.
 
 
 ## Country data loading and release
