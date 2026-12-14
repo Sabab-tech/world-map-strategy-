@@ -208,8 +208,8 @@
     const close=(a,b)=>Number.isFinite(Number(a))&&Number.isFinite(Number(b))&&
       Math.abs(Number(a)-Number(b))<=Math.max(1e-8,Math.abs(Number(b))*1e-9);
     let produced=0,consumed=0,shortage=0,inventory=0;
-    if(rows.length!== (Array.isArray(rules.crops)?rules.crops.length:DEFAULT_RULES.crops.length))
-      failures.push('FOOD_CROP_ROW_COUNT_MISMATCH');
+    const expectedCropCount=Array.isArray(rules.crops)&&rules.crops.length?rules.crops.length:DEFAULT_RULES.crops.length;
+    if(rows.length!==expectedCropCount)failures.push('FOOD_CROP_ROW_COUNT_MISMATCH');
     for(const row of rows){
       const cropId=String(row?.cropId||''),prodId='FOOD-PROD-'+countryId+'-'+sessionId+'-'+periodTurn+'-'+cropId,
         consId='FOOD-CONS-'+countryId+'-'+sessionId+'-'+periodTurn+'-'+cropId,
