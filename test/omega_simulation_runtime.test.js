@@ -976,9 +976,10 @@ test('pausing during a slow turn discards pending real-time frames before resume
   const inFlight = sim.frame(15000);
   await started;
   await sim.frame(15000);
-  assert.equal(sim.pendingRealDeltaMs, 15000);
+  assert.equal(sim.pendingRealDeltaMs, 0,
+    'time polled while the active day is processing must not count toward the next day');
   sim.pauseSession();
-  assert.equal(sim.pendingRealDeltaMs, 0, 'pause must clear elapsed time queued behind an active turn');
+  assert.equal(sim.pendingRealDeltaMs, 0, 'pause must leave no elapsed time queued behind an active turn');
   release();
   await inFlight;
   assert.equal(sim.status, 'PAUSED');
