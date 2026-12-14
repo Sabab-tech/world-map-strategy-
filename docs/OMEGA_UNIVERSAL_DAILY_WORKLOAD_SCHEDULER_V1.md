@@ -87,6 +87,8 @@ The agriculture_food domain now runs through `omega_food_agriculture_runtime_v1.
 
 ## Regression coverage
 
+The canonical Simulation Clock regression in `test/omega_resource_true_e2e_pipeline.test.mjs` exercises eight real committed days, includes all three production runtimes, records each active historical economic period, verifies each off-day no-op evidence, and saves/restores the complete day-3 rotation state before continuing through day 8.
+
 Regression coverage includes:
 - three-sector Day 1 Mining → Day 2 Industry → Day 3 Food order across repeated cycles;
 - explicit off-day no-op checkpoints, dependency blocking and failed active-period recovery;
