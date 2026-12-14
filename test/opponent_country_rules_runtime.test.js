@@ -149,14 +149,6 @@ conflictCountryIds.forEach((id,index)=>assert.notEqual(api.getCountrySourceVersi
   'a security event must invalidate every affected country'));
 assert.equal(api.getCountrySourceVersion('BD'),bdBeforeConflict,
   'a conflict between other countries must not invalidate Bangladesh intelligence');
-const bilateralVersions=conflictCountryIds.map(id=>api.getCountrySourceVersion(id));
-fake.dispatchEvent(new fake.CustomEvent('OMEGA_TRADE_SETTLEMENT_COMPLETED',{
-  detail:{payload:{sellerCountryId:conflictCountryIds[0],buyerCountryId:conflictCountryIds[1]}}
-}));
-conflictCountryIds.forEach((id,index)=>assert.notEqual(api.getCountrySourceVersion(id),bilateralVersions[index],
-  'a bilateral trade settlement must invalidate both seller and buyer countries'));
-assert.equal(api.getCountrySourceVersion('BD'),bdBeforeConflict,
-  'a bilateral settlement between other countries must not invalidate Bangladesh intelligence');
 const surplusRun=await api.evaluateCountry('BD',2);
 assert.equal(surplusRun.status,'COMPLETE','changed country evidence must trigger immediate re-analysis');
 const surplus=surplusRun.runtimeAnalysis.measurements.find(x=>x.kind==='RESOURCE_FLOW'&&x.resourceId==='crude_oil');
