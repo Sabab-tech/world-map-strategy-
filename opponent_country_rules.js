@@ -1,6 +1,6 @@
 /* OMEGA AUTONOMOUS WORLD SIMULATION CORE v4.4.0 */
 (function(g){'use strict';
-const V='4.4.0',SV=6,MAX=4000,MAX_CACHED_COUNTRY_RUNS=64;
+const V='4.5.0',SV=6,MAX=4000,MAX_CACHED_COUNTRY_RUNS=64;
 const LAYERS=['DATA_INTAKE','CANONICAL_IDENTITY','CAPABILITY_REGISTRY','WORLD_STATE_KERNEL','DEPENDENCY_GRAPH','DEMAND_ENGINE','SUPPLY_CAPACITY_ENGINE','NEED_GAP_PRESSURE_ENGINE','SCENARIO_ENGINE','GOAL_PRIORITY_ENGINE','DECISION_ENGINE','FEASIBILITY_ENGINE','PROJECT_ENGINE','TRANSACTION_ENGINE','TRADE_MARKET_ENGINE','FINANCE_ENGINE','INFRA_LOGISTICS_ENGINE','POPULATION_LABOR_ENGINE','TECH_PRODUCTIVITY_ENGINE','POLICY_INSTITUTION_ENGINE','EVENT_SHOCK_ENGINE','CONSEQUENCE_ENGINE','FORECAST_ENGINE','ACTOR_MEMORY_ADAPTATION','MULTI_RATE_SCHEDULER','STATE_RECONCILIATION','EVIDENCE_TRACE','RUNTIME_DEBUG'].map((x,i)=>({id:'L'+String(i).padStart(2,'0')+'_'+x,index:i}));
 const DATASETS={countries:['countries.json',1],economy:['economy.json',0],population:['population.json',0],resources:['resources.json',0],cities:['cities.json',0],world:['world.json',0],industry:['industry.json',0],infrastructure:['infrastructure.json',0],finance:['finance.json',0],projects:['projects.json',0],relations:['relations.json',0],events:['events.json',0],organizations:['organizations.json',0],companies:['companies.json',0],institutions:['institutions.json',0]};
 const SIGNALS={POPULATION:[],POPULATION_GROWTH:[],FOOD_DEMAND:[],FOOD_SUPPLY:[],HOUSING_DEMAND:[],HOUSING_SUPPLY:[],ENERGY_DEMAND:[],ENERGY_SUPPLY:[],RESOURCE_DEMAND:[],RESOURCE_STOCK:[],RESOURCE_RESERVE:[],RESOURCE_PRODUCTION:[],PRODUCTION_CAPACITY:[],EFFECTIVE_CAPACITY:[],CAPACITY_UTILIZATION:[],INPUT_AVAILABILITY:[],OUTPUT:[],PRODUCTIVITY:[],LABOR_AVAILABILITY:[],SKILLED_LABOR:[],UNEMPLOYMENT:[],WAGE_PRESSURE:[],HOUSEHOLD_INCOME:[],CONSUMER_DEMAND:[],INFLATION:[],GDP_GROWTH:[],REVENUE:[],EXPENDITURE:[],LIQUIDITY:[],CAPITAL_AVAILABILITY:[],DEBT_SERVICE_PRESSURE:[],FOREIGN_CURRENCY:[],TRADE_DEFICIT_PRESSURE:[],IMPORT_DEPENDENCE:[],EXPORT_DEMAND:[],INVESTMENT_DEMAND:[],MARKET_PRICE:[],TRADE_ROUTE_CAPACITY:[],TRANSPORT_CAPACITY:[],INFRASTRUCTURE_CAPACITY:[],LOGISTICS_CONGESTION:[],NETWORK_FAILURE_RISK:[],MAINTENANCE_BACKLOG:[],PROJECT_DELAY:[],ASSET_AGE:[],STABILITY:[],CORRUPTION:[],SECURITY_THREAT:[],FOREIGN_TENSION:[],MILITARY_READINESS:[],TECHNOLOGY_CAPABILITY:[],R_AND_D_CAPABILITY:[],HEALTH_CAPACITY:[],HEALTH_PRESSURE:[],EDUCATION_CAPACITY:[],PUBLIC_SERVICE_CAPACITY:[],MIGRATION_PRESSURE:[],WELFARE_PRESSURE:[],DISASTER_DAMAGE:[],FORECAST_SHORTFALL:[],SAVINGS:[],INTEREST_PRESSURE:[],SUPPLIER_CONCENTRATION:[]};
@@ -60,6 +60,32 @@ const RUNTIME_ONLY_ACTIONS=Object.freeze({
 });
 Object.assign(ACTIONS,RUNTIME_ONLY_ACTIONS);
 
+const SOURCE_CHANGE_EVENTS=Object.freeze([
+  'OMEGA_FINANCE_STATE_UPDATED','FINANCE_STATE_UPDATED','MINISTRY_STATE_CHANGED','OMEGA_COMMAND_APPLIED','OMEGA_COMMAND_EXECUTED','MINISTRY_COMMAND_EXECUTED',
+  'OMEGA_TRADE_REQUEST_CREATED','OMEGA_TRADE_REQUEST_ACCEPTED','OMEGA_TRADE_REQUEST_REJECTED','OMEGA_TRADE_COUNTER_OFFERED',
+  'OMEGA_TRADE_REQUEST_RETRY_CREATED','OMEGA_TRADE_SETTLEMENT_COMPLETED','OMEGA_TRADE_SETTLEMENT_FAILED','OMEGA_TRADE_SHIPMENT_CREATED',
+  'OMEGA_TRADE_PRESSURE_APPLIED','OMEGA_TRADE_MILITARY_PRESSURE_APPLIED','OMEGA_TRADE_DIPLOMATIC_RELATION_ADJUSTED','OMEGA_RELATIONSHIP_DETERIORATED',
+  'OMEGA_RESOURCE_BATCH_CREATED','OMEGA_RESOURCE_FACTORY_INPUT_AVAILABLE','OMEGA_RESOURCE_INVENTORY_CHANGED','OMEGA_RESOURCE_INVENTORY_RECONCILED','OMEGA_RESOURCE_ECONOMY_UPDATED','OMEGA_RESOURCE_EXTRACTION_COMPLETED',
+  'OMEGA_RESOURCE_EXTRACTION_BLOCKED','OMEGA_RESOURCE_IMPORT_COMPLETED','OMEGA_RESOURCE_EXPORT_COMPLETED','OMEGA_RESOURCE_CONSUMPTION_COMPLETED',
+  'RESOURCE_STATE_UPDATED','OMEGA_RESOURCE_PROCESSING_COMPLETED','OMEGA_RESOURCE_IMPORT_REQUEST_SENT','OMEGA_RESOURCE_FINISHED_GOODS_AVAILABLE',
+  'OMEGA_RESOURCE_FINISHED_GOODS_ECONOMY_REGISTERED','OMEGA_RESOURCE_DOMESTIC_SALE_SETTLED','OMEGA_RESOURCE_MINE_WAREHOUSE_RECEIPT_POSTED',
+  'OMEGA_RESOURCE_DELIVERY_COMPLETED','OMEGA_FACTORY_INPUT_SHIPMENT_DELIVERED','OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED',
+  'OMEGA_FACTORY_UTILITY_CONSUMED','OMEGA_FACTORY_CAPACITY_CHANGED','OMEGA_RESOURCE_MINE_CAPACITY_CHANGED',
+  'OMEGA_PRIVATE_ENTERPRISE_LIFECYCLE_CHANGED','OMEGA_RESOURCE_BUYER_ORDER_SETTLED','OMEGA_INDUSTRIAL_PRODUCTION_COMPLETED',
+  'OMEGA_INDUSTRIAL_RUNTIME_PUBLISHED','OMEGA_PROJECT_CONSTRUCTION_PROGRESS',
+  'OMEGA_PROJECT_CONSTRUCTION_COMPLETED','OMEGA_HOUSING_CAPACITY_CHANGED','OMEGA_BILATERAL_TRADE_PROPOSAL_SENT',
+  'OMEGA_BILATERAL_TRADE_AGREEMENT_ACTIVATED','OMEGA_BILATERAL_TRADE_RENEWAL_DUE','OMEGA_BILATERAL_TRADE_AGREEMENT_TERMINATED',
+  'OMEGA_TREATY_NEGOTIATION_STARTED',
+  'OMEGA_TREATY_COUNTER_OFFERED','OMEGA_TREATY_ACCEPTED','OMEGA_TREATY_REJECTED','OMEGA_TREATY_RATIFIED',
+  'OMEGA_TREATY_IMPLEMENTED','OMEGA_TREATY_SUSPENDED','OMEGA_TREATY_TERMINATED','OMEGA_TREATY_STATE_UPDATED',
+  'OMEGA_THREAT_ASSESSMENT_CREATED','OMEGA_INTELLIGENCE_BELIEF_UPDATED','OMEGA_WAR_DECLARED','OMEGA_BORDER_CONFLICT_ESCALATED','OMEGA_SANCTION_ISSUED',
+  'OMEGA_MILITARY_FACILITY_CAPACITY_CHANGED','OMEGA_MILITARY_RECRUITMENT_APPLIED',
+  'OMEGA_MILITARY_TRAINING_APPLIED','OMEGA_MILITARY_TRAINING_COMPLETED','OMEGA_MILITARY_EQUIPMENT_APPLIED',
+  'OMEGA_MILITARY_EQUIPMENT_ASSIGNMENT_CHANGED','OMEGA_MILITARY_READINESS_CHANGED','OMEGA_MILITARY_COMMAND_STATE_UPDATED',
+  'OMEGA_FORCE_STRUCTURE_CHANGED','OMEGA_MARKET_PRICE_UPDATED','OMEGA_RESOURCE_ENDOWMENT_HYDRATED',
+  'OMEGA_COUNTRY_DATA_REFRESHED'
+]);
+const COUNTRY_ROW_ID_FIELDS=Object.freeze(['id','code','iso2','iso3','country_id','countryId','country_code','countryCode','name','countryName','officialName']);
 const CLONE=(v,s=new WeakMap())=>{if(v===null||typeof v!=='object')return v;if(s.has(v))return s.get(v);if(Array.isArray(v)){const a=[];s.set(v,a);for(const x of v)a.push(CLONE(x,s));return a;}const o={};s.set(v,o);for(const k of Object.keys(v))if(k!=='__proto__'&&k!=='constructor'&&typeof v[k]!=='function')o[k]=CLONE(v[k],s);return o;};
 const NUM=v=>{const n=Number(v);return Number.isFinite(n)?n:null},ID=v=>String(v??'').trim().toUpperCase();
 function DIRECTION(v){if(v==null)return null;if(typeof v==='string'){const x=v.trim().toUpperCase();if(['RISING','INCREASING','UP','GROWING','ESCALATING'].includes(x))return'RISING';if(['FALLING','DECREASING','DOWN','DECLINING','SHRINKING'].includes(x))return'FALLING';if(['HIGH','LOW','CRITICAL','STABLE','NORMAL','SURPLUS','DEFICIT','NONE'].includes(x))return x;return null;}if(typeof v==='object')for(const k of ['problemDirection','direction','trend','status','condition','state']){const d=DIRECTION(v[k]);if(d)return d;}return null;}
@@ -72,10 +98,21 @@ function REC(raw,c){
   const aliases=[want,canon?.id,canon?.code,canon?.iso2,canon?.iso3,canon?.name,canon?.countryName,canon?.officialName].filter(Boolean);
   const keys=[...new Set(aliases.flatMap(x=>{const z=String(x);return[z,ID(z),ID(z).replace(/[^A-Z0-9]+/g,'_')];}))];
   const d=raw?.countries??raw?.data??raw?.records??raw?.items??raw;
-  const match=r=>[r?.id,r?.code,r?.iso2,r?.iso3,r?.country_id,r?.countryId,r?.country_code,r?.name,r?.countryName,r?.officialName]
+  const match=r=>[r?.id,r?.code,r?.iso2,r?.iso3,r?.country_id,r?.countryId,r?.country_code,r?.countryCode,r?.name,r?.countryName,r?.officialName]
     .some(x=>keys.includes(String(x??''))||keys.includes(ID(x)));
-  if(Array.isArray(d))return d.find(match)||null;
-  if(d&&typeof d==='object'){for(const k of keys)if(d[k]&&typeof d[k]==='object')return d[k];return Object.values(d).find(match)||null;}
+  if(Array.isArray(d)){
+    const indexed=rt?.gw?.findCountryRecord?.(raw,keys);
+    if(indexed)return indexed;
+    rt?.gw?.recordCountryScanFallback?.();
+    return d.find(match)||null;
+  }
+  if(d&&typeof d==='object'){
+    for(const k of keys)if(d[k]&&typeof d[k]==='object')return d[k];
+    const indexed=rt?.gw?.findCountryRecord?.(raw,keys);
+    if(indexed)return indexed;
+    rt?.gw?.recordCountryScanFallback?.();
+    return Object.values(d).find(match)||null;
+  }
   return null;
 }
 function STATE_PATH(s,c,p){const a=String(p).split('.'),d=a.shift(),sec=s?.[d];if(sec==null)return undefined;let b=sec?.[c];if(b===undefined){const k=Object.keys(sec||{}).find(x=>ID(x)===ID(c));if(k!==undefined)b=sec[k];}if(b===undefined)return undefined;return READ(b,a.join('.'));}
@@ -92,11 +129,13 @@ class Gateway{
     this.fetch=o.fetchImpl||g.fetch?.bind(g)||null;
     this.useSharedJsonLoader=!o.fetchImpl&&(!this.base||this.base==='.');
     this.c=new Map;this.p=new Map;this.inflight=new Map;this.epochs=new Map;
-    this.tr=o.trace||null;this.maxOptionalDatasets=4;
+    this.tr=o.trace||null;this.maxOptionalDatasets=4;this.countryRowIndexes=new WeakMap();
+    this.countryRecordIndexStats={buildCount:0,indexedRows:0,lookupCount:0,hitCount:0,missCount:0,fallbackScanCount:0};
   }
   _store(k,v){
+    const previous=this.c.get(k);if(previous&&typeof previous==='object')this.countryRowIndexes.delete(previous);
     this.c.delete(k);this.p.delete(k);
-    this.c.set(k,CLONE(v));this.p.set(k,PROFILE(k,v));
+    const stored=CLONE(v);this.c.set(k,stored);this.p.set(k,PROFILE(k,stored));
     let optional=[...this.c.keys()].filter(key=>key!=='countries');
     while(optional.length>this.maxOptionalDatasets){
       const oldest=optional.shift();this.c.delete(oldest);this.p.delete(oldest);
@@ -110,6 +149,37 @@ class Gateway{
     return this._store(k,v);
   }
   has(k){return this.c.has(k);}
+  findCountryRecord(raw,keys){
+    if(!raw||typeof raw!=='object')return null;
+    const data=raw.countries??raw.data??raw.records??raw.items??raw;
+    if(!Array.isArray(data))return null;
+    this.countryRecordIndexStats.lookupCount++;
+    let index=this.countryRowIndexes.get(raw);
+    if(!index){
+      const byAlias=new Map();
+      for(let rowIndex=0;rowIndex<data.length;rowIndex++){
+        const row=data[rowIndex];if(!row||typeof row!=='object'||Array.isArray(row))continue;
+        for(const field of COUNTRY_ROW_ID_FIELDS){
+          const value=row[field];if(value===undefined||value===null||value==='')continue;
+          const exact=String(value),upper=ID(value),normalized=upper.replace(/[^A-Z0-9]+/g,'_');
+          for(const alias of [exact,upper,normalized])if(alias&&!byAlias.has(alias))byAlias.set(alias,{row,rowIndex});
+        }
+      }
+      index={byAlias};
+      this.countryRowIndexes.set(raw,index);
+      this.countryRecordIndexStats.buildCount++;
+      this.countryRecordIndexStats.indexedRows+=data.length;
+    }
+    let first=null;
+    for(const key of Array.isArray(keys)?keys:[]){
+      const hit=index.byAlias.get(String(key));
+      if(hit&&(!first||hit.rowIndex<first.rowIndex))first=hit;
+    }
+    if(first){this.countryRecordIndexStats.hitCount++;return first.row;}
+    this.countryRecordIndexStats.missCount++;return null;
+  }
+  recordCountryScanFallback(){this.countryRecordIndexStats.fallbackScanCount++;}
+  indexDiagnostics(){return{...this.countryRecordIndexStats};}
   peek(k){
     if(!this.c.has(k))return undefined;
     const value=this.c.get(k);this.c.delete(k);this.c.set(k,value);
@@ -151,6 +221,7 @@ class Gateway{
     return copyResult?this.get(k):this.peek(k);
   }
   release(k){
+    const raw=this.c.get(k);if(raw&&typeof raw==='object')this.countryRowIndexes.delete(raw);
     const pending=this.inflight.has(k),existed=this.c.delete(k);
     this.epochs.set(k,(this.epochs.get(k)||0)+1);
     this.inflight.delete(k);this.p.delete(k);
@@ -527,28 +598,85 @@ class Forecast{
 }
 
 class Scheduler{
-  constructor(tr){this.tr=tr;this.last=new Map();this.nextDue=new Map();this.lastMode=new Map();this.dirty=new Map();}
-  mode(gp,sc){if(gp.semantic.length||Object.values(gp.gaps).some(x=>x.state==='TRUE'))return'FULL';if(sc.length)return'STANDARD';return'BACKGROUND';}
-  should(c,t){
+  constructor(tr){
+    this.tr=tr;this.last=new Map();this.nextDue=new Map();this.lastMode=new Map();this.dirty=new Map();
+    this.countrySourceVersions=new Map();this.globalSourceVersion=0;
+    this.observedCountrySourceVersions=new Map();this.observedGlobalSourceVersions=new Map();
+    this.initializedCountries=new Set();
+    this.sourceInvalidations=0;this.globalInvalidations=0;this.unchangedSkips=0;
+  }
+  sourceToken(countryId){return{countryVersion:this.countrySourceVersions.get(countryId)||0,globalVersion:this.globalSourceVersion};}
+  hasSourceChanges(countryId,token=this.sourceToken(countryId)){
+    return !this.initializedCountries.has(countryId)||
+      this.observedCountrySourceVersions.get(countryId)!==token.countryVersion||
+      this.observedGlobalSourceVersions.get(countryId)!==token.globalVersion||
+      !!(this.dirty.get(countryId)?.size);
+  }
+  sourceVersion(countryId){
+    const token=this.sourceToken(countryId);
+    return String(token.globalVersion)+':'+String(token.countryVersion);
+  }
+  mode(gp,sc,sourceChanged=false){
+    const urgent=gp.semantic.length>0||Object.values(gp.gaps).some(x=>x.state==='TRUE');
+    if(sourceChanged&&urgent)return'FULL';
+    if(urgent||sc.length)return'STANDARD';
+    return'BACKGROUND';
+  }
+  should(c,t,token=this.sourceToken(c)){
     const next=this.nextDue.get(c),last=this.last.get(c),dirty=this.dirty.get(c);
     const due=next===undefined?(last===undefined||Number(t)-Number(last)>=1):Number(t)>=Number(next);
-    const forced=!!(dirty&&dirty.size>0),result=due||forced;
-    this.tr.add({layer:'L24_MULTI_RATE_SCHEDULER',countryId:c,turn:t,mode:this.lastMode.get(c)||'UNCLASSIFIED',nextDueTurn:next??null,due:result,dirty:[...(dirty||new Set())]});
+    const sourceChanged=this.hasSourceChanges(c,token),forced=!!(dirty&&dirty.size>0),result=due||forced||sourceChanged;
+    if(!result)this.unchangedSkips++;
+    this.tr.add({layer:'L24_MULTI_RATE_SCHEDULER',countryId:c,turn:t,mode:this.lastMode.get(c)||'UNCLASSIFIED',
+      nextDueTurn:next??null,due:result,sourceChanged,sourceVersion:token.countryVersion,globalSourceVersion:token.globalVersion,
+      dirty:[...(dirty||new Set())]});
     return result;
   }
-  mark(c,nodes,reason){const set=this.dirty.get(c)||new Set();(nodes||[]).forEach(x=>set.add(x));this.dirty.set(c,set);this.nextDue.set(c,0);this.tr.add({layer:'L24_MULTI_RATE_SCHEDULER',countryId:c,reason,dirty:[...set],scheduled:true});}
-  commit(c,t,mode='BACKGROUND'){
-    const interval={FULL:1,STANDARD:3,BACKGROUND:7}[mode]||1;
-    this.last.set(c,Number(t));this.nextDue.set(c,Number(t)+interval);this.lastMode.set(c,mode);this.dirty.delete(c);
-    this.tr.add({layer:'L24_MULTI_RATE_SCHEDULER',countryId:c,turn:t,mode,nextDueTurn:Number(t)+interval,action:'COMMIT_SCHEDULE',scheduledNext:true});
+  mark(c,nodes,reason){
+    const set=this.dirty.get(c)||new Set();(nodes||[]).forEach(x=>set.add(x));this.dirty.set(c,set);
+    this.countrySourceVersions.set(c,(this.countrySourceVersions.get(c)||0)+1);this.sourceInvalidations++;
+    this.nextDue.set(c,0);
+    this.tr.add({layer:'L24_MULTI_RATE_SCHEDULER',countryId:c,reason,sourceVersion:this.countrySourceVersions.get(c),dirty:[...set],scheduled:true});
   }
-  invalidateAll(){this.last.clear();this.nextDue.clear();this.lastMode.clear();this.dirty.clear();}
-  save(){return{last:Object.fromEntries(this.last),nextDue:Object.fromEntries(this.nextDue),lastMode:Object.fromEntries(this.lastMode),dirty:Object.fromEntries([...this.dirty].map(([k,v])=>[k,[...v]]))};}
+  markGlobal(reason){
+    this.globalSourceVersion++;this.globalInvalidations++;
+    this.tr.add({layer:'L24_MULTI_RATE_SCHEDULER',scope:'GLOBAL',reason,globalSourceVersion:this.globalSourceVersion,scheduled:true});
+  }
+  commit(c,t,mode='BACKGROUND',token=this.sourceToken(c)){
+    const current=this.sourceToken(c),changedDuringEvaluation=current.countryVersion!==token.countryVersion||current.globalVersion!==token.globalVersion;
+    const interval={FULL:3,STANDARD:3,BACKGROUND:7}[mode]||3;
+    this.last.set(c,Number(t));this.lastMode.set(c,mode);
+    this.observedCountrySourceVersions.set(c,token.countryVersion);
+    this.observedGlobalSourceVersions.set(c,token.globalVersion);
+    this.initializedCountries.add(c);
+    if(!changedDuringEvaluation)this.dirty.delete(c);
+    this.nextDue.set(c,Number(t)+(changedDuringEvaluation?1:interval));
+    this.tr.add({layer:'L24_MULTI_RATE_SCHEDULER',countryId:c,turn:t,mode,nextDueTurn:this.nextDue.get(c),
+      sourceChangedDuringEvaluation:changedDuringEvaluation,sourceVersion:token.countryVersion,globalSourceVersion:token.globalVersion,
+      action:'COMMIT_SCHEDULE',scheduledNext:true});
+  }
+  invalidateAll(){
+    this.last.clear();this.nextDue.clear();this.lastMode.clear();this.dirty.clear();
+    this.initializedCountries.clear();this.observedCountrySourceVersions.clear();this.observedGlobalSourceVersions.clear();
+    this.globalSourceVersion++;
+  }
+  save(){
+    return{last:Object.fromEntries(this.last),nextDue:Object.fromEntries(this.nextDue),lastMode:Object.fromEntries(this.lastMode),
+      dirty:Object.fromEntries([...this.dirty].map(([k,v])=>[k,[...v]])),
+      countrySourceVersions:Object.fromEntries(this.countrySourceVersions),globalSourceVersion:this.globalSourceVersion,
+      sourceInvalidations:this.sourceInvalidations,globalInvalidations:this.globalInvalidations,unchangedSkips:this.unchangedSkips};
+  }
   restore(v){
     this.last=new Map(Object.entries(v?.last||{}));
     this.nextDue=new Map(Object.entries(v?.nextDue||{}).map(([k,x])=>[k,Number(x)]));
     this.lastMode=new Map(Object.entries(v?.lastMode||{}));
     this.dirty=new Map(Object.entries(v?.dirty||{}).map(([k,x])=>[k,new Set(x)]));
+    this.countrySourceVersions=new Map(Object.entries(v?.countrySourceVersions||{}).map(([k,x])=>[k,Number(x)||0]));
+    this.globalSourceVersion=Math.max(0,Number(v?.globalSourceVersion)||0);
+    this.sourceInvalidations=Math.max(0,Number(v?.sourceInvalidations)||0);
+    this.globalInvalidations=Math.max(0,Number(v?.globalInvalidations)||0);
+    this.unchangedSkips=Math.max(0,Number(v?.unchangedSkips)||0);
+    this.observedCountrySourceVersions.clear();this.observedGlobalSourceVersions.clear();this.initializedCountries.clear();
   }
 }
 
@@ -702,6 +830,7 @@ class Runtime{
     this.initialized=false;
     this.initPromise=null;
     this.attached=false;
+    this.sourceEventListeners=[];
   }
   trimRunCache(){
     while(this.runs.size>MAX_CACHED_COUNTRY_RUNS)this.runs.delete(this.runs.keys().next().value);
@@ -734,13 +863,19 @@ class Runtime{
   async evaluate(c,t=TURN(),options={}){
     const countryId=ID(c);
     if(!countryId)return{status:'SKIPPED',reason:'COUNTRY_ID_INVALID'};
-    if(options.forceFull!==true&&!this.scheduler.should(countryId,t)){
+    const sourceToken=this.scheduler.sourceToken(countryId);
+    if(options.forceFull!==true&&!this.scheduler.should(countryId,t,sourceToken)){
       this.tr.add({layer:'L24_MULTI_RATE_SCHEDULER',countryId:countryId,turn:t,action:'COUNTRY_TICK_HEARTBEAT',observed:true,skippedBeforeSnapshot:true});
       return{status:'SKIPPED',countryId:countryId,turn:t,mode:this.scheduler.lastMode.get(countryId)||'BACKGROUND',reason:'NOT_DUE',last:this.runs.get(countryId)||null};
     }
+    const sourceChanged=this.scheduler.hasSourceChanges(countryId,sourceToken);
+    // A periodic review is the safety net for legacy state writers that do not emit
+    // source events. Refresh that country's derived behaviour profile at the review
+    // boundary so the cache cannot hide a silent Game.state change.
+    if(!sourceChanged)try{g.OmegaCountryBehaviorEngine?.invalidateCountry?.(countryId);}catch(_){}
     const s=this.kernel.snap(countryId,t);s.rawState=WORLD();
     const demand=this.demand.run(s),supply=this.supply.run(s),gap=this.gap.run(s),events=this.events.run(s.countryId),scenarios=this.scenario.run(s,gap,events);
-    const mode=this.scheduler.mode(gap,scenarios);
+    const mode=this.scheduler.mode(gap,scenarios,sourceChanged);
     // Runtime resource-flow analysis is the expensive derived pass; skip it when this country is not due.
     const runtimeAnalysis=this.runtimeFlow.analyze(s.countryId,s);
     this.forecast.observe(s);this.forecast.setProjects(this.projects.list(s.countryId));
@@ -754,18 +889,54 @@ class Runtime{
     decisions.forEach(d=>this.mem.decision(s.countryId,d));
     const out={status:'COMPLETE',countryId:s.countryId,turn:t,mode,identity:s.identity,signals:s.signals,datasetObservations:s.datasetObservations,demand,supply,gapPressure:gap,scenarios,goals,
       decisions,runtimeAnalysis,forecasts:ctx.forecasts,reconciliation,development,events,subsystems:ctx.subsystems};
-    this.runs.delete(s.countryId);this.runs.set(s.countryId,out);this.trimRunCache();this.scheduler.commit(s.countryId,t,mode);
+    this.runs.delete(s.countryId);this.runs.set(s.countryId,out);this.trimRunCache();this.scheduler.commit(s.countryId,t,mode,sourceToken);
     this.history.push({countryId:s.countryId,turn:t,scenarios:scenarios.map(x=>x.id),decisions:decisions.map(x=>x.decisionId)});if(this.history.length>MAX)this.history.shift();
     this.emitCoverage(s.countryId,t);return out;
   }
   markDirty(c,nodes,reason='STATE_CHANGED'){
-    const id=ID(c);if(!id)return false;
+    const resolved=this.idr.resolve(c),id=ID(resolved?.id||c);if(!id)return false;
     this.scheduler.mark(id,Array.isArray(nodes)?nodes:['WORLD_STATE'],reason);
     this.runs.delete(id);this.kernel.hyd.delete(id);
+    try{g.OmegaCountryBehaviorEngine?.invalidateCountry?.(id);}catch(_){}
     return true;
+  }
+  sourceChanged(event,eventType='SOURCE_CHANGED'){
+    const detail=event?.detail&&typeof event.detail==='object'?event.detail:(event&&typeof event==='object'?event:{});
+    const payload=detail?.payload&&typeof detail.payload==='object'?detail.payload:detail;
+    const values=[
+      detail.countryId,detail.countryCode,detail.iso2,detail.iso3,detail.sourceCountryId,detail.targetCountryId,
+      detail.destinationCountryId,detail.sellerCountryId,detail.buyerCountryId,detail.requesterCountryId,
+      detail.initiatorCountryId,detail.actorCountryId,detail.ownerCountryId,detail.affectedCountryId,
+      detail.counterpartyCountryId,detail.partnerCountryId,detail.fromCountryId,detail.toCountryId,detail.recipientCountryId,
+      payload.countryId,payload.countryCode,payload.iso2,payload.iso3,payload.sourceCountryId,payload.targetCountryId,
+      payload.destinationCountryId,payload.sellerCountryId,payload.buyerCountryId,payload.requesterCountryId,
+      payload.initiatorCountryId,payload.actorCountryId,payload.ownerCountryId,payload.affectedCountryId,
+      payload.counterpartyCountryId,payload.partnerCountryId,payload.fromCountryId,payload.toCountryId,payload.recipientCountryId
+    ];
+    const ids=new Set();
+    for(const value of values){
+      if(value===null||value===undefined||value==='')continue;
+      const resolved=this.idr.resolve(value),id=ID(resolved?.id||value);
+      if(id&&this.idr.ids.has(id))ids.add(id);
+    }
+    for(const list of [detail.affectedCountryIds,payload.affectedCountryIds])if(Array.isArray(list))for(const value of list){
+      const resolved=this.idr.resolve(value),id=ID(resolved?.id||value);
+      if(id&&this.idr.ids.has(id))ids.add(id);
+    }
+    if(!ids.size){
+      this.scheduler.markGlobal(eventType);
+      this.runs.clear();this.kernel.hyd.clear();
+      try{g.OmegaCountryBehaviorEngine?.invalidateAll?.();}catch(_){}
+      this.tr.add({layer:'L27_RUNTIME_DEBUG',type:'COUNTRY_INTELLIGENCE_GLOBAL_SOURCE_INVALIDATION',eventType});
+      return{scope:'GLOBAL',countryIds:[],eventType};
+    }
+    for(const id of ids)this.markDirty(id,['COUNTRY_SOURCE',eventType],eventType);
+    this.tr.add({layer:'L27_RUNTIME_DEBUG',type:'COUNTRY_INTELLIGENCE_SOURCE_INVALIDATION',eventType,countryIds:[...ids]});
+    return{scope:'COUNTRY',countryIds:[...ids],eventType};
   }
   invalidateAllDerived(reason='SOURCE_UPDATED'){
     this.runs.clear();this.kernel.hyd.clear();this.scheduler.invalidateAll();
+    try{g.OmegaCountryBehaviorEngine?.invalidateAll?.();}catch(_){}
     this.graph.build();
     this.tr.add({layer:'L27_RUNTIME_DEBUG',type:'DERIVED_CACHE_INVALIDATED_ALL',reason});
     return true;
@@ -1017,6 +1188,10 @@ async evaluateAllCountries(t=TURN(),options={}){
   }
   attach(){
     if(this.attached||typeof g.addEventListener!=='function')return this.attached;
+    for(const type of SOURCE_CHANGE_EVENTS){
+      const handler=event=>this.sourceChanged(event,type);
+      g.addEventListener(type,handler);this.sourceEventListeners.push({type,handler});
+    }
     // The tier-aware world scheduler owns normal opponent turn dispatch.
     // Keep the legacy all-country path only when the scheduler is unavailable.
     if (!g.Omega?.WorldSimulationScheduler?.engineIntegrated) {
@@ -1035,6 +1210,11 @@ async evaluateAllCountries(t=TURN(),options={}){
     const executed=new Set(this.tr.a.map(x=>x.layer).filter(Boolean)),known=new Set(LAYERS.map(x=>x.id)),real=[...executed].filter(x=>known.has(x)),runtime=this.tr.a.filter(x=>x.runtimeComparisons!==undefined);
     return{version:V,schemaVersion:SV,initialized:this.initialized,initializing:!!this.initPromise,layers:LAYERS.length,executedLayers:real.length,unexecutedLayers:LAYERS.length-real.length,
       scenarioCount:SCENARIOS.length,directionalSignals:Object.keys(DIR).length,actionTypes:Object.keys(ACTIONS).length,registeredCommands:this.bound.size,trackedCountries:this.runs.size,cachedCountryRuns:this.runs.size,countryRunCacheLimit:MAX_CACHED_COUNTRY_RUNS,
+      countryRecordIndex:this.gw.indexDiagnostics(),
+      sourceChangeTracking:{countryVersionCount:this.scheduler.countrySourceVersions.size,globalSourceVersion:this.scheduler.globalSourceVersion,
+        initializedCountryCount:this.scheduler.initializedCountries.size,dirtyCountryCount:this.scheduler.dirty.size,
+        countryInvalidations:this.scheduler.sourceInvalidations,globalInvalidations:this.scheduler.globalInvalidations,
+        unchangedCountrySkips:this.scheduler.unchangedSkips,sourceEventListenerCount:this.sourceEventListeners.length},
       lastTurn:this.lastTurn,lastError:this.lastError,traceEntries:this.tr.a.length,traceLayers:[...executed],datasets:this.gw.status(),capabilities:this.cap.snapshot(),
       runtimeCalculation:{enginePresent:!!this.runtimeFlow,comparisonPasses:runtime.reduce((n,x)=>n+Number(x.runtimeComparisons||0),0),
         automaticDecisions:runtime.reduce((n,x)=>n+Number(x.automaticDecisions||0),0),numericValuesSource:'OBSERVED_STATE_ONLY'},
@@ -1079,7 +1259,7 @@ save(){
 }
 function ASSESS(r){return{countryId:r.countryId,simulationTurn:r.turn,problemSignals:Object.entries(r.signals).filter(([k,o])=>EVAL_DIR(k,o.raw,DIR[k]?.problemWhen).state==='TRUE').map(([k])=>k),opportunitySignals:Object.entries(r.signals).filter(([k,o])=>DIR[k]?.opportunityWhen&&DIRECTION(o.raw)===DIR[k].opportunityWhen).map(([k])=>k),unknownSignals:Object.entries(r.signals).filter(([,o])=>o.status!=='AVAILABLE').map(([k])=>k),gaps:CLONE(r.gapPressure.gaps),scenarios:r.scenarios.map(x=>x.id),goals:r.goals.map(x=>x.goalId),decisions:r.decisions.map(x=>x.decisionId),forecasts:CLONE(r.forecasts),reconciliation:CLONE(r.reconciliation),development:CLONE(r.development)};}
 const RT=new Runtime();
-const API={VERSION:V,SCHEMA_VERSION:SV,LAYERS:CLONE(LAYERS),DATASETS:CLONE(DATASETS),SIGNAL_SOURCE_REGISTRY:CLONE(SIGNAL_SOURCE_RULES),STATE_DIRECTION_REGISTRY:CLONE(DIR),CAPABILITY_PATTERNS:CLONE(SIGNALS),GAP_RELATION_REGISTRY:CLONE(REL),ACTION_TYPES:CLONE(ACTIONS),SCENARIO_REGISTRY:CLONE(SCENARIOS),RUNTIME_LAYER_REGISTRY:CLONE(LAYERS),instance:RT,initialize:o=>RT.init(o||{}),attachToSimulation:()=>RT.attach(),onTurnCommitted:t=>RT.turnCommitted(t??TURN()),evaluateAllCountries:(t,o)=>RT.evaluateAllCountries(t??TURN(),o||{}),evaluateCountry:(c,t)=>RT.evaluate(c,t),queueDecision:(d,t)=>RT.queue(d,t??TURN()),assessCountryState:(c,t)=>RT.assess(c,t),scenarioAudit:(c,t)=>RT.scenarioAudit(c,t),listCountryIds:()=>RT.countries(),listActors:(type)=>RT.actors.list(type),evaluateActor:(actorId,t)=>RT.evaluate(actorId,t),evaluateDirection:(s,o,e)=>EVAL_DIR(s,o,e),resolveSignalSource:k=>CLONE(SIGNAL_SOURCE_RULES[String(k||'').toUpperCase()]||[]),loadDataset:async(k,o)=>{const wasLoaded=RT.gw.has(k),v=await RT.gw.load(k,o||{});if(!wasLoaded&&RT.gw.has(k)){RT.idr.rebuild();RT.cap.rebuild();RT.actors.rebuild();RT.invalidateAllDerived('DATASET_LOADED:'+k);}return v;},releaseDataset:k=>{const released=RT.gw.release(k);RT.idr.rebuild();RT.cap.rebuild();RT.actors.rebuild();if(released)RT.invalidateAllDerived('DATASET_RELEASED:'+k);return released;},releaseOptionalDatasets:()=>RT.gw.releaseOptional(),setDataset:(k,v)=>{RT.gw.set(k,v);RT.idr.rebuild();RT.cap.rebuild();RT.actors.rebuild();RT.invalidateAllDerived('DATASET_REPLACED:'+k);return true;},getDataset:k=>RT.gw.get(k),getDatasetProfile:k=>RT.gw.profile(k),getHydratedState:c=>RT.kernel.getHydrated(c),handleOutcome:e=>RT.outcome(e),markDirty:(c,n,r)=>RT.markDirty(c,n,r),invalidateCountry:(c,n,r)=>RT.markDirty(c,n,r),invalidateAllDerived:()=>RT.invalidateAllDerived(),setReasoningAdapter:f=>RT.setReasoningAdapter(f),reason:(c,t)=>RT.reason(c,t),diagnostics:()=>RT.diag(),saveState:()=>RT.save(),loadState:s=>RT.load(s),getTrace:()=>RT.tr.save(),buildDependencyGraph:c=>{RT.graph.build();const s=RT.kernel.snap(c,TURN());return RT.graph.down(Object.keys(s.signals).filter(k=>s.signals[k].status==='AVAILABLE'));}};
+const API={VERSION:V,SCHEMA_VERSION:SV,LAYERS:CLONE(LAYERS),DATASETS:CLONE(DATASETS),SIGNAL_SOURCE_REGISTRY:CLONE(SIGNAL_SOURCE_RULES),STATE_DIRECTION_REGISTRY:CLONE(DIR),CAPABILITY_PATTERNS:CLONE(SIGNALS),GAP_RELATION_REGISTRY:CLONE(REL),ACTION_TYPES:CLONE(ACTIONS),SCENARIO_REGISTRY:CLONE(SCENARIOS),RUNTIME_LAYER_REGISTRY:CLONE(LAYERS),instance:RT,initialize:o=>RT.init(o||{}),attachToSimulation:()=>RT.attach(),onTurnCommitted:t=>RT.turnCommitted(t??TURN()),evaluateAllCountries:(t,o)=>RT.evaluateAllCountries(t??TURN(),o||{}),evaluateCountry:(c,t)=>RT.evaluate(c,t),queueDecision:(d,t)=>RT.queue(d,t??TURN()),assessCountryState:(c,t)=>RT.assess(c,t),scenarioAudit:(c,t)=>RT.scenarioAudit(c,t),listCountryIds:()=>RT.countries(),listActors:(type)=>RT.actors.list(type),evaluateActor:(actorId,t)=>RT.evaluate(actorId,t),evaluateDirection:(s,o,e)=>EVAL_DIR(s,o,e),resolveSignalSource:k=>CLONE(SIGNAL_SOURCE_RULES[String(k||'').toUpperCase()]||[]),loadDataset:async(k,o)=>{const wasLoaded=RT.gw.has(k),v=await RT.gw.load(k,o||{});if(!wasLoaded&&RT.gw.has(k)){RT.idr.rebuild();RT.cap.rebuild();RT.actors.rebuild();RT.invalidateAllDerived('DATASET_LOADED:'+k);}return v;},releaseDataset:k=>{const released=RT.gw.release(k);RT.idr.rebuild();RT.cap.rebuild();RT.actors.rebuild();if(released)RT.invalidateAllDerived('DATASET_RELEASED:'+k);return released;},releaseOptionalDatasets:()=>RT.gw.releaseOptional(),setDataset:(k,v)=>{RT.gw.set(k,v);RT.idr.rebuild();RT.cap.rebuild();RT.actors.rebuild();RT.invalidateAllDerived('DATASET_REPLACED:'+k);return true;},getDataset:k=>RT.gw.get(k),getDatasetProfile:k=>RT.gw.profile(k),getHydratedState:c=>RT.kernel.getHydrated(c),handleOutcome:e=>RT.outcome(e),markDirty:(c,n,r)=>RT.markDirty(c,n,r),invalidateCountry:(c,n,r)=>RT.markDirty(c,n,r),getCountrySourceVersion:c=>RT.scheduler.sourceVersion(ID(RT.idr.resolve(c)?.id||c)),invalidateAllDerived:()=>RT.invalidateAllDerived(),setReasoningAdapter:f=>RT.setReasoningAdapter(f),reason:(c,t)=>RT.reason(c,t),diagnostics:()=>RT.diag(),saveState:()=>RT.save(),loadState:s=>RT.load(s),getTrace:()=>RT.tr.save(),buildDependencyGraph:c=>{RT.graph.build();const s=RT.kernel.snap(c,TURN());return RT.graph.down(Object.keys(s.signals).filter(k=>s.signals[k].status==='AVAILABLE'));}};
 if(g.navigator?.serviceWorker?.addEventListener){
   g.navigator.serviceWorker.addEventListener('message',event=>{
     const message=event?.data;

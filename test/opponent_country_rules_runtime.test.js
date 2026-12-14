@@ -42,6 +42,7 @@ const fake={
   console:{log(){},error(){}},Map,Set,WeakMap,Object,Array,Number,String,JSON,Promise,Math,Date,
   CustomEvent:class{constructor(type,init={}){this.type=type;this.detail=init.detail;}},
   addEventListener(type,fn){const a=listeners.get(type)||[];a.push(fn);listeners.set(type,a);},
+  dispatchEvent(event){for(const fn of listeners.get(event.type)||[])fn(event);return true;},
   fetch:async()=>{fetchCount++;return{ok:true,json:async()=>countries};},
   Game:{state},
   ResourceMinistryEngine:{getIntegratedResourceState(){return resourceRuntime;}},
@@ -58,7 +59,7 @@ vm.createContext(fake);
 vm.runInContext(source,fake,{filename:'opponent_country_rules.js'});
 const api=fake.Omega.OpponentCountryRules;
 
-assert.equal(api.VERSION,'4.4.0');
+assert.equal(api.VERSION,'4.5.0');
 const readyListeners=listeners.get('OMEGA_READY')||[];
 assert.equal(readyListeners.length,1,'opponent rules must subscribe to the canonical browser-ready lifecycle');
 await Promise.all(readyListeners.map(listener=>listener({type:'OMEGA_READY'})));
@@ -94,8 +95,14 @@ api.setDataset('economy',economyData);
 api.setDataset('cities',citiesData);
 api.setDataset('relations',relationsData);
 assert.ok(api.instance.gw.c.size<=5,'the source gateway must retain only the required roster and four optional working datasets');
-api.setDataset('industry',{rows:[{countryCode:'BD',output:1}]});
+api.setDataset('industry',{records:[{countryCode:'BD',output:1},{countryCode:'US',output:2}]});
 assert.ok(api.instance.gw.c.size<=5,'new datasets must evict the least-recent optional dataset instead of accumulating');
+const indexedIndustry=api.instance.gw.peek('industry');
+const indexBuildsBefore=api.diagnostics().countryRecordIndex.buildCount;
+assert.strictEqual(api.instance.gw.findCountryRecord(indexedIndustry,['BD']),indexedIndustry.records[0]);
+assert.strictEqual(api.instance.gw.findCountryRecord(indexedIndustry,['US']),indexedIndustry.records[1]);
+assert.equal(api.diagnostics().countryRecordIndex.buildCount,indexBuildsBefore+1,
+  'a dataset country-row index should be built once and reused instead of rescanning records per country');
 assert.equal(api.getDataset('population'),undefined,'the oldest optional dataset should be evicted from the bounded working set');
 api.setDataset('population',populationData);
 api.setDataset('economy',economyData);
@@ -112,6 +119,12 @@ assert.equal(bd.signals.INFLATION.value,economyData.BANGLADESH.inflation);
 assert.equal(bd.signals.UNEMPLOYMENT.value,economyData.BANGLADESH.unemployment_rate);
 assert.equal(bd.signals.FOREIGN_CURRENCY.value,economyData.BANGLADESH.reserves);
 assert.equal(bd.signals.POPULATION.provenance.authoritative,false);
+const unchangedTraceBefore=api.getTrace().filter(x=>x.layer==='L03_WORLD_STATE_KERNEL'&&x.countryId==='BD').length;
+const unchangedRun=await api.evaluateCountry('BD',2);
+assert.equal(unchangedRun.status,'SKIPPED','unchanged country evidence must not trigger another deep review');
+assert.equal(unchangedRun.reason,'NOT_DUE');
+assert.equal(api.getTrace().filter(x=>x.layer==='L03_WORLD_STATE_KERNEL'&&x.countryId==='BD').length,unchangedTraceBefore,
+  'an unchanged country must be skipped before snapshot hydration and dataset scans');
 
 const deficit=bd.runtimeAnalysis.measurements.find(x=>x.kind==='RESOURCE_FLOW'&&x.resourceId==='crude_oil');
 assert.ok(deficit);
@@ -123,18 +136,43 @@ assert.equal(deficit.candidates[0].action,'IMPORT');
 assert.equal(deficit.candidates[0].quantity,20);
 
 resourceRuntime={production:{crude_oil:120},consumption:{crude_oil:100},reserves:{crude_oil:30},inventory:{crude_oil:20}};
+const bdVersionBefore=api.getCountrySourceVersion('BD'),usVersionBefore=api.getCountrySourceVersion('US');
+fake.dispatchEvent(new fake.CustomEvent('OMEGA_RESOURCE_INVENTORY_CHANGED',{detail:{countryId:'BD'}}));
+assert.notEqual(api.getCountrySourceVersion('BD'),bdVersionBefore,'a source event must advance only the affected country version');
+assert.equal(api.getCountrySourceVersion('US'),usVersionBefore,'unrelated country evidence must remain valid');
+const conflictCountryIds=(await api.listCountryIds()).filter(id=>id!=='BD').slice(0,2);
+assert.equal(conflictCountryIds.length,2);
+const conflictVersions=conflictCountryIds.map(id=>api.getCountrySourceVersion(id));
+const bdBeforeConflict=api.getCountrySourceVersion('BD');
+fake.dispatchEvent(new fake.CustomEvent('OMEGA_BORDER_CONFLICT_ESCALATED',{detail:{payload:{affectedCountryIds:conflictCountryIds}}}));
+conflictCountryIds.forEach((id,index)=>assert.notEqual(api.getCountrySourceVersion(id),conflictVersions[index],
+  'a security event must invalidate every affected country'));
+assert.equal(api.getCountrySourceVersion('BD'),bdBeforeConflict,
+  'a conflict between other countries must not invalidate Bangladesh intelligence');
 const surplusRun=await api.evaluateCountry('BD',2);
+assert.equal(surplusRun.status,'COMPLETE','changed country evidence must trigger immediate re-analysis');
 const surplus=surplusRun.runtimeAnalysis.measurements.find(x=>x.kind==='RESOURCE_FLOW'&&x.resourceId==='crude_oil');
 assert.equal(surplus.status,'SURPLUS');
 assert.equal(surplus.candidates[0].action,'EXPORT');
 assert.equal(surplus.candidates[0].quantity,20);
 
 resourceRuntime={production:{crude_oil:100},consumption:{crude_oil:100},reserves:{crude_oil:30},inventory:{crude_oil:20}};
+fake.dispatchEvent(new fake.CustomEvent('OMEGA_RESOURCE_ECONOMY_UPDATED',{detail:{countryId:'BD'}}));
 const balancedRun=await api.evaluateCountry('BD',3);
+assert.equal(balancedRun.status,'COMPLETE','the next real change must release the review gate');
 const balanced=balancedRun.runtimeAnalysis.measurements.find(x=>x.kind==='RESOURCE_FLOW'&&x.resourceId==='crude_oil');
 assert.equal(balanced.status,'BALANCED');
 assert.equal(balanced.candidates[0].action,'HOLD');
 assert.equal(balanced.candidates[0].quantity,0);
+const unchangedAgain=await api.evaluateCountry('BD',4);
+assert.equal(unchangedAgain.status,'SKIPPED','a second unchanged review must remain asleep until the next due turn or source event');
+let periodicProfileRefreshes=[];
+fake.OmegaCountryBehaviorEngine={invalidateCountry(countryId){periodicProfileRefreshes.push(countryId);return 1;}};
+const periodicReviewTurn=api.instance.scheduler.nextDue.get('BD');
+const periodicReview=await api.evaluateCountry('BD',periodicReviewTurn);
+assert.equal(periodicReview.status,'COMPLETE','the periodic fallback must still refresh legacy state changes');
+assert.deepEqual(periodicProfileRefreshes,['BD'],
+  'a due review with no source event must evict only that country profile so silent legacy state changes are visible');
 
 const runtimeDecision=bd.decisions.find(x=>x.decisionOrigin==='RUNTIME_CALCULATION'&&x.runtimeMeasurement?.kind==='RESOURCE_FLOW');
 assert.ok(runtimeDecision);
@@ -197,6 +235,13 @@ assert.equal(diagnostics.dataTruth.syntheticFallbackTraceEntries,0);
 const originalRuntimeAnalyze=api.instance.runtimeFlow.analyze.bind(api.instance.runtimeFlow);
 let skippedRuntimeAnalysisCalls=0;
 api.instance.scheduler.dirty.delete('BD');
+// This test deliberately creates an unchanged scheduler baseline after the
+// earlier outcome test invalidated BD. Clearing the dirty set alone is not
+// sufficient: the source-version watermarks must match the current version.
+const unchangedSourceToken=api.instance.scheduler.sourceToken('BD');
+api.instance.scheduler.observedCountrySourceVersions.set('BD',unchangedSourceToken.countryVersion);
+api.instance.scheduler.observedGlobalSourceVersions.set('BD',unchangedSourceToken.globalVersion);
+api.instance.scheduler.initializedCountries.add('BD');
 api.instance.scheduler.nextDue.set('BD',20);
 const originalSnap=api.instance.kernel.snap.bind(api.instance.kernel);
 const originalGraphBuild=api.instance.graph.build.bind(api.instance.graph);
@@ -224,6 +269,31 @@ api.invalidateAllDerived();
 assert.equal(api.instance.scheduler.last.size,0,'source invalidation must reset the previous evaluation clock');
 const sourceRefreshRun=await api.evaluateCountry('BD',19);
 assert.equal(sourceRefreshRun.status,'COMPLETE','a source revision must force recalculation even within the same game turn');
+
+// A source change that arrives after the review captured its source token must
+// survive that review's commit and make the next turn eligible.
+assert.equal(api.markDirty('BD',['OUTPUT'],'TEST_IN_FLIGHT_SETUP'),true);
+const inFlightSourceVersion=api.getCountrySourceVersion('BD');
+const snapBeforeInFlight=api.instance.kernel.snap.bind(api.instance.kernel);
+let inFlightEventDispatched=false;
+api.instance.kernel.snap=(...args)=>{
+  const snapshot=snapBeforeInFlight(...args);
+  if(!inFlightEventDispatched){
+    inFlightEventDispatched=true;
+    fake.dispatchEvent(new fake.CustomEvent('OMEGA_RESOURCE_INVENTORY_CHANGED',{detail:{countryId:'BD'}}));
+  }
+  return snapshot;
+};
+const inFlightRun=await api.evaluateCountry('BD',20);
+api.instance.kernel.snap=snapBeforeInFlight;
+assert.equal(inFlightRun.status,'COMPLETE','the active review must complete with its captured evidence');
+assert.ok(inFlightEventDispatched,'the source event must occur during snapshot hydration');
+assert.notEqual(api.getCountrySourceVersion('BD'),inFlightSourceVersion,'the mid-review event must advance the country source version');
+assert.equal(api.instance.scheduler.dirty.has('BD'),true,'the in-flight source change must remain dirty after the old review commits');
+assert.equal(api.instance.scheduler.nextDue.get('BD'),21,'the in-flight source change must schedule the next simulation turn');
+const afterInFlightRun=await api.evaluateCountry('BD',21);
+assert.equal(afterInFlightRun.status,'COMPLETE','the retained in-flight change must trigger the next-turn review');
+assert.equal(api.instance.scheduler.dirty.has('BD'),false,'the follow-up review must consume the retained dirty state');
 
 const stressCountryIds=[...new Set(countries.slice(0,90).map(row=>row.code).filter(Boolean))];
 let stressTurn=10;

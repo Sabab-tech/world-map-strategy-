@@ -1,4 +1,4 @@
-/* OMEGA Country Behaviour Engine v1.0.0
+/* OMEGA Country Behaviour Engine v1.1.0
  * Converts each country's registered indicators, gameplay-site inventory and
  * current simulation state into transparent decision modifiers.
  *
@@ -7,7 +7,7 @@
  */
 (function (g) {
   'use strict';
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   if (g.OmegaCountryBehaviorEngine && g.OmegaCountryBehaviorEngine.VERSION === VERSION) return;
 
   const DIMENSIONS = Object.freeze([
@@ -16,6 +16,8 @@
     'domesticStabilityPriority', 'escalationTolerance', 'economicCapacity'
   ]);
   const state = { siteRows: null, siteStatus: 'NOT_LOADED', sitePromise: null, siteError: null };
+  const profileCache=new Map(),MAX_PROFILE_CACHE=256;
+  const profileCacheStats={hits:0,misses:0,builds:0};
   const num = v => {
     if (typeof v === 'number' && Number.isFinite(v)) return v;
     if (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v))) return Number(v);
@@ -875,8 +877,36 @@
     };
   }
 
-  function getBehaviorProfile(value) {
-    try { return buildProfile(value); } catch (error) {
+  function profileCacheIdentity(value) {
+    try {
+      const resolved=runtime()?.resolveCountry?.(value);
+      return id(resolved?.countryCode||resolved?.canonicalId||resolved?.iso3||resolved?.iso2||value);
+    } catch (_) { return id(value); }
+  }
+  function currentCountrySourceVersion(countryId) {
+    const rules=g.Omega?.OpponentCountryRules||g.OmegaOpponentCountryRules;
+    if(typeof rules?.getCountrySourceVersion!=='function')return null;
+    try { const value=rules.getCountrySourceVersion(countryId);return value===undefined||value===null?null:String(value); }
+    catch (_) { return null; }
+  }
+  function getBehaviorProfile(value,options={}) {
+    const countryId=profileCacheIdentity(value),sourceVersion=currentCountrySourceVersion(countryId);
+    const cacheKey=sourceVersion===null?null:countryId+'|'+sourceVersion;
+    if(cacheKey&&options?.forceRefresh!==true&&profileCache.has(cacheKey)){
+      const cached=profileCache.get(cacheKey);profileCache.delete(cacheKey);profileCache.set(cacheKey,cached);
+      profileCacheStats.hits++;return clone(cached);
+    }
+    if(cacheKey)profileCacheStats.misses++;
+    profileCacheStats.builds++;
+    try {
+      const profile=buildProfile(value);
+      if(cacheKey){
+        for(const key of profileCache.keys())if(key.startsWith(countryId+'|'))profileCache.delete(key);
+        profileCache.set(cacheKey,clone(profile));
+        while(profileCache.size>MAX_PROFILE_CACHE)profileCache.delete(profileCache.keys().next().value);
+      }
+      return profile;
+    } catch (error) {
       return {
         schemaVersion: 'OMEGA_COUNTRY_BEHAVIOR_PROFILE_V1', engineVersion: VERSION,
         countryId: id(value), status: 'ENGINE_ERROR', archetype: 'UNCLASSIFIED',
@@ -886,6 +916,12 @@
       };
     }
   }
+  function invalidateCountry(value) {
+    const countryId=profileCacheIdentity(value);let removed=0;
+    for(const key of profileCache.keys())if(key.startsWith(countryId+'|')){profileCache.delete(key);removed++;}
+    return removed;
+  }
+  function invalidateAll() { const removed=profileCache.size;profileCache.clear();return removed; }
 
   function diagnostics() {
     const list = runtime()?.listProfiles?.();
@@ -896,12 +932,13 @@
       siteCatalogCount: Array.isArray(state.siteRows) ? state.siteRows.length : null,
       siteCatalogError: state.siteError,
       dimensionCount: DIMENSIONS.length,
-      profilePolicy: 'EVIDENCE_BACKED_HEURISTICS; NO_HARDCODED_PER_COUNTRY_SCORE'
+      profilePolicy: 'EVIDENCE_BACKED_HEURISTICS; NO_HARDCODED_PER_COUNTRY_SCORE',
+      profileCache:{size:profileCache.size,maxSize:MAX_PROFILE_CACHE,hits:profileCacheStats.hits,misses:profileCacheStats.misses,builds:profileCacheStats.builds,sourceVersionRequired:true}
     };
   }
 
   const API = Object.freeze({
-    VERSION, DIMENSIONS, init: loadSiteCatalog, getBehaviorProfile, diagnostics
+    VERSION, DIMENSIONS, init: loadSiteCatalog, getBehaviorProfile, invalidateCountry, invalidateAll, diagnostics
   });
   g.Omega = g.Omega || {};
   g.Omega.CountryBehaviorEngine = API;
