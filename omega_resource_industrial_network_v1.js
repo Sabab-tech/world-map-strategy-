@@ -5380,20 +5380,27 @@ function invalidateFactoryInputBatchIndex(countryId){
   const cid=canonicalCountry(countryId);
   if(cid)factoryInputBatchIndexCache.delete(cid);
 }
-function createFactoryInputAvailabilityIndex(countryId){
-  const cid=canonicalCountry(countryId),rs=resourceState(cid),
-    batchRows=Array.isArray(rs.batches)?rs.batches:[],
+function refreshFactoryInputAvailabilityIndex(countryId,index=null){
+  const cid=canonicalCountry(countryId);
+  if(!cid)return index;
+  // A cooperative factory pass may yield while another transaction replaces the
+  // current state snapshot. Refresh source references on every consumer while
+  // reusing the country-scoped position maps when row identity/order is unchanged.
+  const rs=resourceState(cid),batchRows=Array.isArray(rs.batches)?rs.batches:[],
     siteRows=Array.isArray(rs.industrialNetwork?.siteFlowLedger)?rs.industrialNetwork.siteFlowLedger:[],
     batchIndex=getFactoryInputBatchPositionIndex(cid,batchRows),
-    siteFlowIndex=getFactoryInputSiteFlowIndex(cid,siteRows);
-  return{
-    resourceState:rs,batchRows,batchesByResource:batchIndex.byResourcePositions,
-    flowSiteByBatchId:siteFlowIndex.flowSiteByBatchId,
-    nonTransferable:NON_TRANSFERABLE_FACTORY_BATCH_STATUSES,
-    // Quantity/availability is deliberately scoped to this pass: warehouse balances,
-    // reservations and batch remaining quantities are dynamic economic state.
-    availabilityCache:new Map()
-  };
+    siteFlowIndex=getFactoryInputSiteFlowIndex(cid,siteRows),
+    target=index&&typeof index==='object'?index:{};
+  target.resourceState=rs;
+  target.batchRows=batchRows;
+  target.batchesByResource=batchIndex.byResourcePositions;
+  target.flowSiteByBatchId=siteFlowIndex.flowSiteByBatchId;
+  target.nonTransferable=NON_TRANSFERABLE_FACTORY_BATCH_STATUSES;
+  if(!(target.availabilityCache instanceof Map))target.availabilityCache=new Map();
+  return target;
+}
+function createFactoryInputAvailabilityIndex(countryId){
+  return refreshFactoryInputAvailabilityIndex(countryId,{availabilityCache:new Map()});
 }
 function factoryInputAvailabilityIndexDiagnostics(countryId){
   const cid=countryId==null?null:canonicalCountry(countryId);
@@ -6025,7 +6032,9 @@ function completeFactoryProductionCycle(countryId,asset,cycle,result){
     authority:'OMEGA_RESOURCE_INDUSTRIAL_NETWORK'};
 }
 function selectFactoryProductionRecipeForTurn(countryId,asset,availabilityIndex=null){
-  const cid=canonicalCountry(countryId),type=normalizeFactoryType(asset?.factoryType||asset?.type||asset?.facilityType||'');
+  const cid=canonicalCountry(countryId);
+  if(availabilityIndex)refreshFactoryInputAvailabilityIndex(cid,availabilityIndex);
+  const type=normalizeFactoryType(asset?.factoryType||asset?.type||asset?.facilityType||'');
   const recipeMode=String(asset?.recipeMode||'').toUpperCase();
   const dynamicRecipeSet=recipeMode==='DYNAMIC_RECIPE_SET';
   const dynamicProcessing=recipeMode==='DYNAMIC_PROCESSING';
@@ -6162,7 +6171,7 @@ async function processPendingFactoryInputs(countryId){
   // Requisition planning is country-wide and happens before any factory transfers stock.
   // Build the country-scoped structural positions once after due-cycle completions, then
   // share them across every dynamic recipe check and the planner. Quantities stay live.
-  const availabilityIndex=createFactoryInputAvailabilityIndex(cid);
+  let availabilityIndex=null;
   const pendingPlans=[],planByFactory=new Map();
   for(const asset of assets){
     await yieldFactoryWork();
@@ -6179,7 +6188,8 @@ async function processPendingFactoryInputs(countryId){
     // while all other facilities keep their canonical catalog recipe selection.
     const recipeMode=String(asset?.recipeMode||'').toUpperCase();
     const dynamicSelection=['DYNAMIC_PROCESSING','DYNAMIC_RECIPE_SET'].includes(recipeMode)&&prior?.status!=='PAUSED'
-      ?selectFactoryProductionRecipeForTurn(cid,asset,availabilityIndex):null;
+      ?selectFactoryProductionRecipeForTurn(cid,asset,
+        availabilityIndex||(availabilityIndex=createFactoryInputAvailabilityIndex(cid))):null;
     if(dynamicSelection&&dynamicSelection.status!=='READY'){
       factorySetProductionHealth(asset,'STOPPED',0,num(asset.capacityPerDay??asset.capacity),{
         reason:dynamicSelection.reason||'FACTORY_INPUT_SHORTAGE',detail:dynamicSelection});
@@ -6194,6 +6204,8 @@ async function processPendingFactoryInputs(countryId){
     const plan={asset,factoryId:fid,first,recipe,gate,allocations:{},requestIds:[]};
     pendingPlans.push(plan);planByFactory.set(fid,plan);
   }
+  availabilityIndex=refreshFactoryInputAvailabilityIndex(cid,
+    availabilityIndex||createFactoryInputAvailabilityIndex(cid));
   const requisitions=planFactoryInputRequests(cid,pendingPlans,availabilityIndex);
 
   for(const asset of assets){
