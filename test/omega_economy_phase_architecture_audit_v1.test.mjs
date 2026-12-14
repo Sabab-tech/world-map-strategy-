@@ -57,6 +57,18 @@ test('universal workload planner owns player-domain order without replacing doma
   assert.match(industrial, /runCountryTurn/);
   assert.match(industrial, /finishTurn|finishDate|due/i);
 });
+test('NPC evaluation limits adapt to persisted performance without changing the player economy owner', () => {
+  assert.match(worldScheduler, /function recordEvaluationSample/);
+  assert.match(worldScheduler, /function adaptiveEvaluationLimits/);
+  assert.match(worldScheduler, /evaluationPerformanceV1/);
+  assert.match(worldScheduler, /MOBILE_TARGET_FRACTION:0\.45/);
+  assert.match(worldScheduler, /DESKTOP_TARGET_FRACTION:0\.55/);
+  assert.match(worldScheduler, /meta\.lastProcessedTurn\.__SCHEDULER__=turn/);
+  const doc = read('../docs/OMEGA_UNIVERSAL_DAILY_WORKLOAD_SCHEDULER_V1.md');
+  assert.match(doc, /Measurement-driven NPC AI budget/);
+  assert.match(doc, /Why ministry-day rotation is not enabled yet/);
+  assert.match(doc, /periodTurn === lastProcessedTurn \+ 1/);
+});
 test('daily workload scheduler stays distinct from NPC and view-driven ministry schedulers', () => {
   assert.match(dailyWorkloadScheduler, /DailyWorkloadScheduler/);
   assert.match(worldScheduler, /registerCountryHandler/);

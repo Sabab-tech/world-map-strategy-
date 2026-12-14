@@ -4,9 +4,14 @@
  */
 (function (g) {
   'use strict';
-  const VERSION = '1.3.2';
+  const VERSION = '1.3.3';
   const LIMITS = Object.freeze({ MACRO_COUNTRIES_PER_TURN:8, ACTIVE_COUNTRIES_PER_TURN:4, CONSTRAINED_MACRO_COUNTRIES_PER_TURN:4, CONSTRAINED_ACTIVE_COUNTRIES_PER_TURN:2, MAX_ACTIVE_COUNTRIES:48, ACTIVE_TTL_TURNS:30, MAX_EVENTS_PER_TURN:16, MAX_EVENT_QUEUE:256, MAX_SEEN_EVENT_IDS:512, MAX_QUEUED_DECISIONS_PER_COUNTRY:1, ROSTER_REFRESH_TURNS:30, COUNTRY_EVALUATIONS_PER_YIELD:2, COUNTRY_BATCH_BUDGET_MS:8, EVENT_BATCH_BUDGET_MS:6, MOBILE_TURN_BUDGET_MS:28, DESKTOP_TURN_BUDGET_MS:52 });
   if (g.Omega?.WorldSimulationScheduler?.VERSION === VERSION) return;
+  const AI_BUDGET = Object.freeze({
+    MOBILE_TARGET_FRACTION:0.45,DESKTOP_TARGET_FRACTION:0.55,
+    MIN_EVALUATIONS_PER_TURN:2,EMA_ALPHA:0.25,SAMPLE_WINDOW:8,
+    MOBILE_BLOCKING_PRESSURE_MS:8,DESKTOP_BLOCKING_PRESSURE_MS:14,LONG_TASK_PRESSURE_MS:50
+  });
   const EVENT_PATTERN = /TRADE|DIPLOMAC|RELATION|FOREIGN|TREATY|WAR|SANCTION|CONFLICT|BORDER|CRISIS|DISASTER|PROJECT|MILITARY|IMPORT|EXPORT|SETTLEMENT/i;
   const ACTIVE_PROJECT_STATES = new Set(['UNDER_CONSTRUCTION','COMMISSIONING']);
   const ACTIVE_TRADE_STATES = new Set(['SENT','ACCEPTED','COUNTER_OFFERED','SETTLEMENT_PREPARING','PENDING_SETTLEMENT']);
@@ -99,6 +104,8 @@
     if(!Array.isArray(m.pendingEvents))m.pendingEvents=[];
     if(!Array.isArray(m.seenEventIds))m.seenEventIds=[];
     if(!isObject(m.eventStats))m.eventStats={processed:0,overflowed:0};
+    if(!isObject(m.evaluationPerformanceV1))m.evaluationPerformanceV1={schemaVersion:1,profiles:{}};
+    if(!isObject(m.evaluationPerformanceV1.profiles))m.evaluationPerformanceV1.profiles={};
     restoreEventState(m);return m;
   }
   function eventPriority(type){const t=String(type||'').toUpperCase();for(const k of Object.keys(PRIORITY))if(t.includes(k))return PRIORITY[k];return 20;}
@@ -234,6 +241,69 @@
     }
     return out;
   }
+  function recordEvaluationSample(meta,profileName,tier,result,turn){
+    const duration=Number(result?.durationMs);
+    if(!Number.isFinite(duration)||duration<0)return;
+    const root=meta.evaluationPerformanceV1;
+    if(!isObject(root.profiles))root.profiles={};
+    const profileKey=profileName==='CONSTRAINED'?'CONSTRAINED':'STANDARD';
+    const previous=root.profiles[profileKey]||{};
+    const samples=Array.isArray(previous.recentSamples)?previous.recentSamples.slice(-AI_BUDGET.SAMPLE_WINDOW+1):[];
+    const blocking=Number(result?.mainThreadBlockingMs);
+    const maxLongTask=Number(result?.maxLongTaskMs);
+    const longTasks=Number(result?.longTaskCount);
+    const sample={durationMs:Number(duration.toFixed(2)),
+      mainThreadBlockingMs:Number.isFinite(blocking)&&blocking>=0?Number(blocking.toFixed(2)):null,
+      longTaskCount:Number.isFinite(longTasks)&&longTasks>=0?longTasks:null,
+      maxLongTaskMs:Number.isFinite(maxLongTask)&&maxLongTask>=0?Number(maxLongTask.toFixed(2)):null,
+      tier:String(tier||'UNKNOWN'),turn:Math.max(0,Math.floor(num(turn)))};
+    samples.push(sample);
+    const alpha=AI_BUDGET.EMA_ALPHA,priorCount=Math.max(0,Math.floor(num(previous.sampleCount)));
+    const averageDurationMs=priorCount>0
+      ?num(previous.averageDurationMs)* (1-alpha)+duration*alpha:duration;
+    const blockingSamples=samples.filter(row=>Number.isFinite(row.mainThreadBlockingMs));
+    const longTaskSamples=samples.filter(row=>Number.isFinite(row.maxLongTaskMs));
+    root.profiles[profileKey]={sampleCount:priorCount+1,averageDurationMs:Number(averageDurationMs.toFixed(2)),
+      averageMainThreadBlockingMs:blockingSamples.length
+        ?Number((blockingSamples.reduce((sum,row)=>sum+row.mainThreadBlockingMs,0)/blockingSamples.length).toFixed(2)):null,
+      recentMaxLongTaskMs:longTaskSamples.length?Math.max(...longTaskSamples.map(row=>row.maxLongTaskMs)):0,
+      lastDurationMs:sample.durationMs,lastMainThreadBlockingMs:sample.mainThreadBlockingMs,
+      lastLongTaskCount:sample.longTaskCount,lastMaxLongTaskMs:sample.maxLongTaskMs,
+      lastTier:sample.tier,lastSampleTurn:sample.turn,recentSamples:samples};
+  }
+  function adaptiveEvaluationLimits(meta,constrained,turnBudgetMs){
+    const profileName=constrained?'CONSTRAINED':'STANDARD';
+    const measured=meta.evaluationPerformanceV1?.profiles?.[profileName]||{};
+    const baseActive=constrained?LIMITS.CONSTRAINED_ACTIVE_COUNTRIES_PER_TURN:LIMITS.ACTIVE_COUNTRIES_PER_TURN;
+    const baseMacro=constrained?LIMITS.CONSTRAINED_MACRO_COUNTRIES_PER_TURN:LIMITS.MACRO_COUNTRIES_PER_TURN;
+    const baseTotal=baseActive+baseMacro;
+    const targetBudgetMs=turnBudgetMs*(constrained?AI_BUDGET.MOBILE_TARGET_FRACTION:AI_BUDGET.DESKTOP_TARGET_FRACTION);
+    const sampleCount=Math.max(0,Math.floor(num(measured.sampleCount)));
+    const averageDurationMs=Math.max(0,num(measured.averageDurationMs));
+    const averageBlockingMs=Number.isFinite(Number(measured.averageMainThreadBlockingMs))
+      ?Math.max(0,Number(measured.averageMainThreadBlockingMs)):0;
+    const effectiveCostMs=Math.max(averageDurationMs,averageBlockingMs*1.5);
+    let evaluationLimit=baseTotal,reason='BASELINE_LIMITS';
+    if(sampleCount>=2&&effectiveCostMs>0){
+      evaluationLimit=Math.max(AI_BUDGET.MIN_EVALUATIONS_PER_TURN,
+        Math.min(baseTotal,Math.floor(targetBudgetMs/Math.max(1,effectiveCostMs))));
+      if(evaluationLimit<baseTotal)reason='MEASURED_EVALUATION_COST';
+      const blockingThreshold=constrained?AI_BUDGET.MOBILE_BLOCKING_PRESSURE_MS:AI_BUDGET.DESKTOP_BLOCKING_PRESSURE_MS;
+      const longTaskPressure=num(measured.recentMaxLongTaskMs)>=AI_BUDGET.LONG_TASK_PRESSURE_MS;
+      if(averageBlockingMs>=blockingThreshold||longTaskPressure){
+        evaluationLimit=Math.min(evaluationLimit,constrained?2:4);
+        reason='MAIN_THREAD_PRESSURE';
+      }
+    }
+    evaluationLimit=Math.max(Math.min(AI_BUDGET.MIN_EVALUATIONS_PER_TURN,baseTotal),Math.min(baseTotal,evaluationLimit));
+    const activeLimit=Math.min(baseActive,Math.max(1,Math.ceil(evaluationLimit*baseActive/baseTotal)));
+    const macroLimit=Math.min(baseMacro,Math.max(1,evaluationLimit-activeLimit));
+    return{profile:profileName,sampleCount,averageDurationMs:Number(averageDurationMs.toFixed(2)),
+      averageMainThreadBlockingMs:averageBlockingMs?Number(averageBlockingMs.toFixed(2)):null,
+      recentMaxLongTaskMs:num(measured.recentMaxLongTaskMs),targetBudgetMs:Number(targetBudgetMs.toFixed(2)),
+      estimatedEvaluationCostMs:Number(effectiveCostMs.toFixed(2)),evaluationLimit:activeLimit+macroLimit,
+      activeLimit,macroLimit,baseActiveLimit:baseActive,baseMacroLimit:baseMacro,reason};
+  }
   async function evaluateOpponent(cid,turn,tier){
     const rules=g.Omega?.OpponentCountryRules||g.OmegaOpponentCountryRules;if(typeof rules?.evaluateCountry!=='function')return{status:'SKIPPED',reason:'OPPONENT_RULES_UNAVAILABLE'};
     const startedAt=clockNow();
@@ -294,7 +364,8 @@
       stepDurationMs:ctx.stepDurationMs||sim()?.clock?.stepDurationMs||null};
     const events=await processEvents(base,meta),playerHandlers=await runHandlers(player,'PLAYER',base);
     meta.lastProcessedTurn[player]=turn;meta.lastSuccessfulTurn[player]=turn;meta.counters.player=num(meta.counters.player)+1;
-    const activeLimit=constrained?Math.min(LIMITS.CONSTRAINED_ACTIVE_COUNTRIES_PER_TURN,LIMITS.ACTIVE_COUNTRIES_PER_TURN):LIMITS.ACTIVE_COUNTRIES_PER_TURN;
+    const adaptiveLimits=adaptiveEvaluationLimits(meta,constrained,turnBudgetMs);
+    const activeLimit=adaptiveLimits.activeLimit;
     const active=selectActive(meta,turn,player).slice(0,activeLimit),activeResults=[];let budgetExhausted=false;
     let evaluationsSinceYield=0,sliceStartedAt=clockNow();
     const yieldWithinBudget=async()=>{
@@ -307,6 +378,7 @@
     for(const item of active){
       if(clockNow()-turnStartedAt>=turnBudgetMs){budgetExhausted=true;break;}
       const handlers=await runHandlers(item.id,'ACTIVE',base),result=await evaluateOpponent(item.id,turn,'ACTIVE');
+      recordEvaluationSample(meta,adaptiveLimits.profile,'ACTIVE',result,turn);
       activeResults.push({countryId:item.id,handlers,result});
       item.row.lastProcessedTurn=turn;item.row.lastEvaluationStatus=result.status;meta.lastProcessedTurn[item.id]=turn;
       if(result.status==='COMPLETE')meta.lastSuccessfulTurn[item.id]=turn;
@@ -314,12 +386,13 @@
       await yieldWithinBudget();
     }
     meta.counters.active=num(meta.counters.active)+activeResults.length;
-    const macroLimit=constrained?Math.min(LIMITS.CONSTRAINED_MACRO_COUNTRIES_PER_TURN,LIMITS.MACRO_COUNTRIES_PER_TURN):LIMITS.MACRO_COUNTRIES_PER_TURN;
+    const macroLimit=adaptiveLimits.macroLimit;
     const macro=selectMacro(ids,meta,turn,player,macroLimit),macroResults=[];
     if(!macro.selected.length)meta.macroCursor=macro.nextCursor;
     for(let index=0;index<macro.selected.length;index++){
       if(clockNow()-turnStartedAt>=turnBudgetMs){budgetExhausted=true;break;}
       const id=macro.selected[index],handlers=await runHandlers(id,'MACRO',base),result=await evaluateOpponent(id,turn,'MACRO');
+      recordEvaluationSample(meta,adaptiveLimits.profile,'MACRO',result,turn);
       macroResults.push({countryId:id,handlers,result});
       meta.lastProcessedTurn[id]=turn;if(result.status==='COMPLETE')meta.lastSuccessfulTurn[id]=turn;
       meta.macroCursor=macro.cursorAfterSelected[index]??macro.nextCursor;
@@ -334,13 +407,14 @@
       macroCountryIds:macroResults.map(row=>row.countryId),eventCount:events.length,pendingEvents:eventQueue.length,
       errors:activeResults.concat(macroResults).filter(row=>row.result?.status==='ERROR').length,
       budgetMs:turnBudgetMs,elapsedMs:Number((clockNow()-turnStartedAt).toFixed(2)),budgetExhausted,
-      deviceProfile:constrained?'CONSTRAINED':'STANDARD'};
+      deviceProfile:constrained?'CONSTRAINED':'STANDARD',adaptiveLimits:clone(adaptiveLimits)};
     return{status:'COMPLETED',turn,playerCountryId:player,rosterCount:ids.length,
       player:{countryId:player,handlers:playerHandlers.length},
       active:{selected:activeResults.length,results:activeResults},
       macro:{selected:macroResults.length,results:macroResults,cursor:meta.macroCursor},
       events:{processed:events.length,pending:eventQueue.length},
-      budget:{profile:constrained?'CONSTRAINED':'STANDARD',budgetMs:turnBudgetMs,elapsedMs:lastBatch.elapsedMs,exhausted:budgetExhausted},
+      budget:{profile:constrained?'CONSTRAINED':'STANDARD',budgetMs:turnBudgetMs,elapsedMs:lastBatch.elapsedMs,exhausted:budgetExhausted,
+        adaptiveLimits:clone(adaptiveLimits)},
       limits:clone(LIMITS)};
   }
   // Serialize the authoritative turn pipeline. Repeated calls for the same
@@ -380,6 +454,7 @@
       persistedEventCount:Array.isArray(m.pendingEvents)?m.pendingEvents.length:0,
       seenEventIdCount:seenEventIds.size,processing:!!inFlightTurnPromise,inFlightTurn,
       deviceProfile:constrainedDevice()?'CONSTRAINED':'STANDARD',
+      evaluationPerformance:clone(m.evaluationPerformanceV1||{schemaVersion:1,profiles:{}}),
       registeredCountryHandlers:countryHandlers.size,registeredEventHandlers:eventHandlers.size,
       activeTask:activeTask?{...activeTask,elapsedMs:Number(Math.max(0,clockNow()-activeTask.startedAt).toFixed(2))}:null,
       domainTimings:g.OmegaBootPerformanceMonitor?.getSpanDiagnostics?.('world-scheduler.')||[],
