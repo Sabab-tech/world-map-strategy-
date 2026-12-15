@@ -289,6 +289,7 @@ assert.equal(playerDecision.decisionAuthority,'PLAYER');
 globalThis.Game.state.simulation.session=priorSession;
 
 // Reserve mobilization uses observed reserve manpower, readiness, cost and duration.
+// The baseline intentionally includes the earlier recruitment regression in this same test.
 const activePersonnelBeforeMobilization=globalThis.Game.state.military.BGD.forceStructure.personnel;
 const mobilizationPlan=autonomy.planDecision({
   decisionId:'TEST-MOBILIZATION-PLAN',countryId:'BGD',scenarioId:'MOBILIZATION_PRESSURE',
