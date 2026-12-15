@@ -137,7 +137,8 @@ test('opponent runtime script is registered once',()=>{
 });
 test('concurrent country requests share one parsed source file',async()=>{
   const {api,requests}=await createRuntime();
-  assert.deepEqual(requests,['./economy_global_profiles_v1.json']);
+  assert.deepEqual(requests,['./economy_global_profiles_v1.json','./minister_country_roster_manifest_v1.json'],
+    'the economy profile cache and canonical 197-country Banking roster are each loaded once');
   const results=await Promise.all([api.loadCountryData('Bangladesh',['cities']),api.loadCountryData('Kosovo',['cities'])]);
   assert.equal(results[0].status,'READY');assert.equal(results[1].status,'READY');
   assert.equal(requests.filter(path=>path==='./cities.json').length,1);
