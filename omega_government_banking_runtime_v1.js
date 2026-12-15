@@ -382,6 +382,8 @@
     });
     merged.creditDebtUsd=num(facts.creditDebtUsd);
     merged.creditDataComparable=facts.creditDataComparable===true;
+    merged.creditDebtUsd=num(facts.creditDebtUsd);
+    merged.creditDataComparable=facts.creditDataComparable===true;
     merged.referenceDataAvailable=!!facts.referenceDataAvailable;
     merged.dataConfidencePct=num(facts.dataConfidencePct)||0;
     merged.referenceStatus=facts.referenceStatus||'UNAVAILABLE';
