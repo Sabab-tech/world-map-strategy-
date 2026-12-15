@@ -46,6 +46,21 @@ test('all canonical country identities have an ISO-2-derived flag', async () => 
   assert.equal(api.flagFor('South Korea'), '🇰🇷');
 });
 
+test('playable country selector exposes exactly 197 identities while geography lookup preserves every source identity', async () => {
+  const { api } = await createRuntime();
+  assert.equal(api.listProfiles().length, 197);
+  assert.equal(api.listPlayableProfiles().length, 197);
+  assert.equal(api.listGeographicProfiles().length, 249);
+  assert.equal(api.isPlayableCountry('BGD'), true);
+  assert.equal(api.isPlayableCountry('BD'), true);
+  assert.equal(api.isPlayableCountry('XKX'), false);
+  assert.equal(api.resolvePlayableCountry('XKX'), null);
+  assert.equal(api.resolveCountry('XKX')?.countryCode, 'XK',
+    'Kosovo remains resolvable for geography and legacy source records');
+  assert.equal(api.diagnostics().playableCountryCount, 197);
+  assert.equal(api.diagnostics().geographicIdentityCount, 249);
+});
+
 test('country aliases resolve to the same canonical profile and source records', async () => {
   const { api } = await createRuntime();
   assert.equal(api.resolveCountry('USA')?.countryCode, 'US');
