@@ -1566,6 +1566,8 @@
     var proposer = canonical(proposal.proposerCountryId), buyer = canonical(proposal.buyerCountryId), seller = canonical(proposal.sellerCountryId);
     if (!proposer || ![buyer, seller].includes(accepter) || accepter === proposer)
       return { accepted: false, reason: 'CURRENCY_PROPOSAL_ACCEPTANCE_PARTY_MISMATCH' };
+    if (![proposer, buyer, seller, accepter].every(isPlayableCountry))
+      return { accepted: false, reason: 'CURRENCY_PROPOSAL_COUNTRY_NOT_IN_197_MANIFEST' };
     if (turn() > num(proposal.expiresTurn))
       return { accepted: false, reason: 'CURRENCY_PROPOSAL_EXPIRED' };
     var proposerOutbox = getCurrencyAgreementProposals(proposer).outbox.find(function (row) {
@@ -1910,7 +1912,8 @@
   }
   function processContract(country, contract) {
     var c = canonical(country), partner = canonical(contract.partnerCountryId), role = id(contract.role);
-    if (!partner) return { status: 'SKIPPED' };
+    if (!isPlayableCountry(c) || !isPlayableCountry(partner))
+      return { status: 'SKIPPED', reason: 'CONTRACT_PARTY_NOT_IN_197_COUNTRY_MANIFEST' };
     if (id(contract.status) === 'AT_RISK') {
       var retryTurn = num(contract.retryEligibleTurn);
       if (retryTurn === null || turn() < retryTurn) return { status: 'AT_RISK', retryEligibleTurn: retryTurn };
@@ -2057,7 +2060,9 @@
     var eligible = rows.map(function (row, index) { return { proposal: row, index: index }; })
       .filter(function (entry) {
         var row = entry.proposal;
-        return ['PENDING', 'WAITING_DATA', 'ACCEPT_PENDING_RATIFICATION'].includes(id(row.inboxStatus)) &&
+        return isPlayableCountry(c) && isPlayableCountry(row.requestorCountryId) &&
+          isPlayableCountry(row.targetCountryId) && isPlayableCountry(row.buyerCountryId) && isPlayableCountry(row.sellerCountryId) &&
+          ['PENDING', 'WAITING_DATA', 'ACCEPT_PENDING_RATIFICATION'].includes(id(row.inboxStatus)) &&
           num(row.createdTurn) !== null && num(row.createdTurn) < turn();
       })
       .sort(function (a, b) {
@@ -2124,7 +2129,8 @@
     if (processedTurns.size > 512) processedTurns.delete(processedTurns.values().next().value);
     var proposals = processInbox(c);
     var currencyAgreements = processCurrencyAgreementInbox(c);
-    var contracts = contractList(c).slice(0, MAX_CONTRACTS_PER_COUNTRY_TURN);
+    var contracts = contractList(c).filter(function (row) { return isPlayableCountry(row.partnerCountryId); })
+      .slice(0, MAX_CONTRACTS_PER_COUNTRY_TURN);
     var contractResults = [];
     contracts.forEach(function (contract) { contractResults.push(processContract(c, contract)); });
     return { status: 'COMPLETED', countryId: c, turn: turn(), proposals: proposals,
@@ -2153,7 +2159,8 @@
     var contract = rows.find(function (row) { return String(row.agreementId) === String(agreementId); });
     if (!contract) return { accepted: false, reason: 'BILATERAL_CONTRACT_NOT_FOUND' };
     var partner = canonical(contract.partnerCountryId);
-    if (!partner) return { accepted: false, reason: 'BILATERAL_CONTRACT_PARTNER_UNKNOWN' };
+    if (!isPlayableCountry(c) || !isPlayableCountry(partner))
+      return { accepted: false, reason: 'CONTRACT_PARTY_NOT_IN_197_COUNTRY_MANIFEST' };
     if (contract.currentRequestId) return { accepted: false, reason: 'RENEWAL_BLOCKED_BY_PENDING_DELIVERY' };
     if (!['ACTIVE', 'AT_RISK', 'COMPLETED', 'EXPIRED'].includes(id(contract.status)))
       return { accepted: false, reason: 'BILATERAL_CONTRACT_NOT_RENEWABLE' };
@@ -2174,6 +2181,7 @@
   }
   function terminateContract(country, agreementId, reason, options) {
     var c = canonical(country), opts = options || {};
+    if (!isPlayableCountry(c)) return { accepted: false, reason: 'COUNTRY_NOT_IN_197_COUNTRY_MANIFEST' };
     var rows = contractList(c), contract = rows.find(function (row) { return String(row.agreementId) === String(agreementId); });
     if (!contract) return { accepted: false, reason: 'BILATERAL_CONTRACT_NOT_FOUND' };
     if (['TERMINATED', 'EXPIRED', 'RENEWED'].includes(id(contract.status)))
@@ -2184,6 +2192,8 @@
       return { accepted: false, reason: 'TERMINATION_BLOCKED_BY_PENDING_DELIVERY',
         agreementId: contract.agreementId, requestId: contract.currentRequestId };
     var partner = canonical(contract.partnerCountryId), buyer = canonical(contract.buyerCountryId), seller = canonical(contract.sellerCountryId);
+    if (!isPlayableCountry(contract.partnerCountryId) || !isPlayableCountry(contract.buyerCountryId) || !isPlayableCountry(contract.sellerCountryId))
+      return { accepted: false, reason: 'CONTRACT_PARTY_NOT_IN_197_COUNTRY_MANIFEST' };
     var remainingDeliveries = Math.max(0, (num(contract.plannedDeliveryCount) || 0) - (num(contract.completedDeliveries) || 0));
     var pct = num(contract.terminationPenaltyPct) || 0;
     var penaltyBase = remainingDeliveries * (num(contract.quantityPerDelivery) || 0) * (num(contract.unitPrice) || 0) * pct / 100;
