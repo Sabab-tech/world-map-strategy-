@@ -439,3 +439,25 @@ test('World Bank blocks sovereign credit when GDP and debt observations come fro
   assert.equal(assessment.decision,'DATA_INSUFFICIENT');
   assert.equal(assessment.maxLoanUsd,0);
 });
+
+
+test('World Bank does not mix legacy baseline public debt with current WDI GDP for credit eligibility',async()=>{
+  const {context,state,profiles}=makeRuntime();
+  const api=context.OmegaWorldBankLending;
+  await api.init();
+  const profile=profiles.find(row=>row.iso3==='DGT');
+  profile.indicators={gdpCurrentUsd:20e9,publicDebtUsd:2e9,publicDebtToGdpPct:10};
+  profile.sourceValues={gdp:20e9,debt:2e9};
+  profile.provenance={status:'EXISTING_GAME_BASELINE_NOT_EXTERNALLY_REVALIDATED'};
+  state.economy.DATA_GAP={};
+  const reference=state.governmentBanking.worldBankLending.reference.countries.DGT;
+  reference.data={gdpUsd:{value:6.5e9,year:2024,indicatorCode:'NY.GDP.MKTP.CD'}};
+  const facts=api.getCountryFacts('DGT');
+  assert.equal(facts.gdpUsd,6.5e9);
+  assert.equal(facts.debtUsd,2e9);
+  assert.equal(facts.creditDataComparable,false);
+  assert.equal(facts.economicDataAvailable,false);
+  const assessment=api.assessCountry('DGT');
+  assert.equal(assessment.decision,'DATA_INSUFFICIENT');
+  assert.equal(assessment.maxLoanUsd,0);
+});
