@@ -456,11 +456,13 @@ test('NPC seller-country scans are capped at 48 per market query and rotate acro
   assert.equal(call.policy.sellerCountryIds.length,48,
    'one market query must not synchronously inspect more than 48 seller countries');
  }
- const firstWindow=first.sellerQueryWindows[0];
+ const firstCallCount=h.offerCalls.length;
+ const firstWindow=h.offerCalls[0]?.policy?.sellerCountryIds?.slice()||[];
  h.state.simulation.turn=26;
  const second=api.runTurn();
  assert.equal(second.status,'COMPLETED');
- assert.notDeepEqual(second.sellerQueryWindows[0],firstWindow,
-  'seller windows rotate with the committed turn so countries are not permanently excluded');
+ const secondWindow=h.offerCalls[firstCallCount]?.policy?.sellerCountryIds||[];
+ assert.notDeepEqual(secondWindow,firstWindow,
+  'the actual 48-country seller-ID window rotates with the committed turn');
  assert.equal(api.diagnostics().marketSellerWindowBudget,48);
 });
