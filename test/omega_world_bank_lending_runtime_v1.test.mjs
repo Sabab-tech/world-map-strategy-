@@ -131,6 +131,10 @@ function makeRuntime() {
   const context = {
     console, Date, Math, Number, String, Object, Array, Map, Set, Promise, JSON, Intl,
     OmegaFinanceMinistry: finance,
+    OmegaGovernmentBanking: {
+      diagnostics: () => ({ initialized: true, centralBankRegistryReady: true }),
+      routeFinancingRequest: () => ({ ok: true, recipientCount: 196, playerVisible: false })
+    },
     Omega: { Simulation: { world: { state }, getPlayerCountryId: () => 'BGD' } },
     gameState: state,
     addEventListener(type, fn) {
