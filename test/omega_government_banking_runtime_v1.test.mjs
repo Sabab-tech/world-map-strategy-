@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 const bankingSource = readFileSync('omega_government_banking_runtime_v1.js', 'utf8');
 const rules = JSON.parse(readFileSync('government_banking_rules_v1.json', 'utf8'));
+const countryRoster = JSON.parse(readFileSync('minister_country_roster_manifest_v1.json', 'utf8'));
 
 function makeRuntime() {
   const profiles = [
@@ -61,7 +62,35 @@ function makeRuntime() {
       const p = finance.resolveCountry(value);
       const row = p && state.finance[p.iso3];
       return row ? { treasuryBalanceUsd: row.available, available: row.available,
-        policy: { interestRateAnnualPct: 5 }, fiscalModel: { annualSpendingUsd: 0 } } : null;
+        policy: { interestRateAnnualPct: 5 }, fiscalModel: { annualSpendingUsd: 0 },
+        nationalReserve: { balanceUsd: 0 } } : null;
+    },
+    applyAction(action) {
+      const p = finance.resolveCountry(action.countryId);
+      if (!p) return { ok: false, code: 'COUNTRY_NOT_FOUND' };
+      if (p.countryCode !== 'BD') return { ok: false, code: 'PLAYER_COUNTRY_SCOPE_VIOLATION' };
+      const e = state.economy[p.economyKey], bucket = state.finance[p.iso3];
+      const model = { treasuryBalanceUsd: bucket.available };
+      const amount = Number(action.amountUsd);
+      if (action.type === 'borrow') {
+        if (!(amount > 0) || amount > e.gdp * 0.05) return { ok: false, code: 'LOAN_TRANSACTION_LIMIT' };
+        e.debt += amount;
+        bucket.available += amount;
+        return { ok: true, code: 'BORROW_POSTED', transactionId: action.transactionId };
+      }
+      if (action.type === 'institution-debt-service') {
+        if (action.authorization !== 'OMEGA_GOVERNMENT_BANKING' || !action.institutionId || !action.contractId)
+          return { ok: false, code: 'INSTITUTION_DEBT_SERVICE_AUTHORIZATION_REQUIRED' };
+        const principal = Number(action.principalPaidUsd), interest = Number(action.interestPaidUsd);
+        if (!(amount > 0) || principal < 0 || interest < 0 || Math.abs(principal + interest - amount) > 0.02)
+          return { ok: false, code: 'INSTITUTION_DEBT_SERVICE_SPLIT_INVALID' };
+        if (amount > bucket.available + 0.01 || principal > e.debt + 0.01)
+          return { ok: false, code: 'INSTITUTION_DEBT_SERVICE_BALANCE_INVALID' };
+        e.debt = Math.max(0, e.debt - principal);
+        bucket.available = Math.max(0, bucket.available - amount);
+        return { ok: true, code: 'INSTITUTION_DEBT_SERVICE_POSTED', transactionId: action.transactionId };
+      }
+      return { ok: false, code: 'UNKNOWN_FINANCE_ACTION' };
     }
   };
   const rates = { USD: 1, BDT: 100, NGN: 1_000 };
@@ -93,7 +122,7 @@ function makeRuntime() {
     },
     setTimeout,
     clearTimeout,
-    fetchResilient: async () => rules
+    fetchResilient: async url => String(url).includes('minister_country_roster_manifest_v1.json') ? countryRoster : rules
   });
   context.gameState = state;
   context.Game = { state };
@@ -341,4 +370,106 @@ test('World Bank liquidity funding requires consent token, protects lender reser
   assert.equal(r.state.finance.NGA.available, before + 5);
   assert.equal(repayment.claim.status, 'REPAID');
   assert.equal(repayment.claim.outstandingPrincipalUsd, 0);
+});
+
+
+test('canonical central-bank register covers exactly 197 ISO3 countries and preserves missing-data states', async () => {
+  const r = makeRuntime();
+  const ready = await r.bank.init();
+  assert.equal(ready.centralBankRegistryReady, true);
+  assert.equal(ready.centralBankRosterCount, 197);
+  const rows = r.bank.getCentralBanks();
+  assert.equal(rows.length, 197);
+  assert.equal(r.bank.getCentralBank('BGD').countryName, 'Bangladesh');
+  assert.equal(r.bank.getCentralBank('BD').countryCode, 'BGD');
+  assert.equal(r.bank.getCentralBank('ZWE').countryName, 'Zimbabwe');
+  assert.equal(r.bank.getCentralBank('AFG').dataStatus, 'তথ্য অনুপস্থিত');
+  assert.equal(r.bank.getCentralBank('AFG').exchangeRateLocalPerUsd, null);
+  assert.equal(r.bank.getCentralBank('AFG').reservesUsd, null);
+  assert.equal(rows.filter(row => row.currencyCode === 'EUR').every(row => row.monetaryPolicyAuthority.includes('European Central Bank')), true);
+});
+
+test('institution applications, approvals and disbursement use one Finance Treasury and national debt', async () => {
+  const r = makeRuntime();
+  await r.bank.init();
+  const beforeDebt = r.state.economy.BANGLADESH.debt;
+  const beforeCash = r.state.finance.BGD.available;
+  const request = {
+    countryId: 'BGD', institutionId: 'ADB', programId: 'INFRASTRUCTURE',
+    amountUsd: 5_000_000, termYears: 5, graceYears: 1,
+    requestId: 'ADB-BGD-APPLICATION-1'
+  };
+  const application = r.bank.requestInstitutionFinance(request);
+  assert.equal(application.ok, true);
+  assert.equal(application.application.status, 'APPROVED_PENDING_ACCEPTANCE');
+  const duplicate = r.bank.requestInstitutionFinance(request);
+  assert.equal(duplicate.ok, true);
+  assert.equal(duplicate.duplicate, true);
+  const changed = r.bank.requestInstitutionFinance({ ...request, amountUsd: 4_000_000 });
+  assert.equal(changed.ok, false);
+  assert.equal(changed.code, 'INSTITUTION_IDEMPOTENCY_CONFLICT');
+  assert.equal(r.state.finance.BGD.available, beforeCash, 'application approval must not disburse before acceptance');
+
+  const accepted = r.bank.acceptInstitutionOffer({ requestId: request.requestId });
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.code, 'INSTITUTION_FINANCE_DISBURSED');
+  assert.equal(r.state.economy.BANGLADESH.debt, beforeDebt + 5_000_000);
+  assert.equal(r.state.finance.BGD.available, beforeCash + 5_000_000);
+  const repeated = r.bank.acceptInstitutionOffer({ requestId: request.requestId });
+  assert.equal(repeated.ok, true);
+  assert.equal(repeated.duplicate, true);
+  assert.equal(r.bank.getInstitutionNetwork().activeContracts, 1);
+});
+
+test('institution repayments update Finance debt and Treasury once, with player-country isolation', async () => {
+  const r = makeRuntime();
+  await r.bank.init();
+  const requestId = 'ADB-BGD-REPAYMENT-1';
+  const accepted = r.bank.requestInstitutionFinance({
+    countryId: 'BGD', institutionId: 'ADB', programId: 'INFRASTRUCTURE',
+    amountUsd: 5_000_000, termYears: 5, graceYears: 1, requestId
+  });
+  assert.equal(accepted.ok, true);
+  const issue = r.bank.acceptInstitutionOffer({ requestId });
+  assert.equal(issue.ok, true);
+  const contract = issue.contract;
+  const cashBefore = r.state.finance.BGD.available;
+  const debtBefore = r.state.economy.BANGLADESH.debt;
+  const payment = r.bank.repayInstitutionFinance({ contractId: contract.contractId, amountUsd: 1_000_000 });
+  assert.equal(payment.ok, true);
+  assert.equal(payment.code, 'INSTITUTION_REPAYMENT_POSTED');
+  assert.equal(payment.contract.totalPrincipalPaidUsd, 1_000_000);
+  assert.equal(r.state.finance.BGD.available, cashBefore - 1_000_000);
+  assert.equal(r.state.economy.BANGLADESH.debt, debtBefore - 1_000_000);
+  const network = r.bank.getInstitutionNetwork();
+  assert.equal(network.activeContracts, 1);
+  assert.equal(network.outstandingPrincipalUsd, 4_000_000);
+  r.state.simulation.playerCountryId = 'USA';
+  const denied = r.bank.repayInstitutionFinance({ contractId: contract.contractId, amountUsd: 1 });
+  assert.equal(denied.ok, false);
+  assert.equal(denied.code, 'PLAYER_COUNTRY_SCOPE_VIOLATION');
+});
+
+test('institution contract scheduler advances only once per committed turn and never processes another country', async () => {
+  const r = makeRuntime();
+  await r.bank.init();
+  const requestId = 'ADB-BGD-TURN-1';
+  const application = r.bank.requestInstitutionFinance({
+    countryId: 'BGD', institutionId: 'ADB', programId: 'INFRASTRUCTURE',
+    amountUsd: 5_000_000, termYears: 5, graceYears: 1, requestId
+  });
+  assert.equal(application.ok, true);
+  const issued = r.bank.acceptInstitutionOffer({ requestId });
+  assert.equal(issued.ok, true);
+  const event = { detail: { turn: 2, stepDurationMs: 86400000 } };
+  const first = r.bank.processInstitutionContracts(event);
+  assert.equal(first.ok, true);
+  assert.equal(first.processed, 1);
+  assert.ok(first.interestAccruedUsd > 0);
+  const accrued = r.bank.getInstitutionNetwork().contracts[0].accruedInterestUsd;
+  const replay = r.bank.processInstitutionContracts(event);
+  assert.equal(replay.ok, true);
+  assert.equal(replay.cached, true);
+  assert.equal(replay.processed, 0);
+  assert.equal(r.bank.getInstitutionNetwork().contracts[0].accruedInterestUsd, accrued);
 });
