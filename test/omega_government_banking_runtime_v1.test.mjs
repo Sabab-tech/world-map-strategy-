@@ -227,6 +227,8 @@ test('non-USD international settlement is rejected without mutual currency agree
 test('International Banking exposes bilateral currency proposal, counterparty acceptance and active agreement records', () => {
   assert.match(bankingSource, /data-gbank-action="currency-proposal"/);
   assert.match(bankingSource, /data-gbank-action="currency-accept"/);
+  assert.match(bankingSource, /data-gbank-action="currency-reject"/);
+  assert.match(bankingSource, /rejectCurrencyAgreement\(/);
   assert.match(bankingSource, /data-gbank-currency-inbox/);
   assert.match(bankingSource, /data-gbank-currency-active-rows/);
   assert.match(bankingSource, /proposeCurrencyAgreement\(/);
