@@ -191,6 +191,13 @@ test('loan requests require active player, respect the assessed cap and are idem
   await api.init();
   const beforeDebt = state.economy.BANGLADESH.debt;
   const beforeCapacity = api.getFacilitySnapshot().availableCapacityUsd;
+  let routedRequest=null;
+  context.OmegaGovernmentBanking = {
+    routeFinancingRequest(input) {
+      routedRequest = input;
+      return { ok:true, recipientCount:196, playerVisible:false };
+    }
+  };
   const first = api.requestLoan({ countryId: 'BGD', amountUsd: 500e6, purpose: 'infrastructure', requestId: 'test-application-1' });
   assert.equal(first.ok, true);
   assert.equal(first.loan.originalPrincipalUsd, 500e6);
@@ -198,6 +205,11 @@ test('loan requests require active player, respect the assessed cap and are idem
   assert.equal(first.loan.settlementCurrencyCode, 'USD');
   assert.equal(first.loan.originalPrincipalCurrency, 500e6,
     'the multilateral World Bank facility records its authoritative USD settlement denomination');
+  assert.equal(first.routedToCountryCount,196);
+  assert.equal(routedRequest.requestId,'test-application-1');
+  assert.equal(routedRequest.institutionId,'WORLD_BANK');
+  assert.equal(routedRequest.countryCode,'BGD');
+  assert.equal(routedRequest.source,'PLAYER_WORLD_BANK_LOAN_APPLICATION');
   assert.equal(state.economy.BANGLADESH.debt, beforeDebt + 500e6);
   assert.ok(state.finance.BGD.available > 1e9);
   assert.equal(api.getFacilitySnapshot().availableCapacityUsd, beforeCapacity - 500e6);
@@ -347,4 +359,34 @@ test('committed game turns automatically service World Bank contracts once and s
   assert.equal(state.economy.BANGLADESH.debt, afterDebt, 'a duplicate event cannot settle the same turn twice');
   assert.equal(state.finance.BGD.omegaFinance.treasuryBalanceUsd, afterTreasury);
   assert.equal(bank.ledger.filter(row => row.type === 'WORLD_BANK_DEBT_SERVICE_SETTLED' && row.turn === 2).length, 1);
+});
+
+
+test('World Bank country facts use live values first and WDI observations as sourced fallback data', async () => {
+  const { context, state } = makeRuntime();
+  const api = context.OmegaWorldBankLending;
+  await api.init();
+  const reference = state.governmentBanking.worldBankLending.reference.countries.DGT;
+  reference.data = {
+    gdpUsd: { value: 6.5e9, year: 2024, indicatorCode: 'NY.GDP.MKTP.CD' },
+    gdpGrowthPct: { value: 3.4, year: 2024, indicatorCode: 'NY.GDP.MKTP.KD.ZG' },
+    inflationPct: { value: 4.2, year: 2024, indicatorCode: 'FP.CPI.TOTL.ZG' },
+    unemploymentPct: { value: 6.2, year: 2024, indicatorCode: 'SL.UEM.TOTL.ZS' },
+    publicDebtPctGdp: { value: 63, year: 2024, indicatorCode: 'GC.DOD.TOTL.GD.ZS' },
+    reservesUsd: { value: 1.0e9, year: 2024, indicatorCode: 'FI.RES.TOTL.CD' }
+  };
+  const facts = api.getCountryFacts('DGT');
+  assert.equal(facts.simulationDataAvailable, false);
+  assert.equal(facts.referenceDataAvailable, true);
+  assert.equal(facts.gdpUsd, 6.5e9);
+  assert.equal(facts.inflationPct, 4.2);
+  assert.equal(facts.debtToGdpPct, 63);
+  assert.equal(facts.dataSources.gdpUsd.source, 'WORLD_BANK_WDI_V2');
+  assert.equal(facts.dataSources.gdpUsd.year, 2024);
+  assert.equal(facts.dataSources.inflationPct.indicatorCode, 'FP.CPI.TOTL.ZG');
+  assert.ok(facts.dataConfidencePct >= 80);
+  assert.equal(facts.economicDataAvailable, true);
+  const assessment = api.assessCountry('DGT');
+  assert.notEqual(assessment.decision, 'DATA_INSUFFICIENT');
+  assert.equal(assessment.referenceDataAvailable, true);
 });
