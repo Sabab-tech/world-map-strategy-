@@ -1612,10 +1612,16 @@
         taxRevenuePctGdp:num(tradeData.taxRevenuePctGdp&&tradeData.taxRevenuePctGdp.value),
         manufacturingPctGdp:num(tradeData.manufacturingPctGdp&&tradeData.manufacturingPctGdp.value),
         grossSavingsPctGdp:num(tradeData.grossSavingsPctGdp&&tradeData.grossSavingsPctGdp.value),
-        gdpYear:num(sourceInfo.gdpUsd&&sourceInfo.gdpUsd.year)||num(indicator('gdpUsd')&&indicator('gdpUsd').year),
-        inflationYear:num(sourceInfo.inflationPct&&sourceInfo.inflationPct.year)||num(indicator('inflationPct')&&indicator('inflationPct').year),
-        growthYear:num(sourceInfo.gdpGrowthPct&&sourceInfo.gdpGrowthPct.year)||num(indicator('gdpGrowthPct')&&indicator('gdpGrowthPct').year),
-        reserveYear:num(sourceInfo.reservesUsd&&sourceInfo.reservesUsd.year)||num(indicator('reservesUsd')&&indicator('reservesUsd').year),
+        gdpYear:num(sourceInfo.gdpUsd&&sourceInfo.gdpUsd.year),
+        gdpSource:sourceInfo.gdpUsd&&sourceInfo.gdpUsd.source||null,
+        debtToGdpYear:num(sourceInfo.debtToGdpPct&&sourceInfo.debtToGdpPct.year),
+        debtToGdpSource:sourceInfo.debtToGdpPct&&sourceInfo.debtToGdpPct.source||null,
+        inflationYear:num(sourceInfo.inflationPct&&sourceInfo.inflationPct.year),
+        inflationSource:sourceInfo.inflationPct&&sourceInfo.inflationPct.source||null,
+        growthYear:num(sourceInfo.gdpGrowthPct&&sourceInfo.gdpGrowthPct.year),
+        growthSource:sourceInfo.gdpGrowthPct&&sourceInfo.gdpGrowthPct.source||null,
+        reserveYear:num(sourceInfo.reservesUsd&&sourceInfo.reservesUsd.year),
+        reserveSource:sourceInfo.reservesUsd&&sourceInfo.reservesUsd.source||null,
         dataConfidencePct:num(facts&&facts.dataConfidencePct)||0,
         referenceStatus:facts&&facts.referenceStatus||'UNAVAILABLE',
         economicDataAvailable:!!(facts&&facts.economicDataAvailable),
@@ -2115,6 +2121,12 @@
       '<td>'+esc(row.stabilityScore.toFixed(1))+'</td><td>'+esc(row.inflationPct===null?'তথ্য অনুপস্থিত':qty(row.inflationPct,2)+'%')+'</td>'+
       '<td>'+esc(row.debtToGdpPct===null?'তথ্য অনুপস্থিত':qty(row.debtToGdpPct,1)+'%')+'</td><td>'+esc(row.dataConfidencePct.toFixed(0))+'%</td></tr>').join('');
   }
+  function indicatorProvenance(source,year) {
+    if(source==='WORLD_BANK_WDI_V2')return 'WDI '+(year||'year n/a');
+    if(source==='OMEGA_LIVE_GAME_STATE')return 'LIVE GAME';
+    if(source==='OMEGA_COUNTRY_PROFILE_BASELINE')return 'BASELINE '+(year||'');
+    return 'তথ্য অনুপস্থিত';
+  }
   function renderEconomicCountryRows(filter) {
     const query=norm(filter||'');
     const rows=getInternationalBankingRankings().allCountries
@@ -2127,11 +2139,11 @@
     if(!rows.length)return '<tr><td colspan="14">No matching country records.</td></tr>';
     return rows.map(row=>'<tr><td><span class="ib-country-identity"><span class="ib-flag">'+row.flag+'</span><span>'+esc(row.countryName)+'<small>'+esc(row.countryCode)+'</small></span></span></td>'+
       '<td>'+esc(row.donorRank===null?'—':row.donorRank)+'</td><td>'+esc(row.stabilityRank===null?'—':row.stabilityRank)+'</td>'+
-      '<td>'+esc(row.gdpUsd===null?'তথ্য অনুপস্থিত':money(row.gdpUsd))+'<small>'+esc(row.gdpYear||'Year n/a')+'</small></td>'+
-      '<td>'+esc(row.inflationPct===null?'তথ্য অনুপস্থিত':qty(row.inflationPct,2)+'%')+'<small>'+esc(row.inflationYear||'Year n/a')+'</small></td>'+
-      '<td>'+esc(row.gdpGrowthPct===null?'তথ্য অনুপস্থিত':qty(row.gdpGrowthPct,2)+'%')+'<small>'+esc(row.growthYear||'Year n/a')+'</small></td>'+
-      '<td>'+esc(row.debtToGdpPct===null?'তথ্য অনুপস্থিত':qty(row.debtToGdpPct,1)+'%')+'</td>'+
-      '<td>'+esc(row.reservesUsd===null?'তথ্য অনুপস্থিত':money(row.reservesUsd))+'<small>'+esc(row.reserveYear||'Year n/a')+'</small></td>'+
+      '<td>'+esc(row.gdpUsd===null?'তথ্য অনুপস্থিত':money(row.gdpUsd))+'<small>'+esc(indicatorProvenance(row.gdpSource,row.gdpYear))+'</small></td>'+
+      '<td>'+esc(row.inflationPct===null?'তথ্য অনুপস্থিত':qty(row.inflationPct,2)+'%')+'<small>'+esc(indicatorProvenance(row.inflationSource,row.inflationYear))+'</small></td>'+
+      '<td>'+esc(row.gdpGrowthPct===null?'তথ্য অনুপস্থিত':qty(row.gdpGrowthPct,2)+'%')+'<small>'+esc(indicatorProvenance(row.growthSource,row.growthYear))+'</small></td>'+
+      '<td>'+esc(row.debtToGdpPct===null?'তথ্য অনুপস্থিত':qty(row.debtToGdpPct,1)+'%')+'<small>'+esc(indicatorProvenance(row.debtToGdpSource,row.debtToGdpYear))+'</small></td>'+
+      '<td>'+esc(row.reservesUsd===null?'তথ্য অনুপস্থিত':money(row.reservesUsd))+'<small>'+esc(indicatorProvenance(row.reserveSource,row.reserveYear))+'</small></td>'+
       '<td>'+esc(row.exportsUsd===null?'তথ্য অনুপস্থিত':money(row.exportsUsd))+'</td><td>'+esc(row.importsUsd===null?'তথ্য অনুপস্থিত':money(row.importsUsd))+'</td>'+
       '<td>'+esc(row.currentAccountUsd===null?'তথ্য অনুপস্থিত':money(row.currentAccountUsd))+'</td>'+
       '<td>'+esc(row.fdiNetInflowsUsd===null?'তথ্য অনুপস্থিত':money(row.fdiNetInflowsUsd))+'</td>'+
