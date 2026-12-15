@@ -1549,7 +1549,7 @@
   }
   function getInstitutionCatalog() {
     const network = institutionNetwork(false) || { contracts:[] };
-    return INSTITUTION_CATALOG.map(def => {
+    return INSTITUTION_CATALOG.filter(def=>def.id!=='EU_MFA').map(def => {
       let capacity = num(def.simulationCapacityUsd);
       if (def.id==='WORLD_BANK') {
         const wb = g.OmegaWorldBankLending || g.Omega && g.Omega.WorldBankLending;
