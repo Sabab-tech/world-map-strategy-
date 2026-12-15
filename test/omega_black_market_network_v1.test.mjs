@@ -7,6 +7,8 @@ const source=fs.readFileSync(new URL('../omega_black_market_network_v1.js',impor
 
 function makeHarness(options={}){
  const player='BGD',buyer=options.buyer||'IRN',seller=options.seller||'RUS';
+ const playableRoster=['BGD','IRN','RUS','KAZ',...Array.from({length:193},(_,i)=>'Z'+String(i+1).padStart(2,'0'))];
+ const playableSet=new Set(playableRoster);
  const state={
   simulation:{turn:25,session:{playerCountryId:player}},
   resource:{
@@ -91,6 +93,7 @@ function makeHarness(options={}){
     }
    }},
   OmegaCanonicalIdentityRegistry:{resolveCountry(v){const id=String(v||'').toUpperCase();return{id,iso3:id};}},
+  OmegaMinisterIdentityPool:{getPlayableCountryIds(){return playableRoster.slice();},isPlayableCountry(v){return playableSet.has(String(v||'').trim().toUpperCase());}},
   OmegaGlobalMarket:{productCatalog(){return[{id:'copper',name:'Copper',productType:'RAW_RESOURCE',unit:'tonnes'}];}},
   OmegaGlobalTrade:{processBlackMarketNetworkRequest(input){processed.push(structuredClone(input));return{accepted:true,status:'IN_TRANSIT'};}},
   OmegaGovernmentBanking:{getCountryPolicy(c){return{importTariffPct:c===buyer?(options.tariffPct??0):0};}},
