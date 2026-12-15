@@ -35,7 +35,7 @@ globalThis.Game={
     },
     defense:{BGD:{threatLevel:15}},
     military:{
-      BGD:{forceStructure:{personnel:1000,units:10,organizedPersonnel:1000,personnelPerUnit:100},readiness:60,trainingQueue:[],equipmentQueue:[],equipmentInventory:{}},
+      BGD:{forceStructure:{personnel:1000,units:10,organizedPersonnel:1000,personnelPerUnit:100,reservePersonnel:5000},readiness:60,mobilizationReadiness:70,trainingQueue:[],equipmentQueue:[],equipmentInventory:{}},
       SAU:{forceStructure:{personnel:50000,units:500},readiness:80}
     },
     relations:{
@@ -287,6 +287,37 @@ assert.equal(playerDecision.selectedAction,null);
 assert.equal(playerDecision.selected,null);
 assert.equal(playerDecision.decisionAuthority,'PLAYER');
 globalThis.Game.state.simulation.session=priorSession;
+
+// Reserve mobilization uses observed reserve manpower, readiness, cost and duration.
+const mobilizationPlan=autonomy.planDecision({
+  decisionId:'TEST-MOBILIZATION-PLAN',countryId:'BGD',scenarioId:'MOBILIZATION_PRESSURE',
+  candidateActions:['MILITARY_MOBILIZE'],
+  runtimeMeasurement:{selected:{quantity:250,cost:5000,durationTurns:2}}
+});
+assert.equal(mobilizationPlan.status,'ROUTED',JSON.stringify(mobilizationPlan));
+assert.equal(mobilizationPlan.selectedAction,'MILITARY_MOBILIZE');
+assert.equal(mobilizationPlan.selected.plan.quantity,250);
+const mobilizationFinance=autonomy.dispatch('OMEGA_AUTO_FINANCE_COMMIT','BGD',{
+  amount:5000,decisionId:'TEST-MOBILIZATION-1'
+});
+assert.equal(mobilizationFinance.status,'APPLIED',JSON.stringify(mobilizationFinance));
+const mobilization=autonomy.dispatch('OMEGA_AUTO_MILITARY_MOBILIZE','BGD',{
+  quantity:250,durationTurns:2,decisionId:'TEST-MOBILIZATION-1'
+});
+assert.equal(mobilization.status,'APPLIED',JSON.stringify(mobilization));
+assert.equal(globalThis.Game.state.military.BGD.forceStructure.reservePersonnel,4750);
+assert.equal(globalThis.Game.state.military.BGD.forceStructure.personnel,1000,
+  'active strength must not increase before the mobilization duration elapses');
+assert.equal(globalThis.Game.state.military.BGD.mobilizationQueue[0].status,'IN_MOBILIZATION');
+globalThis.Game.state.simulation.turn=6;
+autonomy.dispatch('OMEGA_AUTO_MILITARY_TICK','BGD',{});
+assert.equal(globalThis.Game.state.military.BGD.forceStructure.personnel,1000);
+globalThis.Game.state.simulation.turn=7;
+const mobilizationTick=autonomy.dispatch('OMEGA_AUTO_MILITARY_TICK','BGD',{});
+assert.equal(mobilizationTick.status,'APPLIED');
+assert.equal(globalThis.Game.state.military.BGD.forceStructure.personnel,1250);
+assert.equal(globalThis.Game.state.military.BGD.mobilizationQueue[0].status,'MOBILIZED');
+
 
 console.log('OMEGA OPPONENT AUTONOMY SYSTEM TEST PASSED');
 console.log(JSON.stringify({
