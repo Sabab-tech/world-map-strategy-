@@ -4,6 +4,9 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 const source=fs.readFileSync(new URL('../omega_black_market_system_v1.js',import.meta.url),'utf8');
 const tradeSource=fs.readFileSync(new URL('../omega_global_trade_system.js',import.meta.url),'utf8');
+const countryManifest=JSON.parse(fs.readFileSync(new URL('../minister_country_roster_manifest_v1.json',import.meta.url),'utf8'));
+const playableCountryIds=Object.keys(countryManifest.countries); 
+const playableCountrySet=new Set(playableCountryIds);
 function makeHarness(){
  const state={simulation:{turn:7,session:{playerCountryId:'BGD'}},
  resource:{BGD:{inventory:{},reserves:{}},SAU:{inventory:{coal:100},reserves:{coal:10},strategicReserve:{availableByResource:{coal:5}},
@@ -16,7 +19,7 @@ function makeHarness(){
   function resolveCountry(v){identityResolutionCalls.push(v);const x=String(v||'').toUpperCase(),id=x==='BANGLADESH'?'BGD':(x==='SAUDI ARABIA'?'SAU':x);return{id,iso3:id};}
  const ctx={Game:{state},Omega:{CanonicalIdentity:{resolveCountry}},
  OmegaCanonicalIdentityRegistry:{resolveCountry},
- OmegaMinisterIdentityPool:{isPlayableCountry(value){return ['BGD','SAU','USA'].includes(String(value||'').toUpperCase());}},
+ OmegaMinisterIdentityPool:{getPlayableCountryIds(){return playableCountryIds.slice();},isPlayableCountry(value){return playableCountrySet.has(String(value||'').toUpperCase());}},
  CustomEvent:class{constructor(type,init){this.type=type;this.detail=init?.detail;}},
  addEventListener(type,fn){const a=listeners.get(type)||[];a.push(fn);listeners.set(type,a);},
  dispatchEvent(e){for(const fn of listeners.get(e.type)||[])fn(e);return true;},
@@ -423,6 +426,7 @@ test('Black Market risk remains unknown without evidence and learns country-spec
  assert.equal(initial.detectionProbability,null);
  assert.equal(initial.evolutionEvidence.status,'UNOBSERVED');
  assert.equal(initial.expectedSavings,null);
+ h.state.interior=h.state.interior||{};h.state.intelligence=h.state.intelligence||{};
  h.state.interior.BGD={customsInspectionCoverage:70,borderInspectionCoverage:60};
  h.state.intelligence.BGD={tradeSurveillance:80};
  h.state.trade.BGD.blackMarketEvolutionOutcomes=Array.from({length:10},(_,i)=>({
