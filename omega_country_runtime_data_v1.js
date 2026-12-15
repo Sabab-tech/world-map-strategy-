@@ -4,7 +4,8 @@
  */
 (function (root) {
   'use strict';
-  const state = { ready:false, settled:false, error:null, promise:null, profiles:[], extras:new Map(), byCode:new Map(), byIso3:new Map(), byNumeric:new Map(), aliases:new Map(), cities:new Map(), legacyEconomy:{}, legacyPopulation:{}, countryRecords:new Map(), countryLoads:new Map(), legacyLoads:new Map(), countryEpochs:new Map(), datasets:new Map(), strategicProfiles:new Map(), strategicProfileDiagnostics:{available:false,profileCount:0,error:'COUNTRY_SCOPED_PROFILE_NOT_REQUESTED'} };
+  const CORE_COUNTRY_COUNT=197;
+  const state = { ready:false, settled:false, error:null, promise:null, countryRosterManifest:null, profiles:[], extras:new Map(), byCode:new Map(), byIso3:new Map(), byNumeric:new Map(), aliases:new Map(), cities:new Map(), legacyEconomy:{}, legacyPopulation:{}, countryRecords:new Map(), countryLoads:new Map(), legacyLoads:new Map(), countryEpochs:new Map(), datasets:new Map(), strategicProfiles:new Map(), strategicProfileDiagnostics:{available:false,profileCount:0,error:'COUNTRY_SCOPED_PROFILE_NOT_REQUESTED'} };
   const s = v => String(v == null ? '' : v).trim();
   const norm = v => s(v).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' AND ').replace(/[_’'`-]+/g, ' ').replace(/[^A-Z0-9]+/gi, ' ').trim().toUpperCase().replace(/\s+/g, ' ');
   const fixedAliases = {
@@ -301,7 +302,7 @@
     const p=resolveCountry(value); if (!p) return null;
     return Object.assign({},p,{flag:flagFor(p),capital:getCapital(p.countryCode),cities:getCities(p.countryCode)});
   }
-  function listProfiles() {
+  function listGeographicProfiles() {
     const seen = new Map();
     state.profiles.concat(Array.from(state.extras.values())).forEach(p => {
       if (!p || !p.countryCode) return;
@@ -320,8 +321,23 @@
     });
     return Array.from(seen.values()).sort((a,b)=>a.name.localeCompare(b.name));
   }
+  function isPlayableCountry(value) {
+    const profile=resolveCountry(value),manifest=state.countryRosterManifest?.countries;
+    const iso3=s(profile?.iso3).toUpperCase();
+    return !!profile&&!!manifest&&!!iso3&&Object.prototype.hasOwnProperty.call(manifest,iso3);
+  }
+  function listProfiles() {
+    if(!state.ready||!state.countryRosterManifest)return [];
+    const playable=new Set(Object.keys(state.countryRosterManifest.countries||{}));
+    return listGeographicProfiles().filter(profile=>profile.iso3&&playable.has(profile.iso3));
+  }
+  function listPlayableProfiles() { return listProfiles(); }
+  function resolvePlayableCountry(value) {
+    const profile=resolveCountry(value);
+    return profile&&isPlayableCountry(profile.iso3||profile.countryCode)?profile:null;
+  }
   function diagnostics() {
-    return {version:'1.1.0',ready:state.ready,settled:state.settled,error:state.error,profileCount:state.profiles.length,countryIdentityCount:state.byCode.size+state.extras.size,flagCount:state.profiles.concat(Array.from(state.extras.values())).filter(p=>!!flagFor(p)).length,capitalCount:state.cities.size,profilesWithEconomy:state.profiles.filter(p=>p.sourceValues&&typeof p.sourceValues==='object').length,profilesWithPopulation:state.profiles.filter(p=>p.populationValues&&typeof p.populationValues==='object').length,legacyEconomyRecords:Object.keys(state.legacyEconomy).length,legacyPopulationRecords:Object.keys(state.legacyPopulation).length,strategicProfiles:state.strategicProfileDiagnostics};
+    return {version:'1.1.0',ready:state.ready,settled:state.settled,error:state.error,profileCount:state.profiles.length,countryIdentityCount:state.byCode.size+state.extras.size,playableCountryCount:listProfiles().length,geographicIdentityCount:listGeographicProfiles().length,flagCount:state.profiles.concat(Array.from(state.extras.values())).filter(p=>!!flagFor(p)).length,capitalCount:state.cities.size,profilesWithEconomy:state.profiles.filter(p=>p.sourceValues&&typeof p.sourceValues==='object').length,profilesWithPopulation:state.profiles.filter(p=>p.populationValues&&typeof p.populationValues==='object').length,legacyEconomyRecords:Object.keys(state.legacyEconomy).length,legacyPopulationRecords:Object.keys(state.legacyPopulation).length,strategicProfiles:state.strategicProfileDiagnostics};
   }
   const CORE_DATA_FETCH_ATTEMPTS=3,CORE_DATA_FETCH_TIMEOUT_MS=3500;
   const scheduleTimer=(callback,ms)=>{
@@ -375,11 +391,27 @@
     if(state.promise)return state.promise;
     state.settled=false;state.error=null;
     let task;
-    task=load('./economy_global_profiles_v1.json',false)
-      .then(data=>{
+    task=Promise.all([
+      load('./economy_global_profiles_v1.json',false),
+      load('./minister_country_roster_manifest_v1.json',false)
+    ]).then(([data,manifest])=>{
         if(!data||!Array.isArray(data.countries))throw new Error('COUNTRY_PROFILE_REGISTRY_INVALID');
-        buildProfiles(data.countries);addSupplementalIdentities();
+        const manifestCountries=manifest?.countries;
+        const rosterIds=manifestCountries&&typeof manifestCountries==='object'&&!Array.isArray(manifestCountries)
+          ?Object.keys(manifestCountries):[];
+        if(Number(manifest?.counts?.countryEntities)!==CORE_COUNTRY_COUNT||
+           rosterIds.length!==CORE_COUNTRY_COUNT||rosterIds.some(code=>!/^[A-Z]{3}$/.test(code)))
+          throw new Error('MINISTER_COUNTRY_ROSTER_MANIFEST_INVALID');
+        buildProfiles(data.countries);
+        for(const iso3 of rosterIds){
+          const expectedIso2=s(manifestCountries[iso3]?.iso2).toUpperCase(),profile=state.byIso3.get(iso3);
+          if(!profile||!expectedIso2||s(profile.countryCode).toUpperCase()!==expectedIso2)
+            throw new Error('MINISTER_COUNTRY_ROSTER_GEOGRAPHY_MAPPING_INVALID:'+iso3);
+        }
+        state.countryRosterManifest=manifest;
+        addSupplementalIdentities();
         state.datasets.clear();state.datasets.set('economy_global_profiles_v1.json',data);
+        state.datasets.set('minister_country_roster_manifest_v1.json',manifest);
         state.cities.clear();state.countryRecords.clear();state.countryLoads.clear();
         state.legacyEconomy={};state.legacyPopulation={};state.strategicProfiles.clear();
         state.strategicProfileDiagnostics={available:false,profileCount:0,error:'COUNTRY_SCOPED_PROFILE_NOT_REQUESTED'};
@@ -392,7 +424,7 @@
   function getSourceDataset(id){return state.datasets.get(String(id||'').trim())||null;}
   function diagnostics(){
     return{version:'1.4.0',ready:state.ready,settled:state.settled,error:state.error,profileCount:state.profiles.length,
-      countryIdentityCount:state.byCode.size+state.extras.size,
+      countryIdentityCount:state.byCode.size+state.extras.size,playableCountryCount:listProfiles().length,geographicIdentityCount:listGeographicProfiles().length,
       flagCount:state.profiles.concat(Array.from(state.extras.values())).filter(p=>!!flagFor(p)).length,
       capitalCount:state.cities.size,profilesWithEconomy:state.profiles.filter(p=>p.sourceValues&&typeof p.sourceValues==='object').length,
       profilesWithPopulation:state.profiles.filter(p=>p.populationValues&&typeof p.populationValues==='object').length,
@@ -418,8 +450,8 @@
     })().catch(error=>{state.error=String(error?.message||error)});
   });
   root.OmegaCountryRuntimeData=Object.freeze({version:'1.4.0',init,ready:init(),isReady:()=>state.ready,isSettled:()=>state.settled,
-    resolveCountry,flagFor,getProfile,getStrategicProfile,getRecord,getLiveRecord,getSourceDataset,getCapital,getCities,
-    loadCountryData,releaseCountryData,diagnostics,listProfiles});
+    resolveCountry,resolvePlayableCountry,isPlayableCountry,flagFor,getProfile,getStrategicProfile,getRecord,getLiveRecord,getSourceDataset,getCapital,getCities,
+    loadCountryData,releaseCountryData,diagnostics,listProfiles,listPlayableProfiles,listGeographicProfiles});
   if(root.navigator?.serviceWorker?.addEventListener){
     root.navigator.serviceWorker.addEventListener('message',event=>{
       const message=event?.data;if(!['OMEGA_CACHE_DATA_UPDATED','OMEGA_CACHE_DATA_REMOVED'].includes(message?.type))return;
