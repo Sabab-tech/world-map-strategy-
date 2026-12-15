@@ -13,7 +13,7 @@
 (function(g){
   'use strict';
 
-  const VERSION='1.1.0';
+  const VERSION='1.2.0';
   if(g.OmegaOpponentAutonomy?.VERSION===VERSION)return;
 
   const clone=(v,seen=new WeakMap())=>{
@@ -567,6 +567,7 @@
   function actionSubject(action){
     const a=String(action||'').toUpperCase();
     if(['IMPORT','EXPORT','SUPPLIER_CHANGE'].includes(a))return a==='IMPORT'?'import':'trade';
+    if(['ESPIONAGE_COLLECT','SABOTAGE_FACTORY'].includes(a))return'intelligence';
     if(['HOUSING_BUILD'].includes(a))return'housing';
     if(['INDUSTRY_BUILD','DOMESTIC_EXPANSION','PROCESSING_EXPANSION'].includes(a))return'industry';
     if(['SECURITY_PREPARATION','MILITARY_RECRUIT','MILITARY_TRAIN','MILITARY_ORGANIZE','MILITARY_EQUIP','MILITARY_FACILITY_BUILD'].includes(a))return'military';
@@ -673,6 +674,7 @@
     const strategy=g.OmegaOpponentAdaptiveStrategy||g.Omega?.OpponentAdaptiveStrategy||null;
     let strategyEvaluation=null;
     let relations=null;
+    let covertEvaluation=null;
     let status='READY';
     const reasons=[];
     if(['IMPORT'].includes(a)){
@@ -694,6 +696,38 @@
         plan.cost=estimatedCost;
         if(estimatedCost===null){status='WAIT_DATA';reasons.push('IMPORT_COST_NOT_OBSERVED');}
         else if(financial.liquidity-reservation.money<estimatedCost){status='BLOCKED';reasons.push('INSUFFICIENT_UNRESERVED_TREASURY');}
+      }
+    }
+    if(['TREATY_NEGOTIATION','ESPIONAGE_COLLECT','SABOTAGE_FACTORY'].includes(a)){
+      const strategic=g.Omega?.CountryDecisionAnalysis||g.OmegaCountryDecisionAnalysis||null;
+      let target=decision?.targetCountryId||null;
+      if(!target)target=strategic?.selectTarget?.(countryId,a)?.targetCountryId||null;
+      if(!target){
+        status='WAIT_DATA';reasons.push('BILATERAL_TARGET_NOT_OBSERVED');
+      }else{
+        target=canonicalId(target);targetCountryId=target;memoryTarget=target;plan.targetCountryId=target;
+        const relation=relationRecord(countryId,target);
+        relations=relationScore(countryId,target);
+        if(a==='TREATY_NEGOTIATION'){
+          if(!relation){status='WAIT_DATA';reasons.push('FOREIGN_RELATION_NOT_OBSERVED');}
+          else if(relation.war_state===true||relation.sanctions===true){status='BLOCKED';reasons.push('WAR_OR_SANCTIONS_BLOCK_TREATY');}
+          else{plan.quantity=plan.quantity??1;plan.cost=plan.cost??0;}
+        }else{
+          try{covertEvaluation=strategic?.evaluateCovertAction?.(countryId,target,a)||null;}catch(_){covertEvaluation=null;}
+          if(covertEvaluation?.status!=='READY'){
+            status=covertEvaluation?.status==='BLOCKED'?'BLOCKED':'WAIT_DATA';
+            reasons.push(covertEvaluation?.reason||'COVERT_OPERATION_EVIDENCE_UNAVAILABLE');
+          }else{
+            plan.cost=plan.cost??covertEvaluation.cost;
+            plan.durationTurns=plan.durationTurns??covertEvaluation.durationTurns;
+            plan.quantity=plan.quantity??1;
+            plan.factoryId=covertEvaluation.factoryId||null;
+            if(financial.liquidity===null){status='WAIT_DATA';reasons.push('TREASURY_LIQUIDITY_NOT_OBSERVED');}
+            else if(financial.liquidity-reservation.money<(num(plan.cost)||0)){
+              status='BLOCKED';reasons.push('INSUFFICIENT_UNRESERVED_TREASURY');
+            }
+          }
+        }
       }
     }
     try{memoryEvaluation=deepMemory?.scoreAction?.(countryId,a,memoryTarget)||null;}catch(_){memoryEvaluation=null;}
@@ -759,6 +793,7 @@
       score+=w*v;totalWeight+=w;
     }
     score=totalWeight?score/totalWeight:0;
+    if(covertEvaluation?.score!==undefined&&covertEvaluation?.score!==null)score=score*.82+covertEvaluation.score*.18;
     return{
       action:a,status,reason:reasons.join('|')||null,score:Number(score.toFixed(6)),
       targetCountryId,
@@ -772,7 +807,8 @@
       labor:{available:labor.available,reserved:lreservation(reservation.labor)},
       reservations:reservation,
       material,
-      relationScore:relations
+      relationScore:relations,
+      covertEvaluation:clone(covertEvaluation)
     };
   }
 
@@ -916,6 +952,14 @@
 
   function decide(decision){
     const countryId=canonicalId(decision?.countryId);
+    const simulation=getSimulation(),worldState=g.Omega?.Simulation?.world?.state||g.Game?.state||g.gameState||{};
+    let playerCountry='';
+    try{playerCountry=canonicalId(simulation?.getPlayerCountryId?.()||worldState?.simulation?.session?.playerCountryId||worldState?.playerCountryId||'');}catch(_){}
+    if(countryId&&playerCountry&&countryId===playerCountry){
+      return{...clone(decision),autonomyVersion:VERSION,decisionOrigin:'OMEGA_AUTONOMY_ORCHESTRATOR',
+        selectedAction:null,selected:null,candidateEvaluations:[],deferredActions:[],status:'PLAYER_CONTROLLED',
+        decisionAuthority:'PLAYER',reason:'PLAYER_COUNTRY_DECISIONS_RESERVED_FOR_PLAYER'};
+    }
     const candidates=candidateActions(decision);
     const evaluations=candidates.map(a=>candidateEvaluate(countryId,decision,a));
     const ready=evaluations.filter(x=>x.status==='READY');
@@ -932,6 +976,8 @@
       factorModel:DECISION_WEIGHTS,
       resourceId:decision?.runtimeMeasurement?.resourceId??decision?.measurement?.resourceId??null,
       targetCountryId:selected?.targetCountryId||decision?.targetCountryId||null,
+      countryAnalysis:(g.Omega?.CountryDecisionAnalysis||g.OmegaCountryDecisionAnalysis)?.analyzeCountry?.(countryId)||null,
+      decisionAuthority:'NPC_AUTONOMY',
       dataRouting:collectEvidence(countryId,[...new Set(candidates.map(actionSubject))],selected?.targetCountryId||null)
     };
     routed.status=selected?'ROUTED':'WAITING_FOR_EVIDENCE';
@@ -1693,6 +1739,8 @@
 
   function bundleHandler(cmd){
     const p=cmd?.payload||{},c=id(p.countryId||cmd?.countryId),route=p.route;
+    const playerId=canonicalId((g.Omega?.CountryDecisionAnalysis||g.OmegaCountryDecisionAnalysis)?.playerCountryId?.()||g.Game?.state?.simulation?.session?.playerCountryId||'');
+    if(playerId&&canonicalId(c)===playerId)return{accepted:false,reason:'PLAYER_COUNTRY_DECISIONS_RESERVED_FOR_PLAYER'};
     if(!route?.selected)return{accepted:false,reason:'AUTONOMY_ROUTE_MISSING'};
     const selected=route.selected,a=String(selected.action||'').toUpperCase(),decisionId=route.decisionId||p.decisionId||null;
     const reservationId='RES-'+turn()+'-'+c+'-'+String(decisionId||a).replace(/[^A-Z0-9_-]/gi,'');
@@ -1748,6 +1796,11 @@
       result=dispatch('military','OMEGA_AUTO_MILITARY_EQUIP',c,{quantity:plan.plan.quantity,item:plan.plan.item,cost:plan.plan.cost,materials:plan.plan.materials,reservationId,decisionId,correlationId:decisionId},decisionId);
     }else if(a==='TREATY_NEGOTIATION'){
       result=dispatch('foreign','OMEGA_AUTO_TREATY_NEGOTIATION_START',c,{targetCountryId:plan.targetCountryId,reservationId,decisionId},decisionId);
+    }else if(['ESPIONAGE_COLLECT','SABOTAGE_FACTORY'].includes(a)){
+      const covert=g.Omega?.OpponentCovertOperations||g.OmegaOpponentCovertOperations||null;
+      result=covert?.executeOperation?.({countryId:c,targetCountryId:plan.targetCountryId,action:a,
+        operationId:decisionId,factoryId:plan.plan?.factoryId,durationTurns:plan.plan?.durationTurns,cost:plan.plan?.cost})||
+        {status:'FAILED',reason:'COVERT_OPERATION_RUNTIME_UNAVAILABLE'};
     }else{
       result={status:'FAILED',reason:'NO_AUTONOMY_EXECUTOR_FOR_ACTION:'+a};
     }
@@ -1911,6 +1964,8 @@
       militaryTrainingExecutor:true,
       militaryEquipmentExecutor:true,
       treatyInitiator:true,
+      countryAnalysisAvailable:!!(g.Omega?.CountryDecisionAnalysis||g.OmegaCountryDecisionAnalysis),
+      covertOperations:g.Omega?.OpponentCovertOperations?.diagnostics?.()||null,
       counterpartyResponse,
       counterpartyResponseSchedulerRegistered:!!bilateralDiagnostics?.schedulerRegistered,
       threatFusion:true,
