@@ -1924,16 +1924,15 @@
     return {ok:true,code:'INSTITUTION_REPAYMENT_POSTED',contract:clone(contract),financeResult:clone(posted)};
   }
   function processInstitutionContracts(event) {
-    const network=institutionNetwork(true);
-    const detail=event&&event.detail||{};
+    const network=institutionNetwork(true),detail=event&&event.detail||{};
     const currentTurnValue=num(detail.simulationTurn)??num(detail.turn)??num(detail.payload&&detail.payload.turn)??turn();
     if(num(network.lastProcessedTurn)!==null&&currentTurnValue<=network.lastProcessedTurn)
-      return {ok:true,cached:true,turn:currentTurnValue,processed:0};
+      return{ok:true,cached:true,turn:currentTurnValue,processed:0};
     const elapsedMs=Math.max(0,num(detail.stepDurationMs)??num(detail.durationMs)??DAY_MS);
     const years=elapsedMs/YEAR_MS;
-    if(years<=0){network.lastProcessedTurn=currentTurnValue;return {ok:true,turn:currentTurnValue,processed:0};}
+    if(years<=0){network.lastProcessedTurn=currentTurnValue;return{ok:true,turn:currentTurnValue,processed:0};}
     const player=playerProfile();
-    if(!player){network.lastProcessedTurn=currentTurnValue;return {ok:true,turn:currentTurnValue,processed:0};}
+    if(!player){network.lastProcessedTurn=currentTurnValue;return{ok:true,turn:currentTurnValue,processed:0};}
     let processed=0,paidUsd=0,interestAccruedUsd=0,failures=0;
     for(const contract of network.contracts){
       if(!contract||contract.countryCode!==profileId(player)||['REPAID','CANCELLED'].includes(String(contract.status||'').toUpperCase()))continue;
@@ -1942,7 +1941,7 @@
       const priorInterest=Math.max(0,num(contract.accruedInterestUsd)||0);
       const unsynced=Math.max(0,num(contract.unsyncedInterestUsd)||0);
       const ratePct=Math.max(0,num(contract.annualInterestRatePct)||0);
-      const interest=(principal+priorInterest)* (Math.pow(1+ratePct/100,years)-1);
+      const interest=(principal+priorInterest)*(Math.pow(1+ratePct/100,years)-1);
       const nextInterest=priorInterest+unsynced+interest;
       const age=Math.max(0,num(contract.ageYears)||0)+years;
       const term=Math.max(1/365,num(contract.termYears)||1);
@@ -1952,6 +1951,36 @@
         :annualInstallment(principal+nextInterest,ratePct,remaining)*years+Math.max(0,num(contract.arrearsUsd)||0);
       if(age>=term)due=principal+nextInterest+Math.max(0,num(contract.arrearsUsd)||0);
       due=Math.max(0,Math.min(principal+nextInterest,due));
+      if(interest>0.000001){
+        const accrual=finance&&typeof finance.applyAction==='function'?finance.applyAction({
+          type:'institution-interest-accrual',countryId:contract.countryCode,amountUsd:interest,
+          authorization:'OMEGA_GOVERNMENT_BANKING',institutionId:contract.institutionId,contractId:contract.contractId,
+          transactionId:'IFN-INT-'+contract.contractId+'-TURN-'+currentTurnValue,
+          description:'Accrued institutional interest to '+contract.institutionName
+        }):{ok:false,code:'FINANCE_RUNTIME_UNAVAILABLE'};
+        if(!accrual||accrual.ok!==true){
+          contract.unsyncedInterestUsd=unsynced+interest;
+          contract.status='RECONCILIATION_REQUIRED';
+          contract.lastServiceError=accrual&&accrual.code||'INSTITUTION_INTEREST_POST_FAILED';
+          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;
+          failures++;processed++;continue;
+        }
+      }else if(unsynced>0.000001){
+        const accrual=finance&&typeof finance.applyAction==='function'?finance.applyAction({
+          type:'institution-interest-accrual',countryId:contract.countryCode,amountUsd:unsynced,
+          authorization:'OMEGA_GOVERNMENT_BANKING',institutionId:contract.institutionId,contractId:contract.contractId,
+          transactionId:'IFN-INT-RECONCILE-'+contract.contractId+'-TURN-'+currentTurnValue,
+          description:'Reconcile previously unsynced institutional interest'
+        }):{ok:false,code:'FINANCE_RUNTIME_UNAVAILABLE'};
+        if(!accrual||accrual.ok!==true){
+          contract.unsyncedInterestUsd=unsynced;
+          contract.status='RECONCILIATION_REQUIRED';contract.lastServiceError=accrual&&accrual.code||'INSTITUTION_INTEREST_RECONCILE_FAILED';
+          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;failures++;processed++;continue;
+        }
+      }
+      contract.accruedInterestUsd=nextInterest;
+      contract.unsyncedInterestUsd=0;
+      interestAccruedUsd+=interest;
       let cash=null,reserveFloor=0;
       try{
         const fm=finance&&typeof finance.getFinanceState==='function'?finance.getFinanceState(contract.countryCode):null;
@@ -1960,11 +1989,11 @@
       }catch(_){}
       const availableCash=cash===null?0:Math.max(0,cash-reserveFloor);
       const payment=Math.min(due,availableCash);
-      let principalPaid=0,interestPaid=0,posted=null;
+      let principalPaid=0,interestPaid=0;
       if(payment>0.01){
         interestPaid=Math.min(nextInterest,payment);
         principalPaid=Math.min(principal,Math.max(0,payment-interestPaid));
-        posted=finance&&typeof finance.applyAction==='function'?finance.applyAction({
+        const posted=finance&&typeof finance.applyAction==='function'?finance.applyAction({
           type:'institution-debt-service',countryId:contract.countryCode,
           amountUsd:payment,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid,
           authorization:'OMEGA_GOVERNMENT_BANKING',institutionId:contract.institutionId,contractId:contract.contractId,
@@ -1972,35 +2001,28 @@
           description:'Automatic scheduled debt service to '+contract.institutionName
         }):{ok:false,code:'FINANCE_RUNTIME_UNAVAILABLE'};
         if(!posted||posted.ok!==true){
-          contract.unsyncedInterestUsd=nextInterest-priorInterest;
           contract.status='RECONCILIATION_REQUIRED';contract.lastServiceError=posted&&posted.code||'FINANCE_POST_FAILED';
-          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;failures++;processed++;
-          continue;
+          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;failures++;processed++;continue;
         }
         contract.totalPrincipalPaidUsd=(num(contract.totalPrincipalPaidUsd)||0)+principalPaid;
         contract.totalInterestPaidUsd=(num(contract.totalInterestPaidUsd)||0)+interestPaid;
         contract.outstandingPrincipalUsd=Math.max(0,principal-principalPaid);
         contract.accruedInterestUsd=Math.max(0,nextInterest-interestPaid);
-        contract.unsyncedInterestUsd=0;
         contract.arrearsUsd=Math.max(0,due-payment);
         paidUsd+=payment;
-        interestAccruedUsd+=interest;
       }else{
-        contract.accruedInterestUsd=nextInterest;
-        contract.unsyncedInterestUsd=0;
         contract.arrearsUsd=Math.max(0,due-payment);
-        interestAccruedUsd+=interest;
       }
-      contract.ageYears=age;contract.lastAccruedTurn=currentTurnValue;contract.lastServiceTurn=payment>0.01?currentTurnValue:contract.lastServiceTurn;
+      contract.ageYears=age;
+      contract.lastAccruedTurn=currentTurnValue;
+      contract.lastServiceTurn=payment>0.01?currentTurnValue:contract.lastServiceTurn;
       if(contract.arrearsUsd>0.01){
         contract.daysPastDue=Math.max(0,num(contract.daysPastDue)||0)+elapsedMs/DAY_MS;
         contract.status=contract.daysPastDue>=180?'DEFAULTED':'ARREARS';
       }else if(contract.outstandingPrincipalUsd<=0.01&&contract.accruedInterestUsd<=0.01){
         contract.outstandingPrincipalUsd=0;contract.accruedInterestUsd=0;contract.status='REPAID';contract.repaidTurn=currentTurnValue;
         contract.daysPastDue=0;
-      }else{
-        contract.status='ACTIVE';contract.daysPastDue=0;
-      }
+      }else{contract.status='ACTIVE';contract.daysPastDue=0;}
       processed++;
     }
     network.lastProcessedTurn=currentTurnValue;
@@ -2008,21 +2030,26 @@
       turn:currentTurnValue,processed,failures,paidUsd:Math.round(paidUsd*100)/100,
       interestAccruedUsd:Math.round(interestAccruedUsd*100)/100
     });
-    return {ok:failures===0,turn:currentTurnValue,processed,failures,
+    return{ok:failures===0,turn:currentTurnValue,processed,failures,
       repaymentsUsd:Math.round(paidUsd*100)/100,interestAccruedUsd:Math.round(interestAccruedUsd*100)/100};
   }
-  function getInstitutionNetwork() {
+    function getInstitutionNetwork() {
     const network=institutionNetwork(false)||{applications:[],contracts:[]};
+    const playerCode=playerProfile()&&profileId(playerProfile());
+    const playerApplications=(network.applications||[]).filter(row=>row&&row.countryCode===playerCode&&row.source!=='NPC_AUTONOMOUS_LOAN_NEED');
+    const playerContracts=(network.contracts||[]).filter(row=>row&&row.countryCode===playerCode);
     const activeContracts=(network.contracts||[]).filter(row=>row&&!['REPAID','CANCELLED'].includes(String(row.status||'').toUpperCase()));
     return {
-      institutions:getInstitutionCatalog(),
-      applications:(network.applications||[]).slice(-50).reverse().map(clone),
-      contracts:(network.contracts||[]).slice(-100).reverse().map(clone),
+      institutions:getInstitutionCatalog().filter(row=>row.id!=='EU_MFA'),
+      applications:playerApplications.slice(-50).reverse().map(clone),
+      contracts:playerContracts.slice(-100).reverse().map(clone),
       pendingApplications:(network.applications||[]).filter(row=>row.status==='APPROVED_PENDING_ACCEPTANCE').length,
       activeContracts:activeContracts.length,
       outstandingPrincipalUsd:activeContracts.reduce((sum,row)=>sum+Math.max(0,num(row.outstandingPrincipalUsd)||0),0),
       accruedInterestUsd:activeContracts.reduce((sum,row)=>sum+Math.max(0,num(row.accruedInterestUsd)||0),0),
       countryRosterCount:centralBankRoster.length,
+      routedNotificationCount:(network.notificationQueue||[]).length,
+      npcLoanNeedCount:(network.applications||[]).filter(row=>row&&row.source==='NPC_AUTONOMOUS_LOAN_NEED').length,
       lastProcessedTurn:num(network.lastProcessedTurn)
     };
   }
@@ -2386,6 +2413,9 @@
       institutionApplications:(institutionNetwork(false)?.applications||[]).length,
       institutionalContracts:(institutionNetwork(false)?.contracts||[]).length,
       institutionNetworkUsesSingleClearingAuthority:true,
+      economicBoardCountryCount:centralBankRoster.length,
+      privateCountryInboxEnabled:true,
+      npcRequestsExcludePlayerNotifications:true,
       currentTurn: turn(),
       lastReconciliationErrors: clone((bank.diagnostics && bank.diagnostics.reconciliationErrors) || []).slice(-8)
     };
@@ -2435,6 +2465,7 @@
       g.addEventListener?.('OMEGA_SIMULATION_TURN_COMMITTED', function (event) {
         processPendingTransfers();
         processInstitutionContracts(event);
+        processAutonomousLoanNeeds(event);
         revalueOrReconcileAll();
         refreshPanel();
       });
@@ -2443,7 +2474,9 @@
         updateFxReference({ provider: 'FRANKFURTER_V2', date: d.referenceRateDate, status: 'SIMULATION_MARKET_UPDATED' });
         refreshPanel();
       });
-      g.addEventListener?.('OMEGA_FINANCE_STATE_UPDATED', function () { revalueOrReconcileAll(); refreshPanel(); });
+      g.addEventListener?.('OMEGA_FINANCE_STATE_UPDATED', function () { rankingCache=null;rankingCacheKey='';revalueOrReconcileAll();refreshPanel(); });
+      g.addEventListener?.('OMEGA_WORLD_BANK_LENDING_UPDATED',function(){rankingCache=null;rankingCacheKey='';refreshPanel();});
+      g.addEventListener?.('OMEGA_WORLD_BANK_ASSESSMENTS_UPDATED',function(){rankingCache=null;rankingCacheKey='';refreshPanel();});
       g.addEventListener?.('OMEGA_FINANCE_RUNTIME_READY', function () { init().catch(() => {}); });
       g.addEventListener?.('OMEGA_READY', function () { init().catch(() => {}); });
       installObserver(); queueRender();
@@ -2461,6 +2494,12 @@
     getReservedTreasuryUsd, reconcile: reconcileAll, processPendingTransfers,
     fundWorldBankLiquidity: transferWorldBankFunding,
     getCentralBanks, getCentralBank,
+    getCountryEconomicBoard:countryEconomicBoard,
+    getInternationalBankingRankings,
+    getCountryInbox,
+    routeFinancingRequest,
+    processAutonomousLoanNeeds,
+    getInstitutionOutstandingBalance,
     applyCentralBankPolicy, interveneCentralBank,
     getInstitutions:getInstitutionCatalog, getInstitutionNetwork,
     requestInstitutionFinance, acceptInstitutionOffer, repayInstitutionFinance,
