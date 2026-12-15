@@ -18,7 +18,7 @@
   var DURATION_MONTHS = Object.freeze([12, 24, 60, 84, 120]);
   var processedTurns = new Set();
   var unregisterScheduler = null;
-  var installed = { ready: false, registered: 0, total: 9, errors: [] };
+  var installed = { ready: false, registered: 0, total: 11, errors: [] };
 
   function clone(value, seen) {
     if (value === null || typeof value !== 'object') return value;
@@ -1397,11 +1397,197 @@
     ctx.stateTransaction.set('trade.bilateralPenaltyClaims', rows.slice(-MAX_PROPOSALS));
     return { accepted: true, claim: claim };
   }
+  function putCurrencyProposalHandler(cmd, ctx) {
+    var payload = cmd && cmd.payload || {}, proposal = clone(payload.proposal || {});
+    var box = id(payload.box || 'INBOX') === 'OUTBOX' ? 'OUTBOX' : 'INBOX';
+    if (!proposal.proposalId || !proposal.agreementId || !canonical(proposal.buyerCountryId) ||
+        !canonical(proposal.sellerCountryId) || canonical(proposal.buyerCountryId) === canonical(proposal.sellerCountryId))
+      return { accepted: false, reason: 'BILATERAL_CURRENCY_PROPOSAL_INVALID' };
+    var path = box === 'OUTBOX' ? 'trade.bilateralCurrencyAgreementOutbox' : 'trade.bilateralCurrencyAgreementInbox';
+    var prior = ctx.stateTransaction.get(path), rows = Array.isArray(prior) ? clone(prior) : [];
+    var index = rows.findIndex(function (row) { return String(row.proposalId) === String(proposal.proposalId); });
+    if (index >= 0) {
+      var existing = rows[index];
+      if (String(existing.agreementId) !== String(proposal.agreementId) ||
+          canonical(existing.buyerCountryId) !== canonical(proposal.buyerCountryId) ||
+          canonical(existing.sellerCountryId) !== canonical(proposal.sellerCountryId))
+        return { accepted: false, reason: 'BILATERAL_CURRENCY_PROPOSAL_ID_COLLISION' };
+      rows[index] = Object.assign({}, existing, proposal);
+    } else rows.push(proposal);
+    ctx.stateTransaction.set(path, rows.slice(-MAX_PROPOSALS));
+    return { accepted: true, proposal: clone(proposal), box: box };
+  }
+  function putCurrencyAgreementHandler(cmd, ctx) {
+    var agreement = clone(cmd && cmd.payload && cmd.payload.agreement || {});
+    var buyer = canonical(agreement.buyerCountryId), seller = canonical(agreement.sellerCountryId);
+    if (!agreement.agreementId || !buyer || !seller || buyer === seller ||
+        !Array.isArray(agreement.acceptedBy) || !agreement.acceptedBy.includes(buyer) ||
+        !agreement.acceptedBy.includes(seller) ||
+        !['RATIFICATION_PENDING', 'ACTIVE', 'SUSPENDED', 'EXPIRED', 'REVOKED'].includes(id(agreement.status)))
+      return { accepted: false, reason: 'BILATERAL_CURRENCY_AGREEMENT_INVALID' };
+    if (!/^[A-Z]{3}$/.test(id(agreement.buyerCurrencyCode)) ||
+        !/^[A-Z]{3}$/.test(id(agreement.sellerCurrencyCode)) ||
+        num(agreement.buyerRateLocalPerUsd) === null || num(agreement.buyerRateLocalPerUsd) <= 0 ||
+        num(agreement.sellerRateLocalPerUsd) === null || num(agreement.sellerRateLocalPerUsd) <= 0 ||
+        num(agreement.effectiveTurn) === null || num(agreement.expiresTurn) === null ||
+        num(agreement.expiresTurn) < num(agreement.effectiveTurn))
+      return { accepted: false, reason: 'BILATERAL_CURRENCY_TERMS_INVALID' };
+    var prior = ctx.stateTransaction.get('trade.bilateralCurrencyAgreements');
+    var rows = Array.isArray(prior) ? clone(prior) : [];
+    var index = rows.findIndex(function (row) { return String(row.agreementId) === String(agreement.agreementId); });
+    if (index >= 0) {
+      var current = rows[index];
+      var immutable = ['buyerCountryId','sellerCountryId','buyerCurrencyCode','sellerCurrencyCode',
+        'buyerRateLocalPerUsd','sellerRateLocalPerUsd','effectiveTurn','expiresTurn','rateQuoteBasis'];
+      if (immutable.some(function (key) { return String(current[key]) !== String(agreement[key]); }))
+        return { accepted: false, reason: 'BILATERAL_CURRENCY_TERMS_IMMUTABLE' };
+      rows[index] = Object.assign({}, current, agreement);
+    } else rows.push(agreement);
+    ctx.stateTransaction.set('trade.bilateralCurrencyAgreements', rows.slice(-MAX_PROPOSALS));
+    return { accepted: true, agreement: clone(agreement) };
+  }
+  function currencyCodeAvailable(code) {
+    var value = id(code);
+    if (!/^[A-Z]{3}$/.test(value)) return false;
+    if (value === 'USD') return true;
+    var fx = g.OmegaForexMonetaryEngine || g.Omega && g.Omega.ForexMonetaryEngine;
+    if (!fx || typeof fx.getRate !== 'function') return false;
+    var rate = num(fx.getRate(value, 'SIMULATION'));
+    return rate !== null && rate > 0;
+  }
+  function getCurrencyAgreements(country) {
+    var trade = bucket(canonical(country), 'trade') || {};
+    return recordArray(trade, 'bilateralCurrencyAgreements');
+  }
+  function getCurrencyAgreementProposals(country) {
+    var trade = bucket(canonical(country), 'trade') || {};
+    return { outbox: recordArray(trade, 'bilateralCurrencyAgreementOutbox'),
+      inbox: recordArray(trade, 'bilateralCurrencyAgreementInbox') };
+  }
+  function proposeCurrencyAgreement(proposerCountry, terms) {
+    var proposer = canonical(proposerCountry), input = clone(terms || {});
+    var buyer = canonical(input.buyerCountryId), seller = canonical(input.sellerCountryId);
+    var buyerCode = id(input.buyerCurrencyCode), sellerCode = id(input.sellerCurrencyCode);
+    var buyerRate = num(input.buyerRateLocalPerUsd), sellerRate = num(input.sellerRateLocalPerUsd);
+    var effectiveTurn = num(input.effectiveTurn) ?? turn(), expiresTurn = num(input.expiresTurn);
+    if (!buyer || !seller || buyer === seller || ![buyer, seller].includes(proposer))
+      return { accepted: false, reason: 'BILATERAL_CURRENCY_PARTIES_INVALID' };
+    if (!currencyCodeAvailable(buyerCode) || !currencyCodeAvailable(sellerCode))
+      return { accepted: false, reason: 'BILATERAL_CURRENCY_CODE_NOT_IN_FOREX_MARKET',
+        buyerCode: buyerCode, sellerCode: sellerCode };
+    if (buyerRate === null || buyerRate <= 0 || sellerRate === null || sellerRate <= 0 ||
+        !Number.isInteger(effectiveTurn) || expiresTurn === null || !Number.isInteger(expiresTurn) ||
+        effectiveTurn < turn() || expiresTurn <= effectiveTurn)
+      return { accepted: false, reason: 'BILATERAL_CURRENCY_RATE_OR_TERM_INVALID' };
+    var agreementId = 'BCA-' + buyer + '-' + seller + '-' + turn() + '-' +
+      hash([proposer, buyerCode, sellerCode, buyerRate, sellerRate, effectiveTurn, expiresTurn]);
+    var proposalId = 'BCP-' + agreementId;
+    var proposal = {
+      schemaVersion: VERSION, proposalId: proposalId, agreementId: agreementId,
+      proposerCountryId: proposer, buyerCountryId: buyer, sellerCountryId: seller,
+      buyerCurrencyCode: buyerCode, sellerCurrencyCode: sellerCode,
+      settlementMode: buyerCode === sellerCode ? 'COMMON_SETTLEMENT_CURRENCY' : 'RECIPROCAL_LOCAL_CURRENCIES',
+      buyerRateLocalPerUsd: buyerRate, sellerRateLocalPerUsd: sellerRate,
+      rateQuoteBasis: 'LOCAL_CURRENCY_PER_USD',
+      rateReference: String(input.rateReference || 'MUTUALLY_ACCEPTED_BILATERAL_QUOTE'),
+      rateReferenceTurn: num(input.rateReferenceTurn) ?? turn(),
+      effectiveTurn: effectiveTurn, expiresTurn: expiresTurn,
+      paymentTerms: clone(input.paymentTerms || { method: 'BANK_TRANSFER', timing: 'PER_TRANSACTION' }),
+      acceptedBy: [proposer], status: 'PENDING_COUNTERPARTY_ACCEPTANCE',
+      createdTurn: turn(), updatedTurn: turn(),
+      acceptanceRequiredFrom: proposer === buyer ? seller : buyer
+    };
+    var target = proposer === buyer ? seller : buyer;
+    var outbox = unwrap(dispatch('trade', 'OMEGA_BILATERAL_PUT_CURRENCY_PROPOSAL', proposer,
+      { box: 'OUTBOX', proposal: proposal }));
+    if (!outbox || outbox.accepted !== true)
+      return { accepted: false, reason: 'CURRENCY_PROPOSAL_OUTBOX_WRITE_FAILED', detail: outbox };
+    var inbox = unwrap(dispatch('trade', 'OMEGA_BILATERAL_PUT_CURRENCY_PROPOSAL', target,
+      { box: 'INBOX', proposal: proposal }));
+    if (!inbox || inbox.accepted !== true)
+      return { accepted: false, status: 'DELIVERY_PENDING', reason: 'CURRENCY_PROPOSAL_COUNTERPARTY_INBOX_WRITE_FAILED',
+        proposalId: proposalId, outbox: outbox, inbox: inbox };
+    emit('OMEGA_BILATERAL_CURRENCY_AGREEMENT_PROPOSED', proposer,
+      { proposalId: proposalId, agreementId: agreementId, targetCountryId: target });
+    return { accepted: true, status: proposal.status, proposal: proposal };
+  }
+  function acceptCurrencyAgreement(country, proposalIdValue) {
+    var accepter = canonical(country), proposals = getCurrencyAgreementProposals(accepter);
+    var proposal = proposals.inbox.find(function (row) { return String(row.proposalId) === String(proposalIdValue); });
+    if (!proposal) return { accepted: false, reason: 'CURRENCY_PROPOSAL_NOT_FOUND_IN_COUNTERPARTY_INBOX' };
+    if (id(proposal.status) !== 'PENDING_COUNTERPARTY_ACCEPTANCE')
+      return { accepted: false, reason: 'CURRENCY_PROPOSAL_NOT_PENDING', status: proposal.status };
+    var proposer = canonical(proposal.proposerCountryId), buyer = canonical(proposal.buyerCountryId), seller = canonical(proposal.sellerCountryId);
+    if (!proposer || ![buyer, seller].includes(accepter) || accepter === proposer)
+      return { accepted: false, reason: 'CURRENCY_PROPOSAL_ACCEPTANCE_PARTY_MISMATCH' };
+    if (turn() > num(proposal.expiresTurn))
+      return { accepted: false, reason: 'CURRENCY_PROPOSAL_EXPIRED' };
+    var proposerOutbox = getCurrencyAgreementProposals(proposer).outbox.find(function (row) {
+      return String(row.proposalId) === String(proposal.proposalId);
+    });
+    if (!proposerOutbox || hash(proposerOutbox) !== hash(proposal))
+      return { accepted: false, reason: 'CURRENCY_PROPOSAL_MIRROR_MISMATCH' };
+    var acceptedBy = [buyer, seller].sort();
+    var pending = Object.assign({}, clone(proposal), {
+      status: 'RATIFICATION_PENDING', acceptedBy: acceptedBy,
+      acceptedTurn: turn(), lastAcceptedBy: accepter, updatedTurn: turn()
+    });
+    var buyerPending = unwrap(dispatch('trade', 'OMEGA_BILATERAL_PUT_CURRENCY_AGREEMENT', buyer, { agreement: pending }));
+    if (!buyerPending || buyerPending.accepted !== true)
+      return { accepted: false, reason: 'BUYER_CURRENCY_AGREEMENT_PERSISTENCE_FAILED', detail: buyerPending };
+    var sellerPending = unwrap(dispatch('trade', 'OMEGA_BILATERAL_PUT_CURRENCY_AGREEMENT', seller, { agreement: pending }));
+    if (!sellerPending || sellerPending.accepted !== true)
+      return { accepted: false, status: 'RATIFICATION_PENDING', reason: 'SELLER_CURRENCY_AGREEMENT_PERSISTENCE_FAILED',
+        agreementId: pending.agreementId, detail: sellerPending };
+    var active = Object.assign({}, pending, { status: 'ACTIVE', activatedTurn: turn(), updatedTurn: turn() });
+    var buyerActive = unwrap(dispatch('trade', 'OMEGA_BILATERAL_PUT_CURRENCY_AGREEMENT', buyer, { agreement: active }));
+    if (!buyerActive || buyerActive.accepted !== true)
+      return { accepted: false, status: 'RATIFICATION_PENDING', reason: 'BUYER_CURRENCY_AGREEMENT_ACTIVATION_PENDING', detail: buyerActive };
+    var sellerActive = unwrap(dispatch('trade', 'OMEGA_BILATERAL_PUT_CURRENCY_AGREEMENT', seller, { agreement: active }));
+    if (!sellerActive || sellerActive.accepted !== true)
+      return { accepted: false, status: 'RATIFICATION_PENDING', reason: 'SELLER_CURRENCY_AGREEMENT_ACTIVATION_PENDING', detail: sellerActive };
+    var acceptedProposal = Object.assign({}, proposal, {
+      status: 'ACCEPTED', acceptedBy: acceptedBy, acceptedTurn: turn(), updatedTurn: turn()
+    });
+    unwrap(dispatch('trade', 'OMEGA_BILATERAL_PUT_CURRENCY_PROPOSAL', proposer,
+      { box: 'OUTBOX', proposal: acceptedProposal }));
+    unwrap(dispatch('trade', 'OMEGA_BILATERAL_PUT_CURRENCY_PROPOSAL', accepter,
+      { box: 'INBOX', proposal: acceptedProposal }));
+    emit('OMEGA_BILATERAL_CURRENCY_AGREEMENT_ACTIVATED', accepter,
+      { agreementId: active.agreementId, partnerCountryId: proposer,
+        buyerCurrencyCode: active.buyerCurrencyCode, sellerCurrencyCode: active.sellerCurrencyCode,
+        effectiveTurn: active.effectiveTurn, expiresTurn: active.expiresTurn });
+    return { accepted: true, status: 'ACTIVE', agreement: active };
+  }
+  function resolveCurrencyAgreement(buyerCountry, sellerCountry, agreementIdValue) {
+    var buyer = canonical(buyerCountry), seller = canonical(sellerCountry);
+    if (!buyer || !seller || buyer === seller) return null;
+    var buyerRows = getCurrencyAgreements(buyer), sellerRows = getCurrencyAgreements(seller);
+    var candidates = buyerRows.filter(function (row) {
+      return (!agreementIdValue || String(row.agreementId) === String(agreementIdValue)) &&
+        canonical(row.buyerCountryId) === buyer && canonical(row.sellerCountryId) === seller &&
+        id(row.status) === 'ACTIVE' && Array.isArray(row.acceptedBy) &&
+        row.acceptedBy.includes(buyer) && row.acceptedBy.includes(seller) &&
+        turn() >= num(row.effectiveTurn) && turn() <= num(row.expiresTurn);
+    }).filter(function (row) {
+      var mirror = sellerRows.find(function (other) { return String(other.agreementId) === String(row.agreementId); });
+      if (!mirror || id(mirror.status) !== 'ACTIVE') return false;
+      var keys = ['agreementId','buyerCountryId','sellerCountryId','buyerCurrencyCode','sellerCurrencyCode',
+        'buyerRateLocalPerUsd','sellerRateLocalPerUsd','effectiveTurn','expiresTurn','rateQuoteBasis'];
+      return keys.every(function (key) { return String(mirror[key]) === String(row[key]); });
+    }).sort(function (a, b) {
+      return num(b.effectiveTurn) - num(a.effectiveTurn) || num(b.createdTurn) - num(a.createdTurn);
+    });
+    return candidates.length ? clone(candidates[0]) : null;
+  }
   function activateContract(proposal, acceptedTerms) {
     var terms = Object.assign({}, clone(proposal), clone(acceptedTerms || {}));
     var seller = canonical(proposal.sellerCountryId), buyer = canonical(proposal.buyerCountryId);
     var durationMonths = num(terms.durationMonths), intervalDays = num(terms.intervalDays);
     var paymentSchedule = id(terms.paymentSchedule || 'PER_DELIVERY_ON_SETTLEMENT');
+    var currencyAgreement = terms.currencyAgreementId ? resolveCurrencyAgreement(buyer, seller, terms.currencyAgreementId) : null;
+    if (terms.currencyAgreementId && !currencyAgreement)
+      return { accepted: false, reason: 'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE' };
     if (!seller || !buyer || seller === buyer || DURATION_MONTHS.indexOf(durationMonths) < 0 ||
         !num(terms.quantityPerDelivery) || num(terms.quantityPerDelivery) <= 0 ||
         !num(terms.unitPrice) || num(terms.unitPrice) <= 0 || intervalDays === null || intervalDays <= 0)
@@ -1437,7 +1623,16 @@
       resourceId: String(terms.resourceId), quantityPerDelivery: num(terms.quantityPerDelivery),
       quantityTolerancePct: clamp(terms.quantityTolerancePct ?? 0, 0, 50),
       unitPrice: num(terms.unitPrice), currency: tradeCurrency(seller),
-      invoiceCurrency: tradeCurrency(seller), paymentCurrency: tradeCurrency(buyer),
+      invoiceCurrency: currencyAgreement ? id(currencyAgreement.sellerCurrencyCode) : 'USD',
+      paymentCurrency: currencyAgreement ? id(currencyAgreement.buyerCurrencyCode) : 'USD',
+      settlementCurrency: currencyAgreement && currencyAgreement.buyerCurrencyCode === currencyAgreement.sellerCurrencyCode
+        ? id(currencyAgreement.buyerCurrencyCode) : (currencyAgreement ? 'BILATERAL' : 'USD'),
+      currencyAgreementId: String(currencyAgreement?.agreementId || ''),
+      settlementMode: currencyAgreement ? currencyAgreement.settlementMode : 'USD_DEFAULT',
+      buyerCurrencyCode: currencyAgreement ? id(currencyAgreement.buyerCurrencyCode) : 'USD',
+      sellerCurrencyCode: currencyAgreement ? id(currencyAgreement.sellerCurrencyCode) : 'USD',
+      buyerRateLocalPerUsd: currencyAgreement ? num(currencyAgreement.buyerRateLocalPerUsd) : 1,
+      sellerRateLocalPerUsd: currencyAgreement ? num(currencyAgreement.sellerRateLocalPerUsd) : 1,
       paymentSchedule: paymentSchedule,
       paymentTiming: 'AT_EACH_DELIVERY_SETTLEMENT',
       priceModel: id(terms.priceModel || 'FIXED'), marketAdjustmentPct: clamp(terms.marketAdjustmentPct ?? 0, -50, 100),
@@ -1667,6 +1862,7 @@
       created = trade.createRequest(c, {
         requestId: requestId, targetCountryId: contract.sellerCountryId, resourceId: contract.resourceId,
         quantity: contract.quantityPerDelivery, unitPrice: deliveryUnitPrice, currency: contract.currency,
+        currencyAgreementId: contract.currencyAgreementId || undefined,
         governmentContractId: contract.agreementId, source: 'OMEGA_BILATERAL_TRADE_AGREEMENT'
       });
     } catch (error) {
@@ -1966,6 +2162,8 @@
       ['OMEGA_BILATERAL_PUT_CONTRACT', 'trade', putContractHandler],
       ['OMEGA_BILATERAL_UPDATE_CONTRACT', 'trade', updateContractHandler],
       ['OMEGA_BILATERAL_RECORD_PENALTY_CLAIM', 'trade', penaltyClaimHandler],
+      ['OMEGA_BILATERAL_PUT_CURRENCY_PROPOSAL', 'trade', putCurrencyProposalHandler],
+      ['OMEGA_BILATERAL_PUT_CURRENCY_AGREEMENT', 'trade', putCurrencyAgreementHandler],
       ['OMEGA_BILATERAL_RELATION_ADJUSTMENT', 'foreign', relationAdjustmentHandler]
     ];
     var report = { ready: false, registered: 0, total: definitions.length, errors: [] };
@@ -2016,6 +2214,11 @@
       return { outbox: recordArray(trade, 'bilateralProposalOutbox'), inbox: recordArray(trade, 'bilateralProposalInbox') };
     },
     getContracts: function (country) { return recordArray(bucket(country, 'trade'), 'bilateralContracts'); },
+    proposeCurrencyAgreement: proposeCurrencyAgreement,
+    acceptCurrencyAgreement: acceptCurrencyAgreement,
+    resolveCurrencyAgreement: resolveCurrencyAgreement,
+    getCurrencyAgreements: getCurrencyAgreements,
+    getCurrencyAgreementProposals: getCurrencyAgreementProposals,
     getBilateralTradeBalance: tradeBalance,
     getGlobalTradeBalance: globalTradeBalance
   });
