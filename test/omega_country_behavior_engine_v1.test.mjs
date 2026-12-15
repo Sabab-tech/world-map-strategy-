@@ -78,14 +78,30 @@ async function loadCountryEngines() {
   return { context, runtime, behavior, adaptive };
 }
 
-test('runtime exposes a complete canonical country selection list without duplicate country codes', async () => {
+test('gameplay country selection exposes exactly 197 manifest identities while geographic identities remain resolvable', async () => {
   const { runtime } = await loadCountryEngines();
   const rows = runtime.listProfiles();
-  assert.ok(rows.length >= 249, 'country and territory selection should cover the existing canonical roster');
+  const geography = runtime.listGeographicProfiles();
+  assert.equal(rows.length, 197, 'gameplay country selection must use the single authoritative 197-country manifest');
+  assert.ok(geography.length >= 249, 'geographic identities remain available for map geometry and legacy alias lookup');
   const codes = rows.map(row => row.countryCode);
-  assert.equal(new Set(codes).size, codes.length, 'listProfiles should deduplicate ISO-2 country identity');
+  assert.equal(new Set(codes).size, codes.length, 'playable country list must deduplicate ISO-2 country identity');
   assert.ok(rows.some(row => row.countryCode === 'BD' && row.iso3 === 'BGD'), 'Bangladesh should expose the canonical codes');
   assert.ok(rows.some(row => row.countryCode === 'US' && row.iso3 === 'USA'), 'United States should expose the canonical codes');
+  const extra = geography.find(row => !runtime.isPlayableCountry(row.iso3 || row.countryCode));
+  assert.ok(extra, 'at least one non-playable geography identity remains available');
+  assert.equal(runtime.resolveCountry(extra.iso3 || extra.countryCode)?.countryCode, extra.countryCode,
+    'map geometry can still resolve the preserved geographic identity');
+  assert.equal(runtime.resolvePlayableCountry(extra.iso3 || extra.countryCode), null,
+    'the same geographic identity must not become a gameplay actor');
+});
+
+test('AI country behaviour engine refuses country and territory identities outside the 197-country roster', async () => {
+  const { runtime, behavior } = await loadCountryEngines();
+  assert.equal(runtime.isPlayableCountry('BGD'), true);
+  assert.equal(behavior.getBehaviorProfile('BGD').status === 'ENGINE_ERROR', false);
+  assert.equal(runtime.isPlayableCountry('XKX'), false, 'Kosovo remains a geographic/legacy identity, not a playable actor');
+  assert.equal(behavior.getBehaviorProfile('XKX'), null, 'non-playable identities must not enter AI analysis');
 });
 
 test('country behaviour profile cache follows country source revisions and returns defensive copies', async () => {
