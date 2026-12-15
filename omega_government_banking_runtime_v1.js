@@ -2323,7 +2323,7 @@
         esc(row.buyerCountryId)+' · '+esc(row.buyerCurrencyCode)+' ↔ '+esc(row.sellerCountryId)+' · '+esc(row.sellerCurrencyCode)+'</div>'+
         '<div class="ib-institution-meta">Agreed quote: '+esc(qty(row.buyerRateLocalPerUsd,6))+' / '+esc(qty(row.sellerRateLocalPerUsd,6))+
         ' local units per USD · effective turn '+esc(row.effectiveTurn)+' · expires '+esc(row.expiresTurn)+'</div>'+
-        '<div class="ib-institution-meta">Payment: '+esc(row.paymentTerms?.method||'BANK_TRANSFER')+' · '+esc(row.paymentTerms?.timing||'PER_TRANSACTION')+'</div>'+
+        '<div class="ib-institution-meta">Payment: '+esc(row.paymentTerms?.method||'BANK_TRANSFER')+' · '+esc(row.paymentTerms?.timing||'PER_TRANSACTION')+' · delay '+esc(row.paymentTerms?.paymentDelayTurns??0)+' turns</div>'+
         '<form data-gbank-action="currency-accept"><input type="hidden" name="proposalId" value="'+esc(row.proposalId)+'">'+
         '<button type="submit">Accept bilateral currency agreement</button></form></article>';
     }).join('')||'<p class="ofx-note">No pending bilateral currency proposals for this country.</p>';
@@ -2515,7 +2515,7 @@
           sellerCurrencyCode:String(data.sellerCurrencyCode||'').trim().toUpperCase(),
           buyerRateLocalPerUsd:num(data.buyerRateLocalPerUsd),sellerRateLocalPerUsd:num(data.sellerRateLocalPerUsd),
           effectiveTurn:num(data.effectiveTurn),expiresTurn:num(data.expiresTurn),
-          paymentTerms:{method:String(data.paymentMethod||'BANK_TRANSFER'),timing:String(data.paymentTiming||'PER_TRANSACTION')}
+          paymentTerms:{method:String(data.paymentMethod||'BANK_TRANSFER'),timing:'PER_TRANSACTION',paymentDelayTurns:num(data.paymentDelayTurns)}
         };
         const result=bta&&player&&partner&&typeof bta.proposeCurrencyAgreement==='function'
           ?bta.proposeCurrencyAgreement(profileId(player),terms)
