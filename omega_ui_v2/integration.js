@@ -111,6 +111,28 @@
       if (!labels[iso3]) labels[iso3] = String(label);
     }
     profiles.forEach(registerProfileAliases);
+    var playableCodes = Object.create(null);
+    profiles.forEach(function (profile) {
+      var iso3 = String(profile && (profile.iso3 || profile.alpha3 || profile.cca3 || profile.countryIso3) || '').trim().toUpperCase();
+      if (/^[A-Z]{3}$/.test(iso3)) playableCodes[iso3] = true;
+    });
+    function isPlayable(value, code) {
+      try {
+        if (runtime && typeof runtime.isPlayableCountry === 'function')
+          return runtime.isPlayableCountry(value || code) === true;
+      } catch (_) {}
+      var pool = g.OmegaMinisterIdentityPool || g.Omega && g.Omega.MinisterIdentityPool;
+      try {
+        if (pool && typeof pool.isPlayableCountry === 'function')
+          return pool.isPlayableCountry(value || code) === true;
+      } catch (_) {}
+      var rules = g.OmegaOpponentCountryRules || g.Omega && g.Omega.OpponentCountryRules;
+      try {
+        if (rules && typeof rules.isPlayableCountry === 'function')
+          return rules.isPlayableCountry(value || code) === true;
+      } catch (_) {}
+      return !!playableCodes[code];
+    }
     function codeOf(value) {
       var raw = value;
       if (value && typeof value === 'object') {
@@ -125,7 +147,7 @@
     }
     function add(value, label) {
       var code = codeOf(value);
-      if (!code) return;
+      if (!code || !isPlayable(value, code)) return;
       if (!seen[code]) { seen[code] = true; ids.push(code); }
       if (label && !labels[code]) labels[code] = String(label);
     }
