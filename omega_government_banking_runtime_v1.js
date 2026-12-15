@@ -1669,6 +1669,7 @@
         reserveYear:num(sourceInfo.reservesUsd&&sourceInfo.reservesUsd.year),
         reserveSource:sourceInfo.reservesUsd&&sourceInfo.reservesUsd.source||null,
         dataConfidencePct:num(facts&&facts.dataConfidencePct)||0,
+        creditDataComparable:!!(facts&&facts.creditDataComparable),
         referenceStatus:facts&&facts.referenceStatus||'UNAVAILABLE',
         dataStatus:facts&&facts.simulationDataAvailable?'LIVE_GAME_STATE':
           facts&&facts.referenceDataAvailable?'WORLD_BANK_WDI_REFERENCE':
@@ -2231,7 +2232,8 @@
       cell(row.grossSavingsPctGdp,qty(row.grossSavingsPctGdp,2)+'%','WORLD_BANK_WDI_V2',row.grossSavingsYear)+
       '<td>'+esc(row.currencyCode||'তথ্য অনুপস্থিত')+'</td><td>'+esc(row.fxRateLocalPerUsd===null?'তথ্য অনুপস্থিত':qty(row.fxRateLocalPerUsd,6))+'</td>'+
       '<td>'+esc(row.officialExchangeRateLocalPerUsd===null?'তথ্য অনুপস্থিত':qty(row.officialExchangeRateLocalPerUsd,6))+'<small>'+esc(indicatorProvenance(row.officialExchangeRateLocalPerUsd===null?null:'WORLD_BANK_WDI_V2',row.officialExchangeRateYear))+'</small></td>'+
-      '<td>'+esc(row.dataStatus)+' · '+esc(row.dataConfidencePct.toFixed(0))+'%</td></tr>').join('');
+      '<td>'+esc(row.dataStatus)+' · '+esc(row.dataConfidencePct.toFixed(0))+'%'+
+      ' · '+(row.creditDataComparable?'CREDIT DATA COMPARABLE':'CREDIT DATA INCOMPLETE')+'</td></tr>').join('');
   }
   function institutionWorkspaceUi() {
     const catalog=getInstitutionCatalog().filter(row=>row.id!=='EU_MFA');
