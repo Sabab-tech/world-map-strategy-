@@ -183,7 +183,18 @@ function adaptiveDetectionEstimate(countryId,resourceId,routeRole,instrument){
   route.length?{rows:route,level:'COUNTRY_ROUTE'}:
   instrumentRows.length?{rows:instrumentRows,level:'COUNTRY_INSTRUMENT'}:
   {rows:history,level:'COUNTRY_ALL_CHECKPOINTS'};
- const current=capabilitySnapshot(c);let detections=0,total=0,detected=0;
+ const current=capabilitySnapshot(c),capabilityWeights={
+  customsInspectionCoverage:.40,surveillanceCapability:.35,borderSurveillance:.25};
+ let capabilityTotal=0,capabilityWeight=0;
+ for(const [key,weight] of Object.entries(capabilityWeights)){
+  const raw=num(current[key]);if(raw===null)continue;
+  const normalized=clamp(raw>1?raw/100:raw);
+  capabilityTotal+=normalized*weight;capabilityWeight+=weight;
+ }
+ const capabilityStrength=capabilityWeight>0?capabilityTotal/capabilityWeight:null;
+ const capabilityPrior=capabilityStrength===null?null:clamp(.025+.60*capabilityStrength,.02,.80);
+ const priorWeight=capabilityPrior===null?0:1.5;
+ let detections=0,total=0,detected=0;
  for(const row of selected.rows){
   const past=row.capabilitySnapshot||{};let similarity=1;
   for(const key of ['customsInspectionCoverage','surveillanceCapability','borderSurveillance']){
@@ -192,11 +203,15 @@ function adaptiveDetectionEstimate(countryId,resourceId,routeRole,instrument){
   const age=Math.max(0,turn()-(num(row.observedTurn)??turn())),weight=similarity/(1+age/365);
   const positive=id(row.detectionOutcome)==='DETECTED';detections+=weight*(positive?1:0);total+=weight;if(positive)detected++;
  }
- if(total<=0)return null;
- return{probability:clamp(detections/total),observations:selected.rows.length,detectedObservations:detected,
-  confidence:clamp(total/(total+4)),evidenceLevel:selected.level,countryId:c,resourceId:resourceId||null,
+ if(total<=0&&capabilityPrior===null)return null;
+ const combinedTotal=total+priorWeight;if(combinedTotal<=0)return null;
+ const probability=(detections+(capabilityPrior===null?0:capabilityPrior*priorWeight))/combinedTotal;
+ return{probability:clamp(probability),observations:selected.rows.length,detectedObservations:detected,
+  confidence:clamp(combinedTotal/(combinedTotal+4)),evidenceLevel:total>0?selected.level:'CAPABILITY_DERIVED_PRIOR',
+  priorProbability:capabilityPrior,priorConfidence:capabilityPrior===null?0:clamp(priorWeight/(priorWeight+4)),
+  capabilityStrength,capabilityWeight,countryId:c,resourceId:resourceId||null,
   routeRole:role,settlementInstrument:currency,capabilitySnapshot:current,updatedTurn:turn(),
-  authority:'OBSERVED_BLACK_MARKET_EVOLUTION_OUTCOMES'};
+  authority:total>0?'OBSERVED_BLACK_MARKET_EVOLUTION_OUTCOMES':'COUNTRY_CUSTOMS_AND_INTELLIGENCE_CAPABILITY_PRIOR'};
 }
 function recordEvolutionOutcomeHandler(cmd,ctx){
  const row=cmd?.payload?.outcome||{},c=country(ctx.countryId),observationId=String(row.observationId||''),type=id(row.outcomeType);
@@ -220,6 +235,28 @@ function recordEvolutionOutcome(countryId,outcome){
   outcome.routeRole||outcome.eventType||'OBS',outcome.observedTurn??turn()].join(':'));
  return dispatch('trade','OMEGA_BLACK_MARKET_RECORD_EVOLUTION_OUTCOME',c,
   {outcome:Object.assign({},clone(outcome),{observationId,countryId:c,capabilitySnapshot:capabilitySnapshot(c)})});
+}
+function adaptiveStrategyEstimate(countryId,partnerCountry,resourceId,instrument){
+ const c=country(countryId),partner=country(partnerCountry),rid=tok(resourceId),currency=id(instrument||'USD');
+ const history=evolutionRows(c).filter(x=>x.outcomeType==='STRATEGY'&&['SUCCESS','FAILURE','SEIZED','DEFAULT'].includes(id(x.strategyOutcome)));
+ if(!c||!history.length)return null;
+ const exact=history.filter(x=>country(x.partnerCountryId)===partner&&tok(x.resourceId)===rid&&id(x.settlementInstrument||'USD')===currency);
+ const resourcePartner=history.filter(x=>country(x.partnerCountryId)===partner&&tok(x.resourceId)===rid);
+ const resource=history.filter(x=>tok(x.resourceId)===rid),partnerRows=history.filter(x=>country(x.partnerCountryId)===partner);
+ const selected=exact.length?{rows:exact,level:'COUNTRY_PARTNER_RESOURCE_INSTRUMENT'}:
+  resourcePartner.length?{rows:resourcePartner,level:'COUNTRY_PARTNER_RESOURCE'}:
+  resource.length?{rows:resource,level:'COUNTRY_RESOURCE'}:
+  partnerRows.length?{rows:partnerRows,level:'COUNTRY_PARTNER'}:{rows:history,level:'COUNTRY_ALL_STRATEGY_OUTCOMES'};
+ let successes=0,total=0;
+ for(const row of selected.rows){
+  const age=Math.max(0,turn()-(num(row.observedTurn)??turn())),weight=1/(1+age/365),result=id(row.strategyOutcome);
+  successes+=(result==='SUCCESS'?1:(result==='FAILURE'?.25:0))*weight;total+=weight;
+ }
+ if(total<=0)return null;
+ const successRate=clamp((successes+1)/(total+2)),confidence=clamp(total/(total+4));
+ return{successRate,confidence,observations:selected.rows.length,effectiveObservations:total,evidenceLevel:selected.level,
+  countryId:c,partnerCountryId:partner||null,resourceId:resourceId||null,settlementInstrument:currency,updatedTurn:turn(),
+  authority:'OBSERVED_BLACK_MARKET_STRATEGY_OUTCOMES'};
 }
 function getEvolutionProfile(countryId){
  const c=country(countryId),history=evolutionRows(c),checkpoints=history.filter(x=>x.outcomeType==='CHECKPOINT'&&['DETECTED','CLEARED'].includes(id(x.detectionOutcome)));
@@ -292,6 +329,7 @@ function evaluateOfferSeller(scan,seller){
   legalAvailable=!!(hasAgreement&&!emb.blocked&&!sanctioned&&rule.allowed&&scan.legalSellerIds.has(seller));
  const size=shipmentSizeProfile(q,s.available),pattern=recentPattern(buyer,seller,rid),
   detectionEstimate=adaptiveDetectionEstimate(buyer,rid,'DESTINATION','USD'),
+  strategyEstimate=adaptiveStrategyEstimate(buyer,seller,rid,'USD'),
   detection=detectionEstimate?detectionEstimate.probability:null,
   penalty=penaltyProfile(!!emb.blocked,restricted,sanctioned,scan.tariffPct,size,pattern),
   px=makePrice(quote.value,scan.tariffPct,detection,!!emb.blocked,restricted,!hasAgreement||sanctioned,q,s.available);
@@ -314,6 +352,8 @@ function evaluateOfferSeller(scan,seller){
   expectedDeliveredUnitCost=expectedCostBuyer===null||expectedDeliveredQuantity===null||expectedDeliveredQuantity<=0?null:Number((expectedCostBuyer/expectedDeliveredQuantity).toFixed(6)),
   expectedLegalCost=legalUnit===null||expectedDeliveredQuantity===null?null:Number((legalUnit*expectedDeliveredQuantity).toFixed(2)),
   expectedSavings=expectedLegalCost===null||expectedCostBuyer===null?null:Number((expectedLegalCost-expectedCostBuyer).toFixed(2));
+ const quotedStrategyValue=quotedGrossBuyer===null?0:quotedGrossBuyer*.05*(strategyEstimate?(strategyEstimate.successRate-.5)*strategyEstimate.confidence:0),
+  evolutionDecisionScore=expectedSavings===null?(strategyEstimate?quotedStrategyValue:null):expectedSavings+quotedStrategyValue;
  const foreignPolicyBasis=[emb.blocked?'IMPORT EMBARGO':null,restricted?'EXPORT RESTRICTION':null,
   sanctioned?'SANCTIONS':null,!hasAgreement?'NO TRADE AGREEMENT':null].filter(Boolean),
   buyerMotivation=buyerMotiveEvidence(buyer,rid,q,sanctionContext),
@@ -333,6 +373,8 @@ function evaluateOfferSeller(scan,seller){
   expectedFineCostBuyer:expectedFineBuyer,expectedSeizedQuantity,expectedDeliveredQuantity,expectedDeliveredUnitCost,
   expectedSavings,detectionProbability:detection,lateDetectionProbability,fineRate,seizureRate,
   evolutionEvidence:detectionEstimate?clone(detectionEstimate):{status:'UNOBSERVED',probability:null,observations:0},
+  strategyEvidence:strategyEstimate?clone(strategyEstimate):{status:'UNOBSERVED',confidence:0,successRate:null,observations:0},
+  evolutionDecisionScore,
   postSettlementEvolutionEvidence:postSettlementEstimate?clone(postSettlementEstimate):{status:'UNOBSERVED',probability:null,observations:0},
   pricingBreakdown:{tariffDiscountPct:px.tariffDiscountPct,baseSpreadPct:px.baseSpreadPct,riskPremiumPct:px.riskPremiumPct,
    policyPremiumPct:px.policyPremiumPct,scarcityPremiumPct:px.scarcityPremiumPct,brokerSpreadPct:px.brokerSpreadPct},
@@ -370,7 +412,7 @@ function getOfferScanBatch(scan,batchSize=16){
 }
 function finishOfferScan(scan){
  if(!scan||scan.secret!==OFFER_SCAN_SECRET||scan.status!=='READY')return{status:'INVALID_SCAN',offers:[]};
- const offers=scan.offers.slice().sort((a,b)=>(b.expectedSavings??-Infinity)-(a.expectedSavings??-Infinity)||
+ const offers=scan.offers.slice().sort((a,b)=>(b.evolutionDecisionScore??b.expectedSavings??-Infinity)-(a.evolutionDecisionScore??a.expectedSavings??-Infinity)||
   (a.detectionProbability??Infinity)-(b.detectionProbability??Infinity)||a.sellerCountryId.localeCompare(b.sellerCountryId));
  return{status:'READY',buyerCountryId:scan.buyerCountryId,resourceId:scan.resourceId,quantity:scan.quantity,
   offers:offers.slice(0,24),legalSupplierCountryIds:[...scan.legalSellerIds].slice(0,24),
@@ -1061,6 +1103,6 @@ function diagnostics(){const c=player();return{version:VERSION,handlers:clone(re
 function init(){install();if(!g.__omegaBlackMarketHooks){g.__omegaBlackMarketHooks=true;g.addEventListener?.('OMEGA_READY',install);g.addEventListener?.('OMEGA_GAME_SESSION_STARTED',install);
  g.addEventListener?.('OMEGA_SIMULATION_TURN_COMMITTED',()=>{onTurn();advanceTransits();});g.addEventListener?.('OMEGA_TRADE_SETTLEMENT_COMPLETED',e=>onTradeEvent('OMEGA_TRADE_SETTLEMENT_COMPLETED',e));
  g.addEventListener?.('OMEGA_TRADE_SETTLEMENT_FAILED',e=>onTradeEvent('OMEGA_TRADE_SETTLEMENT_FAILED',e));}return diagnostics();}
-const API=Object.freeze({VERSION,diagnostics,install,getOffers,beginOfferScan,getOfferScanBatch,finishOfferScan,createDeal,createAutonomousDeal,negotiateOffer,acceptCounterOffer,getBrokerReputation,getTransits,getNetworkReports,startTransit,advanceTransits,getDeals,getDeal,getCases,getResponses,getEvolutionProfile,recordEvolutionOutcome,validateAuthorization,getAuthorizedDeal,shouldIntercept,handleTradeRejection,enforcePostSettlement});
+const API=Object.freeze({VERSION,diagnostics,install,getOffers,beginOfferScan,getOfferScanBatch,finishOfferScan,createDeal,createAutonomousDeal,negotiateOffer,acceptCounterOffer,getBrokerReputation,getTransits,getNetworkReports,startTransit,advanceTransits,getDeals,getDeal,getCases,getResponses,getEvolutionProfile,adaptiveDetectionEstimate,adaptiveStrategyEstimate,recordEvolutionOutcome,validateAuthorization,getAuthorizedDeal,shouldIntercept,handleTradeRejection,enforcePostSettlement});
 g.Omega=g.Omega||{};g.Omega.BlackMarket=API;g.OmegaBlackMarket=API;try{init();}catch(e){g.OmegaBlackMarketError=String(e?.message||e);}
 })(typeof window!=='undefined'?window:globalThis);
