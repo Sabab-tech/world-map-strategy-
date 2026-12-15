@@ -1795,6 +1795,7 @@
       {id:'income',glyph:'↗',label:'Income & industry',sub:'Output and receipts'},
       {id:'treasury',glyph:'◇',label:'Treasury & debt',sub:'Cash and borrowing'},
       {id:'reports',glyph:'≡',label:'Reports',sub:'Indicators & ledger'},
+      {id:'banking',glyph:'IB',label:'International Banking',sub:'Loans, institutions & rankings'},
       {id:'fx',glyph:'FX',label:'FX & Banking',sub:'Currency & central bank'},
       {id:'macro',glyph:'MS',label:'Macro Stability',sub:'Growth, inflation & jobs'},
       {id:'analytics',glyph:'∿',label:'Analytics & graphs',sub:'30-day model & raw data'},
@@ -1812,6 +1813,7 @@
     else if(activeTab==='income')out+=renderIncomeTab(p,m,fm,editable,root);
     else if(activeTab==='treasury')out+=renderTreasuryTab(p,m,fm,editable,root);
     else if(activeTab==='reports')out+=renderReportsTab(p,m,fm,rows,editable,root);
+    else if(activeTab==='banking')out+='<section class="ofm-section ib-route"><div class="ofm-section-heading"><h3>International Banking</h3><span>World Bank lending · IMF · EU · ADB · national central banks · global economic board</span></div><div class="ib-unified-host"><div data-owb-container></div><div data-ofx-container></div></div></section>';
     else if(activeTab==='fx')out+='<section class="ofm-section"><div class="ofm-section-heading"><h3>Foreign Exchange & Government Banking</h3><span>Reference quotes, simulation rates and central-bank actions</span></div><p class="ofm-data-note">Currency conversion is an in-game clearing calculation, not a real bank transfer. Policy and reserve interventions apply only to the active player country. Reference rates may be unavailable offline; cached reference and simulation rates are labelled separately.</p><div data-ofx-container></div></section>';
     else if(activeTab==='macro')out+='<section class="ofm-section"><div class="ofm-section-heading"><h3>Macroeconomic Stability</h3><span>Policy stance, stability indicators and automatic stabilizers</span></div><p class="ofm-data-note">This panel combines the available baseline with modeled policies for growth, spending, inflation, debt and employment. It is a game model, not a credit rating or a real-world forecast. Missing baseline observations remain unavailable.</p><div data-omss-container></div></section>';
     else if(activeTab==='analytics')out+='<section class="ofm-section"><div data-ofa-container></div></section>';
@@ -1832,6 +1834,13 @@
     if(status)status.textContent='FINANCE & TREASURY CONTROL ROOM';
     if(global.OmegaCabinetUI)global.OmegaCabinetUI.currentDashboardMinistryId='treasury_finance';
     content.innerHTML=dashboardHTML(p,m,fm,snap.rows,notice,root);uiContainer=content;
+    if(activeTab==='banking'){
+      const wb=global.OmegaWorldBankLending||(global.Omega&&global.Omega.WorldBankLending);
+      const fx=global.OmegaForexMonetaryEngine;
+      const banking=global.OmegaGovernmentBanking||(global.Omega&&global.Omega.GovernmentBanking);
+      if(wb&&typeof wb.selectTab==='function')wb.selectTab('lend');
+      [wb,fx,banking].forEach(api=>{if(api&&typeof api.init==='function')Promise.resolve(api.init()).catch(error=>console.warn('[OMEGA INTERNATIONAL BANKING]',error));});
+    }
     const investmentForm=content.querySelector?.('[data-gov-invest-form]');
     if(investmentForm&&global.OmegaGovernmentInvestmentUIV1&&typeof global.OmegaGovernmentInvestmentUIV1.refreshForm==='function')
       global.OmegaGovernmentInvestmentUIV1.refreshForm(investmentForm,getPlayerCode());
@@ -1843,7 +1852,7 @@
       const tab=event.target?.closest?.('[data-ofm-tab]');
       if(tab){
         const id=String(tab.getAttribute('data-ofm-tab')||'overview');
-        if(['overview','budget','income','treasury','reports','fx','macro','analytics','worldbank','investment'].includes(id)){
+        if(['overview','budget','income','treasury','reports','banking','fx','macro','analytics','worldbank','investment'].includes(id)){
           activeTab=id;renderDashboard('finance');return;
         }
       }
@@ -1936,7 +1945,7 @@
       fiscalRiskIndex:fmtNumber(m.fiscalRiskIndex,1),treasuryBalanceUsd:fmtMoney(m.treasuryBalanceUsd),availableTreasuryUsd:fmtMoney(m.availableTreasuryUsd)};
     for(const n of content.querySelectorAll('[data-ofm-live]')){const k=n.getAttribute('data-ofm-live');if(own(vals,k))n.textContent=vals[k];}
   }
-  function isFinanceMinistryId(id){return ['finance','treasury_finance','central_bank','taxes','finance_ministry','ministry_of_finance'].includes(String(id||'').toLowerCase().replace(/[\s-]+/g,'_'));}
+  function isFinanceMinistryId(id){return ['finance','treasury_finance','central_bank','taxes','finance_ministry','ministry_of_finance','international_banking','banking'].includes(String(id||'').toLowerCase().replace(/[\s-]+/g,'_'));}
   function attachUiBridge(){
     if(uiHooksAttached)return;uiHooksAttached=true;
     global.addEventListener?.('OMEGA_READY',function(){if(!initialized)init().catch(error=>console.error('[OMEGA FINANCE INIT]',error));});
@@ -2044,7 +2053,7 @@
       if(global.OmegaCabinetUI)global.OmegaCabinetUI.activeCountry=p.countryCode;
       renderDashboard('finance');return {ok:true,countryCode:p.countryCode};
     },
-    selectTab:function(v){const tab=String(v||'overview');if(!['overview','budget','income','treasury','reports','fx','macro','analytics','worldbank','investment'].includes(tab))return {ok:false,code:'FINANCE_TAB_INVALID'};activeTab=tab;renderDashboard('finance');return {ok:true,tab};},
+    selectTab:function(v){const tab=String(v||'overview');if(!['overview','budget','income','treasury','reports','banking','fx','macro','analytics','worldbank','investment'].includes(tab))return {ok:false,code:'FINANCE_TAB_INVALID'};activeTab=tab;renderDashboard('finance');return {ok:true,tab};},
     getBudgetSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState());return {countryCode:p.countryCode,...budgetTotals(fm)};},
     getRevenueSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState()),m=worldSnapshot().byCode.get(p.countryCode)||currentMetrics(p);return revenueState(p,fm,m,rootState());},
     applyAction,advanceCountry,advanceTurn,renderDashboard,isFinanceMinistryId};
