@@ -385,9 +385,12 @@
       const a=first&&first.source,b=second&&second.source;
       const sameYear=first&&second&&finite(first.year)!==null&&finite(first.year)===finite(second.year);
       let source='MIXED_SOURCE_DERIVED',year=null;
-      if(a==='OMEGA_LIVE_GAME_STATE'&&b==='OMEGA_LIVE_GAME_STATE')source='OMEGA_LIVE_GAME_STATE_DERIVED';
-      else if(a==='WORLD_BANK_WDI_V2'&&b==='WORLD_BANK_WDI_V2'&&sameYear){source='WORLD_BANK_WDI_DERIVED';year=finite(first.year);}
-      else if(a==='OMEGA_COUNTRY_PROFILE_BASELINE'&&b==='OMEGA_COUNTRY_PROFILE_BASELINE'){
+      const firstBase=evidenceSource(a),secondBase=evidenceSource(b);
+      if(firstBase==='OMEGA_LIVE_GAME_STATE'&&secondBase==='OMEGA_LIVE_GAME_STATE')
+        source='OMEGA_LIVE_GAME_STATE_DERIVED';
+      else if(firstBase==='WORLD_BANK_WDI'&&secondBase==='WORLD_BANK_WDI'&&sameYear){
+        source='WORLD_BANK_WDI_DERIVED';year=finite(first.year);
+      }else if(firstBase==='OMEGA_COUNTRY_PROFILE_BASELINE'&&secondBase==='OMEGA_COUNTRY_PROFILE_BASELINE'&&sameYear){
         source='OMEGA_COUNTRY_PROFILE_BASELINE_DERIVED';year=finite(first.year);
       }
       return {source,year,derivedFrom,inputs:{[firstKey]:a||null,[secondKey]:b||null}};
@@ -459,12 +462,12 @@
       taxRevenuePctGdp:getWdi('taxRevenuePctGdp'), manufacturingPctGdp:getWdi('manufacturingPctGdp'),
       grossSavingsPctGdp:getWdi('grossSavingsPctGdp')
     };
+    if(trade.currentAccount)
+      sources.currentAccountUsd={source:trade.currentAccount.source,year:trade.currentAccount.year,indicatorCode:trade.currentAccount.indicatorCode};
     const currentAccountToGdpPct=trade.currentAccount&&gdp!==null&&gdp>0
       ?(sameObservationPeriod('currentAccountUsd','gdpUsd')?trade.currentAccount.value/gdp*100:null):null;
     if(currentAccountToGdpPct!==null)
       sources.currentAccountToGdpPct=derivedProvenance('currentAccountUsd','gdpUsd','currentAccountUsd / gdpUsd × 100');
-    if(trade.currentAccount)
-      sources.currentAccountUsd={source:trade.currentAccount.source,year:trade.currentAccount.year,indicatorCode:trade.currentAccount.indicatorCode};
     const populationRecord = isObject(root.population)
       ? (root.population[profile.populationKey] || root.population[profile.economyKey] || null) : null;
     const livePopulation=finite(populationRecord && (populationRecord.population || populationRecord.populationCurrent || populationRecord.population_2015));
