@@ -2332,7 +2332,9 @@
         ' local units per USD · effective turn '+esc(row.effectiveTurn)+' · expires '+esc(row.expiresTurn)+'</div>'+
         '<div class="ib-institution-meta">Payment: '+esc(row.paymentTerms?.method||'BANK_TRANSFER')+' · '+esc(row.paymentTerms?.timing||'PER_TRANSACTION')+' · delay '+esc(row.paymentTerms?.paymentDelayTurns??0)+' turns</div>'+
         '<form data-gbank-action="currency-accept"><input type="hidden" name="proposalId" value="'+esc(row.proposalId)+'">'+
-        '<button type="submit">Accept bilateral currency agreement</button></form></article>';
+        '<button type="submit">Accept bilateral currency agreement</button></form>'+
+        '<form data-gbank-action="currency-reject"><input type="hidden" name="proposalId" value="'+esc(row.proposalId)+'">'+
+        '<button type="submit" class="is-secondary">Decline proposal</button></form></article>';
     }).join('')||'<p class="ofx-note">No pending bilateral currency proposals for this country.</p>';
   }
   function renderCurrencyAgreementOutboxRows() {
@@ -2543,6 +2545,18 @@
           output.textContent=result&&result.accepted
             ?'Bilateral currency agreement is active on both country ledgers. New requests may explicitly select agreement '+String(result.agreement?.agreementId||'')+'.'
             :'Agreement acceptance rejected: '+String(result&&result.reason||'UNKNOWN_ERROR');
+          output.classList.toggle('is-error',!result||result.accepted!==true);
+          output.classList.toggle('is-ok',!!result&&result.accepted===true);
+        }
+      } else if (action === 'currency-reject') {
+        const bta=bilateralCurrencyApi(),player=playerProfile(),output=panel&&panel.querySelector('[data-gbank-currency-result]');
+        const result=bta&&player&&typeof bta.rejectCurrencyAgreement==='function'
+          ?bta.rejectCurrencyAgreement(profileId(player),String(data.proposalId||''),'PLAYER_DECLINED')
+          :{accepted:false,reason:'BILATERAL_CURRENCY_AUTHORITY_UNAVAILABLE'};
+        if(output){
+          output.textContent=result&&result.accepted
+            ?'Bilateral currency proposal declined. No settlement terms or currency balances were changed.'
+            :'Proposal decline rejected: '+String(result&&result.reason||'UNKNOWN_ERROR');
           output.classList.toggle('is-error',!result||result.accepted!==true);
           output.classList.toggle('is-ok',!!result&&result.accepted===true);
         }
