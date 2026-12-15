@@ -990,6 +990,7 @@
         && (!input.resourceId || String(priorRow.resourceId || '') === String(input.resourceId))
         && (!input.buyerCurrency || String(priorRow.buyerCurrencyCode || '').toUpperCase() === String(input.buyerCurrency).toUpperCase())
         && (!input.sellerCurrency || String(priorRow.sellerCurrencyCode || '').toUpperCase() === String(input.sellerCurrency).toUpperCase())
+        && (!input.currencyAgreementId || String(priorRow.currencyAgreementId || '') === String(input.currencyAgreementId))
         && (num(input.sellerTotal) === null || Math.abs((num(priorRow.sellerTotalLocal) || 0) - num(input.sellerTotal)) < 1e-8);
       if (!samePayload) return { ok: false, code: 'SETTLEMENT_ID_PAYLOAD_MISMATCH', settlementId: id };
       return { ok: true, duplicate: true, settlementId: id, transaction: clone(done.result || done) };
@@ -1003,9 +1004,32 @@
       return { ok: false, code: 'PAYMENT_DELAY_OUT_OF_RANGE' };
     const sanctions = ensureNoSanction(buyer, seller, 'TRADE_SETTLEMENT');
     if (!sanctions.allowed) return { ok: false, code: sanctions.reason };
-    const buyerCode = String(input.buyerCurrency || currencyCode(buyer) || '').toUpperCase();
-    const sellerCode = String(input.sellerCurrency || currencyCode(seller) || '').toUpperCase();
-    const rb = rate(buyerCode, 'SIMULATION'), rs = rate(sellerCode, 'SIMULATION');
+    const buyerCode = String(input.buyerCurrency || 'USD').toUpperCase();
+    const sellerCode = String(input.sellerCurrency || 'USD').toUpperCase();
+    const currencyAgreementId = String(input.currencyAgreementId || '').trim();
+    let rb = null, rs = null;
+    if (currencyAgreementId) {
+      const trade = g.OmegaGlobalTrade || g.Omega && g.Omega.GlobalTrade;
+      let agreement = null;
+      try { agreement = trade && typeof trade.resolveCurrencyAgreement === 'function'
+        ? trade.resolveCurrencyAgreement(profileId(buyer), profileId(seller), currencyAgreementId) : null; } catch (_) {}
+      if (!agreement) return { ok: false, code: 'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE', currencyAgreementId };
+      if (String(agreement.buyerCurrencyCode || '').toUpperCase() !== buyerCode ||
+          String(agreement.sellerCurrencyCode || '').toUpperCase() !== sellerCode)
+        return { ok: false, code: 'BILATERAL_CURRENCY_AGREEMENT_CURRENCY_MISMATCH', currencyAgreementId };
+      rb = num(agreement.buyerRateLocalPerUsd);
+      rs = num(agreement.sellerRateLocalPerUsd);
+      const suppliedBuyerRate = num(input.buyerRateLocalPerUsd), suppliedSellerRate = num(input.sellerRateLocalPerUsd);
+      if (rb === null || rb <= 0 || rs === null || rs <= 0 ||
+          suppliedBuyerRate === null || Math.abs(suppliedBuyerRate - rb) > 1e-10 ||
+          suppliedSellerRate === null || Math.abs(suppliedSellerRate - rs) > 1e-10)
+        return { ok: false, code: 'BILATERAL_CURRENCY_AGREEMENT_RATE_MISMATCH', currencyAgreementId };
+    } else {
+      if (buyerCode !== 'USD' || sellerCode !== 'USD')
+        return { ok: false, code: 'USD_DEFAULT_REQUIRES_BILATERAL_CURRENCY_AGREEMENT', buyerCode, sellerCode };
+      rb = 1;
+      rs = 1;
+    }
     if (rb === null || rs === null) return { ok: false, code: 'TRADE_FX_RATE_UNAVAILABLE', buyerCode, sellerCode };
     const sellerLocal = num(input.sellerTotal);
     const providedBuyerLocal = num(input.buyerTotal);
@@ -1043,7 +1067,8 @@
     const priorEscrowUsd = pending && pending.status === 'PENDING' ? (num(pending.buyerDebitUsd) || 0) : 0;
     const requestRow = pending || {
       settlementId: id, requestId, buyerCountryCode: profileId(buyer), sellerCountryCode: profileId(seller),
-      buyerCurrencyCode: buyerCode, sellerCurrencyCode: sellerCode, resourceId: input.resourceId || null,
+      buyerCurrencyCode: buyerCode, sellerCurrencyCode: sellerCode, currencyAgreementId: currencyAgreementId || null,
+      resourceId: input.resourceId || null,
       sellerTotalLocal: sellerLocal, buyerTotalLocal: buyerLocal,
       buyerDebitLocal: buyerGrossLocal, sellerCreditLocal: sellerLocal,
       buyerDebitUsd: buyerDebitUsd, sellerCreditUsd: sellerUsd, tariffLocal, tariffUsd,
@@ -1074,7 +1099,7 @@
       tariffLocal: tariffLocal, tariffUsd: tariffUsd, importTariffPct: tariffPct,
       counterpartyRisk: risk, buyerTreasuryBeforeUsd: buyerCash,
       sellerTreasuryBeforeUsd: readTreasuryUsd(seller), buyerRateLocalPerUsd: rb,
-      sellerRateLocalPerUsd: rs, quoteTurn: turn()
+      sellerRateLocalPerUsd: rs, currencyAgreementId: currencyAgreementId || null, quoteTurn: turn()
     });
     requestRow.status = 'READY';
     bank.pendingTradeSettlements[id] = requestRow;
