@@ -429,19 +429,38 @@ test('Black Market risk remains unknown without evidence and learns country-spec
  h.state.interior=h.state.interior||{};h.state.intelligence=h.state.intelligence||{};
  h.state.interior.BGD={customsInspectionCoverage:70,borderInspectionCoverage:60};
  h.state.intelligence.BGD={tradeSurveillance:80};
+ const capabilityPrior=api.getOffers('BGD','coal',10).offers[0];
+ assert.equal(capabilityPrior.evolutionEvidence.evidenceLevel,'CAPABILITY_DERIVED_PRIOR');
+ assert.equal(capabilityPrior.evolutionEvidence.observations,0);
+ assert.ok(capabilityPrior.evolutionEvidence.confidence<0.5,'capability-only estimates must have lower confidence than observed outcomes');
  h.state.trade.BGD.blackMarketEvolutionOutcomes=Array.from({length:10},(_,i)=>({
   observationId:'OBS-'+i,outcomeType:'CHECKPOINT',resourceId:'coal',routeRole:'DESTINATION',
   settlementInstrument:'USD',detectionOutcome:i<7?'DETECTED':'CLEARED',observedTurn:7,
   capabilitySnapshot:{customsInspectionCoverage:70,surveillanceCapability:80,borderSurveillance:60}
  }));
  const learned=api.getOffers('BGD','coal',10).offers[0];
- assert.equal(learned.detectionProbability,0.7);
+ assert.ok(Math.abs(learned.detectionProbability-0.7)<0.02,'observed checkpoint outcomes must dominate the low-confidence capability prior');
  assert.equal(learned.evolutionEvidence.observations,10);
  assert.equal(learned.evolutionEvidence.detectedObservations,7);
  assert.ok(learned.evolutionEvidence.confidence>0.7);
  const profile=api.getEvolutionProfile('BGD');
  assert.equal(profile.checkpointObservationCount,10);
  assert.equal(profile.status,'LEARNING_FROM_OBSERVED_OUTCOMES');
+});
+
+test('country-specific strategy outcomes change future transaction ranking with explicit confidence',()=>{
+ const h=makeHarness(),api=h.ctx.OmegaBlackMarket;
+ h.state.trade.BGD.blackMarketEvolutionOutcomes=Array.from({length:8},(_,i)=>({
+  observationId:'STRATEGY-'+i,outcomeType:'STRATEGY',partnerCountryId:'SAU',resourceId:'coal',
+  settlementInstrument:'USD',strategyOutcome:'SUCCESS',observedTurn:7
+ }));
+ const estimate=api.adaptiveStrategyEstimate('BGD','SAU','coal','USD');
+ assert.ok(estimate.successRate>0.8);
+ assert.ok(estimate.confidence>0.6);
+ const offer=api.getOffers('BGD','coal',10).offers[0];
+ assert.equal(offer.strategyEvidence.observations,8);
+ assert.ok(offer.evolutionDecisionScore!==null,
+  'learned success should affect strategy ranking even when an independent risk prior is unavailable');
 });
 
 test('progressive seller scan preserves new sanction, tariff, shipment-size and country-motive evidence',()=>{
