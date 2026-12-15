@@ -23,7 +23,18 @@
     { key: 'unemploymentPct', code: 'SL.UEM.TOTL.ZS', label: 'Unemployment, total (% of labor force)' },
     { key: 'publicDebtPctGdp', code: 'GC.DOD.TOTL.GD.ZS', label: 'Central government debt (% of GDP)' },
     { key: 'population', code: 'SP.POP.TOTL', label: 'Population, total' },
-    { key: 'reservesUsd', code: 'FI.RES.TOTL.CD', label: 'Total reserves including gold (current US$)' }
+    { key: 'reservesUsd', code: 'FI.RES.TOTL.CD', label: 'Total reserves including gold (current US$)' },
+    { key: 'fiscalBalancePctGdp', code: 'GC.NLD.TOTL.GD.ZS', label: 'Government net lending / borrowing (% of GDP)' },
+    { key: 'currentAccountUsd', code: 'BN.CAB.XOKA.CD', label: 'Current account balance (BoP, current US$)' },
+    { key: 'exportsUsd', code: 'NE.EXP.GNFS.CD', label: 'Exports of goods and services (current US$)' },
+    { key: 'importsUsd', code: 'NE.IMP.GNFS.CD', label: 'Imports of goods and services (current US$)' },
+    { key: 'investmentUsd', code: 'NE.GDI.TOTL.CD', label: 'Gross capital formation (current US$)' },
+    { key: 'fdiNetInflowsUsd', code: 'BX.KLT.DINV.CD.WD', label: 'Foreign direct investment, net inflows (current US$)' },
+    { key: 'externalDebtUsd', code: 'DT.DOD.DECT.CD', label: 'External debt stocks, total (current US$)' },
+    { key: 'externalDebtServiceUsd', code: 'DT.TDS.DECT.CD', label: 'Total external debt service (current US$)' },
+    { key: 'taxRevenuePctGdp', code: 'GC.TAX.TOTL.GD.ZS', label: 'Tax revenue (% of GDP)' },
+    { key: 'manufacturingPctGdp', code: 'NV.IND.MANF.ZS', label: 'Manufacturing value added (% of GDP)' },
+    { key: 'grossSavingsPctGdp', code: 'NY.GNS.ICTR.ZS', label: 'Gross savings (% of GDP)' }
   ]);
   const SCORE_PARTS = Object.freeze([
     { key: 'debt', weight: 0.315 },
@@ -317,21 +328,75 @@
     const root = context && context.root || rootState();
     const economy = findLiveEconomy(profile, root);
     const model = findLiveFinanceModel(profile, root);
+    const reference = referenceFor(profile);
+    const referenceData = isObject(reference.data) ? reference.data : {};
+    const indicators = profileIndicators(profile);
+    const sources = {};
+    function choose(key, liveValue, referenceKey, profileValue, derivedFrom) {
+      const live = finite(liveValue);
+      const official = finite(referenceData[referenceKey] && referenceData[referenceKey].value);
+      const baseline = finite(profileValue);
+      let value = null, source = null, year = null;
+      if (live !== null) {
+        value = live; source = 'OMEGA_LIVE_GAME_STATE';
+      } else if (official !== null) {
+        value = official; source = 'WORLD_BANK_WDI_V2';
+        year = finite(referenceData[referenceKey] && referenceData[referenceKey].year);
+      } else if (baseline !== null) {
+        value = baseline; source = 'OMEGA_COUNTRY_PROFILE_BASELINE';
+        year = finite(profile.sourceValues && profile.sourceValues.observation_year);
+      }
+      if (value !== null) sources[key] = { source, year, derivedFrom:derivedFrom||null };
+      return value;
+    }
+    const gdp = choose('gdpUsd', economy && economy.gdp, 'gdpUsd', indicators.gdpCurrentUsd);
+    const debtToGdpDirect = choose('debtToGdpPct', null, 'publicDebtPctGdp', indicators.publicDebtToGdpPct);
+    let debt = choose('debtUsd', economy && economy.debt, null, indicators.publicDebtUsd);
+    const debtToGdp = gdp !== null && gdp > 0 && debt !== null
+      ? debt / gdp * 100 : debtToGdpDirect;
+    if (debt === null && gdp !== null && debtToGdp !== null) {
+      debt = gdp * debtToGdp / 100;
+      sources.debtUsd = { source:sources.debtToGdpPct && sources.debtToGdpPct.source || 'DERIVED_FROM_DEBT_TO_GDP', year:sources.debtToGdpPct && sources.debtToGdpPct.year || null, derivedFrom:'gdpUsd × debtToGdpPct' };
+    }
+    const growth = choose('gdpGrowthPct', economy && economy.gdp_growth, 'gdpGrowthPct', indicators.gdpGrowthPct);
+    const inflation = choose('inflationPct', economy && economy.inflation, 'inflationPct', indicators.inflationRatePct);
+    const unemployment = choose('unemploymentPct', economy && economy.unemployment_rate, 'unemploymentPct', indicators.unemploymentRatePct);
+    const reserves = choose('reservesUsd', economy && economy.reserves, 'reservesUsd', indicators.foreignExchangeReservesUsd);
+    const reservesToGdp = gdp !== null && gdp > 0 && reserves !== null ? reserves / gdp * 100 : null;
+    const fiscalBalanceDirect = choose('fiscalBalanceUsd', economy && economy.budget_balance, null,
+      indicators.currentBudgetBalanceUsd);
+    let fiscalBalance = fiscalBalanceDirect;
+    let fiscalBalanceToGdp = fiscalBalance !== null && gdp !== null && gdp > 0 ? fiscalBalance / gdp * 100 : null;
+    if (fiscalBalance === null) {
+      const fiscalPct = choose('fiscalBalanceToGdpPct', null, 'fiscalBalancePctGdp', null);
+      if (fiscalPct !== null && gdp !== null) {
+        fiscalBalanceToGdp = fiscalPct;
+        fiscalBalance = gdp * fiscalPct / 100;
+        sources.fiscalBalanceUsd = { source:'WORLD_BANK_WDI_DERIVED', year:sources.fiscalBalanceToGdpPct && sources.fiscalBalanceToGdpPct.year || null, derivedFrom:'gdpUsd × fiscalBalanceToGdpPct' };
+      }
+    }
+    const getWdi = key => {
+      const item=referenceData[key];
+      const value=finite(item&&item.value);
+      return value===null?null:{value,year:finite(item.year),source:'WORLD_BANK_WDI_V2',indicatorCode:item.indicatorCode||null};
+    };
+    const trade = {
+      currentAccount:getWdi('currentAccountUsd'), exports:getWdi('exportsUsd'), imports:getWdi('importsUsd'),
+      investment:getWdi('investmentUsd'), fdiNetInflows:getWdi('fdiNetInflowsUsd'),
+      externalDebt:getWdi('externalDebtUsd'), externalDebtService:getWdi('externalDebtServiceUsd'),
+      taxRevenuePctGdp:getWdi('taxRevenuePctGdp'), manufacturingPctGdp:getWdi('manufacturingPctGdp'),
+      grossSavingsPctGdp:getWdi('grossSavingsPctGdp')
+    };
     const populationRecord = isObject(root.population)
       ? (root.population[profile.populationKey] || root.population[profile.economyKey] || null) : null;
     const population = finite(populationRecord && (populationRecord.population || populationRecord.populationCurrent || populationRecord.population_2015))
+      ?? finite(referenceData.population && referenceData.population.value)
       ?? finite(profile.populationValues && profile.populationValues.population_2015);
-    const gdp = finite(economy && economy.gdp);
-    const debt = finite(economy && economy.debt);
-    const debtToGdp = gdp !== null && gdp > 0 && debt !== null ? debt / gdp * 100 : null;
-    const growth = finite(economy && economy.gdp_growth);
-    const inflation = finite(economy && economy.inflation);
-    const unemployment = finite(economy && economy.unemployment_rate);
-    const reserves = finite(economy && economy.reserves);
-    const reservesToGdp = gdp !== null && gdp > 0 && reserves !== null ? reserves / gdp * 100 : null;
-    const fiscalBalance = finite(economy && economy.budget_balance)
-      ?? finite(model && model.fiscalModel && model.fiscalModel.annualBudgetBalanceUsd);
-    const fiscalBalanceToGdp = gdp !== null && gdp > 0 && fiscalBalance !== null ? fiscalBalance / gdp * 100 : null;
+    if (population !== null && !sources.population) {
+      const wdiPopulation=finite(referenceData.population&&referenceData.population.value);
+      sources.population=wdiPopulation!==null?{source:'WORLD_BANK_WDI_V2',year:finite(referenceData.population.year)}
+        :{source:'OMEGA_COUNTRY_PROFILE_BASELINE',year:null};
+    }
     const treasury = finite(model && model.treasuryBalanceUsd)
       ?? finite(root.finance && root.finance[iso3Of(profile)] && root.finance[iso3Of(profile)].available);
     const fx = global.OmegaForexMonetaryEngine || (global.Omega && global.Omega.ForexMonetaryEngine) || null;
@@ -340,17 +405,27 @@
       if (fx && typeof fx.getCurrencyCode === 'function') currencyCode = fx.getCurrencyCode(profile);
       if (currencyCode && typeof fx.getRate === 'function') fxRateLocalPerUsd = finite(fx.getRate(currencyCode));
     } catch (_) {}
+    const populatedSources=Object.values(sources);
+    const quality=populatedSources.length?populatedSources.reduce((sum,item)=>{
+      if(item.source==='OMEGA_LIVE_GAME_STATE')return sum+1;
+      if(item.source==='WORLD_BANK_WDI_V2')return sum+(item.year!==null&&item.year>=2021?0.95:item.year!==null&&item.year>=2016?0.85:0.7);
+      return sum+0.65;
+    },0)/populatedSources.length:0;
     return {
-      countryCode: codeOf(profile), iso3: iso3Of(profile), iso2: iso2Of(profile), countryName: profile.name,
-      profileStatus: profile.profileStatus || 'UNKNOWN', simulationDataAvailable: !!economy && finite(economy.gdp) !== null,
-      gdpUsd: gdp, debtUsd: debt, debtToGdpPct: debtToGdp,
-      gdpGrowthPct: growth, inflationPct: inflation, unemploymentPct: unemployment,
-      reservesUsd: reserves, reservesToGdpPct: reservesToGdp,
-      fiscalBalanceUsd: fiscalBalance, fiscalBalanceToGdpPct: fiscalBalanceToGdp,
-      population: population, gdpPerCapitaUsd: gdp !== null && population !== null && population > 0 ? gdp / population : null,
-      treasuryUsd: treasury, currencyCode: currencyCode,
-      fxRateLocalPerUsd: fxRateLocalPerUsd,
-      financeModelAvailable: !!model
+      countryCode:codeOf(profile),iso3:iso3Of(profile),iso2:iso2Of(profile),countryName:profile.name,
+      profileStatus:profile.profileStatus||'UNKNOWN',
+      simulationDataAvailable:!!economy&&finite(economy.gdp)!==null,
+      referenceDataAvailable:Object.keys(referenceData).some(key=>finite(referenceData[key]&&referenceData[key].value)!==null),
+      economicDataAvailable:gdp!==null&&gdp>0&&debtToGdp!==null,
+      dataConfidencePct:round(quality*100,1),dataSources:sources,
+      gdpUsd:gdp,debtUsd:debt,debtToGdpPct:debtToGdp,
+      gdpGrowthPct:growth,inflationPct:inflation,unemploymentPct:unemployment,
+      reservesUsd:reserves,reservesToGdpPct:reservesToGdp,
+      fiscalBalanceUsd:fiscalBalance,fiscalBalanceToGdpPct:fiscalBalanceToGdp,
+      population:population,gdpPerCapitaUsd:gdp!==null&&population!==null&&population>0?gdp/population:null,
+      treasuryUsd:treasury,currencyCode:currencyCode,fxRateLocalPerUsd:fxRateLocalPerUsd,
+      tradeData:trade,financeModelAvailable:!!model,
+      referenceStatus:reference.status||'UNAVAILABLE',referenceRefreshedAt:reference.refreshedAt||null
     };
   }
   function creditHistory(value, bankOverride) {
@@ -407,15 +482,16 @@
       usedWeight += part.weight;
     });
     const score = usedWeight > 0 ? round(scoreTotal / usedWeight, 1) : null;
-    const confidence = round(usedWeight * 100, 1);
+    const confidence = round(usedWeight * 100 * (finite(facts.dataConfidencePct)??0)/100, 1);
     const program = lendingProgram(facts);
     const reasons = [];
     const insolvency = (context && context.bank ? context.bank : store(true)).insolvencyByCountry
       && (context && context.bank ? context.bank : store(true)).insolvencyByCountry[facts.countryCode];
     const insolventHold = !!insolvency && ['DEFAULTED', 'INSOLVENCY_REVIEW', 'BANKRUPTCY_PROCEEDING'].includes(String(insolvency.status || '').toUpperCase());
     if (insolventHold) reasons.push('New lending is frozen by the simulated sovereign default/workout status: ' + String(insolvency.status) + '.');
-    if (!facts.simulationDataAvailable) reasons.push('This country has no live game-economy record; no reference data is substituted.');
-    if (facts.gdpUsd === null || facts.gdpUsd <= 0) reasons.push('Current simulated GDP is unavailable; no safe loan ceiling can be calculated.');
+    if (!facts.simulationDataAvailable && facts.referenceDataAvailable)
+      reasons.push('Live game data are not yet available. Latest World Bank WDI observations are used as a clearly labelled initial credit reference; the game state overrides them when it becomes active.');
+    if (!facts.economicDataAvailable) reasons.push('GDP or public-debt ratio is unavailable from both live game state and published reference data; no safe loan ceiling can be calculated.');
     if (facts.debtToGdpPct === null) reasons.push('Public debt / GDP is unavailable.');
     if (confidence < 60) reasons.push('Too few credit indicators are available for a reliable lending decision.');
     if (facts.debtToGdpPct !== null && facts.debtToGdpPct >= 250) reasons.push('Debt / GDP is at or above the game model’s 250% lending guardrail.');
@@ -423,7 +499,7 @@
     if (history.arrearsContracts > 0) reasons.push('Prior simulated loan record contains overdue payments; the history component lowers the next credit score.');
     if (history.contracts === 0) reasons.push('No prior simulated World Bank loan contract exists; credit history is not penalized, but this component is unavailable.');
     if (facts.gdpPerCapitaUsd === null) reasons.push('Population is missing from game state; the standard simulation facility tier is used.');
-    const criticalDataMissing = !facts.simulationDataAvailable || facts.gdpUsd === null || facts.gdpUsd <= 0 || facts.debtToGdpPct === null;
+    const criticalDataMissing = !facts.economicDataAvailable || facts.gdpUsd === null || facts.gdpUsd <= 0 || facts.debtToGdpPct === null;
     let decision = 'DATA_INSUFFICIENT';
     if (insolventHold) decision = 'REJECT_HIGH_RISK';
     else if (!criticalDataMissing && confidence < 60) decision = 'CONDITIONAL_DATA_GAP';
@@ -464,7 +540,10 @@
       fiscalBalanceToGdpPct: round(facts.fiscalBalanceToGdpPct, 2), population: facts.population,
       gdpPerCapitaUsd: round(facts.gdpPerCapitaUsd, 2), currencyCode: facts.currencyCode,
       fxRateLocalPerUsd: round(facts.fxRateLocalPerUsd, 6),
-      simulationDataAvailable: facts.simulationDataAvailable, financeModelAvailable: facts.financeModelAvailable,
+      simulationDataAvailable: facts.simulationDataAvailable, referenceDataAvailable:facts.referenceDataAvailable,
+      dataSources:clone(facts.dataSources),dataConfidencePct:facts.dataConfidencePct,
+      tradeData:clone(facts.tradeData),referenceStatus:facts.referenceStatus,referenceRefreshedAt:facts.referenceRefreshedAt,
+      financeModelAvailable: facts.financeModelAvailable,
       reasons: reasons,
       creditHistory: clone(history),
       assessedTurn: currentTurn(), assessedAt: new Date().toISOString()
@@ -1828,7 +1907,7 @@
     }).join('');
     const metadata = row.metadata || {};
     return '<section class="owb-section"><div class="owb-section-head"><h4>Published World Bank reference snapshot · ' + esc(profile.name) + '</h4><span class="owb-state ' + (reference.status === 'LIVE' ? 'owb-good' : 'owb-warn') + '">' + esc(reference.status || 'UNAVAILABLE') + '</span></div>'
-      + '<div class="owb-term-guard"><strong>IMPORTANT · Reference data only</strong><p>These external observations do not enter OMEGA Credit Score, lending limits, simulated Treasury or daily economic decisions. Only the country’s game-state data can control lending.</p></div>'
+      + '<div class="owb-term-guard"><strong>Data governance</strong><p>Live OMEGA economic state takes priority. When a live field is unavailable, the latest published World Bank WDI observation is used as an initial reference with its observation year and a reduced confidence score. WDI values never overwrite the game save.</p></div>'
       + '<p class="owb-sub">Provider refresh: ' + esc(formatDate(reference.refreshedAt)) + ' · last attempt: ' + esc(formatDate(reference.lastAttemptAt)) + '</p>'
       + '<div class="owb-table-wrap"><table class="owb-table"><thead><tr><th>Indicator</th><th>Value</th><th>Observation year</th><th>Source code</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
       + '<div class="owb-data-grid"><div class="owb-metric"><small>Provider region</small><strong>' + esc(metadata.region && metadata.region.value || 'N/A') + '</strong></div>'
@@ -2145,6 +2224,22 @@
     diagnostics: diagnostics,
     assessCountry: scoreCountry,
     getCreditHistory: creditHistory,
+    getCountryFacts:countryFacts,
+    getReferenceCountry:function(value){
+      const profile=resolveProfile(value);
+      if(!profile)return null;
+      const row=referenceFor(profile);
+      return clone(Object.assign({},row,{countryCode:codeOf(profile),iso3:iso3Of(profile),iso2:iso2Of(profile),countryName:profile.name}));
+    },
+    getReferenceCountries:function(){
+      const bank=store(true);
+      return clone(bank.reference);
+    },
+    selectTab:function(tab){
+      const allowed=['overview','lend','contracts','countries','partners','reference','rules'];
+      if(!allowed.includes(String(tab||'')))return{ok:false,code:'WORLD_BANK_TAB_INVALID'};
+      uiState.tab=String(tab);queueRender(true);return{ok:true,tab:uiState.tab};
+    },
     resolveWorldBankCountry: matchProfileForISO,
     getNegotiationBounds: function (value, purpose) { const assessment = scoreCountry(value); if (!assessment) return null; const b = negotiationBounds(assessment, purpose || 'infrastructure'); return { minimumRatePct: b.minimumRatePct, maximumRatePct: b.maximumRatePct, minimumTermYears: b.minimumTermYears, maximumTermYears: b.maximumTermYears, minimumGraceYears: b.minimumGraceYears, maximumGraceYears: b.maximumGraceYears, base: clone(b.base) }; },
     evaluateAll: evaluateAll,
