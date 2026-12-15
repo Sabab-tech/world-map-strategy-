@@ -77,6 +77,8 @@ const npc = analysis.analyzeCountry('BGD');
 assert.equal(npc.status,'COMPLETE');
 assert.equal(npc.isPlayerCountry,false);
 assert.equal(npc.domains.economy.gdp.value,10000000);
+assert.equal(npc.domains.economy.gdp.observationTurn,10);
+assert.equal(npc.domains.economy.gdp.confidence,'HIGH_RUNTIME_OBSERVATION');
 assert.equal(npc.domains.economy.debt.value,5000000);
 assert.equal(npc.domains.economy.debtToGdp.value,0.5);
 assert.equal(npc.domains.economy.taxRevenue.value,700000);
@@ -124,6 +126,20 @@ assert.equal(espionage.detected,false);
 assert.equal(globalThis.Game.state.intelligence.BGD.covertReports.USA.economy.gdp,50000000);
 assert.equal(globalThis.Game.state.intelligence.BGD.covertOperations.length,2);
 assert.equal(globalThis.Game.state.finance.BGD.available,850000);
+
+globalThis.Game.state.intelligence.SAU={state:{espionage:{capability:0}},opponentBeliefs:{}};
+globalThis.Game.state.finance.SAU={available:1000000};
+globalThis.Game.state.foreign.SAU={relations:{BGD:{overall:20,trust:15,trade:40,political:25,war_state:false,sanctions:false}}};
+globalThis.Game.state.intelligence.BGD.state.counterIntelligence.efficiency=100;
+const exposed=covert.executeOperation({
+  countryId:'SAU',targetCountryId:'BGD',action:'ESPIONAGE_COLLECT',operationId:'EXPOSED-OP-8'
+});
+assert.equal(exposed.status,'APPLIED',JSON.stringify(exposed));
+assert.equal(exposed.success,true);
+assert.equal(exposed.detected,true);
+assert.equal(globalThis.Game.state.intelligence.BGD.detectedOperations.length,1);
+assert.equal(globalThis.Game.state.foreign.BGD.diplomaticIncidents.length,1);
+assert.equal(globalThis.Game.state.foreign.BGD.diplomaticIncidents[0].sourceCountryId,'SAU');
 
 const duplicate = covert.executeOperation({
   countryId:'BGD',targetCountryId:'USA',action:'ESPIONAGE_COLLECT',operationId:'ESPIONAGE-TEST'
