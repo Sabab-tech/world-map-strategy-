@@ -921,6 +921,18 @@
     const player = playerProfile();
     if (!player || codeOf(player) !== codeOf(profile))
       return { ok: false, code: 'PLAYER_COUNTRY_SCOPE_VIOLATION', message: 'Only the active player country can issue the Finance Treasury borrowing action.' };
+    const ib=g.OmegaGovernmentBanking||(g.Omega&&g.Omega.GovernmentBanking);
+    if(ib&&typeof ib.init==='function'){
+      try{
+        const ready=typeof ib.diagnostics==='function'?ib.diagnostics():null;
+        if(!ready||ready.initialized!==true)await ib.init();
+        const refreshed=typeof ib.diagnostics==='function'?ib.diagnostics():null;
+        if(refreshed&&refreshed.centralBankRegistryReady===false)
+          return{ok:false,code:'IB_COUNTRY_ROSTER_UNAVAILABLE',message:'The 197-country Banking notification register is not ready. No World Bank loan was disbursed.'};
+      }catch(error){
+        return{ok:false,code:'IB_NOTIFICATION_ROUTER_NOT_READY',message:'The unified Banking country notification network is not ready. No World Bank loan was disbursed.',detail:String(error&&error.message||error)};
+      }
+    }
     const bank = store(true);
     const requestId = String(input.requestId || ('WB-' + codeOf(profile) + '-' + currentTurn() + '-' + bank.nextSequence)).slice(0, 120);
     const allowedPurposes = ['infrastructure', 'health', 'education', 'climate', 'emergency', 'budget-support'];
