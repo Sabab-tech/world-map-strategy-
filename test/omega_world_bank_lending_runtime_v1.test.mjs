@@ -460,3 +460,23 @@ test('World Bank does not mix legacy baseline public debt with current WDI GDP f
   assert.equal(assessment.decision,'DATA_INSUFFICIENT');
   assert.equal(assessment.maxLoanUsd,0);
 });
+
+
+test('World Bank prefers a same-year published central-government debt/GDP ratio over currency-converted stock',async()=>{
+  const {context,state}=makeRuntime();
+  const api=context.OmegaWorldBankLending;
+  await api.init();
+  const reference=state.governmentBanking.worldBankLending.reference.countries.DGT;
+  reference.data={
+    gdpUsd:{value:6.5e9,year:2024,indicatorCode:'NY.GDP.MKTP.CD'},
+    publicDebtPctGdp:{value:63,year:2024,indicatorCode:'GC.DOD.TOTL.GD.ZS'},
+    publicDebtLocalCurrency:{value:450e9,year:2024,indicatorCode:'GC.DOD.TOTL.CN'},
+    officialExchangeRateLocalPerUsd:{value:110,year:2024,indicatorCode:'PA.NUS.FCRF'}
+  };
+  const facts=api.getCountryFacts('DGT');
+  assert.equal(facts.creditDataComparable,true);
+  assert.equal(facts.debtToGdpPct,63);
+  assert.equal(facts.creditDebtUsd,6.5e9*0.63);
+  assert.equal(facts.debtUsd,6.5e9*0.63);
+  assert.equal(facts.dataSources.debtUsd.derivedFrom,'gdpUsd × debtToGdpPct / 100');
+});
