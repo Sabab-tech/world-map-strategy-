@@ -519,13 +519,46 @@ Game.DataLoader = {
         });
     },
 
+    isPlayableCountryIdentity(country) {
+        const value = country && (country.iso3 || country.alpha3 || country.cca3 ||
+            country.countryIso3 || country.countryCode || country.iso2 || country.code || country.name);
+        const runtime = window.OmegaCountryRuntimeData;
+        try {
+            if (runtime && typeof runtime.isPlayableCountry === 'function')
+                return runtime.isPlayableCountry(value) === true;
+        } catch (_) {}
+        const pool = window.OmegaMinisterIdentityPool || window.Omega?.MinisterIdentityPool;
+        try {
+            if (pool && typeof pool.isPlayableCountry === 'function')
+                return pool.isPlayableCountry(value) === true;
+        } catch (_) {}
+        const rules = window.OmegaOpponentCountryRules || window.Omega?.OpponentCountryRules;
+        try {
+            if (rules && typeof rules.isPlayableCountry === 'function')
+                return rules.isPlayableCountry(value) === true;
+        } catch (_) {}
+        return false;
+    },
+
     applyCountryConfig(countryConfig) {
         if (!Array.isArray(countryConfig)) return null;
-        countryConfig.forEach(function (country) {
-            if (country && country.name) Game.countryLookup[Game.normalizeName(country.name)] = country;
+        const playableRows = countryConfig.filter(country => this.isPlayableCountryIdentity(country));
+        if (playableRows.length !== 197) {
+            console.warn('[OMEGA Map] Playable country registry is incomplete; country lookup remains unavailable.',
+                { expected:197, actual:playableRows.length });
+            return null;
+        }
+        const lookup = Game.countryLookup || (Game.countryLookup = Object.create(null));
+        Object.keys(lookup).forEach(key => { delete lookup[key]; });
+        playableRows.forEach(function (country) {
+            if (country && country.name) lookup[Game.normalizeName(country.name)] = country;
         });
+        // Preserve the full geographic source for polygon/alias dependencies.
+        // Only the interactive country identity/search index is playable-only.
         window.OmegaCountryDataGateway?.registerSource('countries.json', countryConfig, {
-            authority:'CANONICAL_MAP_ROSTER'
+            authority:'GEOGRAPHIC_REFERENCE_WITH_197_PLAYABLE_COUNTRIES',
+            playableCountryCount:playableRows.length,
+            geographicIdentityCount:countryConfig.length
         });
         return countryConfig;
     },
@@ -541,7 +574,9 @@ Game.DataLoader = {
                 return sharedJsonLoader.load('countries.json');
             }
             return fetcher('countries.json');
-        }).then(function (data) {
+        }).then(async function (data) {
+            const runtime = window.OmegaCountryRuntimeData;
+            if (runtime && runtime.ready) await runtime.ready;
             const rows = loader.applyCountryConfig(data);
             loaded = !!rows;
             return rows;
