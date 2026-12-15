@@ -80,6 +80,16 @@ function makeHarness(options = {}) {
       Simulation: { world: { state }, getPlayerCountryId: () => 'BGD' },
       MinistryInteroperability: interop
     },
+    BilateralTradeAgreementV1: {
+      resolveCurrencyAgreement(buyer,seller,agreementId) {
+        if (agreementId !== 'FDI-TEST-BILATERAL' || buyer !== 'BGD' || seller !== 'USA') return null;
+        return { agreementId, buyerCountryId: 'BGD', sellerCountryId: 'USA',
+          buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'USD',
+          buyerRateLocalPerUsd: 110, sellerRateLocalPerUsd: 1,
+          settlementMode: 'RECIPROCAL_LOCAL_CURRENCIES', status: 'ACTIVE',
+          acceptedBy: ['BGD','USA'], effectiveTurn: 1, expiresTurn: 365 };
+      }
+    },
     OmegaMinistryInteroperability: interop,
     OmegaPrivateCompanyCapitalRuntimeV1: {
       ensureCountryInitializedForInvestment: async countryId => ({
@@ -124,6 +134,11 @@ test('foreign company capital converts BDT to USD, credits the host wallet, sett
   assert.equal(result.investorAmount, 11000);
   assert.equal(result.hostAmount, 100);
   assert.equal(result.amountUsd, 100);
+  assert.equal(result.settlementCurrencyCode, 'USD');
+  assert.equal(result.settlementMode, 'USD_DEFAULT');
+  assert.equal(result.currencyAgreementId, null);
+  assert.equal(h.state.finance.BGD.omegaFinance.internationalInvestmentTransactions[0].settlementCurrencyCode, 'USD');
+  assert.equal(h.state.finance.USA.omegaFinance.internationalInvestmentTransactions[0].settlementCurrencyCode, 'USD');
   const investor = h.state.finance.BGD.omegaFinance;
   const host = h.state.finance.USA.omegaFinance;
   assert.equal(investor.companyCapitalAccounts[COMPANY].availableBalance, 109000);
@@ -142,6 +157,43 @@ test('foreign company capital converts BDT to USD, credits the host wallet, sett
   assert.equal(investor.treasuryBalanceUsd, investorTreasuryUsd);
   assert.equal(host.treasuryBalanceUsd, hostTreasuryUsd);
   assert.equal(result.governmentTreasuryChanged, false);
+});
+
+test('bilateral FDI uses only the active two-country currency agreement and records its locked FX terms', async () => {
+  const h = makeHarness();
+  const result = await h.api.invest({
+    investorCountryId: 'BGD', hostCountryId: 'USA', companyId: COMPANY,
+    requestId: 'FDI-BILATERAL-001', amount: 11000,
+    currencyAgreementId: 'FDI-TEST-BILATERAL'
+  });
+  assert.equal(result.status, 'SETTLED', JSON.stringify(result));
+  assert.equal(result.amountUsd, 100);
+  assert.equal(result.hostAmount, 100);
+  assert.equal(result.hostCurrencyCode, 'USD');
+  assert.equal(result.settlementCurrencyCode, 'BILATERAL');
+  assert.equal(result.settlementMode, 'RECIPROCAL_LOCAL_CURRENCIES');
+  assert.equal(result.currencyAgreementId, 'FDI-TEST-BILATERAL');
+  const investorRecord = h.state.finance.BGD.omegaFinance.internationalInvestmentTransactions[0];
+  const hostRecord = h.state.finance.USA.omegaFinance.internationalInvestmentTransactions[0];
+  assert.equal(investorRecord.currencyAgreementId, 'FDI-TEST-BILATERAL');
+  assert.equal(hostRecord.currencyAgreementId, 'FDI-TEST-BILATERAL');
+  assert.equal(investorRecord.buyerRateLocalPerUsd, 110);
+  assert.equal(hostRecord.sellerRateLocalPerUsd, 1);
+  assert.equal(hostRecord.settlementCurrencyCode, 'BILATERAL');
+});
+
+test('a non-active bilateral FDI currency agreement is rejected before company capital is reserved', async () => {
+  const h = makeHarness();
+  const before = h.state.finance.BGD.omegaFinance.companyCapitalAccounts[COMPANY].availableBalance;
+  const result = await h.api.invest({
+    investorCountryId: 'BGD', hostCountryId: 'USA', companyId: COMPANY,
+    requestId: 'FDI-BILATERAL-INVALID', amount: 11000,
+    currencyAgreementId: 'NOT-ACTIVE'
+  });
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.reason, 'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE');
+  assert.equal(h.state.finance.BGD.omegaFinance.companyCapitalAccounts[COMPANY].availableBalance, before);
+  assert.equal(h.state.finance.BGD.omegaFinance.internationalInvestmentTransactions, undefined);
 });
 
 test('replaying the same transfer ID is idempotent across investor, host receipt, and settlement confirmation', async () => {
