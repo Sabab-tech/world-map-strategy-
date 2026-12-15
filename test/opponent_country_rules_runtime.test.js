@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 const source=fs.readFileSync(new URL('../opponent_country_rules.js',import.meta.url),'utf8');
 
 const countries=JSON.parse(fs.readFileSync(new URL('../countries.json',import.meta.url),'utf8'));
+const coreCountryContext=JSON.parse(fs.readFileSync(new URL('../resource_country_resource_context_index.json',import.meta.url),'utf8'));
 const populationData=JSON.parse(fs.readFileSync(new URL('../population.json',import.meta.url),'utf8'));
 const economyData=JSON.parse(fs.readFileSync(new URL('../economy.json',import.meta.url),'utf8'));
 const citiesData=JSON.parse(fs.readFileSync(new URL('../cities.json',import.meta.url),'utf8'));
@@ -43,7 +44,7 @@ const fake={
   CustomEvent:class{constructor(type,init={}){this.type=type;this.detail=init.detail;}},
   addEventListener(type,fn){const a=listeners.get(type)||[];a.push(fn);listeners.set(type,a);},
   dispatchEvent(event){for(const fn of listeners.get(event.type)||[])fn(event);return true;},
-  fetch:async()=>{fetchCount++;return{ok:true,json:async()=>countries};},
+  fetch:async url=>{fetchCount++;const source=String(url).split('?')[0];const data=source.endsWith('resource_country_resource_context_index.json')?coreCountryContext:countries;return{ok:true,json:async()=>data};},
   Game:{state},
   ResourceMinistryEngine:{getIntegratedResourceState(){return resourceRuntime;}},
   Omega:{
@@ -66,6 +67,18 @@ await Promise.all(readyListeners.map(listener=>listener({type:'OMEGA_READY'})));
 assert.equal(api.diagnostics().initialized,true,'OMEGA_READY must initialize NPC decision handlers');
 assert.ok(api.diagnostics().registeredCommands>0,'NPC command handlers must bind before the scheduler queues decisions');
 await api.initialize({fetchCountries:true});
+const coreCountryIds=await api.listCountryIds();
+assert.equal(coreCountryContext.countryCount,197,'the authoritative playable core roster must declare exactly 197 countries');
+assert.equal(coreCountryIds.length,197,'NPC country list must contain exactly the 197 playable core countries');
+assert.equal(new Set(coreCountryIds).size,197,'NPC country IDs must be unique');
+assert.ok(coreCountryIds.includes('BD'),'Bangladesh must resolve into the playable core roster');
+assert.ok(!coreCountryIds.includes('AX'),'territory-only Åland identity must not become an NPC country');
+assert.equal(api.instance.idr.resolve('ALA')?.id,'AX','geographic identity lookup must still resolve excluded territory aliases');
+assert.equal(api.listActors('COUNTRY').length,197,'the NPC country actor registry must contain only playable core countries');
+const excludedTerritory=await api.evaluateCountry('AX',1);
+assert.equal(excludedTerritory.status,'SKIPPED','territory-only identities must never receive NPC policy evaluation');
+assert.equal(excludedTerritory.reason,'COUNTRY_NOT_IN_CORE_GAME_ROSTER');
+assert.equal(api.diagnostics().countryRoster.playableCoreCount,197);
 const fetchesBeforeOptional=fetchCount;
 await Promise.all([api.loadDataset('population'),api.loadDataset('population')]);
 assert.equal(fetchCount-fetchesBeforeOptional,1,'same dataset concurrent load is shared');
@@ -94,9 +107,9 @@ api.setDataset('population',populationData);
 api.setDataset('economy',economyData);
 api.setDataset('cities',citiesData);
 api.setDataset('relations',relationsData);
-assert.ok(api.instance.gw.c.size<=5,'the source gateway must retain only the required roster and four optional working datasets');
+assert.ok(api.instance.gw.c.size<=6,'the source gateway must retain the two required identity/core-roster datasets and four optional working datasets');
 api.setDataset('industry',{records:[{countryCode:'BD',output:1},{countryCode:'US',output:2}]});
-assert.ok(api.instance.gw.c.size<=5,'new datasets must evict the least-recent optional dataset instead of accumulating');
+assert.ok(api.instance.gw.c.size<=6,'new datasets must evict the least-recent optional dataset instead of accumulating');
 const indexedIndustry=api.instance.gw.peek('industry');
 const indexBuildsBefore=api.diagnostics().countryRecordIndex.buildCount;
 assert.strictEqual(api.instance.gw.findCountryRecord(indexedIndustry,['BD']),indexedIndustry.records[0]);
@@ -222,6 +235,7 @@ assert.ok(!trace.some(x=>x.type==='RUNTIME_COVERAGE'));
 
 const trimmedSnapshot=api.saveState();
 assert.ok(trimmedSnapshot.datasets.datasets.countries);
+assert.ok(trimmedSnapshot.datasets.datasets.coreCountries,'save snapshots must preserve the authoritative playable core roster');
 for(const key of ['population','economy','cities','relations'])assert.equal(trimmedSnapshot.datasets.datasets[key],undefined);
 const diagnostics=api.diagnostics();
 assert.equal(diagnostics.layers,28);
@@ -295,7 +309,7 @@ const afterInFlightRun=await api.evaluateCountry('BD',21);
 assert.equal(afterInFlightRun.status,'COMPLETE','the retained in-flight change must trigger the next-turn review');
 assert.equal(api.instance.scheduler.dirty.has('BD'),false,'the follow-up review must consume the retained dirty state');
 
-const stressCountryIds=[...new Set(countries.slice(0,90).map(row=>row.code).filter(Boolean))];
+const stressCountryIds=coreCountryIds.slice(0,90);
 let stressTurn=10;
 for(const countryId of stressCountryIds)await api.evaluateCountry(countryId,stressTurn++);
 assert.equal(api.instance.runs.size,64,'derived country analyses must stay within the LRU cache bound');
@@ -311,7 +325,8 @@ assert.ok(saved.trace.length<=128,'only a small diagnostic trace window should b
 
 console.log('OMEGA AUTONOMOUS WORLD CORE TEST PASSED');
 console.log(JSON.stringify({
-  countries:countries.length,
+  geographyIdentities:countries.length,
+  playableCoreCountries:coreCountryIds.length,
   activeScenarios:bd.scenarios.length,
   policyDecisions:bd.decisions.filter(x=>x.decisionOrigin!=='RUNTIME_CALCULATION').length,
   runtimeComparisons:diagnostics.runtimeCalculation.automaticComparisons,
