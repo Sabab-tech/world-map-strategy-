@@ -1735,8 +1735,10 @@
     if(!identity)return[];
     const network=institutionNetwork(false)||{notificationQueue:[],inboxByCountry:{}};
     const inbox=network.inboxByCountry&&network.inboxByCountry[identity.countryCode];
-    if(Array.isArray(inbox))return clone(inbox.slice(-100).reverse());
-    return clone((network.notificationQueue||[]).filter(row=>(row.recipientCountryCodes||[]).includes(identity.countryCode))
+    const playerCode=playerProfile()&&profileId(playerProfile());
+    const visible=rows=>(rows||[]).filter(row=>!(identity.countryCode===playerCode&&row.source==='NPC_AUTONOMOUS_LOAN_NEED'));
+    if(Array.isArray(inbox))return clone(visible(inbox).slice(-100).reverse());
+    return clone(visible((network.notificationQueue||[]).filter(row=>(row.recipientCountryCodes||[]).includes(identity.countryCode)))
       .slice(-100).reverse());
   }
   function npcLoanNeedScore(facts) {
@@ -1840,6 +1842,8 @@
     const institutionId=String(input.institutionId||'').trim().toUpperCase();
     const definition=INSTITUTION_CATALOG.find(row=>row.id===institutionId);
     if (!definition) return {ok:false,code:'INSTITUTION_NOT_FOUND'};
+    if (centralBankRoster.length!==197)
+      return {ok:false,code:'IB_COUNTRY_ROSTER_UNAVAILABLE',message:'The canonical 197-country Banking registry is not ready. The application was not submitted or routed.'};
     if (definition.usesExistingEngine) {
       const wb=g.OmegaWorldBankLending||g.Omega&&g.Omega.WorldBankLending;
       return wb&&typeof wb.requestLoan==='function'
@@ -2549,11 +2553,6 @@
     });
     g.document.addEventListener('input', function (event) {
       const el=event.target;
-      if(el&&el.matches&&el.matches('[data-gbank-central-search]')){
-        const panel=g.document.getElementById('ministry-dashboard-content')?.querySelector('[data-gbank-panel]');
-        const rows=panel&&panel.querySelector('[data-gbank-central-rows]');
-        if(rows)rows.innerHTML=renderCentralBankRows(el.value);
-      }
       if(el&&el.matches&&el.matches('[data-gbank-economic-search]')){
         const panel=g.document.getElementById('ministry-dashboard-content')?.querySelector('[data-gbank-panel]');
         const rows=panel&&panel.querySelector('[data-gbank-economic-rows]');
