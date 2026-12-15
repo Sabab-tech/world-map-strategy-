@@ -1740,7 +1740,7 @@
       .slice(-100).reverse());
   }
   function npcLoanNeedScore(facts) {
-    if(!facts||!facts.economicDataAvailable)return null;
+    if(!facts||!facts.economicDataAvailable||num(facts.dataConfidencePct)===null||facts.dataConfidencePct<45)return null;
     let score=0,evidence=0;
     if(num(facts.fiscalBalanceToGdpPct)!==null){score+=facts.fiscalBalanceToGdpPct<=-5?35:facts.fiscalBalanceToGdpPct<=-2?24:facts.fiscalBalanceToGdpPct<0?12:0;evidence++;}
     if(num(facts.reservesToGdpPct)!==null){score+=facts.reservesToGdpPct<5?30:facts.reservesToGdpPct<10?22:facts.reservesToGdpPct<20?12:0;evidence++;}
@@ -2227,6 +2227,7 @@
     return '<section class="ofx-section ib-workspace" data-gbank-institution-workspace>'+
       '<header class="ib-section-head"><div><h4>International Banking · Institutions</h4><p>Single clearing authority, shared Treasury and one contract ledger. The World Bank loan desk remains connected to its existing credit engine.</p></div>'+
       '<span class="ib-status">'+esc(rankings.countryCount)+' / 197 country records</span></header>'+
+      '<div class="ib-rank-heading ib-global-ranking-title"><h5>OMEGA I.B. GLOBAL RANKING BOARD</h5><small>197 country identities · sourced economic observations · game-model scoring</small></div>'+
       '<div class="ib-rank-grid">'+
       '<section class="ib-rank-panel"><div class="ib-rank-heading"><h5>Top donor potential</h5><small>Game estimate · WDI GDP / reserves / stability</small></div>'+
       '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>#</th><th>Country</th><th>Estimated capacity</th><th>GDP · USD</th><th>Reserves · USD</th><th>Confidence</th></tr></thead><tbody>'+renderDonorRankingRows(rankings.topDonors)+'</tbody></table></div></section>'+
