@@ -78,16 +78,16 @@ function makeHarness(options = {}) {
     Game: { state, playerCountry: 'BGD' },
     Omega: {
       Simulation: { world: { state }, getPlayerCountryId: () => 'BGD' },
-      MinistryInteroperability: interop
-    },
-    BilateralTradeAgreementV1: {
-      resolveCurrencyAgreement(buyer,seller,agreementId) {
-        if (agreementId !== 'FDI-TEST-BILATERAL' || buyer !== 'BGD' || seller !== 'USA') return null;
-        return { agreementId, buyerCountryId: 'BGD', sellerCountryId: 'USA',
-          buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'USD',
-          buyerRateLocalPerUsd: 110, sellerRateLocalPerUsd: 1,
-          settlementMode: 'RECIPROCAL_LOCAL_CURRENCIES', status: 'ACTIVE',
-          acceptedBy: ['BGD','USA'], effectiveTurn: 1, expiresTurn: 365 };
+      MinistryInteroperability: interop,
+      BilateralTradeAgreementV1: {
+        resolveCurrencyAgreement(buyer,seller,agreementId) {
+          if (agreementId !== 'FDI-TEST-BILATERAL' || buyer !== 'BGD' || seller !== 'USA') return null;
+          return { agreementId, buyerCountryId: 'BGD', sellerCountryId: 'USA',
+            buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'USD',
+            buyerRateLocalPerUsd: 110, sellerRateLocalPerUsd: 1,
+            settlementMode: 'RECIPROCAL_LOCAL_CURRENCIES', status: 'ACTIVE',
+            acceptedBy: ['BGD','USA'], effectiveTurn: 1, expiresTurn: 365 };
+        }
       }
     },
     OmegaMinistryInteroperability: interop,
