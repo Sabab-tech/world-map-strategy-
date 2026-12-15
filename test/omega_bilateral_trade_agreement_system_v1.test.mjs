@@ -233,6 +233,23 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.equal(bilateral.listPlayableCountryIds().length, 197);
   assert.equal(bilateral.isPlayableCountry('BGD'), true);
   assert.equal(bilateral.isPlayableCountry('XKX'), false);
+  const directActiveBypass = globalThis.Omega.MinistryInteroperability.dispatchCommand(
+    'trade', 'OMEGA_BILATERAL_PUT_CURRENCY_AGREEMENT', 'BGD',
+    { agreement: {
+      agreementId: 'BCA-DIRECT-ACTIVE-BYPASS', proposalId: 'BCP-DIRECT-ACTIVE-BYPASS',
+      proposerCountryId: 'BGD', acceptanceRequiredFrom: 'IND',
+      buyerCountryId: 'BGD', sellerCountryId: 'IND',
+      buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'INR',
+      buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 83,
+      rateQuoteBasis: 'LOCAL_CURRENCY_PER_USD',
+      effectiveTurn: 1, expiresTurn: 10, acceptedBy: ['BGD','IND'],
+      status: 'ACTIVE', paymentTerms: { method: 'BANK_TRANSFER', timing: 'PER_TRANSACTION', paymentDelayTurns: 0 }
+    } },
+    { turn: 0, commandType: 'OMEGA_BILATERAL_PUT_CURRENCY_AGREEMENT', correlationId: 'BCA-DIRECT-ACTIVE-BYPASS' }
+  );
+  assert.equal(directActiveBypass.status, 'FAILED');
+  assert.equal(directActiveBypass.result.reason, 'BILATERAL_CURRENCY_PENDING_PROPOSAL_MIRROR_REQUIRED',
+    'direct ministry commands must not create an active FX agreement without a two-country pending proposal');
   assert.equal(bilateral.processCountry('XKX').reason, 'COUNTRY_NOT_IN_197_COUNTRY_MANIFEST',
     'geography-only identities must not be scheduled as bilateral trade actors');
   const territoryTrade = bilateral.createProposal('BGD', {
