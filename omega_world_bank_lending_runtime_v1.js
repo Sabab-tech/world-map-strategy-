@@ -863,9 +863,16 @@
     if (amount <= 0 || amount > assessment.maxLoanUsd + 0.01)
       return { ok: false, code: 'WORLD_BANK_AMOUNT_OUT_OF_RANGE', maxLoanUsd: assessment.maxLoanUsd,
         message: 'Requested principal must be positive and not exceed the current game-credit ceiling.' };
-    const currencyCode = String(input.currencyCode || assessment.currencyCode || 'USD').trim().toUpperCase();
+    // The multilateral World Bank facility is the USD clearing institution.
+    // A borrower cannot silently switch its loan denomination by passing a
+    // local currency code; non-USD bilateral lending requires a separate,
+    // mutually ratified lender/borrower contract and its own settlement path.
+    const requestedSettlementCurrency = String(input.settlementCurrencyCode || input.currencyCode || 'USD').trim().toUpperCase();
+    if (requestedSettlementCurrency !== 'USD')
+      return { ok: false, code: 'WORLD_BANK_FACILITY_SETTLES_IN_USD',
+        requestedCurrencyCode: requestedSettlementCurrency, settlementCurrencyCode: 'USD' };
+    const currencyCode = 'USD';
     const fxQuote = currencySnapshot(currencyCode);
-    if (!fxQuote.ok) return { ok: false, code: fxQuote.code, currencyCode: currencyCode };
     const negotiated = negotiateTerms(assessment, purpose, input);
     if (!negotiated.ok)
       return { ok: false, code: negotiated.code, negotiation: {
