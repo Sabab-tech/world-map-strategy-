@@ -26,6 +26,7 @@ Every metric carries an availability status and source path. Missing values rema
 - Decisions compare current conditions, historical state already stored by the simulation, constraints and consequences. Import/export actions must use supplier availability, prices, reserves, trade-route capacity and bilateral restrictions when those observations exist.
 - Treaty review uses observed relations first and adds treaty-type policy, supply/budget fit, prior treaty performance and detected diplomatic incidents. A counteroffer is distinct from acceptance; a negotiation request is not an active treaty.
 - Military mobilization is gated by observed threat, readiness, manpower, equipment, logistics and fiscal affordability.
+- Reserve mobilization is an executable NPC action only when reserve personnel, mobilization readiness, operation cost and duration are observed. It reserves manpower immediately in the authoritative force structure, places the order in a country-scoped mobilization queue, and adds active personnel only when the scheduler reaches the completion turn.
 
 ## Covert operations
 - Espionage and sabotage are abstract in-game actions only.
