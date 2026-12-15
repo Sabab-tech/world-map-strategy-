@@ -1470,6 +1470,8 @@
     var buyer = canonical(input.buyerCountryId), seller = canonical(input.sellerCountryId);
     var buyerCode = id(input.buyerCurrencyCode), sellerCode = id(input.sellerCurrencyCode);
     var buyerRate = num(input.buyerRateLocalPerUsd), sellerRate = num(input.sellerRateLocalPerUsd);
+    var paymentTerms = clone(input.paymentTerms || { method: 'BANK_TRANSFER', timing: 'PER_TRANSACTION', paymentDelayTurns: 0 });
+    var paymentDelayTurns = num(paymentTerms.paymentDelayTurns ?? 0);
     var effectiveTurn = num(input.effectiveTurn) ?? turn(), expiresTurn = num(input.expiresTurn);
     if (!buyer || !seller || buyer === seller || ![buyer, seller].includes(proposer))
       return { accepted: false, reason: 'BILATERAL_CURRENCY_PARTIES_INVALID' };
@@ -1480,6 +1482,11 @@
         !Number.isInteger(effectiveTurn) || expiresTurn === null || !Number.isInteger(expiresTurn) ||
         effectiveTurn < turn() || expiresTurn <= effectiveTurn)
       return { accepted: false, reason: 'BILATERAL_CURRENCY_RATE_OR_TERM_INVALID' };
+    if (id(paymentTerms.method || 'BANK_TRANSFER') !== 'BANK_TRANSFER' ||
+        id(paymentTerms.timing || 'PER_TRANSACTION') !== 'PER_TRANSACTION' ||
+        paymentDelayTurns === null || !Number.isInteger(paymentDelayTurns) || paymentDelayTurns < 0 || paymentDelayTurns > 365)
+      return { accepted: false, reason: 'BILATERAL_CURRENCY_PAYMENT_TERMS_UNSUPPORTED' };
+    paymentTerms = Object.assign({}, paymentTerms, { method: 'BANK_TRANSFER', timing: 'PER_TRANSACTION', paymentDelayTurns: paymentDelayTurns });
     var agreementId = 'BCA-' + buyer + '-' + seller + '-' + turn() + '-' +
       hash([proposer, buyerCode, sellerCode, buyerRate, sellerRate, effectiveTurn, expiresTurn]);
     var proposalId = 'BCP-' + agreementId;
@@ -1493,7 +1500,7 @@
       rateReference: String(input.rateReference || 'MUTUALLY_ACCEPTED_BILATERAL_QUOTE'),
       rateReferenceTurn: num(input.rateReferenceTurn) ?? turn(),
       effectiveTurn: effectiveTurn, expiresTurn: expiresTurn,
-      paymentTerms: clone(input.paymentTerms || { method: 'BANK_TRANSFER', timing: 'PER_TRANSACTION' }),
+      paymentTerms: clone(paymentTerms),
       acceptedBy: [proposer], status: 'PENDING_COUNTERPARTY_ACCEPTANCE',
       createdTurn: turn(), updatedTurn: turn(),
       acceptanceRequiredFrom: proposer === buyer ? seller : buyer
@@ -1586,6 +1593,9 @@
     var seller = canonical(proposal.sellerCountryId), buyer = canonical(proposal.buyerCountryId);
     var durationMonths = num(terms.durationMonths), intervalDays = num(terms.intervalDays);
     var paymentSchedule = id(terms.paymentSchedule || 'PER_DELIVERY_ON_SETTLEMENT');
+    var paymentDelayTurns = currencyAgreement
+      ? num(currencyAgreement.paymentTerms?.paymentDelayTurns ?? 0)
+      : (num(terms.paymentDelayTurns) ?? 0);
     var currencyAgreement = terms.currencyAgreementId ? resolveCurrencyAgreement(buyer, seller, terms.currencyAgreementId) : null;
     if (terms.currencyAgreementId && !currencyAgreement)
       return { accepted: false, reason: 'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE' };
@@ -1595,6 +1605,8 @@
       return { accepted: false, reason: 'BILATERAL_CONTRACT_TERMS_INVALID' };
     if (paymentSchedule !== 'PER_DELIVERY_ON_SETTLEMENT')
       return { accepted: false, reason: 'UNSUPPORTED_PAYMENT_SCHEDULE' };
+    if (paymentDelayTurns === null || !Number.isInteger(paymentDelayTurns) || paymentDelayTurns < 0 || paymentDelayTurns > 365)
+      return { accepted: false, reason: 'BILATERAL_PAYMENT_DELAY_INVALID' };
     var agreementId = 'BTA-' + seller + '-' + buyer + '-' + (num(proposal.createdTurn) ?? turn()) + '-' + hash([proposal.proposalId, terms.resourceId]);
     var previousAgreementId = String(proposal.previousAgreementId || '').trim();
     var previousBuyerContract = null, previousSellerContract = null, previousRenewalError = null;
@@ -1630,6 +1642,8 @@
         ? id(currencyAgreement.buyerCurrencyCode) : (currencyAgreement ? 'BILATERAL' : 'USD'),
       currencyAgreementId: String(currencyAgreement?.agreementId || ''),
       settlementMode: currencyAgreement ? currencyAgreement.settlementMode : 'USD_DEFAULT',
+      paymentDelayTurns: paymentDelayTurns,
+      paymentTerms: currencyAgreement ? clone(currencyAgreement.paymentTerms || {}) : { method: 'BANK_TRANSFER', timing: 'PER_TRANSACTION', paymentDelayTurns: paymentDelayTurns },
       buyerCurrencyCode: currencyAgreement ? id(currencyAgreement.buyerCurrencyCode) : 'USD',
       sellerCurrencyCode: currencyAgreement ? id(currencyAgreement.sellerCurrencyCode) : 'USD',
       buyerRateLocalPerUsd: currencyAgreement ? num(currencyAgreement.buyerRateLocalPerUsd) : 1,
@@ -1864,6 +1878,7 @@
         requestId: requestId, targetCountryId: contract.sellerCountryId, resourceId: contract.resourceId,
         quantity: contract.quantityPerDelivery, unitPrice: deliveryUnitPrice, currency: contract.currency,
         currencyAgreementId: contract.currencyAgreementId || undefined,
+        paymentDelayTurns: num(contract.paymentDelayTurns) ?? 0,
         governmentContractId: contract.agreementId, source: 'OMEGA_BILATERAL_TRADE_AGREEMENT'
       });
     } catch (error) {
