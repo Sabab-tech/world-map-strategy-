@@ -128,9 +128,9 @@
       return{decision:'COUNTER',reason:'DIPLOMATIC_INCIDENT_REQUIRES_VERIFICATION',confidence:.84,
         terms:clone(req.terms||{}),incidentCount:incidents.length};
     const trust=num(r.trust),political=num(r.political);
-    const minimum=/(DEFENSE|ALLIANCE)/.test(treatyType)?.78:
-      /(NON_AGGRESSION|SECURITY)/.test(treatyType)?.60:
-      /(TRADE|ENERGY|SUPPLY)/.test(treatyType)?.65:.62;
+    const minimum=/(DEFENSE|ALLIANCE)/.test(treatyType) ? 0.78 :
+      /(NON_AGGRESSION|SECURITY)/.test(treatyType) ? 0.60 :
+      /(TRADE|ENERGY|SUPPLY)/.test(treatyType) ? 0.65 : 0.62;
     if(rel>=minimum||(trust!==null&&trust>=75&&minimum<=.65))
       return{decision:'ACCEPT',reason:'BILATERAL_RELATION_AND_TREATY_POLICY_ACCEPTABLE',confidence:.90,
         treatyType,relationshipScore:rel,terms:clone(req.terms||{})};
