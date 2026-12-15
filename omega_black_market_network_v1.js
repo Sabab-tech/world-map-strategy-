@@ -20,22 +20,46 @@ const trade=()=>g.OmegaGlobalTrade||g.Omega?.GlobalTrade||null;
 const blackMarket=()=>g.OmegaBlackMarket||g.Omega?.BlackMarket||null;
 const mesh=()=>g.Omega?.MinistryInteroperability||g.OmegaMinistryInteroperability||null;
 function playableCountry(value){
+ const runtime=g.OmegaCountryRuntimeData||g.Omega?.CountryRuntimeData;
+ try{
+  if(typeof runtime?.isPlayableCountry==='function'&&runtime.diagnostics?.().ready===true)
+   return runtime.isPlayableCountry(value)===true;
+ }catch(_){}
  const pool=g.OmegaMinisterIdentityPool||g.Omega?.MinisterIdentityPool;
- if(typeof pool?.isPlayableCountry==='function')return pool.isPlayableCountry(value)===true;
+ try{
+  const roster=pool?.getPlayableCountryIds?.();
+  if(Array.isArray(roster)&&roster.length===197&&new Set(roster).size===197)
+   return pool.isPlayableCountry(value)===true;
+ }catch(_){}
  const rules=g.OmegaOpponentCountryRules||g.Omega?.OpponentCountryRules;
- if(typeof rules?.isPlayableCountry==='function')return rules.isPlayableCountry(value)===true;
+ try{
+  if(typeof rules?.isPlayableCountry==='function')return rules.isPlayableCountry(value)===true;
+ }catch(_){}
  return false;
 }
 function playableCountryIds(){
+ const runtime=g.OmegaCountryRuntimeData||g.Omega?.CountryRuntimeData;
+ try{
+  const profiles=runtime?.listPlayableProfiles?.()||runtime?.listProfiles?.();
+  if(Array.isArray(profiles)&&profiles.length===197){
+   const ids=profiles.map(x=>String(x?.iso3||'').toUpperCase());
+   if(ids.every(x=>/^[A-Z]{3}$/.test(x))&&new Set(ids).size===197)return ids.sort();
+  }
+ }catch(_){}
  const pool=g.OmegaMinisterIdentityPool||g.Omega?.MinisterIdentityPool;
- const ids=pool?.getPlayableCountryIds?.();
- if(Array.isArray(ids)&&ids.length===197&&new Set(ids).size===197&&ids.every(x=>playableCountry(x)))return ids.map(x=>String(x).toUpperCase()).sort();
+ try{
+  const ids=pool?.getPlayableCountryIds?.();
+  if(Array.isArray(ids)&&ids.length===197&&new Set(ids).size===197&&ids.every(x=>playableCountry(x)))
+   return ids.map(x=>String(x).toUpperCase()).sort();
+ }catch(_){}
  const rules=g.OmegaOpponentCountryRules||g.Omega?.OpponentCountryRules;
- const manifest=rules?.getCountryRosterManifest?.(),countries=manifest?.countries;
- if(Number(manifest?.counts?.countryEntities)===197&&countries&&Object.keys(countries).length===197){
-  const result=Object.values(countries).map(x=>String(x?.iso2||'').toUpperCase()).filter(x=>/^[A-Z]{2}$/.test(x));
-  if(result.length===197&&new Set(result).size===197)return result.sort();
- }
+ try{
+  const manifest=rules?.getCountryRosterManifest?.(),countries=manifest?.countries;
+  if(Number(manifest?.counts?.countryEntities)===197&&countries&&Object.keys(countries).length===197){
+   const result=Object.values(countries).map(x=>String(x?.iso2||'').toUpperCase()).filter(x=>/^[A-Z]{2}$/.test(x));
+   if(result.length===197&&new Set(result).size===197)return result.sort();
+  }
+ }catch(_){}
  return[];
 }
 function country(v){
