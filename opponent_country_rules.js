@@ -380,7 +380,7 @@ class Kernel{
   }
   snap(c,t){
     const resolved=this.id.resolve(c);
-    const cid=ID(resolved?.id||c),state=WORLD(),sig={};
+    const cid=ID(c)||ID(resolved?.id),state=WORLD(),sig={};
     for(const k of Object.keys(SIGNALS)){const r=this.readSignal(state,cid,k),v=r?.value;
       sig[k]={signalId:k,value:v===undefined?null:CLONE(v),raw:v===undefined?null:CLONE(v),direction:DIRECTION(v),status:v===undefined||v===null?'UNAVAILABLE':'AVAILABLE',
         source:r?.source||null,provenance:r?{source:r.source,simulationTurn:t,authoritative:!!r.authoritative}:null};
