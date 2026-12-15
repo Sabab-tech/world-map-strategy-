@@ -53,6 +53,10 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   } };
 
   globalThis.Omega = {};
+  globalThis.OmegaForexMonetaryEngine = { getRate(code) {
+    const rates = { USD: 1, BDT: 120, INR: 83 };
+    return rates[String(code || '').toUpperCase()] ?? null;
+  } };
   const handlers = new Map();
   const schedulerHandlers = new Map();
   globalThis.Omega.WorldSimulationScheduler = {
@@ -160,11 +164,26 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
     currencyOf(country) {
       return globalThis.Game.state.finance[String(country).toUpperCase()]?.currencyCode || null;
     },
-    settlementValues(buyer, seller, quantity, unitPrice) {
-      const buyerCurrency = this.currencyOf(buyer), sellerCurrency = this.currencyOf(seller);
-      if (!buyerCurrency || !sellerCurrency) return { buyerValue: null, sellerValue: null, fx: null };
-      const value = Number(quantity) * Number(unitPrice);
-      return { buyerValue: value, sellerValue: value, fx: 1, buyerCurrency, sellerCurrency };
+    settlementValues(buyer, seller, quantity, unitPrice, request = {}) {
+      const usdValue = Number(quantity) * Number(unitPrice);
+      const agreementId = String(request.currencyAgreementId || '');
+      if (agreementId) {
+        const agreement = globalThis.OmegaBilateralTradeAgreementV1?.resolveCurrencyAgreement(buyer, seller, agreementId);
+        if (!agreement) return { buyerValue: null, sellerValue: null, fx: null,
+          reason: 'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE' };
+        return {
+          buyerValue: usdValue * agreement.buyerRateLocalPerUsd,
+          sellerValue: usdValue * agreement.sellerRateLocalPerUsd,
+          fx: agreement.buyerRateLocalPerUsd / agreement.sellerRateLocalPerUsd,
+          buyerCurrency: agreement.buyerCurrencyCode, sellerCurrency: agreement.sellerCurrencyCode,
+          buyerRateLocalPerUsd: agreement.buyerRateLocalPerUsd,
+          sellerRateLocalPerUsd: agreement.sellerRateLocalPerUsd,
+          currencyAgreementId: agreement.agreementId, settlementMode: agreement.settlementMode
+        };
+      }
+      return { buyerValue: usdValue, sellerValue: usdValue, fx: 1,
+        buyerCurrency: 'USD', sellerCurrency: 'USD',
+        buyerRateLocalPerUsd: 1, sellerRateLocalPerUsd: 1, settlementMode: 'USD_DEFAULT' };
     },
     relationScore(r) {
       if (!r) return null;
