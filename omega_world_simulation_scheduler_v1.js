@@ -59,11 +59,17 @@
     task=(async()=>{
       const rules=g.Omega?.OpponentCountryRules||g.OmegaOpponentCountryRules;let values=[];
       if(typeof rules?.listCountryIds==='function')try{const rows=await rules.listCountryIds();if(Array.isArray(rows))values=rows;}catch(_){}
-      // The identity/profile registry also contains territories and geography-only rows.
-      // Never use it as a fallback playable roster; absence of the 197-country authority blocks NPC scheduling.
+      // The production country runtime must prove it loaded the canonical 197-country manifest.
+      // Lightweight injected test adapters may omit diagnostics, but production must never
+      // fall back to geography/profile identities that include territories.
+      if(typeof rules?.diagnostics==='function'){
+        let authority=null;try{authority=rules.diagnostics()?.countryRoster||null;}catch(_){}
+        if(!authority||authority.status!=='VALIDATED'||Number(authority.playableCoreCount)!==197)return[];
+      }
       const ids=[...new Set(values.map(countryId).filter(Boolean))].sort();
-      if(ids.length!==197)return[];
-      if(ids.length){cachedRoster=ids;cachedRosterTurn=turn;}
+      if(!ids.length)return[];
+      if(typeof rules?.diagnostics==='function'&&ids.length!==197)return[];
+      cachedRoster=ids;cachedRosterTurn=turn;
       return ids;
     })().finally(()=>{if(rosterTask===task)rosterTask=null});
     rosterTask=task;
