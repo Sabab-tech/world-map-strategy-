@@ -380,6 +380,8 @@
     ['gdpUsd','debtUsd','debtToGdpPct','reservesUsd','reservesToGdpPct','inflationPct','tradeBalanceUsd','fiscalBalanceUsd','fiscalBalanceToGdpPct'].forEach(key=>{
       if(num(facts[key])!==null)merged[key]=facts[key];
     });
+    merged.creditDebtUsd=num(facts.creditDebtUsd);
+    merged.creditDataComparable=facts.creditDataComparable===true;
     merged.referenceDataAvailable=!!facts.referenceDataAvailable;
     merged.dataConfidencePct=num(facts.dataConfidencePct)||0;
     merged.referenceStatus=facts.referenceStatus||'UNAVAILABLE';
@@ -1813,10 +1815,11 @@
     const capacity = num(definition.simulationCapacityUsd)||0;
     const exposure = institutionExposure(definition.id,network);
     const available = Math.max(0,capacity-exposure);
-    const gdp = num(macro.gdpUsd), debt = num(macro.debtUsd);
+    const gdp = num(macro.gdpUsd), debt = num(macro.creditDebtUsd);
     const reasons = [];
     if (gdp===null||gdp<=0) reasons.push('GDP data unavailable from live game state and published reference data');
-    if (debt===null||debt<0) reasons.push('Public debt data unavailable from live game state and published reference data');
+    if (macro.creditDataComparable!==true||debt===null||debt<0)
+      reasons.push('Public debt and GDP observations do not share a comparable live-state or same-source, same-year basis');
     if (risk.evidenceCount<2||risk.dataConfidencePct<45) reasons.push('Insufficient macroeconomic observations or low source confidence');
     if (num(macro.debtToGdpPct)!==null&&macro.debtToGdpPct>=250) reasons.push('Debt-to-GDP exceeds the in-game lending guardrail');
     if (num(macro.inflationPct)!==null&&macro.inflationPct>=60) reasons.push('Inflation stress is above the facility guardrail');
