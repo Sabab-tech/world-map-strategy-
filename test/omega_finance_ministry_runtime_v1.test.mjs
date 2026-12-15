@@ -731,7 +731,7 @@ test('expense and authorized rollback update the same fiscal cash-flow aggregate
   assert.equal(duplicate.ok,false);
 });
 
-test('World Bank debt service posts one cash outflow but reduces debt by principal only',async()=>{
+test('World Bank debt service posts one cash outflow and reduces consolidated debt by principal plus interest',async()=>{
   const {context,state}=createRuntime();
   state.simulation.turn=0;
   await context.OmegaFinanceMinistry.init();
@@ -746,7 +746,7 @@ test('World Bank debt service posts one cash outflow but reduces debt by princip
   });
   assert.equal(result.ok,true);
   const fm=finance.getFinanceState('BGD');
-  assert.equal(state.economy.BANGLADESH.debt,debtBefore-80);
+  assert.equal(state.economy.BANGLADESH.debt,debtBefore-100);
   assert.equal(fm.treasuryBalanceUsd,cashBefore-100);
   assert.equal(fm.currentYearDebtPrincipalRepaymentUsd,80);
   assert.equal(fm.currentYearInterestUsd,20);
@@ -764,7 +764,7 @@ test('World Bank debt service posts one cash outflow but reduces debt by princip
   assert.equal(duplicate.duplicate,true);
   assert.equal(duplicate.transactionId,result.transactionId);
   const afterDuplicate=finance.getFinanceState('BGD');
-  assert.equal(state.economy.BANGLADESH.debt,debtBefore-80);
+  assert.equal(state.economy.BANGLADESH.debt,debtBefore-100);
   assert.equal(afterDuplicate.treasuryBalanceUsd,cashBefore-100);
   assert.equal(afterDuplicate.currentYearDebtPrincipalRepaymentUsd,80);
   assert.equal(afterDuplicate.currentYearInterestUsd,20);
