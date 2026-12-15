@@ -1997,7 +1997,7 @@
       + '<p class="owb-sub">Current country: <strong>' + esc(profile.name) + '</strong> · game turn ' + esc(currentTurn()) + ' · pool cash ' + esc(money(liquidity.cashBalanceUsd)) + '</p></div><div class="owb-flex">' + headerButtons + '</div></header>'
       + notice + '<nav class="owb-subtabs" aria-label="World Bank simulation sections">' + subtabs + '</nav>'
       + '<div class="owb-inner-content" data-owb-current-tab="' + esc(activeTab) + '">' + body + '</div>'
-      + '<p class="owb-sub">This is a game-only institution. It neither creates real funding nor connects to internal World Bank systems. Public reference data are separated and used only in the Reference data tab.</p></div>';
+      + '<p class="owb-sub">This is a game-only institution. It does not connect to real World Bank systems. Live game data take priority; World Bank WDI observations are a separately labelled fallback for preliminary assessment when live fields are missing. WDI never overwrites the game save.</p></div>';
   }
   function renderPanel(force) {
     const doc = global.document;
