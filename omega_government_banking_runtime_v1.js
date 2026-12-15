@@ -147,6 +147,7 @@
       if (!Array.isArray(network.applications)) network.applications = [];
       if (!Array.isArray(network.contracts)) network.contracts = [];
       if (!Array.isArray(network.notificationQueue)) network.notificationQueue = [];
+      if (!obj(network.inboxByCountry)) network.inboxByCountry = {};
       if (!obj(network.lastNpcRequestTurnByCountry)) network.lastNpcRequestTurnByCountry = {};
       if (!num(network.npcRosterCursor) || network.npcRosterCursor < 0) network.npcRosterCursor = 0;
       if (!num(network.lastNpcScanTurn)) network.lastNpcScanTurn = -1;
@@ -375,7 +376,7 @@
     if(!facts)return macro;
     const merged=Object.assign({},macro);
     ['gdpUsd','debtUsd','debtToGdpPct','reservesUsd','reservesToGdpPct','inflationPct','tradeBalanceUsd','fiscalBalanceUsd','fiscalBalanceToGdpPct'].forEach(key=>{
-      if(num(merged[key])===null&&num(facts[key])!==null)merged[key]=facts[key];
+      if(num(facts[key])!==null)merged[key]=facts[key];
     });
     merged.referenceDataAvailable=!!facts.referenceDataAvailable;
     merged.dataConfidencePct=num(facts.dataConfidencePct)||0;
@@ -1490,7 +1491,7 @@
     const facts=profile&&wb&&typeof wb.getCountryFacts==='function'?wb.getCountryFacts(identity.countryCode):null;
     const macro=Object.assign({},liveMacro);
     if(facts)for(const key of ['gdpUsd','debtToGdpPct','reservesUsd','inflationPct','reservesToGdpPct'])
-      if(num(macro[key])===null&&num(facts[key])!==null)macro[key]=facts[key];
+      if(num(facts[key])!==null)macro[key]=facts[key];
     const code = profile ? currencyCode(profile) : null;
     const policy = code && fx && typeof fx.getPolicy === 'function' ? fx.getPolicy(code) : null;
     const rateValue = code ? rate(code, 'SIMULATION') : null;
@@ -1505,7 +1506,7 @@
       exchangeRateLocalPerUsd:rateValue, inflationPct:num(macro.inflationPct),
       reservesUsd:num(macro.reservesUsd), debtToGdpPct:num(macro.debtToGdpPct),
       profileAvailable:!!profile && num(macro.gdpUsd)!==null,
-      dataStatus:profile&&num(liveMacro.gdpUsd)!==null?'LIVE_GAME_STATE':facts&&facts.referenceDataAvailable?'WORLD_BANK_WDI_REFERENCE':'তথ্য অনুপস্থিত',
+      dataStatus:facts&&facts.simulationDataAvailable?'LIVE_GAME_STATE':facts&&facts.referenceDataAvailable?'WORLD_BANK_WDI_REFERENCE':'তথ্য অনুপস্থিত',
       policy:policy ? clone(policy) : null
     };
   }
@@ -1668,6 +1669,13 @@
       createdTurn:turn(),type:'INTERNATIONAL_LOAN_REQUEST',source:String(input.source||'PLAYER_OR_INSTITUTION_APPLICATION'),
       recipientCountryCodes:recipients,playerVisible:false,status:'ROUTED_TO_COUNTRY_CENTRAL_BANKS'
     };
+    recipients.forEach(countryCode=>{
+      if(!Array.isArray(network.inboxByCountry[countryCode]))network.inboxByCountry[countryCode]=[];
+      const privateMessage=Object.assign({},message,{recipientCountryCode:countryCode,read:false});
+      delete privateMessage.recipientCountryCodes;
+      network.inboxByCountry[countryCode].push(privateMessage);
+      network.inboxByCountry[countryCode]=network.inboxByCountry[countryCode].slice(-64);
+    });
     network.notificationQueue.push(message);
     network.notificationQueue=network.notificationQueue.slice(-2048);
     emitLedgerEvent('OMEGA_IB_FINANCING_REQUEST_BROADCAST',{
@@ -1679,7 +1687,9 @@
   function getCountryInbox(countryValue) {
     const identity=centralBankByCode.get(norm(countryValue));
     if(!identity)return[];
-    const network=institutionNetwork(false)||{notificationQueue:[]};
+    const network=institutionNetwork(false)||{notificationQueue:[],inboxByCountry:{}};
+    const inbox=network.inboxByCountry&&network.inboxByCountry[identity.countryCode];
+    if(Array.isArray(inbox))return clone(inbox.slice(-100).reverse());
     return clone((network.notificationQueue||[]).filter(row=>(row.recipientCountryCodes||[]).includes(identity.countryCode))
       .slice(-100).reverse());
   }
@@ -2140,7 +2150,7 @@
       '<td>'+esc(row.referenceStatus)+' · '+esc(row.dataConfidencePct.toFixed(0))+'%</td></tr>').join('');
   }
   function institutionWorkspaceUi() {
-    const catalog=getInstitutionCatalog();
+    const catalog=getInstitutionCatalog().filter(row=>row.id!=='EU_MFA');
     const rankings=getInternationalBankingRankings();
     const cards=catalog.map(row=>{
       const capacity=row.simulationCapacityUsd===null?'Existing runtime':money(row.simulationCapacityUsd);
