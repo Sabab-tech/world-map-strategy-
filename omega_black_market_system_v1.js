@@ -171,7 +171,7 @@ function capabilitySnapshot(c){
 }
 function adaptiveDetectionEstimate(countryId,resourceId,routeRole,instrument){
  const c=country(countryId),history=evolutionRows(c).filter(x=>x.outcomeType==='CHECKPOINT'&&['DETECTED','CLEARED'].includes(id(x.detectionOutcome)));
- if(!c||!history.length)return null;
+ if(!c)return null;
  const rid=tok(resourceId),role=id(routeRole),currency=id(instrument||'USD');
  const exact=history.filter(x=>tok(x.resourceId)===rid&&id(x.routeRole)===role&&id(x.settlementInstrument||'USD')===currency);
  const resourceRole=history.filter(x=>tok(x.resourceId)===rid&&id(x.routeRole)===role);
