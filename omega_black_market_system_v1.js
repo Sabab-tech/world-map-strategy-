@@ -26,10 +26,21 @@ const bank=()=>g.OmegaGovernmentBanking||g.Omega?.GovernmentBanking||null;
 let report={ready:false,registered:0,total:6,errors:[]},sequence=0;
 const OFFER_SCAN_SECRET={};
 function playableCountry(value){
+ const runtime=g.OmegaCountryRuntimeData||g.Omega?.CountryRuntimeData;
+ try{
+  if(typeof runtime?.isPlayableCountry==='function'&&runtime.diagnostics?.().ready===true)
+   return runtime.isPlayableCountry(value)===true;
+ }catch(_){}
  const pool=g.OmegaMinisterIdentityPool||g.Omega?.MinisterIdentityPool;
- if(typeof pool?.isPlayableCountry==='function')return pool.isPlayableCountry(value)===true;
+ try{
+  const roster=pool?.getPlayableCountryIds?.();
+  if(Array.isArray(roster)&&roster.length===197&&new Set(roster).size===197)
+   return pool.isPlayableCountry(value)===true;
+ }catch(_){}
  const rules=g.OmegaOpponentCountryRules||g.Omega?.OpponentCountryRules;
- if(typeof rules?.isPlayableCountry==='function')return rules.isPlayableCountry(value)===true;
+ try{
+  if(typeof rules?.isPlayableCountry==='function')return rules.isPlayableCountry(value)===true;
+ }catch(_){}
  return false;
 }
 function country(v){
