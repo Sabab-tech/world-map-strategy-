@@ -459,6 +459,12 @@
       taxRevenuePctGdp:getWdi('taxRevenuePctGdp'), manufacturingPctGdp:getWdi('manufacturingPctGdp'),
       grossSavingsPctGdp:getWdi('grossSavingsPctGdp')
     };
+    const currentAccountToGdpPct=trade.currentAccount&&gdp!==null&&gdp>0
+      ?(sameObservationPeriod('currentAccountUsd','gdpUsd')?trade.currentAccount.value/gdp*100:null):null;
+    if(currentAccountToGdpPct!==null)
+      sources.currentAccountToGdpPct=derivedProvenance('currentAccountUsd','gdpUsd','currentAccountUsd / gdpUsd × 100');
+    if(trade.currentAccount)
+      sources.currentAccountUsd={source:trade.currentAccount.source,year:trade.currentAccount.year,indicatorCode:trade.currentAccount.indicatorCode};
     const populationRecord = isObject(root.population)
       ? (root.population[profile.populationKey] || root.population[profile.economyKey] || null) : null;
     const livePopulation=finite(populationRecord && (populationRecord.population || populationRecord.populationCurrent || populationRecord.population_2015));
@@ -498,8 +504,9 @@
       dataConfidencePct:round(quality*100,1),dataSources:sources,
       gdpUsd:gdp,debtUsd:debt,debtToGdpPct:debtToGdp,
       gdpGrowthPct:growth,inflationPct:inflation,unemploymentPct:unemployment,
-      reservesUsd:reserves,reservesToGdpPct:reservesToGdp,
+      reservesUsd:reserves,reservesToGdpPct:reservesToGdp,reservesDataComparable:reservesComparable,
       fiscalBalanceUsd:fiscalBalance,fiscalBalanceToGdpPct:fiscalBalanceToGdp,
+      currentAccountToGdpPct:currentAccountToGdpPct,
       population:population,gdpPerCapitaUsd:gdpPerCapitaUsd,
       treasuryUsd:treasury,currencyCode:currencyCode,fxRateLocalPerUsd:fxRateLocalPerUsd,
       tradeData:trade,financeModelAvailable:!!model,
