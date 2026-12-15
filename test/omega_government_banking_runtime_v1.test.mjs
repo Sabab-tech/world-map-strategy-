@@ -224,6 +224,19 @@ test('non-USD international settlement is rejected without mutual currency agree
   assert.equal(r.bank.getState().ledger.filter(row => row.transactionId === 'NO-BILATERAL-1').length, 0);
 });
 
+test('International Banking exposes bilateral currency proposal, counterparty acceptance and active agreement records', () => {
+  assert.match(bankingSource, /data-gbank-action="currency-proposal"/);
+  assert.match(bankingSource, /data-gbank-action="currency-accept"/);
+  assert.match(bankingSource, /data-gbank-currency-inbox/);
+  assert.match(bankingSource, /data-gbank-currency-active-rows/);
+  assert.match(bankingSource, /proposeCurrencyAgreement\(/);
+  assert.match(bankingSource, /acceptCurrencyAgreement\(/);
+  assert.match(bankingSource, /paymentDelayTurns/);
+  assert.match(bankingSource, /BILATERAL_CURRENCY_AUTHORITY_UNAVAILABLE/);
+  assert.doesNotMatch(bankingSource, /<option value="NETTING">/,
+    'UI must not offer a payment rail that the authoritative settlement runtime cannot execute');
+});
+
 test('trade two-phase clearing debits buyer gross, returns tariff, credits seller, and is idempotent', async () => {
   const r = makeRuntime();
   await r.bank.init();
