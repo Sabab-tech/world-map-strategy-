@@ -378,6 +378,8 @@ test('World Bank country facts use live values first and WDI observations as sou
     inflationPct: { value: 4.2, year: 2024, indicatorCode: 'FP.CPI.TOTL.ZG' },
     unemploymentPct: { value: 6.2, year: 2024, indicatorCode: 'SL.UEM.TOTL.ZS' },
     publicDebtPctGdp: { value: 63, year: 2024, indicatorCode: 'GC.DOD.TOTL.GD.ZS' },
+    publicDebtLocalCurrency: { value: 450e9, year: 2024, indicatorCode: 'GC.DOD.TOTL.CN' },
+    officialExchangeRateLocalPerUsd: { value: 110, year: 2024, indicatorCode: 'PA.NUS.FCRF' },
     reservesUsd: { value: 1.0e9, year: 2024, indicatorCode: 'FI.RES.TOTL.CD' }
   };
   const facts = api.getCountryFacts('DGT');
@@ -385,7 +387,14 @@ test('World Bank country facts use live values first and WDI observations as sou
   assert.equal(facts.referenceDataAvailable, true);
   assert.equal(facts.gdpUsd, 6.5e9);
   assert.equal(facts.inflationPct, 4.2);
-  assert.equal(facts.debtToGdpPct, 63);
+  assert.ok(Math.abs(facts.debtUsd - (450e9 / 110)) < 0.01);
+  assert.equal(facts.debtToGdpPct, facts.debtUsd / facts.gdpUsd * 100);
+  assert.equal(facts.creditDataComparable, true);
+  assert.ok(Math.abs(facts.creditDebtUsd - facts.debtUsd) < 0.01);
+  assert.equal(facts.dataSources.debtUsd.source, 'WORLD_BANK_WDI_DERIVED');
+  assert.equal(facts.dataSources.debtUsd.year, 2024);
+  assert.equal(facts.dataSources.publicDebtLocalCurrency.indicatorCode, 'GC.DOD.TOTL.CN');
+  assert.equal(facts.dataSources.officialExchangeRateLocalPerUsd.indicatorCode, 'PA.NUS.FCRF');
   assert.equal(facts.dataSources.gdpUsd.source, 'WORLD_BANK_WDI_V2');
   assert.equal(facts.dataSources.gdpUsd.year, 2024);
   assert.equal(facts.dataSources.inflationPct.indicatorCode, 'FP.CPI.TOTL.ZG');
@@ -410,4 +419,23 @@ test('World Bank does not disburse when the 197-country notification router is a
   assert.equal(result.code,'IB_NOTIFICATION_ROUTER_NOT_READY');
   assert.equal(state.economy.BANGLADESH.debt,beforeDebt);
   assert.equal(state.finance.BGD.available,beforeCash);
+});
+
+
+test('World Bank blocks sovereign credit when GDP and debt observations come from different years',async()=>{
+  const {context,state}=makeRuntime();
+  const api=context.OmegaWorldBankLending;
+  await api.init();
+  const reference=state.governmentBanking.worldBankLending.reference.countries.DGT;
+  reference.data={
+    gdpUsd:{value:6.5e9,year:2024,indicatorCode:'NY.GDP.MKTP.CD'},
+    publicDebtPctGdp:{value:63,year:2023,indicatorCode:'GC.DOD.TOTL.GD.ZS'}
+  };
+  const facts=api.getCountryFacts('DGT');
+  assert.equal(facts.creditDataComparable,false);
+  assert.equal(facts.creditDebtUsd,null);
+  assert.equal(facts.economicDataAvailable,false);
+  const assessment=api.assessCountry('DGT');
+  assert.equal(assessment.decision,'DATA_INSUFFICIENT');
+  assert.equal(assessment.maxLoanUsd,0);
 });
