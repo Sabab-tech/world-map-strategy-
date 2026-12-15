@@ -1715,6 +1715,12 @@
       delete privateMessage.recipientCountryCodes;
       network.inboxByCountry[countryCode].push(privateMessage);
       network.inboxByCountry[countryCode]=network.inboxByCountry[countryCode].slice(-64);
+      dispatch('OMEGA_IB_COUNTRY_FINANCING_REQUEST_RECEIVED',{
+        messageId:message.messageId,requestId,countryCode,
+        borrowerCountryCode:identity.countryCode,borrowerCountryName:identity.countryName,
+        institutionId:message.institutionId,amountUsd:message.amountUsd,purpose:message.purpose,
+        source:message.source,createdTurn:message.createdTurn
+      });
     });
     network.notificationQueue.push(message);
     network.notificationQueue=network.notificationQueue.slice(-2048);
