@@ -1289,3 +1289,17 @@ test('NPC reserve coverage tiers use exact boundaries and UNKNOWN fiscal risk ne
   assert.equal(current.lifetimeReleasesUsd,releaseBefore,
     'external Treasury reconciliation is a separately recorded shortfall, not an authorized release');
 });
+
+
+test('Finance opens a combined International Banking route with the live World Bank loan desk and clearing host',async()=>{
+  const {context,elements}=createRuntime();
+  await context.OmegaFinanceMinistry.init();
+  const opened=context.OmegaFinanceMinistry.selectTab('banking');
+  assert.equal(opened.ok,true);
+  assert.equal(opened.tab,'banking');
+  const html=elements.get('ministry-dashboard-content').innerHTML;
+  assert.ok(html.includes('International Banking'));
+  assert.ok(html.includes('data-owb-container'),'the World Bank loan application desk must mount in the same route');
+  assert.ok(html.includes('data-ofx-container'),'the Government Banking action panel must mount in the same route');
+  assert.equal(context.OmegaFinanceMinistry.selectTab('not-a-tab').ok,false);
+});
