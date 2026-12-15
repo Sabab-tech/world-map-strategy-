@@ -1,4 +1,5 @@
 name: OMEGA Browser Startup Performance
+# Re-run CI after the generated dependency inventory snapshot has been refreshed.
 concurrency:
   group: omega-browser-startup-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
