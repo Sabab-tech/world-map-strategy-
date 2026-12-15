@@ -5,7 +5,7 @@
  */
 (function(g){
 'use strict';
-const VERSION='1.5.0',MAX_DEALS=256,MAX_CASES=256,MAX_RESPONSES=128,PERMIT_TTL=12,MAX_TURN_MAINTENANCE=12;
+const VERSION='1.6.0',MAX_DEALS=256,MAX_CASES=256,MAX_RESPONSES=128,MAX_EVOLUTION_OUTCOMES=512,PERMIT_TTL=12,MAX_TURN_MAINTENANCE=12;
 const clone=(v,seen=new WeakMap())=>{if(v===null||typeof v!=='object')return v;if(seen.has(v))return seen.get(v);if(Array.isArray(v)){const a=[];seen.set(v,a);for(const x of v)a.push(clone(x,seen));return a;}const o={};seen.set(v,o);for(const k of Object.keys(v))if(k!=='__proto__'&&k!=='constructor'&&typeof v[k]!=='function'&&v[k]!==undefined)o[k]=clone(v[k]);return o;};
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:null;},id=v=>String(v??'').trim().toUpperCase();
 const tok=v=>String(v??'').normalize('NFKC').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
@@ -25,6 +25,13 @@ const logisticsResourceKey=value=>String(value??'').trim().toLowerCase()
 const bank=()=>g.OmegaGovernmentBanking||g.Omega?.GovernmentBanking||null;
 let report={ready:false,registered:0,total:6,errors:[]},sequence=0;
 const OFFER_SCAN_SECRET={};
+function playableCountry(value){
+ const pool=g.OmegaMinisterIdentityPool||g.Omega?.MinisterIdentityPool;
+ if(typeof pool?.isPlayableCountry==='function')return pool.isPlayableCountry(value)===true;
+ const rules=g.OmegaOpponentCountryRules||g.Omega?.OpponentCountryRules;
+ if(typeof rules?.isPlayableCountry==='function')return rules.isPlayableCountry(value)===true;
+ return false;
+}
 function country(v){
  const raw=v&&typeof v==='object'?(v.iso3||v.iso3Code||v.countryCode||v.countryId||v.code||v.id||v.name):v;
  if(raw==null)return'';
@@ -47,7 +54,7 @@ function bucket(domain,c){
 }
 function countryKeys(domain){
  const root=state()?.[domain];if(!root||typeof root!=='object'||Array.isArray(root))return[];
- return [...new Set(Object.keys(root).map(country).filter(x=>/^[A-Z0-9]{2,3}$/.test(x)))].sort();
+ return [...new Set(Object.keys(root).map(country).filter(x=>/^[A-Z0-9]{2,3}$/.test(x)&&playableCountry(x)))].sort();
 }
 function value(map,key){if(!map||typeof map!=='object')return undefined;const k=Object.keys(map).find(x=>tok(x)===tok(key));return k===undefined?undefined:map[k];}
 function relation(buyer,seller){return value(bucket('foreign',buyer).relations,seller)||value(bucket('trade',buyer).relations,seller)||value(bucket('foreign',seller).relations,buyer)||value(bucket('trade',seller).relations,buyer)||null;}
@@ -152,21 +159,84 @@ function shipmentSizeProfile(quantity,available){
 function recentPattern(buyer,seller,rid){
  const history=rows(buyer),recent=history.filter(x=>country(x.sellerCountryId)===seller&&turn()-(num(x.createdTurn)??turn())<=10);
  const sameResource=recent.filter(x=>tok(x.resourceId)===tok(rid));
- const count=recent.length,resourceCount=sameResource.length;
- return{attempts10Turns:count,resourceAttempts10Turns:resourceCount,
-  riskAdd:Math.min(.16,Math.max(0,count-1)*.025+Math.max(0,resourceCount-1)*.02),
-  fineAdd:count>=5?.05:(count>=3?.03:0),seizureAdd:count>=5?.06:(count>=3?.03:0)};
+ return{attempts10Turns:recent.length,resourceAttempts10Turns:sameResource.length,
+  fineAdd:recent.length>=5?.05:(recent.length>=3?.03:0),seizureAdd:recent.length>=5?.06:(recent.length>=3?.03:0)};
 }
-function riskOf(buyer,seller,r,embargoed,restricted,q,available,sanctioned=false){
- let risk=.055;if(embargoed)risk+=.18;if(restricted)risk+=.13;if(sanctioned||r?.sanctions===true)risk+=.16;if(!agreement(r))risk+=.09;
- const relationValue=[num(r?.overall),num(r?.trade),num(r?.trust)].find(x=>x!==null);
- if(relationValue!==undefined&&relationValue!==null&&(relationValue>1?relationValue/100:relationValue)<.3)risk+=.06;
- const intel=bucket('intelligence',buyer),interior=bucket('interior',buyer);
- const surveillance=num(intel.tradeSurveillance??intel.counterSmugglingReadiness??intel.blackMarketDetection);
- const inspection=num(interior.customsInspectionCoverage??interior.borderInspectionCoverage??interior.policeCoverage);
- if(surveillance!==null)risk+=clamp(surveillance>1?surveillance/100:surveillance)*.05;
- if(inspection!==null)risk+=clamp(inspection>1?inspection/100:inspection)*.04;
- return clamp(risk,.04,.82);
+function evolutionRows(c){const v=bucket('trade',c).blackMarketEvolutionOutcomes;return Array.isArray(v)?v:[];}
+function capabilitySnapshot(c){
+ const intel=bucket('intelligence',c),interior=bucket('interior',c);
+ return{customsInspectionCoverage:num(interior.customsInspectionCoverage??interior.borderInspectionCoverage??interior.customsReadiness),
+  surveillanceCapability:num(intel.tradeSurveillance??intel.counterSmugglingReadiness??intel.blackMarketDetection),
+  borderSurveillance:num(interior.borderInspectionCoverage??interior.customsInspectionCoverage??interior.policeCoverage)};
+}
+function adaptiveDetectionEstimate(countryId,resourceId,routeRole,instrument){
+ const c=country(countryId),history=evolutionRows(c).filter(x=>x.outcomeType==='CHECKPOINT'&&['DETECTED','CLEARED'].includes(id(x.detectionOutcome)));
+ if(!c||!history.length)return null;
+ const rid=tok(resourceId),role=id(routeRole),currency=id(instrument||'USD');
+ const exact=history.filter(x=>tok(x.resourceId)===rid&&id(x.routeRole)===role&&id(x.settlementInstrument||'USD')===currency);
+ const resourceRole=history.filter(x=>tok(x.resourceId)===rid&&id(x.routeRole)===role);
+ const resource=history.filter(x=>tok(x.resourceId)===rid),route=history.filter(x=>id(x.routeRole)===role);
+ const instrumentRows=history.filter(x=>id(x.settlementInstrument||'USD')===currency);
+ const selected=exact.length?{rows:exact,level:'COUNTRY_RESOURCE_ROUTE_INSTRUMENT'}:
+  resourceRole.length?{rows:resourceRole,level:'COUNTRY_RESOURCE_ROUTE'}:
+  resource.length?{rows:resource,level:'COUNTRY_RESOURCE'}:
+  route.length?{rows:route,level:'COUNTRY_ROUTE'}:
+  instrumentRows.length?{rows:instrumentRows,level:'COUNTRY_INSTRUMENT'}:
+  {rows:history,level:'COUNTRY_ALL_CHECKPOINTS'};
+ const current=capabilitySnapshot(c);let detections=0,total=0,detected=0;
+ for(const row of selected.rows){
+  const past=row.capabilitySnapshot||{};let similarity=1;
+  for(const key of ['customsInspectionCoverage','surveillanceCapability','borderSurveillance']){
+   const a=num(current[key]),b=num(past[key]);if(a!==null&&b!==null)similarity*=1/(1+Math.abs(a-b)/100);
+  }
+  const age=Math.max(0,turn()-(num(row.observedTurn)??turn())),weight=similarity/(1+age/365);
+  const positive=id(row.detectionOutcome)==='DETECTED';detections+=weight*(positive?1:0);total+=weight;if(positive)detected++;
+ }
+ if(total<=0)return null;
+ return{probability:clamp(detections/total),observations:selected.rows.length,detectedObservations:detected,
+  confidence:clamp(total/(total+4)),evidenceLevel:selected.level,countryId:c,resourceId:resourceId||null,
+  routeRole:role,settlementInstrument:currency,capabilitySnapshot:current,updatedTurn:turn(),
+  authority:'OBSERVED_BLACK_MARKET_EVOLUTION_OUTCOMES'};
+}
+function recordEvolutionOutcomeHandler(cmd,ctx){
+ const row=cmd?.payload?.outcome||{},c=country(ctx.countryId),observationId=String(row.observationId||''),type=id(row.outcomeType);
+ if(!observationId||country(row.countryId)!==c||!row.resourceId||!['CHECKPOINT','STRATEGY'].includes(type))
+  return{accepted:false,reason:'BLACK_MARKET_EVOLUTION_OUTCOME_INVALID'};
+ if(type==='CHECKPOINT'&&!['DETECTED','CLEARED'].includes(id(row.detectionOutcome)))
+  return{accepted:false,reason:'BLACK_MARKET_EVOLUTION_CHECKPOINT_RESULT_INVALID'};
+ if(type==='STRATEGY'&&!['SUCCESS','FAILURE','SEIZED','DEFAULT'].includes(id(row.strategyOutcome)))
+  return{accepted:false,reason:'BLACK_MARKET_EVOLUTION_STRATEGY_RESULT_INVALID'};
+ const prior=ctx.stateTransaction.get('trade.blackMarketEvolutionOutcomes'),arr=Array.isArray(prior)?clone(prior):[];
+ const existing=arr.find(x=>String(x.observationId)===observationId);if(existing)return{accepted:true,duplicate:true,outcome:clone(existing)};
+ const saved=Object.assign({},clone(row),{observationId,outcomeType:type,observedTurn:turn(),
+  settlementInstrument:id(row.settlementInstrument||'USD'),capabilitySnapshot:clone(row.capabilitySnapshot||capabilitySnapshot(c)),
+  authority:'OMEGA_BLACK_MARKET_EVOLUTION'});
+ arr.push(saved);ctx.stateTransaction.set('trade.blackMarketEvolutionOutcomes',arr.slice(-MAX_EVOLUTION_OUTCOMES));
+ return{accepted:true,outcome:clone(saved)};
+}
+function recordEvolutionOutcome(countryId,outcome){
+ const c=country(countryId);if(!c||!playableCountry(c))return{accepted:false,reason:'COUNTRY_NOT_IN_197_COUNTRY_MANIFEST'};
+ const observationId=String(outcome.observationId||['BM-EVO',c,outcome.outcomeType,outcome.dealId||outcome.transitId||'EVENT',
+  outcome.routeRole||outcome.eventType||'OBS',outcome.observedTurn??turn()].join(':'));
+ return dispatch('trade','OMEGA_BLACK_MARKET_RECORD_EVOLUTION_OUTCOME',c,
+  {outcome:Object.assign({},clone(outcome),{observationId,countryId:c,capabilitySnapshot:capabilitySnapshot(c)})});
+}
+function getEvolutionProfile(countryId){
+ const c=country(countryId),history=evolutionRows(c),checkpoints=history.filter(x=>x.outcomeType==='CHECKPOINT'&&['DETECTED','CLEARED'].includes(id(x.detectionOutcome)));
+ const strategies=history.filter(x=>x.outcomeType==='STRATEGY'&&['SUCCESS','FAILURE','SEIZED','DEFAULT'].includes(id(x.strategyOutcome))),grouped=new Map();
+ for(const row of strategies){const key=id(row.settlementInstrument||'USD'),v=grouped.get(key)||{settlementInstrument:key,attempts:0,successes:0,failures:0,seized:0,defaults:0};
+  v.attempts++;if(id(row.strategyOutcome)==='SUCCESS')v.successes++;if(id(row.strategyOutcome)==='FAILURE')v.failures++;
+  if(id(row.strategyOutcome)==='SEIZED')v.seized++;if(id(row.strategyOutcome)==='DEFAULT')v.defaults++;grouped.set(key,v);}
+ const learned=[...grouped.values()].map(v=>Object.assign(v,{successRate:v.attempts?v.successes/v.attempts:null,confidence:v.attempts/(v.attempts+4)}))
+  .sort((a,b)=>(b.successRate??-1)-(a.successRate??-1));
+ return{countryId:c,observationCount:history.length,checkpointObservationCount:checkpoints.length,
+  detectionEstimate:adaptiveDetectionEstimate(c,null,null,'USD'),settlementStrategyCount:strategies.length,
+  learnedSettlementStrategies:learned,lastObservedTurn:history.reduce((m,x)=>Math.max(m,num(x.observedTurn)||0),0),
+  status:history.length?'LEARNING_FROM_OBSERVED_OUTCOMES':'UNOBSERVED_NO_LEARNED_RISK',
+  authority:'TRADE.BLACK_MARKET_EVOLUTION_OUTCOMES'};
+}
+function riskOf(buyer,seller,r,embargoed,restricted,q,available,sanctioned=false,instrument='USD'){
+ const estimate=adaptiveDetectionEstimate(buyer,null,'DESTINATION',instrument);return estimate?estimate.probability:null;
 }
 function penaltyProfile(embargoed,restricted,sanctioned,tariffPct,size,pattern){
  const tariffAdd=tariffPct>=35?.07:(tariffPct>=20?.04:0);
@@ -176,11 +246,11 @@ function penaltyProfile(embargoed,restricted,sanctioned,tariffPct,size,pattern){
  return{fineRate,attemptFineRate,seizureRate,tariffAvoidanceRate:tariffAdd};
 }
 function makePrice(base,tariffPct,risk,embargoed,restricted,noAgreement,q,available){
- const discount=Math.min(.32,tariffPct/100*.55),riskPremium=risk*.16;
+ const discount=Math.min(.32,tariffPct/100*.55),riskPremium=risk===null?0:risk*.16;
  const policyPremium=(embargoed?.19:0)+(restricted?.11:0)+(noAgreement?.045:0);
  const baseSpread=.035,scarcity=available>0?Math.min(.15,q/available*.08):.15,broker=.035;
  const multiplier=clamp(1-discount+baseSpread+riskPremium+policyPremium+scarcity+broker,.35,2.25),unit=Number((base*multiplier).toFixed(6));
- return{unit,multiplier,expectedUnit:Number((unit*(1+risk*1.15)).toFixed(6)),
+ return{unit,multiplier,expectedUnit:risk===null?null:Number((unit*(1+risk*1.15)).toFixed(6)),
   tariffDiscountPct:discount*100,baseSpreadPct:baseSpread*100,riskPremiumPct:riskPremium*100,
   policyPremiumPct:policyPremium*100,scarcityPremiumPct:scarcity*100,brokerSpreadPct:broker*100};
 }
