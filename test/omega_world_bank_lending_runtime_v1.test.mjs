@@ -480,3 +480,24 @@ test('World Bank prefers a same-year published central-government debt/GDP ratio
   assert.equal(facts.debtUsd,6.5e9*0.63);
   assert.equal(facts.dataSources.debtUsd.derivedFrom,'gdpUsd × debtToGdpPct / 100');
 });
+
+
+test('live sovereign debt and fiscal balances are never overwritten by WDI-derived estimates',async()=>{
+  const {context,state}=makeRuntime();
+  const api=context.OmegaWorldBankLending;
+  await api.init();
+  state.economy.DATA_GAP={debt:4e9,budget_balance:-900e6};
+  const reference=state.governmentBanking.worldBankLending.reference.countries.DGT;
+  reference.data={
+    gdpUsd:{value:6.5e9,year:2024,indicatorCode:'NY.GDP.MKTP.CD'},
+    publicDebtPctGdp:{value:63,year:2024,indicatorCode:'GC.DOD.TOTL.GD.ZS'},
+    fiscalBalancePctGdp:{value:-4,year:2024,indicatorCode:'GC.NLD.TOTL.GD.ZS'}
+  };
+  const facts=api.getCountryFacts('DGT');
+  assert.equal(facts.debtUsd,4e9,'live public debt remains authoritative');
+  assert.equal(facts.dataSources.debtUsd.source,'OMEGA_LIVE_GAME_STATE');
+  assert.equal(facts.creditDataComparable,false,'live debt cannot be paired with WDI GDP/ratio');
+  assert.equal(facts.creditDebtUsd,null);
+  assert.equal(facts.fiscalBalanceUsd,-900e6,'live fiscal balance remains authoritative');
+  assert.equal(facts.dataSources.fiscalBalanceUsd.source,'OMEGA_LIVE_GAME_STATE');
+});
