@@ -415,18 +415,19 @@
     }
     const debtAmountComparable=sameObservationPeriod('debtUsd','gdpUsd')&&gdp!==null&&gdp>0;
     const debtRatioComparable=sameObservationPeriod('debtToGdpPct','gdpUsd')&&gdp!==null&&gdp>0;
-    let debtToGdp=debtAmountComparable?debt/gdp*100:debtToGdpDirect;
-    if(debtAmountComparable)
-      sources.debtToGdpPct=derivedProvenance('debtUsd','gdpUsd','debtUsd / gdpUsd × 100')||sources.debtToGdpPct;
-    if(!debtAmountComparable&&debtRatioComparable&&debtToGdpDirect!==null){
+    let debtToGdp=debtRatioComparable?debtToGdpDirect
+      :debtAmountComparable?debt/gdp*100:debtToGdpDirect;
+    if(debtRatioComparable&&debtToGdpDirect!==null){
       debt=gdp*debtToGdpDirect/100;
       sources.debtUsd=derivedProvenance('gdpUsd','debtToGdpPct','gdpUsd × debtToGdpPct / 100')
         ||{source:'DERIVED_FROM_COMPARABLE_DEBT_TO_GDP',year:sources.debtToGdpPct&&sources.debtToGdpPct.year||null,
           derivedFrom:'gdpUsd × debtToGdpPct / 100'};
+    }else if(debtAmountComparable){
+      sources.debtToGdpPct=derivedProvenance('debtUsd','gdpUsd','debtUsd / gdpUsd × 100')||sources.debtToGdpPct;
     }
     const creditDataComparable=debtAmountComparable||debtRatioComparable;
-    const creditDebtUsd=debtAmountComparable?debt
-      :debtRatioComparable&&debtToGdpDirect!==null?gdp*debtToGdpDirect/100:null;
+    const creditDebtUsd=debtRatioComparable&&debtToGdpDirect!==null?gdp*debtToGdpDirect/100
+      :debtAmountComparable?debt:null;
     const growth = choose('gdpGrowthPct', economy && economy.gdp_growth, 'gdpGrowthPct', indicators.gdpGrowthPct);
     const inflation = choose('inflationPct', economy && economy.inflation, 'inflationPct', indicators.inflationRatePct);
     const unemployment = choose('unemploymentPct', economy && economy.unemployment_rate, 'unemploymentPct', indicators.unemploymentRatePct);
