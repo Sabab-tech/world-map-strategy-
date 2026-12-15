@@ -1009,10 +1009,10 @@
     const currencyAgreementId = String(input.currencyAgreementId || '').trim();
     let rb = null, rs = null;
     if (currencyAgreementId) {
-      const trade = g.OmegaGlobalTrade || g.Omega && g.Omega.GlobalTrade;
+      const bilateral = g.OmegaBilateralTradeAgreementV1 || g.Omega && g.Omega.BilateralTradeAgreementV1;
       let agreement = null;
-      try { agreement = trade && typeof trade.resolveCurrencyAgreement === 'function'
-        ? trade.resolveCurrencyAgreement(profileId(buyer), profileId(seller), currencyAgreementId) : null; } catch (_) {}
+      try { agreement = bilateral && typeof bilateral.resolveCurrencyAgreement === 'function'
+        ? bilateral.resolveCurrencyAgreement(profileId(buyer), profileId(seller), currencyAgreementId) : null; } catch (_) {}
       if (!agreement) return { ok: false, code: 'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE', currencyAgreementId };
       if (String(agreement.buyerCurrencyCode || '').toUpperCase() !== buyerCode ||
           String(agreement.sellerCurrencyCode || '').toUpperCase() !== sellerCode)
