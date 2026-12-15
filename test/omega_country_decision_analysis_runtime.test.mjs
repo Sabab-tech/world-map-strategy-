@@ -65,6 +65,7 @@ await import('../omega_country_decision_analysis_runtime_v1.js');
 await import('../omega_opponent_covert_operations_v1.js');
 
 const analysis = globalThis.OmegaCountryDecisionAnalysis;
+const autonomy = globalThis.OmegaOpponentAutonomy;
 const covert = globalThis.OmegaOpponentCovertOperations;
 const mesh = globalThis.Omega.MinistryInteroperability;
 assert.ok(analysis);
@@ -97,6 +98,10 @@ assert.equal(analysis.evaluateCovertAction('USA','BGD','ESPIONAGE_COLLECT').reas
   'PLAYER_COUNTRY_DECISIONS_RESERVED_FOR_PLAYER');
 assert.equal(analysis.evaluateCovertAction('BGD','USA','SABOTAGE_FACTORY').status,'READY');
 
+const sabotagePayment=autonomy.dispatch('OMEGA_AUTO_FINANCE_COMMIT','BGD',{
+  amount:125000,decisionId:'SABOTAGE-TEST'
+});
+assert.equal(sabotagePayment.status,'APPLIED',JSON.stringify(sabotagePayment));
 const sabotage = covert.executeOperation({
   countryId:'BGD',targetCountryId:'USA',action:'SABOTAGE_FACTORY',operationId:'SABOTAGE-TEST'
 });
@@ -117,6 +122,10 @@ assert.equal(globalThis.Game.state.economy.USA.productionAssets[0].status,'OPERA
 assert.equal(globalThis.Game.state.economy.USA.productionAssets[0].productionStatus,'RUNNING');
 assert.equal(globalThis.Game.state.economy.USA.productionAssets[0].covertDisruption.active,false);
 
+const espionagePayment=autonomy.dispatch('OMEGA_AUTO_FINANCE_COMMIT','BGD',{
+  amount:25000,decisionId:'ESPIONAGE-TEST'
+});
+assert.equal(espionagePayment.status,'APPLIED',JSON.stringify(espionagePayment));
 const espionage = covert.executeOperation({
   countryId:'BGD',targetCountryId:'USA',action:'ESPIONAGE_COLLECT',operationId:'ESPIONAGE-TEST'
 });
@@ -129,6 +138,8 @@ assert.equal(globalThis.Game.state.finance.BGD.available,850000);
 
 globalThis.Game.state.intelligence.SAU={state:{espionage:{capability:0}},opponentBeliefs:{}};
 globalThis.Game.state.finance.SAU={available:1000000};
+const exposedPayment=autonomy.dispatch('OMEGA_AUTO_FINANCE_COMMIT','SAU',{amount:25000,decisionId:'EXPOSED-OP-8'});
+assert.equal(exposedPayment.status,'APPLIED',JSON.stringify(exposedPayment));
 globalThis.Game.state.foreign.SAU={relations:{BGD:{overall:20,trust:15,trade:40,political:25,war_state:false,sanctions:false}}};
 globalThis.Game.state.intelligence.BGD.state.counterIntelligence.efficiency=100;
 const exposed=covert.executeOperation({
