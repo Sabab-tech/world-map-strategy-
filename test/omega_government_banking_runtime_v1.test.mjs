@@ -81,6 +81,16 @@ function makeRuntime() {
   };
   const context = vm.createContext({
     console,
+    OmegaGlobalTrade: {
+      resolveCurrencyAgreement(buyer, seller, agreementId) {
+        if (agreementId !== 'TEST-BILATERAL-FX' || buyer !== 'BGD' || seller !== 'NGA') return null;
+        return { agreementId, buyerCountryId: 'BGD', sellerCountryId: 'NGA',
+          buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'NGN',
+          buyerRateLocalPerUsd: 100, sellerRateLocalPerUsd: 1000,
+          rateQuoteBasis: 'LOCAL_CURRENCY_PER_USD', status: 'ACTIVE',
+          acceptedBy: ['BGD', 'NGA'], effectiveTurn: 1, expiresTurn: 365 };
+      }
+    },
     setTimeout,
     clearTimeout,
     fetchResilient: async () => rules
@@ -163,6 +173,20 @@ test('a failed FX quote cannot create a conversion by guessing a missing rate', 
   assert.equal((r.bank.getState().ledger || []).length, 0);
 });
 
+test('non-USD international settlement is rejected without mutual currency agreement', async () => {
+  const r = makeRuntime();
+  await r.bank.init();
+  const result = r.bank.prepareTradeSettlement({
+    authorization: 'OMEGA_GLOBAL_TRADE', settlementId: 'NO-BILATERAL-1', requestId: 'REQ-NO-BILATERAL',
+    buyerCountryId: 'BGD', sellerCountryId: 'NGA', resourceId: 'iron_ore',
+    buyerCurrency: 'BDT', sellerCurrency: 'NGN', buyerTotal: 10_000, sellerTotal: 100_000,
+    paymentDelayTurns: 0
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'USD_DEFAULT_REQUIRES_BILATERAL_CURRENCY_AGREEMENT');
+  assert.equal(r.bank.getState().ledger.filter(row => row.transactionId === 'NO-BILATERAL-1').length, 0);
+});
+
 test('trade two-phase clearing debits buyer gross, returns tariff, credits seller, and is idempotent', async () => {
   const r = makeRuntime();
   await r.bank.init();
@@ -170,6 +194,7 @@ test('trade two-phase clearing debits buyer gross, returns tariff, credits selle
     authorization: 'OMEGA_GLOBAL_TRADE', settlementId: 'TRADE-BDT-NGN-1', requestId: 'REQ-1',
     buyerCountryId: 'BGD', sellerCountryId: 'NGA', resourceId: 'iron_ore',
     buyerCurrency: 'BDT', sellerCurrency: 'NGN', buyerTotal: 10_000, sellerTotal: 100_000,
+    currencyAgreementId: 'TEST-BILATERAL-FX', buyerRateLocalPerUsd: 100, sellerRateLocalPerUsd: 1000,
     paymentDelayTurns: 0, importTariffPct: 2.5
   });
   assert.equal(quote.ok, true);
@@ -202,6 +227,7 @@ test('trade two-phase clearing debits buyer gross, returns tariff, credits selle
     authorization: 'OMEGA_GLOBAL_TRADE', settlementId: 'TRADE-BDT-NGN-1', requestId: 'REQ-1',
     buyerCountryId: 'BGD', sellerCountryId: 'NGA', resourceId: 'iron_ore',
     buyerCurrency: 'BDT', sellerCurrency: 'NGN', buyerTotal: 10_000, sellerTotal: 120_000,
+    currencyAgreementId: 'TEST-BILATERAL-FX', buyerRateLocalPerUsd: 100, sellerRateLocalPerUsd: 1000,
     paymentDelayTurns: 0, importTariffPct: 2.5
   });
   assert.equal(changedQuote.ok, false);
@@ -247,7 +273,8 @@ test('a cancelled trade settlement ID cannot be reused for fresh debits', async 
     authorization: 'OMEGA_GLOBAL_TRADE', settlementId: 'FINALIZED-TRADE-1',
     requestId: 'REQ-FINALIZED-1', buyerCountryId: 'BGD', sellerCountryId: 'NGA',
     resourceId: 'iron_ore', buyerCurrency: 'BDT', sellerCurrency: 'NGN',
-    buyerTotal: 10000, sellerTotal: 100000, paymentDelayTurns: 0, importTariffPct: 2.5
+    buyerTotal: 10000, sellerTotal: 100000, currencyAgreementId: 'TEST-BILATERAL-FX',
+    buyerRateLocalPerUsd: 100, sellerRateLocalPerUsd: 1000, paymentDelayTurns: 0, importTariffPct: 2.5
   };
   const quote = r.bank.prepareTradeSettlement(input);
   assert.equal(quote.ok, true);
