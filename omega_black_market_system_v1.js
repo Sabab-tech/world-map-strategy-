@@ -295,9 +295,11 @@ function evaluateOfferSeller(scan,seller){
   detection=detectionEstimate?detectionEstimate.probability:null,
   penalty=penaltyProfile(!!emb.blocked,restricted,sanctioned,scan.tariffPct,size,pattern),
   px=makePrice(quote.value,scan.tariffPct,detection,!!emb.blocked,restricted,!hasAgreement||sanctioned,q,s.available);
- let sellerCurrency=null,buyerCurrency=null,fx=null;
- try{sellerCurrency=trade()?.currencyOf?.(seller)||null;buyerCurrency=trade()?.currencyOf?.(buyer)||null;fx=num(trade()?.fxRate?.(buyer,seller));}catch(_){}
- if(fx===null&&sellerCurrency&&buyerCurrency&&sellerCurrency===buyerCurrency)fx=1;
+ let sellerCurrency=null,fx=null,sellerLocalPerUsd=null;
+ try{sellerCurrency=trade()?.currencyOf?.(seller)||null;sellerLocalPerUsd=num(trade()?.fxRateLocalPerUsd?.(sellerCurrency));}catch(_){}
+ if(sellerCurrency==='USD')sellerLocalPerUsd=1;
+ if(sellerLocalPerUsd!==null&&sellerLocalPerUsd>0)fx=1/sellerLocalPerUsd;
+ const buyerCurrency='USD';
  const legalUnit=legalAvailable&&fx!==null?Number((quote.value*fx*(1+scan.tariffPct/100)).toFixed(6)):null,
   legalTotal=legalUnit===null?null:Number((legalUnit*q).toFixed(2)),
   postSettlementEstimate=adaptiveDetectionEstimate(buyer,rid,'POST_SETTLEMENT','USD'),
@@ -323,7 +325,7 @@ function evaluateOfferSeller(scan,seller){
   actorClass=stateBrokerType(seller,rid,rule,emb);
  return{offerId:'BM-OFFER:'+buyer+':'+seller+':'+tok(rid),buyerCountryId:buyer,sellerCountryId:seller,resourceId:rid,
   productName:scan.product.name||scan.product.title||rid,productType:scan.product.productType||null,unit:scan.product.unit||null,
-  currency:sellerCurrency||'USD',buyerCurrency:buyerCurrency||sellerCurrency||'USD',fxRateToBuyer:fx,
+  currency:sellerCurrency||'USD',buyerCurrency:'USD',fxRateToBuyer:fx,
   availableQuantity:Number(s.available.toFixed(6)),requestedQuantity:q,benchmarkUnitPrice:quote.value,benchmarkSource:quote.source,
   unitPrice:px.unit,priceMultiplier:px.multiplier,importTariffPct:scan.tariffPct,legalLandedUnitPrice:legalUnit,
   expectedUnitCost:px.expectedUnit,legalLandedTotal:legalTotal,expectedBlackMarketTotal:px.expectedUnit===null?null:Number((px.expectedUnit*q).toFixed(2)),
@@ -516,7 +518,9 @@ function createDeal(input={}){
 function createAutonomousDeal(input={}){return createDeal(Object.assign({},input,{autonomousNetwork:true,source:'OMEGA_BLACK_MARKET_NPC_NETWORK'}));}
 function shouldIntercept(dealId,request){
  const row=getAuthorizedDeal(dealId,request);if(!row)return{detected:true,reason:'BLACK_MARKET_AUTHORIZATION_INVALID',probability:1,roll:0};
- const roll=random(row.dealId+'|INSPECTION|'+row.createdTurn);return{detected:roll<row.detectionProbability,reason:roll<row.detectionProbability?'BLACK_MARKET_INTERCEPTED':'INSPECTION_NOT_DETECTED',probability:row.detectionProbability,roll};
+ if(num(row.detectionProbability)===null)return{detected:null,observed:false,reason:'BLACK_MARKET_RISK_UNOBSERVED',probability:null,roll:null};
+ const roll=random(row.dealId+'|INSPECTION|'+row.createdTurn),detected=roll<row.detectionProbability;
+ return{detected,observed:true,reason:detected?'BLACK_MARKET_INTERCEPTED':'INSPECTION_NOT_DETECTED',probability:row.detectionProbability,roll};
 }
 function recordCaseFor(c,row){return dispatch('intelligence','OMEGA_BLACK_MARKET_RECORD_CASE',c,{case:Object.assign({},clone(row),{caseCountryId:country(c)})});}
 function escalationForIssuer(issuer,target,rid,baseSeverity){
