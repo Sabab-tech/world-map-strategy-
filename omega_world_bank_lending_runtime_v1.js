@@ -415,9 +415,10 @@
     }
     const debtAmountComparable=sameObservationPeriod('debtUsd','gdpUsd')&&gdp!==null&&gdp>0;
     const debtRatioComparable=sameObservationPeriod('debtToGdpPct','gdpUsd')&&gdp!==null&&gdp>0;
+    const debtIsLive=sources.debtUsd&&sources.debtUsd.source==='OMEGA_LIVE_GAME_STATE';
     let debtToGdp=debtRatioComparable?debtToGdpDirect
       :debtAmountComparable?debt/gdp*100:debtToGdpDirect;
-    if(debtRatioComparable&&debtToGdpDirect!==null){
+    if(debtRatioComparable&&debtToGdpDirect!==null&&!debtIsLive){
       debt=gdp*debtToGdpDirect/100;
       sources.debtUsd=derivedProvenance('gdpUsd','debtToGdpPct','gdpUsd × debtToGdpPct / 100')
         ||{source:'DERIVED_FROM_COMPARABLE_DEBT_TO_GDP',year:sources.debtToGdpPct&&sources.debtToGdpPct.year||null,
@@ -425,9 +426,9 @@
     }else if(debtAmountComparable){
       sources.debtToGdpPct=derivedProvenance('debtUsd','gdpUsd','debtUsd / gdpUsd × 100')||sources.debtToGdpPct;
     }
-    const creditDataComparable=debtAmountComparable||debtRatioComparable;
-    const creditDebtUsd=debtRatioComparable&&debtToGdpDirect!==null?gdp*debtToGdpDirect/100
-      :debtAmountComparable?debt:null;
+    const creditDataComparable=debtAmountComparable||(debtRatioComparable&&!debtIsLive);
+    const creditDebtUsd=debtAmountComparable?debt
+      :debtRatioComparable&&!debtIsLive&&debtToGdpDirect!==null?gdp*debtToGdpDirect/100:null;
     const growth = choose('gdpGrowthPct', economy && economy.gdp_growth, 'gdpGrowthPct', indicators.gdpGrowthPct);
     const inflation = choose('inflationPct', economy && economy.inflation, 'inflationPct', indicators.inflationRatePct);
     const unemployment = choose('unemploymentPct', economy && economy.unemployment_rate, 'unemploymentPct', indicators.unemploymentRatePct);
@@ -445,7 +446,8 @@
       ?fiscalBalance/gdp*100:fiscalBalancePctDirect;
     if(fiscalBalanceComparable)
       sources.fiscalBalanceToGdpPct=derivedProvenance('fiscalBalanceUsd','gdpUsd','fiscalBalanceUsd / gdpUsd × 100');
-    if(!fiscalBalanceComparable&&fiscalRatioComparable&&fiscalBalancePctDirect!==null){
+    if(!fiscalBalanceComparable&&fiscalRatioComparable&&fiscalBalancePctDirect!==null
+        &&!(sources.fiscalBalanceUsd&&sources.fiscalBalanceUsd.source==='OMEGA_LIVE_GAME_STATE')){
       fiscalBalance=gdp*fiscalBalancePctDirect/100;
       sources.fiscalBalanceUsd=derivedProvenance('gdpUsd','fiscalBalanceToGdpPct','gdpUsd × fiscalBalanceToGdpPct / 100')
         ||{source:'WORLD_BANK_WDI_DERIVED',year:sources.fiscalBalanceToGdpPct&&sources.fiscalBalanceToGdpPct.year||null,
