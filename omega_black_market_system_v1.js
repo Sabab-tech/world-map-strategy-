@@ -194,7 +194,7 @@ function adaptiveDetectionEstimate(countryId,resourceId,routeRole,instrument){
  }
  const capabilityStrength=capabilityWeight>0?capabilityTotal/capabilityWeight:null;
  const capabilityPrior=capabilityStrength===null?null:clamp(.025+.60*capabilityStrength,.02,.80);
- const priorWeight=capabilityPrior===null?0:1.5;
+ const priorWeight=capabilityPrior===null?0:0.25;
  let detections=0,total=0,detected=0;
  for(const row of selected.rows){
   const past=row.capabilitySnapshot||{};let similarity=1;
