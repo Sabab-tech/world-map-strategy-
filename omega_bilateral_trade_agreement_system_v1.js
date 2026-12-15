@@ -1603,7 +1603,7 @@
       return { accepted: false, reason: 'CURRENCY_PROPOSAL_NOT_PENDING', status: proposal.status };
     var proposer = canonical(proposal.proposerCountryId), buyer = canonical(proposal.buyerCountryId), seller = canonical(proposal.sellerCountryId);
     if (!proposer || ![buyer, seller].includes(accepter) || accepter === proposer ||
-        canonical(proposal.acceptanceRequiredFrom) !== accepter || ![proposer, buyer, seller, accepter].every(isPlayableCountry))
+        canonical(proposal.acceptanceRequiredFrom) !== accepter)
       return { accepted: false, reason: 'CURRENCY_PROPOSAL_ACCEPTANCE_PARTY_MISMATCH' };
     if (![proposer, buyer, seller, accepter].every(isPlayableCountry))
       return { accepted: false, reason: 'CURRENCY_PROPOSAL_COUNTRY_NOT_IN_197_MANIFEST' };
