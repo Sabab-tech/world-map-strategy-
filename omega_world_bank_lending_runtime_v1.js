@@ -409,7 +409,7 @@
     const quality=populatedSources.length?populatedSources.reduce((sum,item)=>{
       if(item.source==='OMEGA_LIVE_GAME_STATE')return sum+1;
       if(item.source==='WORLD_BANK_WDI_V2')return sum+(item.year!==null&&item.year>=2021?0.95:item.year!==null&&item.year>=2016?0.85:0.7);
-      return sum+0.65;
+      return sum+0.35;
     },0)/populatedSources.length:0;
     return {
       countryCode:codeOf(profile),iso3:iso3Of(profile),iso2:iso2Of(profile),countryName:profile.name,
