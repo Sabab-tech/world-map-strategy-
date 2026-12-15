@@ -750,7 +750,7 @@
     if(a==='MILITARY_MOBILIZE'){
       const structure=readState(countryId,'military.forceStructure').value;
       const reserve=scalar(structure?.reservePersonnel??structure?.reserve_personnel??structure?.reserves?.personnel);
-      const readiness=scalar(readState(countryId,'military.mobilizationReadiness').value);
+      const readiness=scalar(readState(countryId,'military.mobilizationReadiness').value)??scalar(readState(countryId,'military.mobilization.readiness').value);
       const costPerPersonnel=scalar(readState(countryId,'military.mobilizationCostPerPersonnel').value);
       const durationObserved=scalar(readState(countryId,'military.mobilizationDurationTurns').value);
       if(reserve===null){status='WAIT_DATA';reasons.push('RESERVE_PERSONNEL_NOT_OBSERVED');}
@@ -1624,7 +1624,7 @@
     const nestedReserve=structure.reserves&&typeof structure.reserves==='object'?'reserves':null;
     const reserve=num(flatReserveKey?structure[flatReserveKey]:nestedReserve?structure.reserves.personnel:null);
     if(reserve===null)return{accepted:false,reason:'RESERVE_PERSONNEL_NOT_OBSERVED'};
-    const readiness=scalar(ctx.stateTransaction.get('military.mobilizationReadiness'));
+    const readiness=scalar(ctx.stateTransaction.get('military.mobilizationReadiness'))??scalar(ctx.stateTransaction.get('military.mobilization.readiness'));
     if(readiness===null)return{accepted:false,reason:'MOBILIZATION_READINESS_NOT_OBSERVED'};
     if((readiness>1?readiness/100:readiness)<.5)return{accepted:false,reason:'MOBILIZATION_READINESS_BELOW_POLICY_THRESHOLD'};
     if(quantity>reserve)return{accepted:false,reason:'RESERVE_PERSONNEL_INSUFFICIENT',available:reserve,requested:quantity};
