@@ -63,20 +63,19 @@
       num(row?.turn)!==null&&turn()-num(row.turn)<=30);
   }
   function observedSupply(countryId,resourceId){
-    const rid=String(resourceId||'').trim(),out=[];
+    const rid=String(resourceId||'').trim(),local=bucket(countryId,'resource')||{},tradeable=local.tradeAvailability;
+    if(tradeable&&Object.prototype.hasOwnProperty.call(tradeable,rid)){
+      const n=num(tradeable[rid]);if(n!==null)return n;
+    }
     try{
       const runtime=g.ResourceMinistryEngine?.getIntegratedResourceState?.(canonical(countryId));
       if(runtime?.authoritativeRuntimeState===true){
-        for(const map of [runtime.inventory,runtime.production])if(map&&Object.prototype.hasOwnProperty.call(map,rid)){
-          const n=num(map[rid]);if(n!==null)out.push(n);
-        }
+        const inventory=num(runtime.inventory?.[rid]);if(inventory!==null)return inventory;
+        const production=num(runtime.production?.[rid]);if(production!==null)return production;
       }
     }catch(_){}
-    const local=bucket(countryId,'resource')||{},tradeable=local.tradeAvailability;
-    if(tradeable&&Object.prototype.hasOwnProperty.call(tradeable,rid)){
-      const n=num(tradeable[rid]);if(n!==null)out.push(n);
-    }
-    return out.length?out.reduce((sum,value)=>sum+value,0):null;
+    const inventory=num(local.inventory?.[rid]);if(inventory!==null)return inventory;
+    return num(local.production?.[rid]);
   }
   function treatyTermsFit(req,buyer,seller){
     const terms=clone(req?.terms||{}),resourceId=terms.resourceId||terms.commodityId||null;
