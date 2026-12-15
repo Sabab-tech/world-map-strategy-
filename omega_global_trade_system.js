@@ -359,6 +359,11 @@
     if(request.currencyAgreementId){try{agreement=bta?.resolveCurrencyAgreement?.(buyer,seller,request.currencyAgreementId)||null;}catch(_){}}
     if(request.currencyAgreementId&&!agreement)
       return{buyerValue:null,sellerValue:null,fx:null,reason:'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE',currencyAgreementId:request.currencyAgreementId};
+    if(agreement&&((request.buyerCurrencyCode&&id(request.buyerCurrencyCode)!==id(agreement.buyerCurrencyCode))||
+       (request.sellerCurrencyCode&&id(request.sellerCurrencyCode)!==id(agreement.sellerCurrencyCode))||
+       (num(request.buyerRateLocalPerUsd)!==null&&Math.abs(num(request.buyerRateLocalPerUsd)-num(agreement.buyerRateLocalPerUsd))>1e-10)||
+       (num(request.sellerRateLocalPerUsd)!==null&&Math.abs(num(request.sellerRateLocalPerUsd)-num(agreement.sellerRateLocalPerUsd))>1e-10)))
+      return{buyerValue:null,sellerValue:null,fx:null,reason:'TRADE_REQUEST_BILATERAL_CURRENCY_TERMS_MISMATCH',currencyAgreementId:request.currencyAgreementId};
     const usdValue=q*p/sellerDomesticRate;
     const buyerRate=agreement?num(agreement.buyerRateLocalPerUsd):1;
     const sellerRate=agreement?num(agreement.sellerRateLocalPerUsd):1;
@@ -700,10 +705,21 @@ function captureStockFlowPeriod(stateTransaction) {
     const p=cmd&&cmd.payload||{},buyer=canonical(ctx.countryId),seller=canonical(p.targetCountryId),resourceId=String(p.resourceId||'').trim();
     const quantity=num(p.quantity),unitPrice=num(p.unitPrice);
     if(!buyer||!seller)return{accepted:false,reason:'BUYER_AND_SELLER_COUNTRY_REQUIRED'};
+    if(!playableCountry(buyer)||!playableCountry(seller))return{accepted:false,reason:'COUNTRY_NOT_IN_197_COUNTRY_MANIFEST'};
     if(buyer===seller)return{accepted:false,reason:'SELF_TRADE_NOT_ALLOWED'};
     if(!resourceId)return{accepted:false,reason:'RESOURCE_ID_REQUIRED'};
     if(quantity===null||quantity<=0)return{accepted:false,reason:'QUANTITY_MUST_BE_POSITIVE'};
     if(unitPrice===null||unitPrice<0)return{accepted:false,reason:'UNIT_PRICE_MUST_BE_NON_NEGATIVE'};
+    const currencyAgreementId=String(p.currencyAgreementId||'').trim();
+    const paymentDelayTurns=p.paymentDelayTurns===undefined?0:num(p.paymentDelayTurns);
+    if(paymentDelayTurns===null||!Number.isInteger(paymentDelayTurns)||paymentDelayTurns<0||paymentDelayTurns>365)
+      return{accepted:false,reason:'TRADE_PAYMENT_DELAY_INVALID'};
+    const bta=g.OmegaBilateralTradeAgreementV1||g.Omega?.BilateralTradeAgreementV1;
+    let currencyAgreement=null;
+    if(currencyAgreementId){
+      try{currencyAgreement=bta?.resolveCurrencyAgreement?.(buyer,seller,currencyAgreementId)||null;}catch(_){}
+      if(!currencyAgreement)return{accepted:false,reason:'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE'};
+    }
     const blackMarketDealId=String(p.blackMarketDealId||'').trim(),bm=g.OmegaBlackMarket||g.Omega?.BlackMarket;
     const blackMarketDeal=blackMarketDealId?bm?.getAuthorizedDeal?.(blackMarketDealId,{buyerCountryId:buyer,sellerCountryId:seller,resourceId,quantity,unitPrice,blackMarketPermitId:p.blackMarketPermitId}):null;
     if(blackMarketDealId&&!blackMarketDeal)return{accepted:false,reason:'BLACK_MARKET_AUTHORIZATION_INVALID'};
@@ -747,6 +763,8 @@ function captureStockFlowPeriod(stateTransaction) {
         num(duplicate.quantity)===quantity&&num(duplicate.unitPrice)===unitPrice&&
         String(duplicate.currency||currencyOf(buyer)||'').toUpperCase()===String(p.currency||currencyOf(buyer)||'').toUpperCase()&&
         String(duplicate.governmentContractId||'')===String(p.governmentContractId||'')&&
+        String(duplicate.currencyAgreementId||'')===String(currencyAgreement?.agreementId||'')&&
+        num(duplicate.paymentDelayTurns)===paymentDelayTurns&&
         String(duplicate.transportMode||'')===String(p.transportMode||p.shippingMode||p.routeMode||'')&&
         String(duplicate.routeId||'')===String(p.routeId||'')&&
         String(duplicate.blackMarketDealId||'')===blackMarketDealId&&String(duplicate.blackMarketPermitId||'')===String(p.blackMarketPermitId||'')&&
@@ -768,6 +786,13 @@ function captureStockFlowPeriod(stateTransaction) {
       blackMarketDealId:blackMarketDeal?.dealId||null,blackMarketPermitId:blackMarketDeal?.permitId||null,
       ...(blackMarketDeal?{importTariffPct:0}:(p.importTariffPct===undefined?{}:{importTariffPct:p.importTariffPct})),
       governmentContractId:String(p.governmentContractId||p.contractId||'').trim()||null,
+      currencyAgreementId:currencyAgreement?.agreementId||null,
+      settlementMode:currencyAgreement?currencyAgreement.settlementMode:'USD_DEFAULT',
+      buyerCurrencyCode:currencyAgreement?id(currencyAgreement.buyerCurrencyCode):'USD',
+      sellerCurrencyCode:currencyAgreement?id(currencyAgreement.sellerCurrencyCode):'USD',
+      buyerRateLocalPerUsd:currencyAgreement?num(currencyAgreement.buyerRateLocalPerUsd):1,
+      sellerRateLocalPerUsd:currencyAgreement?num(currencyAgreement.sellerRateLocalPerUsd):1,
+      paymentDelayTurns:paymentDelayTurns,
       transportMode:String(p.transportMode||p.shippingMode||p.routeMode||'').trim()||null,
       routeId:String(p.routeId||'').trim()||null,
       buyerCompanyId:buyerCompanyId||null,sellerCompanyId:sellerCompanyId||null,
