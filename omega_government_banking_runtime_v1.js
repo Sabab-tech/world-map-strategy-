@@ -2049,38 +2049,86 @@
         '<td>'+esc(money(row.accruedInterestUsd))+'</td><td>'+esc(String(row.annualInterestRatePct))+'%</td><td>'+esc(row.status)+'</td><td>'+repay+'</td></tr>';
     }).join('');
   }
+  function renderDonorRankingRows(rows) {
+    if(!rows.length)return '<tr><td colspan="6">World Bank reference indicators are not available yet.</td></tr>';
+    return rows.slice(0,10).map(row=>'<tr><td>'+row.donorRank+'</td><td><span class="ib-country-identity"><span class="ib-flag">'+row.flag+'</span><span>'+esc(row.countryName)+'<small>'+esc(row.countryCode)+'</small></span></span></td>'+
+      '<td>'+esc(money(row.estimatedDonorCapacityUsd))+'</td><td>'+esc(money(row.gdpUsd))+'</td>'+
+      '<td>'+esc(money(row.reservesUsd))+'</td><td>'+esc(row.dataConfidencePct.toFixed(0))+'%</td></tr>').join('');
+  }
+  function renderStabilityRankingRows(rows) {
+    if(!rows.length)return '<tr><td colspan="6">There is not enough sourced data to calculate a stability ranking.</td></tr>';
+    return rows.slice(0,10).map(row=>'<tr><td>'+row.stabilityRank+'</td><td><span class="ib-country-identity"><span class="ib-flag">'+row.flag+'</span><span>'+esc(row.countryName)+'<small>'+esc(row.countryCode)+'</small></span></span></td>'+
+      '<td>'+esc(row.stabilityScore.toFixed(1))+'</td><td>'+esc(row.inflationPct===null?'তথ্য অনুপস্থিত':qty(row.inflationPct,2)+'%')+'</td>'+
+      '<td>'+esc(row.debtToGdpPct===null?'তথ্য অনুপস্থিত':qty(row.debtToGdpPct,1)+'%')+'</td><td>'+esc(row.dataConfidencePct.toFixed(0))+'%</td></tr>').join('');
+  }
+  function renderEconomicCountryRows(filter) {
+    const query=norm(filter||'');
+    const rows=getInternationalBankingRankings().allCountries
+      .filter(row=>!query||norm(row.countryName+' '+row.countryCode+' '+row.iso2+' '+row.continent).includes(query))
+      .sort((a,b)=>{
+        if(a.gdpUsd===null&&b.gdpUsd!==null)return 1;
+        if(b.gdpUsd===null&&a.gdpUsd!==null)return -1;
+        return (b.gdpUsd||0)-(a.gdpUsd||0)||a.countryName.localeCompare(b.countryName);
+      });
+    if(!rows.length)return '<tr><td colspan="14">No matching country records.</td></tr>';
+    return rows.map(row=>'<tr><td><span class="ib-country-identity"><span class="ib-flag">'+row.flag+'</span><span>'+esc(row.countryName)+'<small>'+esc(row.countryCode)+'</small></span></span></td>'+
+      '<td>'+esc(row.donorRank===null?'—':row.donorRank)+'</td><td>'+esc(row.stabilityRank===null?'—':row.stabilityRank)+'</td>'+
+      '<td>'+esc(row.gdpUsd===null?'তথ্য অনুপস্থিত':money(row.gdpUsd))+'<small>'+esc(row.gdpYear||'Year n/a')+'</small></td>'+
+      '<td>'+esc(row.inflationPct===null?'তথ্য অনুপস্থিত':qty(row.inflationPct,2)+'%')+'<small>'+esc(row.inflationYear||'Year n/a')+'</small></td>'+
+      '<td>'+esc(row.gdpGrowthPct===null?'তথ্য অনুপস্থিত':qty(row.gdpGrowthPct,2)+'%')+'<small>'+esc(row.growthYear||'Year n/a')+'</small></td>'+
+      '<td>'+esc(row.debtToGdpPct===null?'তথ্য অনুপস্থিত':qty(row.debtToGdpPct,1)+'%')+'</td>'+
+      '<td>'+esc(row.reservesUsd===null?'তথ্য অনুপস্থিত':money(row.reservesUsd))+'<small>'+esc(row.reserveYear||'Year n/a')+'</small></td>'+
+      '<td>'+esc(row.exportsUsd===null?'তথ্য অনুপস্থিত':money(row.exportsUsd))+'</td><td>'+esc(row.importsUsd===null?'তথ্য অনুপস্থিত':money(row.importsUsd))+'</td>'+
+      '<td>'+esc(row.currentAccountUsd===null?'তথ্য অনুপস্থিত':money(row.currentAccountUsd))+'</td>'+
+      '<td>'+esc(row.fdiNetInflowsUsd===null?'তথ্য অনুপস্থিত':money(row.fdiNetInflowsUsd))+'</td>'+
+      '<td>'+esc(row.externalDebtUsd===null?'ত তথ্য অনুপস্থিত':money(row.externalDebtUsd))+'</td>'+
+      '<td>'+esc(row.referenceStatus)+' · '+esc(row.dataConfidencePct.toFixed(0))+'%</td></tr>').join('');
+  }
   function institutionWorkspaceUi() {
     const catalog=getInstitutionCatalog();
+    const rankings=getInternationalBankingRankings();
     const cards=catalog.map(row=>{
-      const capacity=row.simulationCapacityUsd===null?'managed by existing runtime':money(row.simulationCapacityUsd);
+      const capacity=row.simulationCapacityUsd===null?'Existing runtime':money(row.simulationCapacityUsd);
       const exposure=row.outstandingExposureUsd===null?'—':money(row.outstandingExposureUsd);
       const action=row.usesExistingEngine
-        ?'<button type="button" data-gbank-open-worldbank="true">Open World Bank lending desk</button>'
-        :'<span class="ofx-note">Apply, review, accept and repay through the unified engine.</span>';
-      return '<article class="ofx-kpi"><div class="ofx-kpi-label">'+esc(row.name)+'</div><div class="ofx-kpi-value">'+esc(capacity)+'</div>'+
-        '<div class="ofx-kpi-sub">'+esc(row.region)+' · '+esc(row.kind.replace(/_/g,' '))+'</div>'+
-        '<div class="ofx-kpi-sub">Outstanding facility exposure: '+esc(exposure)+'</div><p>'+esc(row.description)+'</p>'+action+'</article>';
+        ?'<button type="button" class="ofx-secondary" data-gbank-open-worldbank="true">Open World Bank loan desk</button>'
+        :'<span class="ofx-note">Application and repayment run through the unified IB ledger.</span>';
+      return '<article class="ib-institution-card"><div class="ib-institution-top"><strong>'+esc(row.name)+'</strong><span>'+esc(row.id)+'</span></div>'+
+        '<div class="ib-institution-amount">'+esc(capacity)+'</div>'+
+        '<div class="ib-institution-meta">'+esc(row.region)+' · '+esc(row.kind.replace(/_/g,' '))+'</div>'+
+        '<div class="ib-institution-meta">Outstanding: '+esc(exposure)+'</div>'+action+'</article>';
     }).join('');
     const options=catalog.filter(row=>!row.usesExistingEngine).map(row=>
       '<optgroup label="'+esc(row.name)+'">'+row.programs.map(program=>
         '<option value="'+esc(row.id+':'+program.id)+'">'+esc(program.label)+'</option>').join('')+'</optgroup>'
     ).join('');
-    return '<section class="ofx-section" data-gbank-institution-workspace><h4>International institutions &amp; development facilities</h4>'+
-      '<p>One shared Government Banking engine manages all facility applications, approvals, contracts and repayment schedules. Facility capacities below are game-simulation rule limits, not claims about the institutions’ real-world capital or available cash. Eligibility and membership conditions are resolved by the game.</p>'+
-      '<div class="ofx-kpis">'+cards+'</div>'+
-      '<h5>Request institutional financing</h5><form class="ofx-form" data-gbank-action="institution-request">'+
+    return '<section class="ofx-section ib-workspace" data-gbank-institution-workspace>'+
+      '<header class="ib-section-head"><div><h4>International Banking · Institutions</h4><p>Single clearing authority, shared Treasury and one contract ledger. The World Bank loan desk remains connected to its existing credit engine.</p></div>'+
+      '<span class="ib-status">'+esc(rankings.countryCount)+' / 197 country records</span></header>'+
+      '<div class="ib-rank-grid">'+
+      '<section class="ib-rank-panel"><div class="ib-rank-heading"><h5>Top donor potential</h5><small>Game estimate · WDI GDP / reserves / stability</small></div>'+
+      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>#</th><th>Country</th><th>Estimated capacity</th><th>GDP · USD</th><th>Reserves · USD</th><th>Confidence</th></tr></thead><tbody>'+renderDonorRankingRows(rankings.topDonors)+'</tbody></table></div></section>'+
+      '<section class="ib-rank-panel"><div class="ib-rank-heading"><h5>Most economically stable</h5><small>IB composite score · sourced indicators only</small></div>'+
+      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>#</th><th>Country</th><th>Stability</th><th>Inflation</th><th>Debt / GDP</th><th>Confidence</th></tr></thead><tbody>'+renderStabilityRankingRows(rankings.mostStable)+'</tbody></table></div></section></div>'+
+      '<details class="ib-country-register" data-gbank-economic-directory><summary>197-country economic data board · GDP, inflation, trade, debt and reserves</summary>'+
+      '<label class="ofx-search">Search by country, ISO code or region<input type="search" data-gbank-economic-search placeholder="e.g. Bangladesh, USA, Asia"></label>'+
+      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Donor rank</th><th>Stability rank</th><th>GDP · USD / year</th><th>Inflation / year</th><th>GDP growth / year</th><th>Debt / GDP</th><th>Reserves · USD / year</th><th>Exports · USD</th><th>Imports · USD</th><th>Current account · USD</th><th>FDI · USD</th><th>External debt · USD</th><th>Source / confidence</th></tr></thead>'+
+      '<tbody data-gbank-economic-rows><tr><td colspan="14">Open the country board to load sourced country rows.</td></tr></tbody></table></div>'+
+      '<p class="ofx-note">Source: World Bank World Development Indicators (WDI). Each indicator retains its own latest available observation year. Missing values are not inferred. Donor capacity is a game estimate, not an actual country commitment or official credit limit.</p></details>'+
+      '<h5>Participating institutions and programmes</h5><div class="ib-institution-grid">'+cards+'</div>'+
+      '<h5>Apply for international financing</h5><form class="ofx-form ib-application-form" data-gbank-action="institution-request">'+
       '<label>Institution and programme<select name="programKey">'+options+'</select></label>'+
-      '<label>Requested amount (USD)<input name="amountUsd" type="number" min="0.01" step="0.01" placeholder="e.g. 10000000" required></label>'+
-      '<label>Annual interest rate (%)<input name="annualInterestRatePct" type="number" min="0.1" max="15" step="0.1" placeholder="Use institution offer default"></label>'+
+      '<label>Requested amount (USD)<input name="amountUsd" type="number" min="0.01" step="0.01" placeholder="Enter requested principal" required></label>'+
+      '<label>Annual interest rate (%)<input name="annualInterestRatePct" type="number" min="0.1" max="15" step="0.1" placeholder="Use programme default"></label>'+
       '<label>Term (years)<input name="termYears" type="number" min="1" max="25" step="1" placeholder="Use programme default"></label>'+
       '<label>Grace period (years)<input name="graceYears" type="number" min="0" max="5" step="1" placeholder="Use programme default"></label>'+
-      '<button type="submit">Submit financing application</button></form>'+
-      '<div class="ofx-result" data-gbank-institution-result role="status">Only the active player country can submit or accept a facility. Every accepted loan is posted to Finance Treasury and national debt.</div>'+
-      '<h5>Application and offer queue</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Institution</th><th>Country</th><th>Programme</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead><tbody data-gbank-institution-applications>'+renderInstitutionApplicationRows()+'</tbody></table></div>'+
-      '<h5>Institutional loan contracts</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Lender</th><th>Country</th><th>Principal due</th><th>Accrued interest</th><th>Rate</th><th>Status</th><th>Repayment</th></tr></thead><tbody data-gbank-institution-contracts>'+renderInstitutionContractRows()+'</tbody></table></div>'+
-      '<p class="ofx-note">World Bank applications remain on the existing World Bank Lending runtime. Its credit assessment, contract book and liquidity controls are reused; this workspace does not create a second World Bank loan ledger. EU MFA is shown as a regional assistance instrument, not a commercial bank.</p></section>';
+      '<button type="submit">Submit loan application</button></form>'+
+      '<div class="ofx-result" data-gbank-institution-result role="status">Application and credit review are separate from disbursement. Accept an approved offer to post proceeds to the active country Treasury. Requests are routed internally to other countries; their loan requests are not shown as player alerts.</div>'+
+      '<h5>My applications and offers</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Institution</th><th>Borrower</th><th>Programme</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead><tbody data-gbank-institution-applications>'+renderInstitutionApplicationRows()+'</tbody></table></div>'+
+      '<h5>My institutional loan contracts</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Lender</th><th>Country</th><th>Principal</th><th>Accrued interest</th><th>Rate</th><th>Status</th><th>Repayment action</th></tr></thead><tbody data-gbank-institution-contracts>'+renderInstitutionContractRows()+'</tbody></table></div>'+
+      '<p class="ofx-note">World Bank applications use the existing World Bank credit, liquidity and contract ledger. EU Financial Support represents a regional assistance instrument, not a commercial bank. All institution finance settles in USD through this one in-game clearing authority.</p></section>';
   }
-  function renderCentralBankRows(filter) {
+    function renderCentralBankRows(filter) {
     const query=norm(filter||'');
     const rows=getCentralBanks().filter(row=>!query||norm(row.countryName+' '+row.countryCode+' '+row.centralBankName+' '+row.currencyCode).includes(query));
     if(!rows.length)return '<tr><td colspan="7">No matching central bank in the canonical country roster.</td></tr>';
