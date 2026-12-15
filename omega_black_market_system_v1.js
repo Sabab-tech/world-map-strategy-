@@ -169,6 +169,7 @@ function capabilitySnapshot(c){
   surveillanceCapability:num(intel.tradeSurveillance??intel.counterSmugglingReadiness??intel.blackMarketDetection),
   borderSurveillance:num(interior.borderInspectionCoverage??interior.customsInspectionCoverage??interior.policeCoverage)};
 }
+function observedCapabilityNumber(value){return value===null||value===undefined||value===''?null:num(value);}
 function adaptiveDetectionEstimate(countryId,resourceId,routeRole,instrument){
  const c=country(countryId),history=evolutionRows(c).filter(x=>x.outcomeType==='CHECKPOINT'&&['DETECTED','CLEARED'].includes(id(x.detectionOutcome)));
  if(!c)return null;
@@ -187,7 +188,7 @@ function adaptiveDetectionEstimate(countryId,resourceId,routeRole,instrument){
   customsInspectionCoverage:.40,surveillanceCapability:.35,borderSurveillance:.25};
  let capabilityTotal=0,capabilityWeight=0;
  for(const [key,weight] of Object.entries(capabilityWeights)){
-  const raw=num(current[key]);if(raw===null)continue;
+  const raw=observedCapabilityNumber(current[key]);if(raw===null)continue;
   const normalized=clamp(raw>1?raw/100:raw);
   capabilityTotal+=normalized*weight;capabilityWeight+=weight;
  }
@@ -198,7 +199,8 @@ function adaptiveDetectionEstimate(countryId,resourceId,routeRole,instrument){
  for(const row of selected.rows){
   const past=row.capabilitySnapshot||{};let similarity=1;
   for(const key of ['customsInspectionCoverage','surveillanceCapability','borderSurveillance']){
-   const a=num(current[key]),b=num(past[key]);if(a!==null&&b!==null)similarity*=1/(1+Math.abs(a-b)/100);
+   const a=observedCapabilityNumber(current[key]),b=observedCapabilityNumber(past[key]);
+   if(a!==null&&b!==null)similarity*=1/(1+Math.abs(a-b)/100);
   }
   const age=Math.max(0,turn()-(num(row.observedTurn)??turn())),weight=similarity/(1+age/365);
   const positive=id(row.detectionOutcome)==='DETECTED';detections+=weight*(positive?1:0);total+=weight;if(positive)detected++;
