@@ -78,6 +78,13 @@ function makeRuntime() {
         bucket.available += amount;
         return { ok: true, code: 'BORROW_POSTED', transactionId: action.transactionId };
       }
+      if (action.type === 'institution-interest-accrual') {
+        if (action.authorization !== 'OMEGA_GOVERNMENT_BANKING' || !action.institutionId || !action.contractId)
+          return { ok: false, code: 'INSTITUTION_INTEREST_AUTHORIZATION_REQUIRED' };
+        if (!(amount > 0)) return { ok: false, code: 'INSTITUTION_INTEREST_AMOUNT_INVALID' };
+        e.debt += amount;
+        return { ok: true, code: 'INSTITUTION_INTEREST_ACCRUED', transactionId: action.transactionId };
+      }
       if (action.type === 'institution-debt-service') {
         if (action.authorization !== 'OMEGA_GOVERNMENT_BANKING' || !action.institutionId || !action.contractId)
           return { ok: false, code: 'INSTITUTION_DEBT_SERVICE_AUTHORIZATION_REQUIRED' };
@@ -86,7 +93,7 @@ function makeRuntime() {
           return { ok: false, code: 'INSTITUTION_DEBT_SERVICE_SPLIT_INVALID' };
         if (amount > bucket.available + 0.01 || principal > e.debt + 0.01)
           return { ok: false, code: 'INSTITUTION_DEBT_SERVICE_BALANCE_INVALID' };
-        e.debt = Math.max(0, e.debt - principal);
+        e.debt = Math.max(0, e.debt - amount);
         bucket.available = Math.max(0, bucket.available - amount);
         return { ok: true, code: 'INSTITUTION_DEBT_SERVICE_POSTED', transactionId: action.transactionId };
       }
@@ -402,6 +409,14 @@ test('institution applications, approvals and disbursement use one Finance Treas
   const application = r.bank.requestInstitutionFinance(request);
   assert.equal(application.ok, true);
   assert.equal(application.application.status, 'APPROVED_PENDING_ACCEPTANCE');
+  assert.equal(application.application.routedToCountryCount, 196);
+  const bankInbox = r.bank.getCountryInbox('NGA');
+  assert.equal(bankInbox.length, 1);
+  assert.equal(bankInbox[0].requestId, request.requestId);
+  assert.equal(bankInbox[0].borrowerCountryCode, 'BGD');
+  assert.equal(bankInbox[0].recipientCountryCode, 'NGA');
+  assert.equal(r.bank.getCountryInbox('BGD').length, 0,
+    'the borrower must not receive its own request as an inbound loan-seeking notification');
   const duplicate = r.bank.requestInstitutionFinance(request);
   assert.equal(duplicate.ok, true);
   assert.equal(duplicate.duplicate, true);
@@ -461,15 +476,46 @@ test('institution contract scheduler advances only once per committed turn and n
   assert.equal(application.ok, true);
   const issued = r.bank.acceptInstitutionOffer({ requestId });
   assert.equal(issued.ok, true);
+  const debtBefore = r.state.economy.BANGLADESH.debt;
   const event = { detail: { turn: 2, stepDurationMs: 86400000 } };
   const first = r.bank.processInstitutionContracts(event);
   assert.equal(first.ok, true);
   assert.equal(first.processed, 1);
   assert.ok(first.interestAccruedUsd > 0);
   const accrued = r.bank.getInstitutionNetwork().contracts[0].accruedInterestUsd;
+  assert.ok(Math.abs(r.state.economy.BANGLADESH.debt - (debtBefore + accrued)) < 0.01,
+    'contract interest must be posted into the authoritative national debt once');
   const replay = r.bank.processInstitutionContracts(event);
   assert.equal(replay.ok, true);
   assert.equal(replay.cached, true);
   assert.equal(replay.processed, 0);
   assert.equal(r.bank.getInstitutionNetwork().contracts[0].accruedInterestUsd, accrued);
+  assert.equal(r.state.economy.BANGLADESH.debt, debtBefore + accrued,
+    'replayed turns must not post duplicate institutional interest');
+});
+
+
+test('autonomous NPC loan requests enter only other countries private inboxes and never the active player inbox', async () => {
+  const r = makeRuntime();
+  await r.bank.init();
+  r.context.OmegaWorldBankLending = {
+    diagnostics: () => ({ initialized: true, referenceUpdatedAt: '2026-12-01' }),
+    getCountryFacts: code => code === 'AFG' ? {
+      economicDataAvailable: true, dataConfidencePct: 90,
+      gdpUsd: 10_000_000_000, reservesUsd: 200_000_000,
+      reservesToGdpPct: 2, fiscalBalanceToGdpPct: -8,
+      gdpGrowthPct: -2, debtToGdpPct: 150, inflationPct: 25,
+      dataSources: { gdpUsd: { source: 'WORLD_BANK_WDI_V2', year: 2024 } }
+    } : null
+  };
+  const result = r.bank.processAutonomousLoanNeeds({ detail: { turn: 5 } });
+  assert.equal(result.ok, true);
+  assert.equal(result.created, 1);
+  assert.equal(result.playerNotifications, 0);
+  const afghanistanRequest = r.bank.getCountryInbox('NGA').find(row => row.borrowerCountryCode === 'AFG');
+  assert.ok(afghanistanRequest, 'Nigeria inbox should receive Afghanistan’s private financing request');
+  assert.equal(r.bank.getCountryInbox('BGD').some(row => row.borrowerCountryCode === 'AFG'), false,
+    'the active player must not see another country’s loan-seeking alert');
+  assert.equal(r.bank.getInstitutionNetwork().applications.some(row => row.source === 'NPC_AUTONOMOUS_LOAN_NEED'), false,
+    'NPC applications must not leak into the player-only application queue');
 });
