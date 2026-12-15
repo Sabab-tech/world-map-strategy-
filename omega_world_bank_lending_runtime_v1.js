@@ -346,7 +346,10 @@
         value = baseline; source = 'OMEGA_COUNTRY_PROFILE_BASELINE';
         year = finite(profile.sourceValues && profile.sourceValues.observation_year);
       }
-      if (value !== null) sources[key] = { source, year, derivedFrom:derivedFrom||null };
+      if (value !== null) sources[key] = {
+        source,year,derivedFrom:derivedFrom||null,
+        indicatorCode:official!==null&&referenceData[referenceKey]?referenceData[referenceKey].indicatorCode||null:null
+      };
       return value;
     }
     function derivedProvenance(firstKey,secondKey,derivedFrom) {
@@ -2169,7 +2172,7 @@
           graceYears: finite(data.get('graceYears'))
         });
         uiState.notice = result.ok
-          ? 'Loan issued: ' + result.loanId + ' for ' + money(result.loan.originalPrincipalUsd) + '. Treasury, debt and institutional cash-pool entries were posted.'
+          ? 'Loan issued: ' + result.loanId + ' for ' + money(result.loan.originalPrincipalUsd) + '. Treasury and sovereign debt were updated; financing notice routed to ' + String(result.routedToCountryCount||0) + ' other country banking inboxes.'
           : 'Loan not issued (' + (result.code || 'REJECTED') + '): ' + (result.message || 'The Finance runtime did not authorize this action.');
       }
       renderPanel(true);
