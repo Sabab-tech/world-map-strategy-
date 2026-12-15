@@ -1,4 +1,5 @@
 name: OMEGA NPC National Macro-Economy Runtime
+# Country-decision analysis, NPC autonomy, intelligence and treaty regressions share this release gate.
 
 on:
   pull_request:
