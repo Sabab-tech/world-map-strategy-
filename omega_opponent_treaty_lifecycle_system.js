@@ -50,8 +50,51 @@
   }
   function relationScore(r){
     if(!r)return null;if(r.war_state===true||r.sanctions===true)return 0;
-    const vals=[num(r.overall),num(r.trust),num(r.political)].filter(x=>x!==null).map(x=>x>1?x/100:x);
-    return vals.length?clamp(vals.reduce((a,b)=>a+b,0)/vals.length):null;
+    const weighted=[[r.overall,.30],[r.trust,.35],[r.political,.20],[r.trade,.15]]
+      .map(([value,weight])=>({value:num(value),weight})).filter(x=>x.value!==null);
+    const weight=weighted.reduce((sum,row)=>sum+row.weight,0);
+    return weight?clamp(weighted.reduce((sum,row)=>sum+(row.value>1?row.value/100:row.value)*row.weight,0)/weight):null;
+  }
+  function recentCovertIncidents(requester,counterparty){
+    const rows=bucket(counterparty,'foreign')?.diplomaticIncidents;
+    if(!Array.isArray(rows))return[];
+    return rows.filter(row=>canonical(row?.sourceCountryId)===canonical(requester)&&
+      id(row?.type)==='DETECTED_COVERT_OPERATION'&&
+      num(row?.turn)!==null&&turn()-num(row.turn)<=30);
+  }
+  function observedSupply(countryId,resourceId){
+    const rid=String(resourceId||'').trim(),out=[];
+    try{
+      const runtime=g.ResourceMinistryEngine?.getIntegratedResourceState?.(canonical(countryId));
+      if(runtime?.authoritativeRuntimeState===true){
+        for(const map of [runtime.inventory,runtime.production])if(map&&Object.prototype.hasOwnProperty.call(map,rid)){
+          const n=num(map[rid]);if(n!==null)out.push(n);
+        }
+      }
+    }catch(_){}
+    const local=bucket(countryId,'resource')||{},tradeable=local.tradeAvailability;
+    if(tradeable&&Object.prototype.hasOwnProperty.call(tradeable,rid)){
+      const n=num(tradeable[rid]);if(n!==null)out.push(n);
+    }
+    return out.length?out.reduce((sum,value)=>sum+value,0):null;
+  }
+  function treatyTermsFit(req,buyer,seller){
+    const terms=clone(req?.terms||{}),resourceId=terms.resourceId||terms.commodityId||null;
+    const requested=num(terms.quantity),unitPrice=num(terms.unitPrice??terms.pricePerUnit??terms.price);
+    const supply=resourceId?observedSupply(seller,resourceId):null;
+    if(requested!==null&&requested>0&&supply!==null&&requested>supply){
+      if(supply<=0)return{decision:'REJECT',reason:'COUNTERPARTY_SUPPLY_NOT_AVAILABLE',confidence:.94,terms};
+      return{decision:'COUNTER',reason:'REQUEST_EXCEEDS_OBSERVED_SUPPLY',confidence:.91,
+        terms:{...terms,quantity:Number(supply.toFixed(4))},observedSupply:supply};
+    }
+    const finance=bucket(buyer,'finance')||{},available=num(finance.available??finance.liquidity??finance.reserves);
+    if(requested!==null&&requested>0&&unitPrice!==null&&unitPrice>0&&available!==null&&requested*unitPrice>available){
+      const affordable=Math.max(0,Math.floor(available/unitPrice));
+      if(affordable<=0)return{decision:'REJECT',reason:'BUYER_CANNOT_FINANCE_OBSERVED_TERMS',confidence:.90,terms};
+      return{decision:'COUNTER',reason:'TERMS_EXCEED_BUYER_LIQUIDITY',confidence:.90,
+        terms:{...terms,quantity:Math.min(requested,affordable)},affordableQuantity:affordable};
+    }
+    return null;
   }
   function command(owner,type,c,payload={}){
     const mesh=interop();if(!mesh?.dispatchCommand)return{status:'UNAVAILABLE',reason:'MINISTRY_INTEROPERABILITY_UNAVAILABLE'};
@@ -72,13 +115,30 @@
   function review(req,target){
     const buyer=canonical(req.countryId),seller=canonical(target),r=relation(buyer,seller),rel=relationScore(r);
     if(!r)return{decision:'WAITING_DATA',reason:'FOREIGN_RELATION_NOT_OBSERVED'};
-    if(r.war_state===true||r.sanctions===true)return{decision:'REJECT',reason:'WAR_OR_SANCTIONS',confidence:.95};
+    if(r.war_state===true||r.sanctions===true)return{decision:'REJECT',reason:'WAR_OR_SANCTIONS',confidence:.97};
     if(rel===null)return{decision:'WAITING_DATA',reason:'RELATION_SCORE_NOT_OBSERVED'};
-    const trust=num(r.trust);const political=num(r.political);
-    if(rel>=.70 || (trust!==null&&trust>=70))return{decision:'ACCEPT',reason:'BILATERAL_RELATION_ACCEPTABLE',confidence:.88};
-    if(rel>=.35 || (political!==null&&political>=35))return{decision:'COUNTER',reason:'TERMS_REQUIRE_REVISION',confidence:.82,
-      terms:clone(req.terms||{}),requestedTerms:clone(req.terms||{})};
-    return{decision:'REJECT',reason:'BILATERAL_RELATION_BELOW_ACCEPTANCE_THRESHOLD',confidence:.86};
+    const treatyType=id(req?.treatyType||'BILATERAL_AGREEMENT');
+    const incidents=recentCovertIncidents(buyer,seller);
+    if(incidents.length&&/(DEFENSE|ALLIANCE|INTELLIGENCE|SECURITY)/.test(treatyType))
+      return{decision:'REJECT',reason:'RECENT_DETECTED_COVERT_OPERATION',confidence:.94,
+        incidentOperationIds:incidents.map(x=>x.operationId)};
+    const fit=treatyTermsFit(req,buyer,seller);
+    if(fit)return fit;
+    if(incidents.length&&rel<.60)
+      return{decision:'COUNTER',reason:'DIPLOMATIC_INCIDENT_REQUIRES_VERIFICATION',confidence:.84,
+        terms:clone(req.terms||{}),incidentCount:incidents.length};
+    const trust=num(r.trust),political=num(r.political);
+    const minimum=/(DEFENSE|ALLIANCE)/.test(treatyType)?.78:
+      /(NON_AGGRESSION|SECURITY)/.test(treatyType)?.60:
+      /(TRADE|ENERGY|SUPPLY)/.test(treatyType)?.65:.62;
+    if(rel>=minimum||(trust!==null&&trust>=75&&minimum<=.65))
+      return{decision:'ACCEPT',reason:'BILATERAL_RELATION_AND_TREATY_POLICY_ACCEPTABLE',confidence:.90,
+        treatyType,relationshipScore:rel,terms:clone(req.terms||{})};
+    if(rel>=.35||(political!==null&&political>=35))
+      return{decision:'COUNTER',reason:'TERMS_REQUIRE_DIPLOMATIC_REVISION',confidence:.84,
+        treatyType,relationshipScore:rel,terms:clone(req.terms||{}),requestedTerms:clone(req.terms||{})};
+    return{decision:'REJECT',reason:'BILATERAL_RELATION_BELOW_TREATY_THRESHOLD',confidence:.88,
+      treatyType,relationshipScore:rel};
   }
   function reviewHandler(cmd,ctx){
     const req=clone(cmd?.payload?.request||{}),target=canonical(ctx.countryId),requester=canonical(req.countryId),d=review(req,target);
