@@ -949,7 +949,7 @@ test('UI v2 integration normalizes map-selected aliases before mounting country 
   const previous = {
     app:globalThis.OmegaUIV2App, runtime:globalThis.OmegaCountryRuntimeData,
     document:globalThis.document, ministryCountry:globalThis.OmegaMinistryViewCountry,
-    homeEngine:globalThis.OmegaHomeMinistryEngine, gateway:globalThis.OmegaCountryDataGateway, omega:globalThis.Omega
+    homeEngine:globalThis.OmegaHomeMinistryEngine, gateway:globalThis.OmegaCountryDataGateway, omega:globalThis.Omega, game:globalThis.Game
   };
   let mountedOptions = null;
   globalThis.Omega = {};
@@ -967,7 +967,8 @@ test('UI v2 integration normalizes map-selected aliases before mounting country 
       return countryProfiles.find(profile => [profile.iso3, profile.countryCode, profile.name].some(id => String(id || '').toUpperCase() === key)) || null;
     }
   };
-  globalThis.OmegaHomeMinistryEngine = null;
+  globalThis.OmegaHomeMinistryEngine = { getAvailableCountries(){return ['XKX','ALA','USA'];} };
+  globalThis.Game = { state:{ trade:{XKX:{},ALA:{}}, resource:{USA:{},BGD:{}} } };
   globalThis.OmegaCountryDataGateway = null;
   globalThis.document = { body:{ setAttribute(){}, classList:{ add(){}, remove(){}, toggle(){} } }, getElementById(){ return null; } };
   globalThis.OmegaUIV2App = { mount(root, options) { mountedOptions = options; return { mounted:true, route:options.initialRoute }; } };
@@ -983,7 +984,9 @@ test('UI v2 integration normalizes map-selected aliases before mounting country 
     assert.equal(loadedCountryOptions[0].id, 'BGD');
     const selectable = new Set(loadedCountryOptions.map(row => row.id));
     for (const code of ['BGD','USA','JPN','CAN']) assert.ok(selectable.has(code), 'country browser must include canonical profile ' + code);
-    assert.equal(loadedCountryOptions.length, 4, 'on-demand country options must remain a deduplicated all-profile roster');
+    assert.equal(loadedCountryOptions.length, 4, 'on-demand country options must remain the four manifest-backed fixture profiles');
+    for (const extra of ['XKX','ALA']) assert.equal(selectable.has(extra), false,
+      'territory-only and arbitrary state identities must not enter the country selector');
     mountedOptions.onCountryChange('JP');
     assert.equal(globalThis.OmegaMinistryViewCountry, 'JPN', 'non-player browsing must select another country without changing the player-country action gate');
     mountedOptions.onCountryChange('BD');
@@ -996,6 +999,7 @@ test('UI v2 integration normalizes map-selected aliases before mounting country 
     if (previous.homeEngine === undefined) delete globalThis.OmegaHomeMinistryEngine; else globalThis.OmegaHomeMinistryEngine = previous.homeEngine;
     if (previous.gateway === undefined) delete globalThis.OmegaCountryDataGateway; else globalThis.OmegaCountryDataGateway = previous.gateway;
     if (previous.omega === undefined) delete globalThis.Omega; else globalThis.Omega = previous.omega;
+    if (previous.game === undefined) delete globalThis.Game; else globalThis.Game = previous.game;
   }
 });
 
