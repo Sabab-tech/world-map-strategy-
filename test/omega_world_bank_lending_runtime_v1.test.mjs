@@ -195,9 +195,17 @@ test('loan requests require active player, respect the assessed cap and are idem
   assert.equal(first.ok, true);
   assert.equal(first.loan.originalPrincipalUsd, 500e6);
   assert.equal(first.loan.status, 'ACTIVE');
+  assert.equal(first.loan.settlementCurrencyCode, 'USD');
+  assert.equal(first.loan.originalPrincipalCurrency, 500e6,
+    'the multilateral World Bank facility records its authoritative USD settlement denomination');
   assert.equal(state.economy.BANGLADESH.debt, beforeDebt + 500e6);
   assert.ok(state.finance.BGD.available > 1e9);
   assert.equal(api.getFacilitySnapshot().availableCapacityUsd, beforeCapacity - 500e6);
+  const localCurrencyAttempt = api.requestLoan({ countryId: 'BGD', amountUsd: 50e6, currencyCode: 'BDT',
+    purpose: 'infrastructure', requestId: 'test-local-currency-loan' });
+  assert.equal(localCurrencyAttempt.ok, false);
+  assert.equal(localCurrencyAttempt.code, 'WORLD_BANK_FACILITY_SETTLES_IN_USD');
+  assert.equal(api.getLoans('BGD').length, 1, 'an unsupported local-currency denomination must not create a World Bank loan');
   const duplicate = api.requestLoan({ countryId: 'BGD', amountUsd: 500e6, purpose: 'infrastructure', requestId: 'test-application-1' });
   assert.equal(duplicate.ok, true);
   assert.equal(duplicate.duplicate, true);
