@@ -97,6 +97,7 @@ function makeRuntime() {
   });
   context.gameState = state;
   context.Game = { state };
+  context.OmegaBilateralTradeAgreementV1 = context.OmegaGlobalTrade;
   context.OmegaFinanceMinistry = finance;
   context.OmegaForexMonetaryEngine = fx;
   vm.runInContext(bankingSource, context, { filename: 'omega_government_banking_runtime_v1.js' });
