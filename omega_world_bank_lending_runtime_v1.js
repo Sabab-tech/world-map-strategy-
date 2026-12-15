@@ -921,9 +921,9 @@
     const player = playerProfile();
     if (!player || codeOf(player) !== codeOf(profile))
       return { ok: false, code: 'PLAYER_COUNTRY_SCOPE_VIOLATION', message: 'Only the active player country can issue the Finance Treasury borrowing action.' };
-    const ib=g.OmegaGovernmentBanking||(g.Omega&&g.Omega.GovernmentBanking);
-    if(ib){
-      const routerState=typeof ib.diagnostics==='function'?ib.diagnostics():null;
+    const ibRouter=g.OmegaGovernmentBanking||(g.Omega&&g.Omega.GovernmentBanking);
+    if(ibRouter){
+      const routerState=typeof ibRouter.diagnostics==='function'?ibRouter.diagnostics():null;
       if(!routerState||routerState.initialized!==true||routerState.centralBankRegistryReady!==true)
         return{ok:false,code:'IB_NOTIFICATION_ROUTER_NOT_READY',
           message:'The 197-country Banking notification network is not ready. Open the International Banking workspace and retry; no World Bank loan was disbursed.'};
