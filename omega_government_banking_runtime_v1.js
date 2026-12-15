@@ -1871,7 +1871,7 @@
     const application={
       requestId,institutionId,institutionName:definition.name,programId,programLabel:program.label,
       countryCode:profileId(profile),countryName:profile.name,amountUsd:Math.round(amount*100)/100,
-      annualInterestRatePct,termYears,graceYears,status,assessment:clone(assessment),
+      annualInterestRatePct:annualRatePct,termYears,graceYears,status,assessment:clone(assessment),
       decisionReason:status==='REJECTED'
         ? (assessment.reasons.length?assessment.reasons.join('; '):'Requested amount exceeds the approved simulation facility limit.')
         : 'The in-game credit review approved an offer. The player must accept before funds enter Treasury.',
