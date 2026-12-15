@@ -1838,8 +1838,14 @@
       const wb=global.OmegaWorldBankLending||(global.Omega&&global.Omega.WorldBankLending);
       const fx=global.OmegaForexMonetaryEngine;
       const banking=global.OmegaGovernmentBanking||(global.Omega&&global.Omega.GovernmentBanking);
-      if(wb&&typeof wb.selectTab==='function')wb.selectTab('lend');
-      [wb,fx,banking].forEach(api=>{if(api&&typeof api.init==='function')Promise.resolve(api.init()).catch(error=>console.warn('[OMEGA INTERNATIONAL BANKING]',error));});
+      if(wb&&typeof wb.init==='function'){
+        Promise.resolve(wb.init()).then(()=>{
+          if(typeof wb.selectTab==='function')wb.selectTab('lend');
+        }).catch(error=>console.warn('[OMEGA WORLD BANK INIT]',error));
+      }
+      [fx,banking].forEach(api=>{
+        if(api&&typeof api.init==='function')Promise.resolve(api.init()).catch(error=>console.warn('[OMEGA INTERNATIONAL BANKING]',error));
+      });
     }
     const investmentForm=content.querySelector?.('[data-gov-invest-form]');
     if(investmentForm&&global.OmegaGovernmentInvestmentUIV1&&typeof global.OmegaGovernmentInvestmentUIV1.refreshForm==='function')
