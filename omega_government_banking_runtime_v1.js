@@ -46,6 +46,8 @@
   let panelQueued = false;
   let centralBankRoster = [];
   let centralBankByCode = new Map();
+  let centralBankCache = null;
+  let centralBankCacheKey = '';
 
   const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
   const obj = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -1475,6 +1477,7 @@
     }).filter(row => /^[A-Z]{3}$/.test(row.countryCode) && row.countryName);
     centralBankRoster.sort((a,b)=>a.countryName.localeCompare(b.countryName));
     centralBankByCode = new Map();
+    centralBankCache=null;centralBankCacheKey='';
     centralBankRoster.forEach(row => {
       centralBankByCode.set(norm(row.countryCode), row);
       if (row.iso2) centralBankByCode.set(norm(row.iso2), row);
@@ -1506,12 +1509,20 @@
       exchangeRateLocalPerUsd:rateValue, inflationPct:num(macro.inflationPct),
       reservesUsd:num(macro.reservesUsd), debtToGdpPct:num(macro.debtToGdpPct),
       profileAvailable:!!profile && num(macro.gdpUsd)!==null,
-      dataStatus:facts&&facts.simulationDataAvailable?'LIVE_GAME_STATE':facts&&facts.referenceDataAvailable?'WORLD_BANK_WDI_REFERENCE':'তথ্য অনুপস্থিত',
+      dataStatus:facts&&facts.simulationDataAvailable?'LIVE_GAME_STATE':
+        facts&&facts.referenceDataAvailable?'WORLD_BANK_WDI_REFERENCE':
+        facts&&Object.keys(facts.dataSources||{}).length?'OMEGA_COUNTRY_PROFILE_BASELINE':'তথ্য অনুপস্থিত',
       policy:policy ? clone(policy) : null
     };
   }
   function getCentralBanks() {
-    return centralBankRoster.map(row => getCentralBank(row.countryCode)).filter(Boolean);
+    const wb=worldBankApi();
+    const diagnostic=wb&&typeof wb.diagnostics==='function'?wb.diagnostics():{};
+    const key=String(turn())+'|'+String(diagnostic.referenceUpdatedAt||'')+'|'+centralBankRoster.length;
+    if(centralBankCache&&centralBankCacheKey===key)return clone(centralBankCache);
+    centralBankCache=centralBankRoster.map(row => getCentralBank(row.countryCode)).filter(Boolean);
+    centralBankCacheKey=key;
+    return clone(centralBankCache);
   }
   function applyCentralBankPolicy(input) {
     input = obj(input) ? input : {};
@@ -1624,6 +1635,9 @@
         reserveSource:sourceInfo.reservesUsd&&sourceInfo.reservesUsd.source||null,
         dataConfidencePct:num(facts&&facts.dataConfidencePct)||0,
         referenceStatus:facts&&facts.referenceStatus||'UNAVAILABLE',
+        dataStatus:facts&&facts.simulationDataAvailable?'LIVE_GAME_STATE':
+          facts&&facts.referenceDataAvailable?'WORLD_BANK_WDI_REFERENCE':
+          facts&&Object.keys(facts.dataSources||{}).length?'OMEGA_COUNTRY_PROFILE_BASELINE':'তথ্য অনুপস্থিত',
         economicDataAvailable:!!(facts&&facts.economicDataAvailable),
         stabilityScore,stabilityRank:null,donorPotentialScore,
         estimatedDonorCapacityUsd,donorRank:null,
@@ -2148,7 +2162,7 @@
       '<td>'+esc(row.currentAccountUsd===null?'তথ্য অনুপস্থিত':money(row.currentAccountUsd))+'</td>'+
       '<td>'+esc(row.fdiNetInflowsUsd===null?'তথ্য অনুপস্থিত':money(row.fdiNetInflowsUsd))+'</td>'+
       '<td>'+esc(row.externalDebtUsd===null?'তথ্য অনুপস্থিত':money(row.externalDebtUsd))+'</td>'+
-      '<td>'+esc(row.referenceStatus)+' · '+esc(row.dataConfidencePct.toFixed(0))+'%</td></tr>').join('');
+      '<td>'+esc(row.dataStatus)+' · '+esc(row.dataConfidencePct.toFixed(0))+'%</td></tr>').join('');
   }
   function institutionWorkspaceUi() {
     const catalog=getInstitutionCatalog().filter(row=>row.id!=='EU_MFA');
@@ -2539,9 +2553,12 @@
         updateFxReference({ provider: 'FRANKFURTER_V2', date: d.referenceRateDate, status: 'SIMULATION_MARKET_UPDATED' });
         refreshPanel();
       });
-      g.addEventListener?.('OMEGA_FINANCE_STATE_UPDATED', function () { rankingCache=null;rankingCacheKey='';revalueOrReconcileAll();refreshPanel(); });
-      g.addEventListener?.('OMEGA_WORLD_BANK_LENDING_UPDATED',function(){rankingCache=null;rankingCacheKey='';refreshPanel();});
-      g.addEventListener?.('OMEGA_WORLD_BANK_ASSESSMENTS_UPDATED',function(){rankingCache=null;rankingCacheKey='';refreshPanel();});
+      g.addEventListener?.('OMEGA_FINANCE_STATE_UPDATED', function () { rankingCache=null;rankingCacheKey='';centralBankCache=null;centralBankCacheKey='';revalueOrReconcileAll();refreshPanel(); });
+      g.addEventListener?.('OMEGA_WORLD_BANK_LENDING_UPDATED',function(){rankingCache=null;rankingCacheKey='';centralBankCache=null;centralBankCacheKey='';refreshPanel();});
+      g.addEventListener?.('OMEGA_WORLD_BANK_ASSESSMENTS_UPDATED',function(){rankingCache=null;rankingCacheKey='';centralBankCache=null;centralBankCacheKey='';refreshPanel();});
+      g.addEventListener?.('OMEGA_FX_MARKET_UPDATED',function(){centralBankCache=null;centralBankCacheKey='';refreshPanel();});
+      g.addEventListener?.('OMEGA_MONETARY_POLICY_UPDATED',function(){centralBankCache=null;centralBankCacheKey='';refreshPanel();});
+      g.addEventListener?.('OMEGA_FX_INTERVENTION_SETTLED',function(){centralBankCache=null;centralBankCacheKey='';refreshPanel();});
       g.addEventListener?.('OMEGA_FINANCE_RUNTIME_READY', function () { init().catch(() => {}); });
       g.addEventListener?.('OMEGA_READY', function () { init().catch(() => {}); });
       installObserver(); queueRender();
