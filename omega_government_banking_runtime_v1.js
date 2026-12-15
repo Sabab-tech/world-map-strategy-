@@ -1974,7 +1974,8 @@
       const unsynced=Math.max(0,num(contract.unsyncedInterestUsd)||0);
       const ratePct=Math.max(0,num(contract.annualInterestRatePct)||0);
       const interest=(principal+priorInterest)*(Math.pow(1+ratePct/100,years)-1);
-      const nextInterest=priorInterest+unsynced+interest;
+      const interestToPost=unsynced+interest;
+      const nextInterest=priorInterest+interestToPost;
       const age=Math.max(0,num(contract.ageYears)||0)+years;
       const term=Math.max(1/365,num(contract.termYears)||1);
       const remaining=Math.max(1/365,term-age);
@@ -1983,31 +1984,19 @@
         :annualInstallment(principal+nextInterest,ratePct,remaining)*years+Math.max(0,num(contract.arrearsUsd)||0);
       if(age>=term)due=principal+nextInterest+Math.max(0,num(contract.arrearsUsd)||0);
       due=Math.max(0,Math.min(principal+nextInterest,due));
-      if(interest>0.000001){
+      if(interestToPost>0.000001){
         const accrual=finance&&typeof finance.applyAction==='function'?finance.applyAction({
-          type:'institution-interest-accrual',countryId:contract.countryCode,amountUsd:interest,
+          type:'institution-interest-accrual',countryId:contract.countryCode,amountUsd:interestToPost,
           authorization:'OMEGA_GOVERNMENT_BANKING',institutionId:contract.institutionId,contractId:contract.contractId,
           transactionId:'IFN-INT-'+contract.contractId+'-TURN-'+currentTurnValue,
           description:'Accrued institutional interest to '+contract.institutionName
         }):{ok:false,code:'FINANCE_RUNTIME_UNAVAILABLE'};
         if(!accrual||accrual.ok!==true){
-          contract.unsyncedInterestUsd=unsynced+interest;
+          contract.unsyncedInterestUsd=interestToPost;
           contract.status='RECONCILIATION_REQUIRED';
           contract.lastServiceError=accrual&&accrual.code||'INSTITUTION_INTEREST_POST_FAILED';
           contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;
           failures++;processed++;continue;
-        }
-      }else if(unsynced>0.000001){
-        const accrual=finance&&typeof finance.applyAction==='function'?finance.applyAction({
-          type:'institution-interest-accrual',countryId:contract.countryCode,amountUsd:unsynced,
-          authorization:'OMEGA_GOVERNMENT_BANKING',institutionId:contract.institutionId,contractId:contract.contractId,
-          transactionId:'IFN-INT-RECONCILE-'+contract.contractId+'-TURN-'+currentTurnValue,
-          description:'Reconcile previously unsynced institutional interest'
-        }):{ok:false,code:'FINANCE_RUNTIME_UNAVAILABLE'};
-        if(!accrual||accrual.ok!==true){
-          contract.unsyncedInterestUsd=unsynced;
-          contract.status='RECONCILIATION_REQUIRED';contract.lastServiceError=accrual&&accrual.code||'INSTITUTION_INTEREST_RECONCILE_FAILED';
-          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;failures++;processed++;continue;
         }
       }
       contract.accruedInterestUsd=nextInterest;
@@ -2310,7 +2299,7 @@
         const result=requestInstitutionFinance(data);
         if(institutionOutput){
           institutionOutput.textContent=result&&result.ok
-            ?'Application reviewed: '+String(result.application?.status||result.code).replace(/_/g,' ')+'. '+String(result.application?.decisionReason||result.message||'')
+            ?'Application reviewed: '+String(result.application?.status||result.code).replace(/_/g,' ')+'. Privately routed to '+String(result.application?.routedToCountryCount||0)+' other country banking inboxes. '+String(result.application?.decisionReason||result.message||'')
             :'Application rejected: '+String(result&&result.code||'UNKNOWN')+'. '+String(result&&result.message||result&&result.application&&result.application.decisionReason||'');
           institutionOutput.classList.toggle('is-error',!result||result.ok!==true);
           institutionOutput.classList.toggle('is-ok',!!result&&result.ok===true);
