@@ -756,3 +756,45 @@ assert.equal(belowMarketBtaRequest.decision,'ACCEPT',JSON.stringify(belowMarketB
 assert.equal(belowMarketBtaRequest.reason,'BILATERAL_AGREEMENT_FULFILLMENT');
 assert.equal(belowMarketBtaRequest.unitPrice,80,
   'Global Trade must preserve the ratified fixed contract price even below the Open Market price floor');
+
+// Bilateral currency and payment-delay terms must survive the real
+// Global Trade command handler, not just a BTA-side fixture.
+globalThis.OmegaBilateralTradeAgreementV1 = {
+  resolveCurrencyAgreement(buyer, seller, agreementId) {
+    if (agreementId !== 'GLOBAL-TRADE-BCA-1' || buyer !== 'BGD' || seller !== 'SAU') return null;
+    return {
+      agreementId, buyerCountryId: buyer, sellerCountryId: seller,
+      buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'INR',
+      buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 83,
+      settlementMode: 'RECIPROCAL_LOCAL_CURRENCIES', status: 'ACTIVE',
+      acceptedBy: [buyer, seller], effectiveTurn: 1, expiresTurn: 365
+    };
+  }
+};
+const inactiveCurrencyRequest = trade.createRequest('BGD', {
+  requestId: 'REQ-BCA-INACTIVE', targetCountryId: 'SAU', resourceId: 'crude_oil',
+  quantity: 1, unitPrice: 5, currencyAgreementId: 'NOT-ACTIVE'
+});
+assert.equal(inactiveCurrencyRequest.accepted, false);
+assert.equal(inactiveCurrencyRequest.reason, 'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE');
+const activeCurrencyRequest = trade.createRequest('BGD', {
+  requestId: 'REQ-BCA-PERSISTED', targetCountryId: 'SAU', resourceId: 'crude_oil',
+  quantity: 1, unitPrice: 5, currencyAgreementId: 'GLOBAL-TRADE-BCA-1', paymentDelayTurns: 2
+});
+assert.equal(activeCurrencyRequest.accepted, true, JSON.stringify(activeCurrencyRequest));
+const persistedCurrencyRequest = globalThis.Game.state.trade.BGD.importRequests.find(row => row.requestId === 'REQ-BCA-PERSISTED');
+assert.equal(persistedCurrencyRequest.currencyAgreementId, 'GLOBAL-TRADE-BCA-1');
+assert.equal(persistedCurrencyRequest.settlementMode, 'RECIPROCAL_LOCAL_CURRENCIES');
+assert.equal(persistedCurrencyRequest.buyerCurrencyCode, 'BDT');
+assert.equal(persistedCurrencyRequest.sellerCurrencyCode, 'INR');
+assert.equal(persistedCurrencyRequest.buyerRateLocalPerUsd, 120);
+assert.equal(persistedCurrencyRequest.sellerRateLocalPerUsd, 83);
+assert.equal(persistedCurrencyRequest.paymentDelayTurns, 2);
+const alteredRetry = trade.createRequest('BGD', {
+  requestId: 'REQ-BCA-PERSISTED', targetCountryId: 'SAU', resourceId: 'crude_oil',
+  quantity: 1, unitPrice: 5, currencyAgreementId: 'GLOBAL-TRADE-BCA-1', paymentDelayTurns: 3
+});
+assert.equal(alteredRetry.accepted, false);
+assert.equal(alteredRetry.reason, 'TRADE_REQUEST_ID_CONFLICT',
+  'idempotent request replay must not alter the currency agreement or payment delay');
+delete globalThis.OmegaBilateralTradeAgreementV1;
