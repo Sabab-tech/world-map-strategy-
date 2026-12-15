@@ -26,6 +26,7 @@
   const clamp=(v,a=0,b=1)=>{const n=num(v);return n===null?null:Math.max(a,Math.min(b,n));};
   const state=()=>g.Omega?.Simulation?.world?.state||g.Omega?.SimulationRuntime?.world?.state||g.Game?.state||g.gameState||{};
   const turn=()=>num(state()?.simulation?.turn??state()?.turn??state()?.simulationTurn??g.Omega?.Simulation?.clock?.turn)??0;
+  const observationYear=()=>{const n=num(state()?.simulation?.year??state()?.simulation?.calendar?.year??state()?.gameYear??state()?.year);return n===null?null:Math.floor(n);};
   const identity=()=>g.OmegaCanonicalIdentityRegistry||g.OmegaCountrySemanticBridge||g.Omega?.CanonicalIdentity||null;
   function canonical(value){
     const raw=String(value??'').trim();if(!raw)return'';
@@ -66,9 +67,10 @@
       const parts=String(path).split('.'),domain=parts.shift(),b=bucket(domain,countryId);
       const value=nested(b,parts.join('.'));
       if(value!==undefined&&value!==null)return{value:clone(value),numeric:num(value),status:'AVAILABLE',
-        source:'GAME_STATE:'+domain+'.'+canonical(countryId)+'.'+parts.join('.')};
+        source:'GAME_STATE:'+domain+'.'+canonical(countryId)+'.'+parts.join('.'),
+        confidence:'HIGH_RUNTIME_OBSERVATION',observationTurn:turn(),observationYear:observationYear()};
     }
-    return{value:null,numeric:null,status:'UNAVAILABLE',source:null};
+    return{value:null,numeric:null,status:'UNAVAILABLE',source:null,confidence:null,observationTurn:null,observationYear:null};
   }
   function metric(countryId,paths){return readFirst(countryId,paths);}
   function relationRows(countryId){
@@ -96,7 +98,7 @@
     const production=authoritative?runtime.production:(local.production||null);
     const consumption=authoritative?runtime.consumption:(local.consumption||null);
     const reserves=authoritative?runtime.reserves:(local.reserves||local.reservesByResource||null);
-    const deposits=authoritative?runtime.deposits:(local.deposits||null);
+    const deposits=local.deposits||runtime?.deposits||null;
     const ids=new Set([...Object.keys(inventory||{}),...Object.keys(production||{}),...Object.keys(consumption||{}),...Object.keys(reserves||{})]);
     const flows=[];
     for(const resourceId of ids){
@@ -106,18 +108,23 @@
     }
     const mines=local.mineStates||local.mines||local.mineAssets||null;
     const mineRows=Array.isArray(mines)?mines:(mines&&typeof mines==='object'?Object.values(mines):null);
+    const depositRows=Array.isArray(deposits)?deposits:(deposits&&typeof deposits==='object'?Object.values(deposits):null);
     return{
       availability:authoritative?'AVAILABLE':(Object.keys(local).length?'PARTIAL':'UNAVAILABLE'),
       source:authoritative?'RESOURCE_MINISTRY_RUNTIME':'GAME_STATE_RESOURCE',
       inventory:clone(inventory),production:clone(production),consumption:clone(consumption),reserves:clone(reserves),
       deposits:clone(deposits),mineCount:mineRows?mineRows.length:null,
       operationalMineCount:mineRows?mineRows.filter(x=>!['CLOSED','DEPLETED','DESTROYED','OFFLINE','DECOMMISSIONED'].includes(id(x?.status||x?.operationalStatus))).length:null,
+      depositCount:depositRows?depositRows.length:null,
+      observationTurn:turn(),observationYear:observationYear(),
+      confidence:authoritative?'HIGH_RUNTIME_OBSERVATION':depositRows?'REFERENCE_CATALOG_ONLY':'UNAVAILABLE',
       flows
     };
   }
   function industrySnapshot(countryId){
     const economy=bucket('economy',countryId)||{},assets=Array.isArray(economy.productionAssets)?economy.productionAssets:null;
-    if(!assets)return{status:'UNAVAILABLE',factoryCount:null,operationalFactoryCount:null,disruptedFactoryCount:null,capacity:null,assets:[]};
+    if(!assets)return{status:'UNAVAILABLE',factoryCount:null,operationalFactoryCount:null,disruptedFactoryCount:null,capacity:null,
+      observationTurn:null,observationYear:null,confidence:null,source:null,assets:[]};
     const operational=assets.filter(a=>a&&!['CLOSED','DECOMMISSIONED','DESTROYED','OFFLINE','MAINTENANCE','UNDER_CONSTRUCTION','BLOCKED'].includes(id(a.status||a.operationalStatus||'OPERATIONAL')));
     const disrupted=assets.filter(a=>a&&(id(a.status)==='MAINTENANCE'||a.covertDisruption?.active===true));
     const capacity=assets.reduce((sum,a)=>{
@@ -125,7 +132,8 @@
       const n=num(a.capacity??a.productionCapacity??a.throughput);return sum+(n!==null&&n>0?n:0);
     },0);
     return{status:'AVAILABLE',factoryCount:assets.length,operationalFactoryCount:operational.length,
-      disruptedFactoryCount:disrupted.length,capacity,assets:assets.map(a=>({factoryId:a.id||a.assetId||a.projectId||null,
+      disruptedFactoryCount:disrupted.length,capacity,observationTurn:turn(),observationYear:observationYear(),
+      confidence:'HIGH_RUNTIME_OBSERVATION',source:'GAME_STATE:economy.productionAssets',assets:assets.map(a=>({factoryId:a.id||a.assetId||a.projectId||null,
         status:a.status||a.operationalStatus||'OPERATIONAL',capacity:num(a.capacity??a.productionCapacity??a.throughput),
         productionStatus:a.productionStatus||null,covertDisruption:clone(a.covertDisruption||null)}))};
   }
@@ -177,7 +185,9 @@
       tradeBalance:metric(countryId,['trade.balance','trade.tradeBalance','economy.trade_balance'])
     };
     const gdp=num(economy.gdp.value),debt=num(economy.debt.value);
-    economy.debtToGdp=gdp!==null&&gdp>0&&debt!==null?{value:debt/gdp,status:'AVAILABLE',source:'DERIVED:debt/gdp'}:{value:null,status:'UNAVAILABLE',source:null};
+    economy.debtToGdp=gdp!==null&&gdp>0&&debt!==null?{value:debt/gdp,status:'AVAILABLE',source:'DERIVED:debt/gdp',
+      confidence:'DERIVED_FROM_HIGH_CONFIDENCE_INPUTS',observationTurn:now,observationYear:observationYear()}:
+      {value:null,status:'UNAVAILABLE',source:null,confidence:null,observationTurn:null,observationYear:null};
     const industry=industrySnapshot(countryId),resources=resourceSnapshot(countryId);
     const military={
       personnel:metric(countryId,['military.forceStructure.personnel','military.forceStructure.totalPersonnel','military.activePersonnel','defense.personnel','defense.forceStrength']),
@@ -206,12 +216,21 @@
     const indicators=[
       ...Object.entries(economy).filter(([,x])=>x&&typeof x==='object'&&'status'in x).map(([k,x])=>({domain:'economy',name:k,status:x.status,source:x.source})),
       ...Object.entries(military).filter(([,x])=>x&&typeof x==='object'&&'status'in x).map(([k,x])=>({domain:'military',name:k,status:x.status,source:x.source})),
-      {domain:'industry',name:'productionAssets',status:industry.status,source:'GAME_STATE:economy.productionAssets'},
-      {domain:'resources',name:'resourceRuntime',status:resources.availability,source:resources.source},
+      {domain:'industry',name:'productionAssets',status:industry.status,source:industry.source,
+        confidence:industry.confidence,observationTurn:industry.observationTurn,observationYear:industry.observationYear},
+      {domain:'resources',name:'resourceRuntime',status:resources.availability,source:resources.source,
+        confidence:resources.confidence,observationTurn:resources.observationTurn,observationYear:resources.observationYear},
+      {domain:'resources',name:'mineRegistry',status:resources.mineCount===null?'UNAVAILABLE':'AVAILABLE',
+        source:'GAME_STATE:resource.mineStates',confidence:resources.mineCount===null?null:'HIGH_RUNTIME_OBSERVATION',
+        observationTurn:now,observationYear:observationYear()},
       {domain:'diplomacy',name:'bilateralRelations',status:relations.length?'AVAILABLE':'UNAVAILABLE',source:'GAME_STATE:foreign.relations'},
       {domain:'intelligence',name:'espionageCapability',status:intelligence.espionageCapability.status,source:intelligence.espionageCapability.source},
       {domain:'intelligence',name:'counterIntelligenceEfficiency',status:intelligence.counterIntelligenceEfficiency.status,source:intelligence.counterIntelligenceEfficiency.source}
     ];
+    for(const row of indicators){
+      if(row.observationTurn===undefined)row.observationTurn=now;
+      if(row.observationYear===undefined)row.observationYear=observationYear();
+    }
     const available=indicators.filter(x=>x.status==='AVAILABLE').length,missing=indicators.filter(x=>x.status!=='AVAILABLE');
     const alerts=[];
     if(economy.debtToGdp.status==='AVAILABLE'&&economy.debtToGdp.value>=1)alerts.push({code:'HIGH_DEBT_TO_GDP',severity:'HIGH',value:economy.debtToGdp.value});
