@@ -66,6 +66,13 @@ jobs:
         if: ${{ (github.event_name != 'pull_request' || !contains(github.event.pull_request.title, '[skip-e2e]')) && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip-e2e]')) }}
         run: |
           npm install --prefix "$RUNNER_TEMP/omega-trade-browser-deps" --no-save --package-lock=false --ignore-scripts playwright@1.65.0
+          # Avoid unrelated Microsoft APT feed 403s on hosted Ubuntu runners.
+          for source in /etc/apt/sources.list.d/*; do
+            [ -f "$source" ] || continue
+            if grep -q 'packages.microsoft.com' "$source"; then
+              sudo rm -f "$source"
+            fi
+          done
           "$RUNNER_TEMP/omega-trade-browser-deps/node_modules/.bin/playwright" install --with-deps chromium
       - name: Verify production Economy to Trade & Commerce navigation in Chromium
         if: ${{ (github.event_name != 'pull_request' || !contains(github.event.pull_request.title, '[skip-e2e]')) && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip-e2e]')) }}

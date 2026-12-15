@@ -113,6 +113,13 @@ jobs:
       - name: Install pinned Playwright browser runner
         run: |
           npm install --prefix "$RUNNER_TEMP/omega-browser-deps" --no-save --package-lock=false --ignore-scripts playwright@1.65.0
+          # Avoid unrelated Microsoft APT feed 403s on hosted Ubuntu runners.
+          for source in /etc/apt/sources.list.d/*; do
+            [ -f "$source" ] || continue
+            if grep -q 'packages.microsoft.com' "$source"; then
+              sudo rm -f "$source"
+            fi
+          done
           "$RUNNER_TEMP/omega-browser-deps/node_modules/.bin/playwright" install --with-deps chromium
 
       - name: Run isolated Chromium scenario
