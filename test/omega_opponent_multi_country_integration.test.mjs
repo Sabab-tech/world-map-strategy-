@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 
 globalThis.Game={state:{simulation:{turn:1},finance:{},economy:{},population:{},resource:{},cities:{},projects:{},military:{},foreign:{},trade:{},cabinet:{},intelligence:{}}};
 globalThis.CustomEvent=globalThis.CustomEvent||class{constructor(type,init={}){this.type=String(type);this.detail=init.detail;}};
@@ -27,7 +28,13 @@ await import('../omega_opponent_treaty_lifecycle_system.js');
 await import('../omega_opponent_second_order_consequence_system.js');
 
 const rules=globalThis.Omega.OpponentCountryRules;
+const coreCountryContext=JSON.parse(await fs.readFile(new URL('../resource_country_resource_context_index.json',import.meta.url),'utf8'));
+if(rules.instance.initPromise)await rules.instance.initPromise;
+rules.setDataset('coreCountries',coreCountryContext);
+rules.setDataset('countries',bridge.getDataset('countries.json'));
+await rules.initialize({force:true,fetchCountries:false});
 const roster=await rules.listCountryIds();
+assert.equal(roster.length,197,'full NPC batch roster must be the 197 playable core countries');
 const batch=await rules.evaluateAllCountries(1,{excludePlayer:false,queue:true,concurrency:8});
 assert.equal(batch.selectedCountries,batch.totalCountries);
 assert.equal(batch.totalCountries,roster.length,'the real engine must use its complete canonical country roster');
