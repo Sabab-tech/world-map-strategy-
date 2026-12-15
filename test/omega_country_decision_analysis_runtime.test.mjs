@@ -60,6 +60,7 @@ await import('../omega_ministry_information_policy.js');
 await import('../omega_ministry_decision_framework.js');
 await import('../omega_ministry_state_transaction.js');
 await import('../omega_ministry_interoperability_system.js');
+await import('../omega_opponent_autonomy_system.js');
 await import('../omega_country_decision_analysis_runtime_v1.js');
 await import('../omega_opponent_covert_operations_v1.js');
 
