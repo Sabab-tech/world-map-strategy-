@@ -946,13 +946,15 @@ class Runtime{
     finally{if(this.initPromise===task)this.initPromise=null;}
   }
   async countries(){
-    if(!this.gw.has('countries'))await this.gw.load('countries',{copy:false});
-    this.idr.rebuild();
-    if(!this.gw.has('coreCountries'))await this.gw.load('coreCountries',{copy:false});
-    this.invalidateCoreCountryRoster();
-    const ids=this.coreCountryIds();
-    this.rebuildActors();
-    return ids;
+    let sourceLoaded=false;
+    if(!this.gw.has('countries')){await this.gw.load('countries',{copy:false});sourceLoaded=true;}
+    if(!this.gw.has('coreCountries')){await this.gw.load('coreCountries',{copy:false});sourceLoaded=true;}
+    if(sourceLoaded||!this.idr.list().length){
+      this.idr.rebuild();
+      this.invalidateCoreCountryRoster();
+    }
+    if(!this.coreCountryRoster){this.coreCountryIds();this.rebuildActors();}
+    return this.coreCountryRoster.slice();
   }
   async evaluate(c,t=TURN(),options={}){
     const countryId=ID(c);
