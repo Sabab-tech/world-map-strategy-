@@ -59,7 +59,16 @@ assert.equal(sent.status,'APPLIED');
 assert.equal(globalThis.Game.state.trade.BDG.importRequests[0].status,'SENT');
 
 const trade=globalThis.OmegaGlobalTrade;
-console.log('REVIEW_DIAG', JSON.stringify(trade.reviewRequest(globalThis.Game.state.trade.BDG.importRequests[0]), null, 2));
+const liveRequest=globalThis.Game.state.trade.BDG.importRequests[0];
+console.log('REVIEW_DIAG', JSON.stringify(trade.reviewRequest(liveRequest), null, 2));
+console.log('TRADE_SCOPE_DIAG', JSON.stringify({
+  playableBGD: globalThis.OmegaMinisterIdentityPool?.isPlayableCountry?.('BDG'),
+  playableSAU: globalThis.OmegaMinisterIdentityPool?.isPlayableCountry?.('SAU'),
+  rosterCount: trade.getWorldActivity({refresh:true}).summary?.countryCount,
+  stage: liveRequest.stage, status: liveRequest.status,
+  processingLock: globalThis.__omegaGlobalTradeProcessing === true,
+  requestCountryId: liveRequest.countryId, requestTargetCountryId: liveRequest.targetCountryId
+}));
 trade.processAll();
 console.log('PROCESS_TRACE', JSON.stringify(globalThis.__OMEGA_LAST_TRADE_PROCESS_TRACE, null, 2));
 const req=globalThis.Game.state.trade.BDG.importRequests[0];
