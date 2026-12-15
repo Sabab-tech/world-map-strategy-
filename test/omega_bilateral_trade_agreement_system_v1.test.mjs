@@ -791,4 +791,39 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.equal(publicReserveReview.reasoningFactors.debtRestructuring.status,'PRIVATE');
   assert.equal(publicReserveReview.reasoningFactors.diversification.status,'PRIVATE');
 
+  // A non-USD settlement is usable only after both counterparties accept
+  // the same currency, rate, expiry and payment terms.
+  const effectiveTurn = globalThis.Game.state.simulation.turn;
+  const currencyProposal = bilateral.proposeCurrencyAgreement('BGD', {
+    buyerCountryId: 'BGD', sellerCountryId: 'IND',
+    buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'INR',
+    buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 83,
+    effectiveTurn, expiresTurn: effectiveTurn + 10,
+    rateReference: 'TEST_MUTUALLY_ACCEPTED_FX',
+    paymentTerms: { method: 'NETTING', timing: 'MONTH_END' }
+  });
+  assert.equal(currencyProposal.accepted, true, JSON.stringify(currencyProposal));
+  assert.equal(bilateral.resolveCurrencyAgreement('BGD', 'IND', currencyProposal.proposal.agreementId), null,
+    'a proposal must not activate one-sided settlement');
+  const currencyAcceptance = bilateral.acceptCurrencyAgreement('IND', currencyProposal.proposal.proposalId);
+  assert.equal(currencyAcceptance.accepted, true, JSON.stringify(currencyAcceptance));
+  assert.equal(currencyAcceptance.status, 'ACTIVE');
+  const activeCurrencyAgreement = bilateral.resolveCurrencyAgreement('BGD', 'IND', currencyProposal.proposal.agreementId);
+  assert.equal(activeCurrencyAgreement.buyerCurrencyCode, 'BDT');
+  assert.equal(activeCurrencyAgreement.sellerCurrencyCode, 'INR');
+  assert.equal(activeCurrencyAgreement.acceptedBy.includes('BGD'), true);
+  assert.equal(activeCurrencyAgreement.acceptedBy.includes('IND'), true);
+  const usdDefaultQuote = globalThis.OmegaGlobalTrade.settlementValues('BGD', 'IND', 10, 2);
+  assert.equal(usdDefaultQuote.buyerCurrency, 'USD');
+  assert.equal(usdDefaultQuote.sellerCurrency, 'USD');
+  assert.equal(usdDefaultQuote.buyerValue, 20);
+  const bilateralQuote = globalThis.OmegaGlobalTrade.settlementValues('BGD', 'IND', 10, 2,
+    { currencyAgreementId: activeCurrencyAgreement.agreementId });
+  assert.equal(bilateralQuote.buyerCurrency, 'BDT');
+  assert.equal(bilateralQuote.sellerCurrency, 'INR');
+  assert.equal(bilateralQuote.buyerValue, 2400);
+  assert.equal(bilateralQuote.sellerValue, 1660);
+  assert.equal(bilateralQuote.currencyAgreementId, activeCurrencyAgreement.agreementId);
+  assert.equal(bilateralQuote.settlementMode, 'RECIPROCAL_LOCAL_CURRENCIES');
+
 });
