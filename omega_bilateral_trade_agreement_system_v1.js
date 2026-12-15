@@ -586,16 +586,12 @@
     var product = readProduct(sellerCountry, { id: resourceId });
     return product.expectedPrice && product.expectedPrice.status === 'KNOWN' ? num(product.expectedPrice.value) : null;
   }
-  function settlementValues(buyer, seller, quantity, unitPrice) {
+  function settlementValues(buyer, seller, quantity, unitPrice, request) {
     var trade = globalTrade();
     try {
-      if (trade && typeof trade.settlementValues === 'function') return trade.settlementValues(buyer, seller, quantity, unitPrice);
+      if (trade && typeof trade.settlementValues === 'function') return trade.settlementValues(buyer, seller, quantity, unitPrice, request || {});
     } catch (_) {}
-    if (tradeCurrency(buyer) && tradeCurrency(buyer) === tradeCurrency(seller)) {
-      var value = num(quantity) * num(unitPrice);
-      return { buyerValue: value, sellerValue: value, fx: 1, buyerCurrency: tradeCurrency(buyer), sellerCurrency: tradeCurrency(seller) };
-    }
-    return { buyerValue: null, sellerValue: null, fx: null, reason: 'FX_SETTLEMENT_EVIDENCE_UNAVAILABLE' };
+    return { buyerValue: null, sellerValue: null, fx: null, reason: 'USD_OR_BILATERAL_SETTLEMENT_AUTHORITY_UNAVAILABLE' };
   }
   function reservedBuyerCurrency(buyerCountry, intervalTurns) {
     var buyer = canonical(buyerCountry), total = 0, requestCount = 0, agreementCount = 0, unknownReasons = [], requestIds = new Set();
@@ -607,7 +603,7 @@
       var seller = canonical(request.targetCountryId || request.sellerCountryId), quantity = num(request.quantityApproved ?? request.quantity),
         price = num(request.unitPrice ?? (request.lastCounterpartyDecision && request.lastCounterpartyDecision.unitPrice));
       if (!seller || quantity === null || price === null) { unknownReasons.push('PENDING_IMPORT_REQUEST_TERMS_UNKNOWN'); return; }
-      var values = settlementValues(buyer, seller, quantity, price), amount = num(values && values.buyerValue);
+      var values = settlementValues(buyer, seller, quantity, price, request), amount = num(values && values.buyerValue);
       if (amount === null) unknownReasons.push('PENDING_IMPORT_REQUEST_FX_UNKNOWN');
       else { total += amount; requestCount++; }
     });
@@ -629,7 +625,7 @@
       }
       var quantity = num(contract.quantityPerDelivery);
       if (quantity === null || price === null) { unknownReasons.push('BILATERAL_BUYER_CONTRACT_FX_UNKNOWN'); return; }
-      var values = settlementValues(buyer, seller, quantity, price), amount = num(values && values.buyerValue);
+      var values = settlementValues(buyer, seller, quantity, price, contract), amount = num(values && values.buyerValue);
       if (amount === null) unknownReasons.push('BILATERAL_BUYER_CONTRACT_FX_UNKNOWN');
       else { total += amount; agreementCount++; }
     });
@@ -678,7 +674,7 @@
     var clearedPrice = supply.expectedPrice.status === 'KNOWN' ? supply.expectedPrice.value : null;
     var priceForAgreement = priceModel === 'MARKET_LINKED' && clearedPrice !== null
       ? Number((clearedPrice * (1 + (marketAdjustmentPct || 0) / 100)).toFixed(8)) : unitPrice;
-    var values = settlementValues(buyer, seller, quantity, priceForAgreement);
+    var values = settlementValues(buyer, seller, quantity, priceForAgreement, { currencyAgreementId: p.currencyAgreementId || null });
     var buyerAmount = num(values && values.buyerValue);
     var currencyCommitments = reservedBuyerCurrency(buyer, intervalTurns);
     var grossAvailableMoney = finance.grossAvailable.value;
@@ -717,8 +713,10 @@
       buyerCurrencyCommitments: buyer === player ? currencyCommitments : {
         status: 'PRIVATE', amount: null, requestCount: null, agreementCount: null, reasons: []
       },
-      buyerCurrency: tradeCurrency(buyer), buyerSettlementAmount: buyerAmount,
-      invoiceCurrency: tradeCurrency(seller), paymentCurrency: tradeCurrency(buyer),
+      buyerCurrency: values.buyerCurrency || 'USD', buyerSettlementAmount: buyerAmount,
+      invoiceCurrency: values.sellerCurrency || 'USD', paymentCurrency: values.buyerCurrency || 'USD',
+      currencyAgreementId: values.currencyAgreementId || null, settlementMode: values.settlementMode || 'USD_DEFAULT',
+      buyerRateLocalPerUsd: values.buyerRateLocalPerUsd || 1, sellerRateLocalPerUsd: values.sellerRateLocalPerUsd || 1,
       paymentSchedule: paymentSchedule,
       fx: num(values && values.fx), durationMonths: durationMonths, durationTurns: monthsToTurns(durationMonths),
       intervalDays: intervalDays, intervalTurns: intervalTurns, quantityTolerancePct: clamp(p.quantityTolerancePct ?? 0, 0, 50),
@@ -741,12 +739,15 @@
       direction: preview.direction, buyerCountryId: preview.buyerCountryId, sellerCountryId: preview.sellerCountryId,
       resourceId: preview.resourceId, quantityPerDelivery: preview.quantityPerDelivery, unitPrice: preview.unitPrice,
       currency: preview.priceCurrency, invoiceCurrency: preview.invoiceCurrency,
+      currencyAgreementId: preview.currencyAgreementId || null, settlementMode: preview.settlementMode,
+      buyerRateLocalPerUsd: preview.buyerRateLocalPerUsd, sellerRateLocalPerUsd: preview.sellerRateLocalPerUsd,
       paymentCurrency: preview.paymentCurrency, paymentSchedule: preview.paymentSchedule,
       priceModel: preview.priceModel, marketAdjustmentPct: preview.marketAdjustmentPct,
       durationMonths: preview.durationMonths, durationTurns: preview.durationTurns,
       intervalDays: preview.intervalDays, intervalTurns: preview.intervalTurns,
       quantityTolerancePct: preview.quantityTolerancePct, terminationPenaltyPct: preview.terminationPenaltyPct,
       relationshipPenaltyPoints: preview.relationshipPenaltyPoints,
+      currencyAgreementId: preview.currencyAgreementId || null,
       previousAgreementId: String(p.previousAgreementId || '') || null,
       createdTurn: turn(), status: 'SENT', stage: 'OPEN', feasibility: clone(preview),
       marketSnapshotId: preview.marketSnapshotId, decision: null, counterTerms: null
@@ -792,7 +793,7 @@
     var domesticBuffer = dailyDemand === null ? null : dailyDemand * (num(proposal.intervalDays) || 30);
     var available = supplier.stock.value === null || supplier.reserve.value === null || domesticBuffer === null
       ? null : Math.max(0, supplier.stock.value - supplier.reserve.value - obligations - accepted.quantity - domesticBuffer);
-    var settlement = settlementValues(buyer, seller, quantity, price);
+    var settlement = settlementValues(buyer, seller, quantity, price, proposal);
     var buyerCost = num(settlement && settlement.buyerValue);
     var currencyCommitments = reservedBuyerCurrency(buyer, num(proposal.intervalTurns) || 1);
     var grossFunds = buyerFinance.grossAvailable.value;
@@ -831,7 +832,7 @@
       proposedQuantity = Math.min(proposedQuantity, available);
       adjustments.push('QUANTITY_REDUCED_TO_EXPORTABLE_STOCK');
     }
-    var values = settlementValues(buyer, seller, proposedQuantity, proposedPrice);
+    var values = settlementValues(buyer, seller, proposedQuantity, proposedPrice, proposal);
     var neededFunds = num(values && values.buyerValue);
     if (neededFunds !== null && funds + 1e-8 < neededFunds) {
       var affordable = neededFunds > 0 ? proposedQuantity * funds / neededFunds : 0;
@@ -853,7 +854,7 @@
     var demandNeed = unmet !== null && unmet > 0 ? unmet : daily !== null ? daily * (num(proposal.intervalDays) || 30) : null;
     var demandScore = demandNeed === null ? 0.5 : clamp(demandNeed / Math.max(quantity, 1e-9), 0, 1);
     var supplyScore = clamp(available / Math.max(quantity, 1e-9), 0, 1);
-    var scoredSettlement = settlementValues(buyer, seller, proposedQuantity, proposedPrice);
+    var scoredSettlement = settlementValues(buyer, seller, proposedQuantity, proposedPrice, proposal);
     buyerCost = num(scoredSettlement && scoredSettlement.buyerValue);
     var liquidityScore = buyerCost === null ? 0 : clamp(funds / Math.max(buyerCost, 1e-9), 0, 1);
     var priceScore = marketPrice === null ? 0.5 : target === buyer
@@ -1585,7 +1586,7 @@
     var seller = canonical(proposal.sellerCountryId), buyer = canonical(proposal.buyerCountryId);
     var durationMonths = num(terms.durationMonths), intervalDays = num(terms.intervalDays);
     var paymentSchedule = id(terms.paymentSchedule || 'PER_DELIVERY_ON_SETTLEMENT');
-    var currencyAgreement = terms.currencyAgreementId ? resolveCurrencyAgreement(buyer, seller, terms.currencyAgreementId) : null;
+    var currencyAgreement = resolveCurrencyAgreement(buyer, seller, terms.currencyAgreementId || null);
     if (terms.currencyAgreementId && !currencyAgreement)
       return { accepted: false, reason: 'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE' };
     if (!seller || !buyer || seller === buyer || DURATION_MONTHS.indexOf(durationMonths) < 0 ||
@@ -2022,7 +2023,7 @@
     var forceMajeure = opts.forceMajeure === true && verifiedForceMajeure;
     var penalty = { status: 'WAIVED', amount: 0, reason: forceMajeure ? 'VERIFIED_FORCE_MAJEURE' : mutual ? 'MUTUAL_TERMINATION' : 'NO_PENALTY_CLAUSE' };
     if (!forceMajeure && !mutual && penaltyBase > 0) {
-      var trade = globalTrade(), values = settlementValues(buyer, seller, 1, penaltyBase);
+      var trade = globalTrade(), values = settlementValues(buyer, seller, 1, penaltyBase, contract);
       var breakerIsSeller = c === seller;
       var debtor = c, creditor = partner;
       var debtorAmount = breakerIsSeller ? num(values.sellerValue) : num(values.buyerValue);
