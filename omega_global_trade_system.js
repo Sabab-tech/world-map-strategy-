@@ -345,7 +345,7 @@
       return{buyerValue:null,sellerValue:null,fx:null,reason:'SELLER_USD_PRICE_CONVERSION_UNAVAILABLE'};
     const bta=g.OmegaBilateralTradeAgreementV1||g.Omega?.BilateralTradeAgreementV1;
     let agreement=null;
-    try{agreement=bta?.resolveCurrencyAgreement?.(buyer,seller,request.currencyAgreementId||null)||null;}catch(_){}
+    if(request.currencyAgreementId){try{agreement=bta?.resolveCurrencyAgreement?.(buyer,seller,request.currencyAgreementId)||null;}catch(_){}}
     if(request.currencyAgreementId&&!agreement)
       return{buyerValue:null,sellerValue:null,fx:null,reason:'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE',currencyAgreementId:request.currencyAgreementId};
     const usdValue=q*p/sellerDomesticRate;
