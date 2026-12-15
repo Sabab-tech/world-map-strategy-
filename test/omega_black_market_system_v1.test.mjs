@@ -74,11 +74,26 @@ test('covert order stores a permit and sends the same quantity, price and zero-t
  assert.equal(d.status,'SENT');assert.equal(d.importTariffPct,0);assert.ok(d.permitId);
  assert.equal(h.ctx.OmegaGlobalTrade.lastRequest.payload.blackMarketDealId,d.dealId);
  assert.equal(h.ctx.OmegaGlobalTrade.lastRequest.payload.importTariffPct,0);
+ assert.equal(h.ctx.OmegaGlobalTrade.lastRequest.payload.settlementCurrency,'USD');
+ assert.equal(h.ctx.OmegaGlobalTrade.lastRequest.payload.settlementInstrument,'USD');
  assert.equal(api.validateAuthorization(d.dealId,{buyerCountryId:'BGD',sellerCountryId:'SAU',resourceId:'coal',quantity:10,unitPrice:d.unitPrice,blackMarketPermitId:d.permitId}).verified,true);
  assert.equal(api.validateAuthorization(d.dealId,{buyerCountryId:'BGD',sellerCountryId:'SAU',resourceId:'coal',quantity:11,unitPrice:d.unitPrice,blackMarketPermitId:d.permitId}),null);
  assert.equal(api.validateAuthorization(d.dealId,{buyerCountryId:'BGD',sellerCountryId:'SAU',resourceId:'coal',quantity:10,unitPrice:d.unitPrice}),null,'permit must be mandatory');
  assert.equal(api.validateAuthorization(d.dealId,{buyerCountryId:'BGD',sellerCountryId:'SAU',resourceId:'coal',quantity:10,unitPrice:d.unitPrice,blackMarketPermitId:'FORGED-PERMIT'}),null,'permit must match exact persisted deal');
 });
+test('Black Market rejects unbacked non-USD and commodity settlement instruments',()=>{
+ const h=makeHarness(),api=h.ctx.OmegaBlackMarket;
+ const offer=api.getOffers('BGD','coal',10).offers[0];
+ const gold=api.createDeal({buyerCountryId:'BGD',sellerCountryId:'SAU',resourceId:'coal',quantity:10,offerId:offer.offerId,settlementInstrument:'GOLD'});
+ assert.equal(gold.accepted,false);
+ assert.equal(gold.reason,'BLACK_MARKET_SETTLEMENT_INSTRUMENT_REQUIRES_VERIFIED_ASSET_TRANSFER');
+ const local=api.createDeal({buyerCountryId:'BGD',sellerCountryId:'SAU',resourceId:'coal',quantity:10,offerId:offer.offerId,settlementInstrument:'BDT'});
+ assert.equal(local.accepted,false);
+ assert.equal(local.reason,'BLACK_MARKET_NON_USD_REQUIRES_BILATERAL_CURRENCY_AGREEMENT');
+ assert.equal((h.state.trade.BGD.blackMarketDeals||[]).length,0,
+  'rejected settlement instruments must not create a deal or reserve assets');
+});
+
 test('foreign enforcement response is idempotent and records the issuer diplomatic adjustment',()=>{
  const h=makeHarness(),api=h.ctx.OmegaBlackMarket,o=api.getOffers('BGD','coal',10).offers[0];
  api.createDeal({buyerCountryId:'BGD',sellerCountryId:'SAU',resourceId:'coal',quantity:10,offerId:o.offerId});
@@ -256,6 +271,9 @@ test('export-restriction policy issuers receive a foreign response when a covert
  const result=api.handleTradeRejection({blackMarketDealId:deal.dealId,countryId:'BGD',targetCountryId:'SAU',
   resourceId:'coal',quantity:10,unitPrice:deal.unitPrice,blackMarketPermitId:deal.permitId},{reason:'BLACK_MARKET_INTERCEPTED'});
  assert.equal(result.status,'INTERCEPTED');
+ const observed=h.state.trade.SAU.blackMarketEvolutionOutcomes||[];
+ assert.equal(observed.some(row=>row.outcomeType==='CHECKPOINT'&&row.detectionOutcome==='DETECTED'&&row.routeRole==='ORIGIN'),true,
+  'a confirmed origin inspection must become country-specific Evolution evidence');
  assert.equal(h.state.foreign.SAU.blackMarketResponses.length,1);
  assert.equal(h.state.foreign.SAU.blackMarketResponses[0].policyIds.includes('DIR-SAU-COAL'),true);
  assert.equal(h.state.foreign.SAU.relationAdjustments.BGD[0].delta,-8);
