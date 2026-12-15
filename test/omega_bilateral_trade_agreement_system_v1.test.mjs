@@ -235,6 +235,18 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.equal(bilateral.isPlayableCountry('XKX'), false);
   assert.equal(bilateral.processCountry('XKX').reason, 'COUNTRY_NOT_IN_197_COUNTRY_MANIFEST',
     'geography-only identities must not be scheduled as bilateral trade actors');
+  const territoryTrade = bilateral.createProposal('BGD', {
+    proposalId: 'BTP-BGD-XKX-MUST-BLOCK', targetCountryId: 'XKX', direction: 'IMPORT',
+    resourceId: 'crude_oil', quantityPerDelivery: 1, unitPrice: 1, durationMonths: 12, intervalDays: 30
+  });
+  assert.equal(territoryTrade.accepted, false);
+  assert.equal(territoryTrade.reason, 'COUNTRY_NOT_IN_197_COUNTRY_MANIFEST');
+  const territoryCurrency = bilateral.proposeCurrencyAgreement('BGD', {
+    buyerCountryId: 'BGD', sellerCountryId: 'XKX', buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'USD',
+    buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 1, effectiveTurn: 1, expiresTurn: 10
+  });
+  assert.equal(territoryCurrency.accepted, false);
+  assert.equal(territoryCurrency.reason, 'BILATERAL_CURRENCY_COUNTRY_NOT_IN_197_MANIFEST');
 
   // Unknown demand with no pending order is not evidence of a potential buyer.
   globalThis.Game.state.resource.NPL = {};
