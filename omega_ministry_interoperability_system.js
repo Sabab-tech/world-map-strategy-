@@ -227,7 +227,7 @@
     ],
     military:[
       'military.combat','military.readiness','military.forceStructure','military.logistics',
-      'military.recruitmentQueue','military.trainingQueue','military.organizationQueue','military.equipmentQueue','military.equipmentInventory','military.facilities'
+      'military.recruitmentQueue','military.trainingQueue','military.mobilizationQueue','military.mobilizationReadiness','military.organizationQueue','military.equipmentQueue','military.equipmentInventory','military.facilities'
     ],
     interior:[
       'interior.stability','interior.corruption','interior.security','interior.housingAssets','cities.housing.available',
