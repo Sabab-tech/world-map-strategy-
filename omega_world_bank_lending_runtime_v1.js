@@ -954,8 +954,9 @@
     const root = rootState();
     const facts = countryFacts(profile, { root: root, bank: bank });
     const assessment = scoreCountry(profile, { root: root, bank: bank, facility: getFacilitySnapshot(bank) });
-    if (!facts || !facts.simulationDataAvailable || facts.gdpUsd === null || facts.gdpUsd <= 0
-        || facts.treasuryUsd === null || facts.debtToGdpPct === null)
+    if (!facts || !facts.simulationDataAvailable || !facts.creditDataComparable
+        || !facts.economicDataAvailable || facts.gdpUsd === null || facts.gdpUsd <= 0
+        || facts.treasuryUsd === null || facts.debtToGdpPct === null || facts.creditDebtUsd === null)
       return { ok: false, code: 'PARTNER_DATA_INSUFFICIENT' };
     if (!assessment || assessment.score === null || assessment.score < 65 || assessment.confidencePct < 60)
       return { ok: false, code: 'PARTNER_CREDIT_BELOW_THRESHOLD', score: assessment && assessment.score };
