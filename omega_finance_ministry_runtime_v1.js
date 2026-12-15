@@ -1087,10 +1087,14 @@
     }else if(canonical==='transfer-budget'){
       payload.sourceDepartment=String(action?.sourceDepartment||action?.fromDepartment||'').toLowerCase().replace(/[\s-]+/g,'_');
       payload.targetDepartment=String(action?.targetDepartment||action?.toDepartment||'').toLowerCase().replace(/[\s-]+/g,'_');
-    }else if(canonical==='world-bank-debt-service'){
+    }else if(canonical==='world-bank-debt-service'||canonical==='institution-debt-service'){
       payload.principalPaidUsd=finite(action?.principalPaidUsd);
       payload.interestPaidUsd=finite(action?.interestPaidUsd);
       payload.authorization=String(action?.authorization||'');
+      if(canonical==='institution-debt-service'){
+        payload.institutionId=String(action?.institutionId||'');
+        payload.contractId=String(action?.contractId||'');
+      }
     }
     return JSON.stringify(payload);
   }
@@ -1130,7 +1134,7 @@
   }
   function isFiscalCashAction(type){
     return ['borrow','take-loan','transfer-budget','transfer-allocation','spend-budget','spend','pay-expense',
-      'repay-debt','world-bank-debt-service'].includes(type);
+      'repay-debt','world-bank-debt-service','institution-debt-service'].includes(type);
   }
   function applyAction(action){
     action=isObject(action)?action:{};
@@ -1402,6 +1406,29 @@
         amountUsd:amount,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid,
         description:String(action.description||'World Bank scheduled principal and interest repayment').slice(0,160)});
       fm.revision+=1;result={ok:true,code:'WORLD_BANK_DEBT_SERVICE_POSTED',message:'World Bank principal and interest were settled against Treasury and public debt.'};
+    }else if(type==='institution-debt-service'){
+      const institutionId=String(action.institutionId||'').trim().toUpperCase();
+      const contractId=String(action.contractId||'').trim();
+      if(action.authorization!=='OMEGA_GOVERNMENT_BANKING'||!institutionId||!contractId)
+        return{ok:false,code:'INSTITUTION_DEBT_SERVICE_AUTHORIZATION_REQUIRED',message:'Only the unified Government Banking institution network can post a linked institution contract payment.'};
+      const principalPaid=finite(action.principalPaidUsd),interestPaid=finite(action.interestPaidUsd);
+      const debt=Math.max(0,finite(e.debt)||0),cash=Math.max(0,finite(fm.treasuryBalanceUsd)||0);
+      if(amount===null||amount<=0||principalPaid===null||interestPaid===null||principalPaid<0||interestPaid<0||Math.abs(principalPaid+interestPaid-amount)>0.02)
+        return{ok:false,code:'INSTITUTION_DEBT_SERVICE_SPLIT_INVALID',message:'Principal and interest must sum to the authorized institution payment.'};
+      if(amount>cash+0.01)return{ok:false,code:'INSUFFICIENT_TREASURY',message:'Treasury cannot cover the institution contract payment.'};
+      if(principalPaid>debt+0.01)return{ok:false,code:'REPAY_EXCEEDS_DEBT',message:'Institution principal repayment exceeds outstanding public debt.'};
+      e.debt=Math.max(0,debt-principalPaid);fm.treasuryBalanceUsd=Math.max(0,cash-amount);
+      fm.cumulativeDebtRepaymentUsd=(finite(fm.cumulativeDebtRepaymentUsd)||0)+principalPaid;
+      fm.currentYearDebtPrincipalRepaymentUsd=(finite(fm.currentYearDebtPrincipalRepaymentUsd)||0)+principalPaid;
+      fm.cumulativeInterestUsd=(finite(fm.cumulativeInterestUsd)||0)+interestPaid;
+      fm.currentYearInterestUsd=(finite(fm.currentYearInterestUsd)||0)+interestPaid;
+      const institutionFinanceBucket=financeBucketFor(root,p,true);
+      institutionFinanceBucket.debtRepayments=(finite(institutionFinanceBucket.debtRepayments)||0)+principalPaid;
+      const entry=postLedger(fm,p,{department:'finance',action:'INSTITUTION_DEBT_SERVICE',category:'institutional_sovereign_debt',
+        institutionId,contractId,amountUsd:amount,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid,
+        description:String(action.description||('Institution contract payment: '+institutionId)).slice(0,160)});
+      fm.revision+=1;result={ok:true,code:'INSTITUTION_DEBT_SERVICE_POSTED',transactionId:entry.transactionId,
+        message:'Institution principal and interest were settled against the existing Finance Treasury and national debt.'};
     }else return {ok:false,code:'UNKNOWN_FINANCE_ACTION',message:'Unknown Finance Ministry command.'};
     fm.ledger=fm.ledger.slice(-Number(rules.maximumLedgerEntries||500));
     if(result?.ok&&idempotencyKey){
