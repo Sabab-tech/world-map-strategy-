@@ -78,6 +78,10 @@ assert.equal(api.listActors('COUNTRY').length,197,'the NPC country actor registr
 const excludedTerritory=await api.evaluateCountry('AX',1);
 assert.equal(excludedTerritory.status,'SKIPPED','territory-only identities must never receive NPC policy evaluation');
 assert.equal(excludedTerritory.reason,'COUNTRY_NOT_IN_CORE_GAME_ROSTER');
+const queuedBeforeExcludedAction=queued.length;
+assert.equal(api.queueDecision({countryId:'AX',scenarioId:'RESOURCE_DEFICIT',decisionId:'EXCLUDED-TERRITORY'},1),null,
+  'territory-only identities must not be able to enter the NPC command queue');
+assert.equal(queued.length,queuedBeforeExcludedAction,'rejected non-core actions must not enqueue a command');
 assert.equal(api.diagnostics().countryRoster.playableCoreCount,197);
 const fetchesBeforeOptional=fetchCount;
 await Promise.all([api.loadDataset('population'),api.loadDataset('population')]);
