@@ -273,6 +273,21 @@ assert(decision.selected?.factors?.risk!==null);
 assert.equal(decision.status,'ROUTED');
 assert(decision.candidateEvaluations.length>0);
 
+// A player may inspect national analysis, but may never receive an NPC-selected order.
+const priorSession=globalThis.Game.state.simulation.session;
+globalThis.Game.state.simulation.session={playerCountryId:'BGD'};
+const playerDecision=autonomy.planDecision({
+  decisionId:'PLAYER-AUTONOMY-GUARD',countryId:'BGD',scenarioId:'RESOURCE_DEFICIT',
+  candidateActions:['IMPORT'],
+  runtimeMeasurement:{resourceId:'steel',required:100,available:0,gap:100,
+    selected:{action:'IMPORT',quantity:100}}
+});
+assert.equal(playerDecision.status,'PLAYER_CONTROLLED');
+assert.equal(playerDecision.selectedAction,null);
+assert.equal(playerDecision.selected,null);
+assert.equal(playerDecision.decisionAuthority,'PLAYER');
+globalThis.Game.state.simulation.session=priorSession;
+
 console.log('OMEGA OPPONENT AUTONOMY SYSTEM TEST PASSED');
 console.log(JSON.stringify({
   version:autonomy.VERSION,
