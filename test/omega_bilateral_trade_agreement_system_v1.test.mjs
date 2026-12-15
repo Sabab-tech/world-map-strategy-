@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const countryManifest = JSON.parse(readFileSync(new URL('../minister_country_roster_manifest_v1.json', import.meta.url), 'utf8'));
+const playableCountryIds = Object.keys(countryManifest.countries);
 
 function readPath(root, path) {
   return String(path || '').split('.').reduce((value, key) => value == null ? undefined : value[key], root);
@@ -53,6 +57,11 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   } };
 
   globalThis.Omega = {};
+  const playableCountrySet = new Set(playableCountryIds);
+  globalThis.OmegaMinisterIdentityPool = {
+    getPlayableCountryIds() { return playableCountryIds.slice(); },
+    isPlayableCountry(value) { return playableCountrySet.has(String(value || '').trim().toUpperCase()); }
+  };
   globalThis.OmegaForexMonetaryEngine = { getRate(code) {
     const rates = { USD: 1, BDT: 120, INR: 83 };
     return rates[String(code || '').toUpperCase()] ?? null;
