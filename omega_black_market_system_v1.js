@@ -224,7 +224,9 @@ function recordEvolutionOutcome(countryId,outcome){
 function getEvolutionProfile(countryId){
  const c=country(countryId),history=evolutionRows(c),checkpoints=history.filter(x=>x.outcomeType==='CHECKPOINT'&&['DETECTED','CLEARED'].includes(id(x.detectionOutcome)));
  const strategies=history.filter(x=>x.outcomeType==='STRATEGY'&&['SUCCESS','FAILURE','SEIZED','DEFAULT'].includes(id(x.strategyOutcome))),grouped=new Map();
- for(const row of strategies){const key=id(row.settlementInstrument||'USD'),v=grouped.get(key)||{settlementInstrument:key,attempts:0,successes:0,failures:0,seized:0,defaults:0};
+ for(const row of strategies){const key=[id(row.settlementInstrument||'USD'),tok(row.resourceId),country(row.partnerCountryId)||'UNKNOWN'].join('|');
+  const v=grouped.get(key)||{settlementInstrument:id(row.settlementInstrument||'USD'),resourceId:row.resourceId||null,
+   partnerCountryId:country(row.partnerCountryId)||null,attempts:0,successes:0,failures:0,seized:0,defaults:0};
   v.attempts++;if(id(row.strategyOutcome)==='SUCCESS')v.successes++;if(id(row.strategyOutcome)==='FAILURE')v.failures++;
   if(id(row.strategyOutcome)==='SEIZED')v.seized++;if(id(row.strategyOutcome)==='DEFAULT')v.defaults++;grouped.set(key,v);}
  const learned=[...grouped.values()].map(v=>Object.assign(v,{successRate:v.attempts?v.successes/v.attempts:null,confidence:v.attempts/(v.attempts+4)}))
@@ -306,9 +308,9 @@ function evaluateOfferSeller(scan,seller){
   expectedFineBuyer=fx===null||lateDetectionProbability===null?null:Number((px.unit*q*fx*lateDetectionProbability*fineRate).toFixed(2)),
   expectedSeizedQuantity=lateDetectionProbability===null?null:Number((q*lateDetectionProbability*seizureRate).toFixed(6)),
   expectedDeliveredQuantity=expectedSeizedQuantity===null?null:Number(Math.max(0,q-expectedSeizedQuantity).toFixed(6)),
-  expectedCostBuyer=expectedGrossBuyer===null?null:Number((expectedGrossBuyer+expectedFineBuyer).toFixed(2)),
+  expectedCostBuyer=expectedGrossBuyer===null||expectedFineBuyer===null?null:Number((expectedGrossBuyer+expectedFineBuyer).toFixed(2)),
   expectedDeliveredUnitCost=expectedCostBuyer===null||expectedDeliveredQuantity===null||expectedDeliveredQuantity<=0?null:Number((expectedCostBuyer/expectedDeliveredQuantity).toFixed(6)),
-  expectedLegalCost=legalUnit===null?null:Number((legalUnit*expectedDeliveredQuantity).toFixed(2)),
+  expectedLegalCost=legalUnit===null||expectedDeliveredQuantity===null?null:Number((legalUnit*expectedDeliveredQuantity).toFixed(2)),
   expectedSavings=expectedLegalCost===null||expectedCostBuyer===null?null:Number((expectedLegalCost-expectedCostBuyer).toFixed(2));
  const foreignPolicyBasis=[emb.blocked?'IMPORT EMBARGO':null,restricted?'EXPORT RESTRICTION':null,
   sanctioned?'SANCTIONS':null,!hasAgreement?'NO TRADE AGREEMENT':null].filter(Boolean),
@@ -316,7 +318,8 @@ function evaluateOfferSeller(scan,seller){
   sellerMotivation=sellerMotiveEvidence(seller,rid,rule,emb,sanctionContext),
   whyUse=!legalAvailable?(foreignPolicyBasis.length?'ACCESS DESPITE LEGAL OR DIPLOMATIC RESTRICTIONS':'NO VERIFIED GENERAL-MARKET OFFER'):
    fx===null?'FX RATE NOT OBSERVED — PRICE ADVANTAGE CANNOT BE CONFIRMED':
-   (expectedSavings>0?'EXPECTED COST ADVANTAGE AFTER RISK':'STRATEGIC ACCESS ONLY — EXPECTED COST IS HIGHER'),
+   detection===null||lateDetectionProbability===null?'RISK NOT OBSERVED — EXPECTED COST ADVANTAGE CANNOT BE ESTIMATED':
+   (expectedSavings>0?'EXPECTED COST ADVANTAGE AFTER OBSERVED RISK':'STRATEGIC ACCESS ONLY — EXPECTED COST IS HIGHER'),
   actorClass=stateBrokerType(seller,rid,rule,emb);
  return{offerId:'BM-OFFER:'+buyer+':'+seller+':'+tok(rid),buyerCountryId:buyer,sellerCountryId:seller,resourceId:rid,
   productName:scan.product.name||scan.product.title||rid,productType:scan.product.productType||null,unit:scan.product.unit||null,
