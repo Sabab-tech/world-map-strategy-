@@ -780,7 +780,6 @@
       intervalDays: preview.intervalDays, intervalTurns: preview.intervalTurns,
       quantityTolerancePct: preview.quantityTolerancePct, terminationPenaltyPct: preview.terminationPenaltyPct,
       relationshipPenaltyPoints: preview.relationshipPenaltyPoints,
-      currencyAgreementId: preview.currencyAgreementId || null,
       previousAgreementId: String(p.previousAgreementId || '') || null,
       createdTurn: turn(), status: 'SENT', stage: 'OPEN', feasibility: clone(preview),
       marketSnapshotId: preview.marketSnapshotId, decision: null, counterTerms: null
