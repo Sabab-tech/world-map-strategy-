@@ -395,3 +395,19 @@ test('World Bank country facts use live values first and WDI observations as sou
   assert.notEqual(assessment.decision, 'DATA_INSUFFICIENT');
   assert.equal(assessment.referenceDataAvailable, true);
 });
+
+
+test('World Bank does not disburse when the 197-country notification router is absent',async()=>{
+  const {context,state}=makeRuntime();
+  await context.OmegaWorldBankLending.init();
+  const beforeDebt=state.economy.BANGLADESH.debt;
+  const beforeCash=state.finance.BGD.available;
+  context.OmegaGovernmentBanking=null;
+  const result=context.OmegaWorldBankLending.requestLoan({
+    countryId:'BGD',amountUsd:500e6,purpose:'infrastructure',requestId:'missing-ib-router'
+  });
+  assert.equal(result.ok,false);
+  assert.equal(result.code,'IB_NOTIFICATION_ROUTER_NOT_READY');
+  assert.equal(state.economy.BANGLADESH.debt,beforeDebt);
+  assert.equal(state.finance.BGD.available,beforeCash);
+});
