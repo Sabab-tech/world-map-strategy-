@@ -216,11 +216,11 @@
     ],
     foreign:[
       'foreign.relations','foreign.treaties','foreign.negotiations',
-      'foreign.sanctions','foreign.embassies','foreign.negotiationRequests'
+      'foreign.sanctions','foreign.embassies','foreign.negotiationRequests','foreign.diplomaticIncidents'
     ],
     intelligence:[
       'intelligence.threats','intelligence.state','intelligence.cyber',
-      'intelligence.sources','intelligence.threatLevel'
+      'intelligence.sources','intelligence.threatLevel','intelligence.covertOperations','intelligence.covertReports','intelligence.detectedOperations'
     ],
     defense:[
       'defense.procurement','defense.readiness','defense.threatLevel'
