@@ -349,30 +349,47 @@
       if (value !== null) sources[key] = { source, year, derivedFrom:derivedFrom||null };
       return value;
     }
+    function derivedProvenance(firstKey,secondKey,derivedFrom) {
+      const first=sources[firstKey],second=sources[secondKey];
+      if(!first&&!second)return null;
+      const a=first&&first.source,b=second&&second.source;
+      const sameYear=first&&second&&finite(first.year)!==null&&finite(first.year)===finite(second.year);
+      let source='MIXED_SOURCE_DERIVED',year=null;
+      if(a==='OMEGA_LIVE_GAME_STATE'&&b==='OMEGA_LIVE_GAME_STATE')source='OMEGA_LIVE_GAME_STATE_DERIVED';
+      else if(a==='WORLD_BANK_WDI_V2'&&b==='WORLD_BANK_WDI_V2'&&sameYear){source='WORLD_BANK_WDI_DERIVED';year=finite(first.year);}
+      else if(a==='OMEGA_COUNTRY_PROFILE_BASELINE'&&b==='OMEGA_COUNTRY_PROFILE_BASELINE')source='OMEGA_COUNTRY_PROFILE_BASELINE_DERIVED';
+      return {source,year,derivedFrom,inputs:{[firstKey]:a||null,[secondKey]:b||null}};
+    }
     const gdp = choose('gdpUsd', economy && economy.gdp, 'gdpUsd', indicators.gdpCurrentUsd);
     const debtToGdpDirect = choose('debtToGdpPct', null, 'publicDebtPctGdp', indicators.publicDebtToGdpPct);
     let debt = choose('debtUsd', economy && economy.debt, null, indicators.publicDebtUsd);
     const debtToGdp = gdp !== null && gdp > 0 && debt !== null
       ? debt / gdp * 100 : debtToGdpDirect;
+    if (gdp !== null && gdp > 0 && debt !== null)
+      sources.debtToGdpPct=derivedProvenance('debtUsd','gdpUsd','debtUsd / gdpUsd × 100')||sources.debtToGdpPct;
     if (debt === null && gdp !== null && debtToGdp !== null) {
       debt = gdp * debtToGdp / 100;
-      sources.debtUsd = { source:sources.debtToGdpPct && sources.debtToGdpPct.source || 'DERIVED_FROM_DEBT_TO_GDP', year:sources.debtToGdpPct && sources.debtToGdpPct.year || null, derivedFrom:'gdpUsd × debtToGdpPct' };
+      sources.debtUsd = derivedProvenance('gdpUsd','debtToGdpPct','gdpUsd × debtToGdpPct / 100')
+        ||{source:'DERIVED_FROM_DEBT_TO_GDP',year:null,derivedFrom:'gdpUsd × debtToGdpPct'};
     }
     const growth = choose('gdpGrowthPct', economy && economy.gdp_growth, 'gdpGrowthPct', indicators.gdpGrowthPct);
     const inflation = choose('inflationPct', economy && economy.inflation, 'inflationPct', indicators.inflationRatePct);
     const unemployment = choose('unemploymentPct', economy && economy.unemployment_rate, 'unemploymentPct', indicators.unemploymentRatePct);
     const reserves = choose('reservesUsd', economy && economy.reserves, 'reservesUsd', indicators.foreignExchangeReservesUsd);
     const reservesToGdp = gdp !== null && gdp > 0 && reserves !== null ? reserves / gdp * 100 : null;
+    if(reservesToGdp!==null)sources.reservesToGdpPct=derivedProvenance('reservesUsd','gdpUsd','reservesUsd / gdpUsd × 100');
     const fiscalBalanceDirect = choose('fiscalBalanceUsd', economy && economy.budget_balance, null,
       indicators.currentBudgetBalanceUsd);
     let fiscalBalance = fiscalBalanceDirect;
     let fiscalBalanceToGdp = fiscalBalance !== null && gdp !== null && gdp > 0 ? fiscalBalance / gdp * 100 : null;
+    if(fiscalBalanceToGdp!==null)sources.fiscalBalanceToGdpPct=derivedProvenance('fiscalBalanceUsd','gdpUsd','fiscalBalanceUsd / gdpUsd × 100');
     if (fiscalBalance === null) {
       const fiscalPct = choose('fiscalBalanceToGdpPct', null, 'fiscalBalancePctGdp', null);
       if (fiscalPct !== null && gdp !== null) {
         fiscalBalanceToGdp = fiscalPct;
         fiscalBalance = gdp * fiscalPct / 100;
-        sources.fiscalBalanceUsd = { source:'WORLD_BANK_WDI_DERIVED', year:sources.fiscalBalanceToGdpPct && sources.fiscalBalanceToGdpPct.year || null, derivedFrom:'gdpUsd × fiscalBalanceToGdpPct' };
+        sources.fiscalBalanceUsd = derivedProvenance('gdpUsd','fiscalBalanceToGdpPct','gdpUsd × fiscalBalanceToGdpPct / 100')
+          ||{source:'WORLD_BANK_WDI_DERIVED',year:null,derivedFrom:'gdpUsd × fiscalBalanceToGdpPct'};
       }
     }
     const getWdi = key => {
@@ -398,6 +415,8 @@
         :wdiPopulation!==null?{source:'WORLD_BANK_WDI_V2',year:finite(referenceData.population.year)}
         :{source:'OMEGA_COUNTRY_PROFILE_BASELINE',year:null};
     }
+    const gdpPerCapitaUsd=gdp!==null&&population!==null&&population>0?gdp/population:null;
+    if(gdpPerCapitaUsd!==null)sources.gdpPerCapitaUsd=derivedProvenance('gdpUsd','population','gdpUsd / population');
     const treasury = finite(model && model.treasuryBalanceUsd)
       ?? finite(root.finance && root.finance[iso3Of(profile)] && root.finance[iso3Of(profile)].available);
     const fx = global.OmegaForexMonetaryEngine || (global.Omega && global.Omega.ForexMonetaryEngine) || null;
@@ -408,8 +427,9 @@
     } catch (_) {}
     const populatedSources=Object.values(sources);
     const quality=populatedSources.length?populatedSources.reduce((sum,item)=>{
-      if(item.source==='OMEGA_LIVE_GAME_STATE')return sum+1;
-      if(item.source==='WORLD_BANK_WDI_V2')return sum+(item.year!==null&&item.year>=2021?0.95:item.year!==null&&item.year>=2016?0.85:0.7);
+      if(item.source==='OMEGA_LIVE_GAME_STATE'||item.source==='OMEGA_LIVE_GAME_STATE_DERIVED')return sum+1;
+      if(item.source==='WORLD_BANK_WDI_V2'||item.source==='WORLD_BANK_WDI_DERIVED')return sum+(item.year!==null&&item.year>=2021?0.95:item.year!==null&&item.year>=2016?0.85:0.7);
+      if(item.source==='MIXED_SOURCE_DERIVED')return sum+0.45;
       return sum+0.35;
     },0)/populatedSources.length:0;
     return {
@@ -423,7 +443,7 @@
       gdpGrowthPct:growth,inflationPct:inflation,unemploymentPct:unemployment,
       reservesUsd:reserves,reservesToGdpPct:reservesToGdp,
       fiscalBalanceUsd:fiscalBalance,fiscalBalanceToGdpPct:fiscalBalanceToGdp,
-      population:population,gdpPerCapitaUsd:gdp!==null&&population!==null&&population>0?gdp/population:null,
+      population:population,gdpPerCapitaUsd:gdpPerCapitaUsd,
       treasuryUsd:treasury,currencyCode:currencyCode,fxRateLocalPerUsd:fxRateLocalPerUsd,
       tradeData:trade,financeModelAvailable:!!model,
       referenceStatus:reference.status||'UNAVAILABLE',referenceRefreshedAt:reference.refreshedAt||null
