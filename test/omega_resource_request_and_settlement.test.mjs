@@ -25,6 +25,11 @@ await import('../omega_universal_entity_identity_engine.js');
 await import('../omega_country_semantic_bridge.js');
 const identity=globalThis.OmegaCanonicalIdentityRegistry||globalThis.OmegaCountrySemanticBridge;
 await identity.init();
+// The identity runtime initializes after the fixture; rebind the test-only roster authority afterwards.
+globalThis.OmegaMinisterIdentityPool={
+  getPlayableCountryIds(){return playableCountryIds.slice();},
+  isPlayableCountry(value){return playableCountrySet.has(String(value||'').trim().toUpperCase());}
+};
 await import('../omega_ministry_registry.js');
 await import('../omega_ministry_state_provider.js');
 await import('../omega_ministry_information_policy.js');
