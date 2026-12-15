@@ -2157,9 +2157,13 @@
   }
   function indicatorProvenance(source,year) {
     if(source==='WORLD_BANK_WDI_V2')return 'WDI '+(year||'year n/a');
+    if(source==='WORLD_BANK_WDI_DERIVED')return 'WDI-derived '+(year||'');
     if(source==='OMEGA_LIVE_GAME_STATE')return 'LIVE GAME';
-    if(source==='OMEGA_COUNTRY_PROFILE_BASELINE')return 'BASELINE '+(year||'');
-    return 'তথ্য অনুপস্থিত';
+    if(source==='OMEGA_LIVE_GAME_STATE_DERIVED')return 'LIVE GAME · derived';
+    if(source==='OMEGA_COUNTRY_PROFILE_BASELINE')return 'PROFILE BASELINE '+(year||'');
+    if(source==='OMEGA_COUNTRY_PROFILE_BASELINE_DERIVED')return 'BASELINE · derived';
+    if(source==='MIXED_SOURCE_DERIVED')return 'MIXED SOURCES · derived';
+    return source||'তথ্য অনুপস্থিত';
   }
   function renderEconomicCountryRows(filter) {
     const query=norm(filter||'');
