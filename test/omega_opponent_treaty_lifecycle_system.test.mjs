@@ -88,5 +88,5 @@ bilateralRelation.trust=7;
 bilateralRelation.political=9;
 const hostileReview=treaty.review({countryId:'BGD',targetCountryId:'SAU',terms:{}},'SAU');
 assert.equal(hostileReview.decision,'REJECT');
-assert.equal(hostileReview.reason,'BILATERAL_RELATION_BELOW_ACCEPTANCE_THRESHOLD');
+assert.equal(hostileReview.reason,'BILATERAL_RELATION_BELOW_TREATY_THRESHOLD');
 console.log('OMEGA TREATY LIFECYCLE TEST PASSED');
