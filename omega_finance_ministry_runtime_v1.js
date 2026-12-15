@@ -1087,11 +1087,11 @@
     }else if(canonical==='transfer-budget'){
       payload.sourceDepartment=String(action?.sourceDepartment||action?.fromDepartment||'').toLowerCase().replace(/[\s-]+/g,'_');
       payload.targetDepartment=String(action?.targetDepartment||action?.toDepartment||'').toLowerCase().replace(/[\s-]+/g,'_');
-    }else if(canonical==='world-bank-debt-service'||canonical==='institution-debt-service'){
+    }else if(canonical==='world-bank-debt-service'||canonical==='institution-debt-service'||canonical==='institution-interest-accrual'){
       payload.principalPaidUsd=finite(action?.principalPaidUsd);
       payload.interestPaidUsd=finite(action?.interestPaidUsd);
       payload.authorization=String(action?.authorization||'');
-      if(canonical==='institution-debt-service'){
+      if(canonical==='institution-debt-service'||canonical==='institution-interest-accrual'){
         payload.institutionId=String(action?.institutionId||'');
         payload.contractId=String(action?.contractId||'');
       }
@@ -1134,7 +1134,7 @@
   }
   function isFiscalCashAction(type){
     return ['borrow','take-loan','transfer-budget','transfer-allocation','spend-budget','spend','pay-expense',
-      'repay-debt','world-bank-debt-service','institution-debt-service'].includes(type);
+      'repay-debt','world-bank-debt-service','institution-debt-service','institution-interest-accrual'].includes(type);
   }
   function applyAction(action){
     action=isObject(action)?action:{};
@@ -1395,7 +1395,7 @@
         return{ok:false,code:'WORLD_BANK_DEBT_SERVICE_SPLIT_INVALID',message:'Principal and interest must sum to the authorized settlement amount.'};
       if(amount>cash+0.01)return{ok:false,code:'INSUFFICIENT_TREASURY',message:'Treasury cannot cover scheduled World Bank debt service.'};
       if(principalPaid>debt+0.01)return{ok:false,code:'REPAY_EXCEEDS_DEBT',message:'World Bank principal repayment exceeds outstanding public debt.'};
-      e.debt=Math.max(0,debt-principalPaid);fm.treasuryBalanceUsd=Math.max(0,cash-amount);
+      e.debt=Math.max(0,debt-amount);fm.treasuryBalanceUsd=Math.max(0,cash-amount);
       fm.cumulativeDebtRepaymentUsd=(finite(fm.cumulativeDebtRepaymentUsd)||0)+principalPaid;
       fm.currentYearDebtPrincipalRepaymentUsd=(finite(fm.currentYearDebtPrincipalRepaymentUsd)||0)+principalPaid;
       fm.cumulativeInterestUsd=(finite(fm.cumulativeInterestUsd)||0)+interestPaid;
@@ -1406,6 +1406,20 @@
         amountUsd:amount,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid,
         description:String(action.description||'World Bank scheduled principal and interest repayment').slice(0,160)});
       fm.revision+=1;result={ok:true,code:'WORLD_BANK_DEBT_SERVICE_POSTED',message:'World Bank principal and interest were settled against Treasury and public debt.'};
+    }else if(type==='institution-interest-accrual'){
+      const institutionId=String(action.institutionId||'').trim().toUpperCase();
+      const contractId=String(action.contractId||'').trim();
+      if(action.authorization!=='OMEGA_GOVERNMENT_BANKING'||!institutionId||!contractId)
+        return{ok:false,code:'INSTITUTION_INTEREST_AUTHORIZATION_REQUIRED',message:'Only the unified Banking engine can accrue linked institutional contract interest.'};
+      if(amount===null||amount<=0)return{ok:false,code:'INSTITUTION_INTEREST_AMOUNT_INVALID'};
+      e.debt=Math.max(0,finite(e.debt)||0)+amount;
+      fm.cumulativeInterestUsd=(finite(fm.cumulativeInterestUsd)||0)+amount;
+      fm.currentYearInterestUsd=(finite(fm.currentYearInterestUsd)||0)+amount;
+      const accrualEntry=postLedger(fm,p,{department:'finance',action:'INSTITUTION_INTEREST_ACCRUAL',
+        category:'institutional_sovereign_debt',institutionId,contractId,amountUsd:amount,
+        description:String(action.description||('Accrued contract interest: '+institutionId)).slice(0,160)});
+      fm.revision+=1;result={ok:true,code:'INSTITUTION_INTEREST_ACCRUED',transactionId:accrualEntry.transactionId,
+        message:'Institutional interest was added once to the existing sovereign debt ledger.'};
     }else if(type==='institution-debt-service'){
       const institutionId=String(action.institutionId||'').trim().toUpperCase();
       const contractId=String(action.contractId||'').trim();
@@ -1417,7 +1431,7 @@
         return{ok:false,code:'INSTITUTION_DEBT_SERVICE_SPLIT_INVALID',message:'Principal and interest must sum to the authorized institution payment.'};
       if(amount>cash+0.01)return{ok:false,code:'INSUFFICIENT_TREASURY',message:'Treasury cannot cover the institution contract payment.'};
       if(principalPaid>debt+0.01)return{ok:false,code:'REPAY_EXCEEDS_DEBT',message:'Institution principal repayment exceeds outstanding public debt.'};
-      e.debt=Math.max(0,debt-principalPaid);fm.treasuryBalanceUsd=Math.max(0,cash-amount);
+      e.debt=Math.max(0,debt-amount);fm.treasuryBalanceUsd=Math.max(0,cash-amount);
       fm.cumulativeDebtRepaymentUsd=(finite(fm.cumulativeDebtRepaymentUsd)||0)+principalPaid;
       fm.currentYearDebtPrincipalRepaymentUsd=(finite(fm.currentYearDebtPrincipalRepaymentUsd)||0)+principalPaid;
       fm.cumulativeInterestUsd=(finite(fm.cumulativeInterestUsd)||0)+interestPaid;
@@ -1493,7 +1507,7 @@
     const rate=clamp(finite(fm.policy?.interestRateAnnualPct)??Number(rules.defaultPolicyInterestRatePct||3),0,100);
     // World Bank contract principal/interest are handled by the separate loan ledger.
     // Do not apply the general policy rate to the same principal a second time.
-    let worldBankBalance=0,worldBankInterest=0;
+    let worldBankBalance=0,worldBankInterest=0,institutionBalance=0;
     const worldBankApi=global.OmegaWorldBankLending||(global.Omega&&global.Omega.WorldBankLending);
     try{
       const state=worldBankApi&&typeof worldBankApi.diagnostics==='function'?worldBankApi.diagnostics():null;
@@ -1502,7 +1516,14 @@
         worldBankInterest=Math.max(0,finite(worldBankApi.accrueInterest(p.countryCode,years,turnNumber))||0);
       }
     }catch(_){}
-    const nonWorldBankDebt=Math.max(0,debtBefore-worldBankBalance);
+    const governmentBanking=global.OmegaGovernmentBanking||(global.Omega&&global.Omega.GovernmentBanking);
+    try{
+      const state=governmentBanking&&typeof governmentBanking.diagnostics==='function'?governmentBanking.diagnostics():null;
+      if(state?.initialized&&typeof governmentBanking.getInstitutionOutstandingBalance==='function')
+        institutionBalance=Math.min(Math.max(0,debtBefore-worldBankBalance),
+          Math.max(0,finite(governmentBanking.getInstitutionOutstandingBalance(p.countryCode))||0));
+    }catch(_){}
+    const nonWorldBankDebt=Math.max(0,debtBefore-worldBankBalance-institutionBalance);
     const interest=nonWorldBankDebt*(Math.pow(1+rate/100,years)-1);
     const debtAfter=debtBefore+interest+worldBankInterest;
     recalculateFiscal(p,fm,e);
