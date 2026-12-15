@@ -228,6 +228,11 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.deepEqual(bilateral.diagnostics().scheduledTiers, ['PLAYER', 'ACTIVE', 'MACRO']);
   assert.equal(bilateral.diagnostics().worldRosterScansOnTurn, false);
   assert.ok(schedulerHandlers.has('omega.bilateral-trade-agreement.country-runtime'));
+  assert.equal(bilateral.listPlayableCountryIds().length, 197);
+  assert.equal(bilateral.isPlayableCountry('BGD'), true);
+  assert.equal(bilateral.isPlayableCountry('XKX'), false);
+  assert.equal(bilateral.processCountry('XKX').reason, 'COUNTRY_NOT_IN_197_COUNTRY_MANIFEST',
+    'geography-only identities must not be scheduled as bilateral trade actors');
 
   // Unknown demand with no pending order is not evidence of a potential buyer.
   globalThis.Game.state.resource.NPL = {};
