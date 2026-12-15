@@ -841,16 +841,16 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   // A player-originated proposal is evaluated by the NPC counterpart on its
   // next country turn using the observed Forex quote and bilateral relations.
   globalThis.Game.state.simulation.playerCountryId = 'BGD';
-  globalThis.Game.state.simulation.turn = 4;
+  globalThis.Game.state.simulation.turn = 100;
   const npcAcceptedProposal = bilateral.proposeCurrencyAgreement('BGD', {
     buyerCountryId: 'BGD', sellerCountryId: 'IND',
     buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'INR',
     buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 83,
-    effectiveTurn: 4, expiresTurn: 20,
+    effectiveTurn: 100, expiresTurn: 150,
     paymentTerms: { method: 'BANK_TRANSFER', timing: 'PER_TRANSACTION', paymentDelayTurns: 1 }
   });
   assert.equal(npcAcceptedProposal.accepted, true, JSON.stringify(npcAcceptedProposal));
-  globalThis.Game.state.simulation.turn = 5;
+  globalThis.Game.state.simulation.turn = 101;
   const npcAcceptedReview = bilateral.processCountry('IND');
   assert.equal(npcAcceptedReview.currencyAgreements[0].status, 'ACTIVE');
   const npcAcceptedAgreement = bilateral.resolveCurrencyAgreement('BGD', 'IND', npcAcceptedProposal.proposal.agreementId);
@@ -858,15 +858,15 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.deepEqual(npcAcceptedAgreement.acceptedBy.slice().sort(), ['BGD', 'IND']);
 
   // A materially stale FX quote is rejected and mirrored back to the proposer.
-  globalThis.Game.state.simulation.turn = 6;
+  globalThis.Game.state.simulation.turn = 102;
   const npcRejectedProposal = bilateral.proposeCurrencyAgreement('BGD', {
     buyerCountryId: 'BGD', sellerCountryId: 'SAU',
     buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'INR',
     buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 300,
-    effectiveTurn: 6, expiresTurn: 20
+    effectiveTurn: 102, expiresTurn: 150
   });
   assert.equal(npcRejectedProposal.accepted, true);
-  globalThis.Game.state.simulation.turn = 7;
+  globalThis.Game.state.simulation.turn = 103;
   const npcRejectedReview = bilateral.processCountry('SAU');
   assert.equal(npcRejectedReview.currencyAgreements[0].status, 'REJECTED');
   const rejectedOutbox = bilateral.getCurrencyAgreementProposals('BGD').outbox
@@ -875,15 +875,15 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.match(rejectedOutbox.rejectionReason, /FX_QUOTE_OUTSIDE/);
 
   // NPC proposals to the player stay pending until the player explicitly decides.
-  globalThis.Game.state.simulation.turn = 8;
+  globalThis.Game.state.simulation.turn = 104;
   const playerIncoming = bilateral.proposeCurrencyAgreement('SAU', {
     buyerCountryId: 'SAU', sellerCountryId: 'BGD',
     buyerCurrencyCode: 'USD', sellerCurrencyCode: 'BDT',
     buyerRateLocalPerUsd: 1, sellerRateLocalPerUsd: 120,
-    effectiveTurn: 8, expiresTurn: 20
+    effectiveTurn: 104, expiresTurn: 150
   });
   assert.equal(playerIncoming.accepted, true);
-  globalThis.Game.state.simulation.turn = 9;
+  globalThis.Game.state.simulation.turn = 105;
   const playerInboxReview = bilateral.processCountry('BGD');
   assert.equal(playerInboxReview.currencyAgreements[0].status, 'PLAYER_DECISION_REQUIRED');
   assert.equal(bilateral.resolveCurrencyAgreement('SAU', 'BGD', playerIncoming.proposal.agreementId), null);
