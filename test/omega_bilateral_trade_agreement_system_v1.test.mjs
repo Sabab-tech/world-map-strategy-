@@ -549,7 +549,8 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.equal(balance.totalExportValue, 0);
   assert.equal(balance.tradeBalance, -9700);
   assert.equal(balance.settledTransactionCount, 1);
-  assert.equal(balance.outstandingContractQuantity, 2000);
+  // Includes the original agreement plus the newly ratified 75-unit contract's remaining deliveries.
+  assert.equal(balance.outstandingContractQuantity, 3200);
   assert.equal(balance.inTransitStatus, 'NOT_INFERRED_FROM_SETTLEMENT_LEDGER');
   const globalBalance = bilateral.getGlobalTradeBalance('SAU');
   assert.equal(globalBalance.totalExportValue, 9700);
