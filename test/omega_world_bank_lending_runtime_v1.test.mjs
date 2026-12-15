@@ -377,7 +377,6 @@ test('World Bank country facts use live values first and WDI observations as sou
     gdpGrowthPct: { value: 3.4, year: 2024, indicatorCode: 'NY.GDP.MKTP.KD.ZG' },
     inflationPct: { value: 4.2, year: 2024, indicatorCode: 'FP.CPI.TOTL.ZG' },
     unemploymentPct: { value: 6.2, year: 2024, indicatorCode: 'SL.UEM.TOTL.ZS' },
-    publicDebtPctGdp: { value: 63, year: 2024, indicatorCode: 'GC.DOD.TOTL.GD.ZS' },
     publicDebtLocalCurrency: { value: 450e9, year: 2024, indicatorCode: 'GC.DOD.TOTL.CN' },
     officialExchangeRateLocalPerUsd: { value: 110, year: 2024, indicatorCode: 'PA.NUS.FCRF' },
     reservesUsd: { value: 1.0e9, year: 2024, indicatorCode: 'FI.RES.TOTL.CD' }
