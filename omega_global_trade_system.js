@@ -35,10 +35,21 @@
   const canonical=v=>{const raw=String(v??'').trim();if(/^[A-Z]{3}$/i.test(raw))return id(raw);try{const r=registry()?.resolveCountry?.(v);if(r?.id)return id(r.id);}catch(_){}return id(v);};
   const interop=()=>g.Omega?.MinistryInteroperability||g.OmegaMinistryInteroperability||null;
   function playableCountry(value){
+    const runtime=g.OmegaCountryRuntimeData||g.Omega?.CountryRuntimeData;
+    try{
+      if(typeof runtime?.isPlayableCountry==='function'&&runtime.isReady?.()===true)
+        return runtime.isPlayableCountry(value)===true;
+    }catch(_){}
     const pool=g.OmegaMinisterIdentityPool||g.Omega?.MinisterIdentityPool;
-    if(typeof pool?.isPlayableCountry==='function')return pool.isPlayableCountry(value)===true;
+    try{
+      const roster=pool?.getPlayableCountryIds?.();
+      if(Array.isArray(roster)&&roster.length===197&&new Set(roster).size===197)
+        return pool.isPlayableCountry(value)===true;
+    }catch(_){}
     const rules=g.OmegaOpponentCountryRules||g.Omega?.OpponentCountryRules;
-    if(typeof rules?.isPlayableCountry==='function')return rules.isPlayableCountry(value)===true;
+    try{
+      if(typeof rules?.isPlayableCountry==='function')return rules.isPlayableCountry(value)===true;
+    }catch(_){}
     return false;
   }
   const memory=()=>g.OmegaOpponentDeepMemory||g.Omega?.OpponentDeepMemory||null;
