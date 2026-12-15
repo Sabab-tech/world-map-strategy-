@@ -349,8 +349,8 @@ test('committed game turns automatically service World Bank contracts once and s
   assert.ok(loan.outstandingPrincipalUsd < issue.loan.originalPrincipalUsd, 'scheduled payment reduces contract principal');
   assert.ok(state.finance.BGD.omegaFinance.treasuryBalanceUsd < treasuryBefore, 'repayment debits Treasury cash');
   assert.ok(state.economy.BANGLADESH.debt < debtBefore, 'repayment reduces authoritative public debt');
-  assert.ok(Math.abs((debtBefore - state.economy.BANGLADESH.debt) - settled[0].principalPaidUsd) < 0.02,
-    'the game-state debt reduction equals principal; cash outflow includes principal and interest');
+  assert.ok(Math.abs((debtBefore - state.economy.BANGLADESH.debt) - settled[0].amountUsd) < 0.02,
+    'the consolidated national debt reduction includes principal and paid interest');
   const afterDebt = state.economy.BANGLADESH.debt;
   const afterTreasury = state.finance.BGD.omegaFinance.treasuryBalanceUsd;
   context.dispatchEvent(new context.CustomEvent('OMEGA_SIMULATION_TURN_COMMITTED', {
