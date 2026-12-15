@@ -1442,6 +1442,8 @@
         'buyerRateLocalPerUsd','sellerRateLocalPerUsd','effectiveTurn','expiresTurn','rateQuoteBasis'];
       if (immutable.some(function (key) { return String(current[key]) !== String(agreement[key]); }))
         return { accepted: false, reason: 'BILATERAL_CURRENCY_TERMS_IMMUTABLE' };
+      if (hash(current.paymentTerms || {}) !== hash(agreement.paymentTerms || {}))
+        return { accepted: false, reason: 'BILATERAL_CURRENCY_PAYMENT_TERMS_IMMUTABLE' };
       rows[index] = Object.assign({}, current, agreement);
     } else rows.push(agreement);
     ctx.stateTransaction.set('trade.bilateralCurrencyAgreements', rows.slice(-MAX_PROPOSALS));
@@ -1582,7 +1584,8 @@
       if (!mirror || id(mirror.status) !== 'ACTIVE') return false;
       var keys = ['agreementId','buyerCountryId','sellerCountryId','buyerCurrencyCode','sellerCurrencyCode',
         'buyerRateLocalPerUsd','sellerRateLocalPerUsd','effectiveTurn','expiresTurn','rateQuoteBasis'];
-      return keys.every(function (key) { return String(mirror[key]) === String(row[key]); });
+      return keys.every(function (key) { return String(mirror[key]) === String(row[key]); }) &&
+        hash(mirror.paymentTerms || {}) === hash(row.paymentTerms || {});
     }).sort(function (a, b) {
       return num(b.effectiveTurn) - num(a.effectiveTurn) || num(b.createdTurn) - num(a.createdTurn);
     });
@@ -1593,10 +1596,10 @@
     var seller = canonical(proposal.sellerCountryId), buyer = canonical(proposal.buyerCountryId);
     var durationMonths = num(terms.durationMonths), intervalDays = num(terms.intervalDays);
     var paymentSchedule = id(terms.paymentSchedule || 'PER_DELIVERY_ON_SETTLEMENT');
+    var currencyAgreement = terms.currencyAgreementId ? resolveCurrencyAgreement(buyer, seller, terms.currencyAgreementId) : null;
     var paymentDelayTurns = currencyAgreement
       ? num(currencyAgreement.paymentTerms?.paymentDelayTurns ?? 0)
       : (num(terms.paymentDelayTurns) ?? 0);
-    var currencyAgreement = terms.currencyAgreementId ? resolveCurrencyAgreement(buyer, seller, terms.currencyAgreementId) : null;
     if (terms.currencyAgreementId && !currencyAgreement)
       return { accepted: false, reason: 'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE' };
     if (!seller || !buyer || seller === buyer || DURATION_MONTHS.indexOf(durationMonths) < 0 ||
