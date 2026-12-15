@@ -2270,6 +2270,101 @@
       '<p class="ofx-note">Roster source: the canonical minister country roster manifest. This list does not include territories or unrecognised entities.</p></details>';
   }
 
+  function bilateralCurrencyApi() {
+    return g.OmegaBilateralTradeAgreementV1 || g.Omega && g.Omega.BilateralTradeAgreementV1 || null;
+  }
+  function currencyRateLocalPerUsd(code) {
+    const value=String(code||'').trim().toUpperCase();
+    if(value==='USD')return 1;
+    const rate=num(fx&&typeof fx.getRate==='function'?fx.getRate(value,'SIMULATION'):null);
+    return rate!==null&&rate>0?rate:null;
+  }
+  function currencyAgreementActiveRows() {
+    const player=playerProfile(),bta=bilateralCurrencyApi();
+    if(!player||!bta||typeof bta.getCurrencyAgreements!=='function')return [];
+    try{return (bta.getCurrencyAgreements(profileId(player))||[]).filter(row=>String(row.status||'').toUpperCase()==='ACTIVE');}
+    catch(_){return [];}
+  }
+  function currencyAgreementInboxRows() {
+    const player=playerProfile(),bta=bilateralCurrencyApi();
+    if(!player||!bta||typeof bta.getCurrencyAgreementProposals!=='function')return [];
+    try{return bta.getCurrencyAgreementProposals(profileId(player))?.inbox||[];}
+    catch(_){return [];}
+  }
+  function currencyAgreementOutboxRows() {
+    const player=playerProfile(),bta=bilateralCurrencyApi();
+    if(!player||!bta||typeof bta.getCurrencyAgreementProposals!=='function')return [];
+    try{return bta.getCurrencyAgreementProposals(profileId(player))?.outbox||[];}
+    catch(_){return [];}
+  }
+  function renderCurrencyAgreementActiveRows() {
+    const playerId=profileId(playerProfile()),rows=currencyAgreementActiveRows();
+    if(!rows.length)return '<tr><td colspan="6">No active bilateral currency agreements.</td></tr>';
+    return rows.map(row=>{
+      const partnerId=profileId(row.buyerCountryId)===playerId?row.sellerCountryId:row.buyerCountryId;
+      const partner=resolveProfile(partnerId);
+      return '<tr><td>'+esc(partner?.name||partnerId)+'</td><td>'+esc(row.buyerCurrencyCode)+' / '+esc(row.sellerCurrencyCode)+'</td>'+
+        '<td>'+esc(qty(row.buyerRateLocalPerUsd,6))+' / '+esc(qty(row.sellerRateLocalPerUsd,6))+'</td>'+
+        '<td>'+esc(row.effectiveTurn)+' – '+esc(row.expiresTurn)+'</td><td>'+esc(String(row.status||''))+'</td>'+
+        '<td>'+esc(String(row.agreementId||''))+'</td></tr>';
+    }).join('');
+  }
+  function renderCurrencyAgreementInbox() {
+    const rows=currencyAgreementInboxRows();
+    if(!rows.length)return '<p class="ofx-note">No pending bilateral currency proposals for this country.</p>';
+    return rows.filter(row=>String(row.status||'').toUpperCase()==='PENDING_COUNTERPARTY_ACCEPTANCE').map(row=>{
+      const proposer=resolveProfile(row.proposerCountryId);
+      return '<article class="ib-institution-card"><div class="ib-institution-top"><strong>'+esc(proposer?.name||row.proposerCountryId)+'</strong>'+
+        '<span>'+esc(row.status.replace(/_/g,' '))+'</span></div><div class="ib-institution-meta">'+
+        esc(row.buyerCountryId)+' · '+esc(row.buyerCurrencyCode)+' ↔ '+esc(row.sellerCountryId)+' · '+esc(row.sellerCurrencyCode)+'</div>'+
+        '<div class="ib-institution-meta">Agreed quote: '+esc(qty(row.buyerRateLocalPerUsd,6))+' / '+esc(qty(row.sellerRateLocalPerUsd,6))+
+        ' local units per USD · effective turn '+esc(row.effectiveTurn)+' · expires '+esc(row.expiresTurn)+'</div>'+
+        '<div class="ib-institution-meta">Payment: '+esc(row.paymentTerms?.method||'BANK_TRANSFER')+' · '+esc(row.paymentTerms?.timing||'PER_TRANSACTION')+'</div>'+
+        '<form data-gbank-action="currency-accept"><input type="hidden" name="proposalId" value="'+esc(row.proposalId)+'">'+
+        '<button type="submit">Accept bilateral currency agreement</button></form></article>';
+    }).join('')||'<p class="ofx-note">No pending bilateral currency proposals for this country.</p>';
+  }
+  function renderCurrencyAgreementOutboxRows() {
+    const rows=currencyAgreementOutboxRows().slice(-20).reverse();
+    if(!rows.length)return '<tr><td colspan="5">No outgoing currency proposals.</td></tr>';
+    return rows.map(row=>{
+      const partnerId=profileId(row.buyerCountryId)===profileId(playerProfile())?row.sellerCountryId:row.buyerCountryId;
+      const partner=resolveProfile(partnerId);
+      return '<tr><td>'+esc(partner?.name||partnerId)+'</td><td>'+esc(row.buyerCurrencyCode)+' / '+esc(row.sellerCurrencyCode)+'</td>'+
+        '<td>'+esc(qty(row.buyerRateLocalPerUsd,6))+' / '+esc(qty(row.sellerRateLocalPerUsd,6))+'</td>'+
+        '<td>'+esc(String(row.status||'').replace(/_/g,' '))+'</td><td>'+esc(row.expiresTurn)+'</td></tr>';
+    }).join('');
+  }
+  function currencyAgreementWorkspaceUi() {
+    const player=playerProfile(),playerId=profileId(player),currentCurrency=currencyCode(player)||USD;
+    if(!player)return '';
+    const partners=profiles.filter(row=>profileId(row)!==playerId).sort((a,b)=>a.name.localeCompare(b.name));
+    const partner=partners[0]||null,partnerCurrency=partner?currencyCode(partner)||USD:USD;
+    const currencies=fx&&typeof fx.getCurrencies==='function'?fx.getCurrencies().slice().sort((a,b)=>a.code.localeCompare(b.code)):[{code:'USD',name:'United States dollar'}];
+    const currencyOptions=(selected)=>currencies.map(row=>'<option value="'+esc(row.code)+'"'+(String(row.code)===String(selected)?' selected':'')+'>'+esc(row.code+' · '+row.name)+'</option>').join('');
+    const partnerOptions=partners.map(row=>'<option value="'+esc(profileId(row))+'">'+esc(row.name+' ('+profileId(row)+')')+'</option>').join('');
+    const buyerRate=currencyRateLocalPerUsd(currentCurrency),sellerRate=currencyRateLocalPerUsd(partnerCurrency);
+    return '<section class="ofx-section ib-currency-agreements" data-gbank-currency-workspace>'+
+      '<header class="ib-section-head"><div><h4>Bilateral currency agreements</h4><p>USD remains the default for international settlement. A non-USD currency is enabled only after both countries accept the same currencies, quoted rates, effective turn and expiry.</p></div><span class="ib-status">Two-country consent required</span></header>'+
+      '<form class="ofx-form" data-gbank-action="currency-proposal">'+
+      '<label>Counterparty country<select name="partnerCountryId">'+partnerOptions+'</select></label>'+
+      '<label>Player role<select name="playerRole"><option value="BUYER" selected>Player is buyer</option><option value="SELLER">Player is seller</option></select></label>'+
+      '<label>Buyer currency<select name="buyerCurrencyCode">'+currencyOptions(currentCurrency)+'</select></label>'+
+      '<label>Seller currency<select name="sellerCurrencyCode">'+currencyOptions(partnerCurrency)+'</select></label>'+
+      '<label>Buyer rate (local units per USD)<input name="buyerRateLocalPerUsd" type="number" min="0.000001" step="any" value="'+esc(buyerRate===null?'':String(buyerRate))+'" required></label>'+
+      '<label>Seller rate (local units per USD)<input name="sellerRateLocalPerUsd" type="number" min="0.000001" step="any" value="'+esc(sellerRate===null?'':String(sellerRate))+'" required></label>'+
+      '<label>Effective turn<input name="effectiveTurn" type="number" min="'+esc(turn())+'" step="1" value="'+esc(turn())+'" required></label>'+
+      '<label>Expiry turn<input name="expiresTurn" type="number" min="'+esc(turn()+1)+'" step="1" value="'+esc(turn()+365)+'" required></label>'+
+      '<label>Payment method<select name="paymentMethod"><option value="BANK_TRANSFER">Bank transfer</option><option value="NETTING">Bilateral netting</option></select></label>'+
+      '<label>Payment timing<select name="paymentTiming"><option value="PER_TRANSACTION">Per transaction</option><option value="MONTH_END">Monthly net settlement</option></select></label>'+
+      '<button type="submit">Send currency agreement proposal</button></form>'+
+      '<div class="ofx-result" data-gbank-currency-result role="status">Proposal does not change settlement rules until the counterparty accepts and both country ledgers show the same active contract.</div>'+
+      '<h5>Incoming proposals requiring your decision</h5><div data-gbank-currency-inbox>'+renderCurrencyAgreementInbox()+'</div>'+
+      '<h5>Active bilateral currency agreements</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Counterparty</th><th>Buyer / seller currency</th><th>Buyer / seller rate per USD</th><th>Effective / expiry</th><th>Status</th><th>Agreement ID</th></tr></thead><tbody data-gbank-currency-active-rows>'+renderCurrencyAgreementActiveRows()+'</tbody></table></div>'+
+      '<h5>Outgoing proposals</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Counterparty</th><th>Buyer / seller currency</th><th>Buyer / seller rate</th><th>Status</th><th>Expiry</th></tr></thead><tbody data-gbank-currency-outbox-rows>'+renderCurrencyAgreementOutboxRows()+'</tbody></table></div>'+
+      '<p class="ofx-note">Rates are stored as local-currency units per USD. No currency is minted; the settlement bank checks existing treasury balances and the mutually approved exchange rate.</p></section>';
+  }
+
   function policyUi(panel) {
     const profile = playerProfile(), policy = ensurePolicy(profile);
     const accounts = accountSummary(profile), target = resolveProfile('NGA') || resolveProfile('BDG') || profiles.find(p => profileId(p) !== profileId(profile));
@@ -2301,6 +2396,7 @@
       '<label>Purpose<input name="reference" type="text" maxlength="160" placeholder="Government import / transfer" required></label>' +
       '<button type="submit">Submit bank transfer</button></form>' +
       '<div class="ofx-result" data-gbank-transfer-result role="status">Currency accounts are not automatically filled with invented local-currency cash. Convert from the funded USD account first.</div></section>' +
+      currencyAgreementWorkspaceUi() +
       '<section class="ofx-section"><h4>Player country banking &amp; trade controls</h4>' +
       '<form class="ofx-form" data-gbank-action="policy">' +
       '<label>Import tariff (%)<input name="importTariffPct" type="number" min="0" max="' + Number(rules.maximumImportTariffPct || 80) + '" step="0.1" value="' + esc(String(policy.importTariffPct)) + '" required></label>' +
@@ -2404,6 +2500,41 @@
           output.classList.toggle('is-error', !result || result.ok !== true);
           output.classList.toggle('is-ok', !!result && result.ok === true);
         }
+      } else if (action === 'currency-proposal') {
+        const bta=bilateralCurrencyApi(),player=playerProfile(),partner=resolveProfile(data.partnerCountryId);
+        const output=panel&&panel.querySelector('[data-gbank-currency-result]');
+        const role=String(data.playerRole||'BUYER').toUpperCase();
+        const buyer=role==='SELLER'?partner:player,seller=role==='SELLER'?player:partner;
+        const terms={
+          buyerCountryId:profileId(buyer),sellerCountryId:profileId(seller),
+          buyerCurrencyCode:String(data.buyerCurrencyCode||'').trim().toUpperCase(),
+          sellerCurrencyCode:String(data.sellerCurrencyCode||'').trim().toUpperCase(),
+          buyerRateLocalPerUsd:num(data.buyerRateLocalPerUsd),sellerRateLocalPerUsd:num(data.sellerRateLocalPerUsd),
+          effectiveTurn:num(data.effectiveTurn),expiresTurn:num(data.expiresTurn),
+          paymentTerms:{method:String(data.paymentMethod||'BANK_TRANSFER'),timing:String(data.paymentTiming||'PER_TRANSACTION')}
+        };
+        const result=bta&&player&&partner&&typeof bta.proposeCurrencyAgreement==='function'
+          ?bta.proposeCurrencyAgreement(profileId(player),terms)
+          :{accepted:false,reason:'BILATERAL_CURRENCY_AUTHORITY_UNAVAILABLE'};
+        if(output){
+          output.textContent=result&&result.accepted
+            ?'Currency proposal sent to '+String(partner.name||profileId(partner))+'. Both countries must retain matching active terms before non-USD settlement.'
+            :'Currency proposal rejected: '+String(result&&result.reason||'UNKNOWN_ERROR');
+          output.classList.toggle('is-error',!result||result.accepted!==true);
+          output.classList.toggle('is-ok',!!result&&result.accepted===true);
+        }
+      } else if (action === 'currency-accept') {
+        const bta=bilateralCurrencyApi(),player=playerProfile(),output=panel&&panel.querySelector('[data-gbank-currency-result]');
+        const result=bta&&player&&typeof bta.acceptCurrencyAgreement==='function'
+          ?bta.acceptCurrencyAgreement(profileId(player),String(data.proposalId||''))
+          :{accepted:false,reason:'BILATERAL_CURRENCY_AUTHORITY_UNAVAILABLE'};
+        if(output){
+          output.textContent=result&&result.accepted
+            ?'Bilateral currency agreement is active on both country ledgers. New requests may explicitly select agreement '+String(result.agreement?.agreementId||'')+'.'
+            :'Agreement acceptance rejected: '+String(result&&result.reason||'UNKNOWN_ERROR');
+          output.classList.toggle('is-error',!result||result.accepted!==true);
+          output.classList.toggle('is-ok',!!result&&result.accepted===true);
+        }
       } else if (action === 'policy') {
         ['importTariffPct','defaultPaymentDelayTurns','correspondentLimitUsd','dailyTransferLimitUsd','counterpartyRiskTolerancePct'].forEach(k => { data[k] = num(data[k]); });
         const result = updateTradePolicy({ ...data, countryId: profileId(playerProfile()) });
@@ -2493,6 +2624,12 @@
       economicRows.innerHTML=renderEconomicCountryRows(economicSearch&&economicSearch.value||'');
     const contracts=panel.querySelector('[data-gbank-institution-contracts]');
     if(contracts)contracts.innerHTML=renderInstitutionContractRows();
+    const currencyActive=panel.querySelector('[data-gbank-currency-active-rows]');
+    if(currencyActive)currencyActive.innerHTML=renderCurrencyAgreementActiveRows();
+    const currencyInbox=panel.querySelector('[data-gbank-currency-inbox]');
+    if(currencyInbox)currencyInbox.innerHTML=renderCurrencyAgreementInbox();
+    const currencyOutbox=panel.querySelector('[data-gbank-currency-outbox-rows]');
+    if(currencyOutbox)currencyOutbox.innerHTML=renderCurrencyAgreementOutboxRows();
     const centralRows=panel.querySelector('[data-gbank-central-rows]');
     const centralSearch=panel.querySelector('[data-gbank-central-search]');
     if(centralRows)centralRows.innerHTML=renderCentralBankRows(centralSearch&&centralSearch.value||'');
