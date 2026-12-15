@@ -955,7 +955,7 @@ class Runtime{
     let playableCountryId=null;
     try{playableCountryId=this.canonicalCoreCountryId(countryId);}
     catch(error){return{status:'BLOCKED',countryId,reason:'CORE_COUNTRY_ROSTER_UNAVAILABLE',error:String(error?.message||error)};}
-    if(playableCountryId?!this.coreCountrySet.has(playableCountryId):!this.actors.resolve(countryId))
+    if(!playableCountryId||!this.coreCountrySet.has(playableCountryId))
       return{status:'SKIPPED',countryId,reason:'COUNTRY_NOT_IN_CORE_GAME_ROSTER'};
     const sourceToken=this.scheduler.sourceToken(countryId);
     if(options.forceFull!==true&&!this.scheduler.should(countryId,t,sourceToken)){
