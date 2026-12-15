@@ -2190,7 +2190,9 @@
         return (b.gdpUsd||0)-(a.gdpUsd||0)||a.countryName.localeCompare(b.countryName);
       });
     if(!rows.length)return '<tr><td colspan="27">No matching country records.</td></tr>';
-    const cell=(value,formatted,source,year)=>'<td>'+esc(value===null?'তথ্য অনুপস্থিত':formatted)+'<small>'+esc(source?indicatorProvenance(source,year):(year?'WDI '+year:'তথ্য অনুপস্থিত'))+'</small></td>';
+    const cell=(value,formatted,source,year)=>value===null
+      ?'<td>তথ্য অনুপস্থিত<small>তথ্য অনুপস্থিত</small></td>'
+      :'<td>'+esc(formatted)+'<small>'+esc(source?indicatorProvenance(source,year):(year?'WDI '+year:'তথ্য অনুপস্থিত'))+'</small></td>';
     return rows.map(row=>'<tr><td><span class="ib-country-identity"><span class="ib-flag">'+row.flag+'</span><span>'+esc(row.countryName)+'<small>'+esc(row.countryCode)+'</small></span></span></td>'+
       '<td>'+esc(row.donorRank===null?'—':row.donorRank)+'</td><td>'+esc(row.stabilityRank===null?'—':row.stabilityRank)+'</td>'+
       cell(row.gdpUsd,money(row.gdpUsd),row.gdpSource,row.gdpYear)+
