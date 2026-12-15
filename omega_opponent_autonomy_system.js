@@ -1404,11 +1404,13 @@
     if(amount===null||amount<0)return{accepted:false,reason:'FINANCE_AMOUNT_INVALID'};
     const available=scalar(ctx.stateTransaction.get('finance.available'));
     const reserves=scalar(ctx.stateTransaction.get('finance.reserves'));
-    const base=available!==null?available:reserves;
+    const liquidity=scalar(ctx.stateTransaction.get('finance.liquidity'));
+    const base=available!==null?available:reserves!==null?reserves:liquidity;
     if(base===null)return{accepted:false,reason:'FINANCE_STATE_UNAVAILABLE'};
     if(base<amount)return{accepted:false,reason:'INSUFFICIENT_TREASURY'};
     if(available!==null)ctx.stateTransaction.set('finance.available',available-amount);
-    else ctx.stateTransaction.set('finance.reserves',reserves-amount);
+    else if(reserves!==null)ctx.stateTransaction.set('finance.reserves',reserves-amount);
+    else ctx.stateTransaction.set('finance.liquidity',liquidity-amount);
     const committed=scalar(ctx.stateTransaction.get('finance.committed'))||0;
     ctx.stateTransaction.set('finance.committed',committed+amount);
     return{accepted:true,spent:amount,stateMutationAuthority:true};
@@ -1419,8 +1421,11 @@
     if(amount===null||amount<0)return{accepted:false,reason:'FINANCE_REFUND_AMOUNT_INVALID'};
     const available=scalar(ctx.stateTransaction.get('finance.available'));
     const reserves=scalar(ctx.stateTransaction.get('finance.reserves'));
-    if(available===null&&reserves===null)return{accepted:false,reason:'FINANCE_STATE_UNAVAILABLE'};
-    if(available!==null)ctx.stateTransaction.set('finance.available',available+amount);else ctx.stateTransaction.set('finance.reserves',reserves+amount);
+    const liquidity=scalar(ctx.stateTransaction.get('finance.liquidity'));
+    if(available===null&&reserves===null&&liquidity===null)return{accepted:false,reason:'FINANCE_STATE_UNAVAILABLE'};
+    if(available!==null)ctx.stateTransaction.set('finance.available',available+amount);
+    else if(reserves!==null)ctx.stateTransaction.set('finance.reserves',reserves+amount);
+    else ctx.stateTransaction.set('finance.liquidity',liquidity+amount);
     const committed=scalar(ctx.stateTransaction.get('finance.committed'));
     if(committed!==null)ctx.stateTransaction.set('finance.committed',Math.max(0,committed-amount));
     return{accepted:true,refunded:amount,stateMutationAuthority:true};
@@ -1797,10 +1802,19 @@
     }else if(a==='TREATY_NEGOTIATION'){
       result=dispatch('foreign','OMEGA_AUTO_TREATY_NEGOTIATION_START',c,{targetCountryId:plan.targetCountryId,reservationId,decisionId},decisionId);
     }else if(['ESPIONAGE_COLLECT','SABOTAGE_FACTORY'].includes(a)){
-      const covert=g.Omega?.OpponentCovertOperations||g.OmegaOpponentCovertOperations||null;
-      result=covert?.executeOperation?.({countryId:c,targetCountryId:plan.targetCountryId,action:a,
-        operationId:decisionId,factoryId:plan.plan?.factoryId,durationTurns:plan.plan?.durationTurns,cost:plan.plan?.cost})||
-        {status:'FAILED',reason:'COVERT_OPERATION_RUNTIME_UNAVAILABLE'};
+      const cost=Math.max(0,num(plan.plan?.cost)||0);
+      const payment=cost>0?dispatch('finance','OMEGA_AUTO_FINANCE_COMMIT',c,{amount:cost,decisionId,correlationId:decisionId},decisionId):{status:'APPLIED',skipped:true};
+      if(payment?.status!=='APPLIED'){
+        result={status:'FAILED',reason:'COVERT_OPERATION_PAYMENT_FAILED',detail:payment};
+      }else{
+        const covert=g.Omega?.OpponentCovertOperations||g.OmegaOpponentCovertOperations||null;
+        result=covert?.executeOperation?.({countryId:c,targetCountryId:plan.targetCountryId,action:a,
+          operationId:decisionId,factoryId:plan.plan?.factoryId,durationTurns:plan.plan?.durationTurns,cost})||
+          {status:'FAILED',reason:'COVERT_OPERATION_RUNTIME_UNAVAILABLE'};
+        if(result?.status!=='APPLIED'&&cost>0)
+          dispatch('finance','OMEGA_AUTO_FINANCE_REFUND',c,{amount:cost,decisionId,correlationId:decisionId},decisionId);
+      }
+      dispatch('cabinet','OMEGA_AUTO_RELEASE_RESERVATION',c,{reservationId,correlationId:decisionId},decisionId);
     }else{
       result={status:'FAILED',reason:'NO_AUTONOMY_EXECUTOR_FOR_ACTION:'+a};
     }
