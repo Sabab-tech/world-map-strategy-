@@ -54,6 +54,23 @@ assert.equal(globalThis.Game.state.foreign.SAU.treaties.BGD.status,'ACTIVE');
 assert.equal(globalThis.Game.state.foreign.BGD.negotiations.SAU.status,'ACTIVE');
 assert.equal(globalThis.Game.state.foreign.SAU.negotiations.BGD.status,'ACTIVE');
 
+// A counterparty counters a supply request that exceeds its observed in-game inventory.
+globalThis.Game.state.resource={SAU:{tradeAvailability:{crude_oil:100}}};
+const supplyCounter=treaty.review({countryId:'BGD',targetCountryId:'SAU',treatyType:'ENERGY_SUPPLY',
+  terms:{resourceId:'crude_oil',quantity:200,unitPrice:10}},'SAU');
+assert.equal(supplyCounter.decision,'COUNTER');
+assert.equal(supplyCounter.reason,'REQUEST_EXCEEDS_OBSERVED_SUPPLY');
+assert.equal(supplyCounter.terms.quantity,100);
+
+// A detected covert incident can block a strategic security agreement.
+globalThis.Game.state.foreign.SAU.diplomaticIncidents=[{
+  type:'DETECTED_COVERT_OPERATION',sourceCountryId:'BGD',operationId:'COVERT-INCIDENT-1',turn:2
+}];
+const incidentReview=treaty.review({countryId:'BGD',targetCountryId:'SAU',treatyType:'DEFENSE_ALLIANCE',terms:{}},'SAU');
+assert.equal(incidentReview.decision,'REJECT');
+assert.equal(incidentReview.reason,'RECENT_DETECTED_COVERT_OPERATION');
+globalThis.Game.state.foreign.SAU.diplomaticIncidents=[];
+
 // A state already at war or under sanctions cannot accept a new bilateral treaty.
 const bilateralRelation=globalThis.Game.state.foreign.BGD.relations.SAU;
 bilateralRelation.war_state=true;
