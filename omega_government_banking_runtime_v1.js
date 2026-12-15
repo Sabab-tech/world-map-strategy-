@@ -368,8 +368,22 @@
       economy: economy
     };
   }
+  function creditMacro(profile) {
+    const macro=currentMacro(profile);
+    const wb=worldBankApi();
+    const facts=wb&&typeof wb.getCountryFacts==='function'?wb.getCountryFacts(profileId(profile)):null;
+    if(!facts)return macro;
+    const merged=Object.assign({},macro);
+    ['gdpUsd','debtUsd','debtToGdpPct','reservesUsd','reservesToGdpPct','inflationPct','tradeBalanceUsd','fiscalBalanceUsd','fiscalBalanceToGdpPct'].forEach(key=>{
+      if(num(merged[key])===null&&num(facts[key])!==null)merged[key]=facts[key];
+    });
+    merged.referenceDataAvailable=!!facts.referenceDataAvailable;
+    merged.dataConfidencePct=num(facts.dataConfidencePct)||0;
+    merged.referenceStatus=facts.referenceStatus||'UNAVAILABLE';
+    return merged;
+  }
   function riskScore(profile) {
-    const m = currentMacro(profile);
+    const m = creditMacro(profile);
     let score = 45, evidence = 0;
     if (m.debtToGdpPct !== null) { score += clamp(m.debtToGdpPct / Number(rules.riskDebtToGdpPct || 300), 0, 1) * 25; evidence++; }
     if (m.inflationPct !== null) { score += clamp(m.inflationPct / Number(rules.riskInflationPct || 50), 0, 1) * 15; evidence++; }
@@ -377,9 +391,11 @@
     const bank = bankingState(false);
     const other = bank && bank.riskRegister && bank.riskRegister[profileId(profile)];
     if (other && num(other.confidenceIndex) !== null) score += clamp((50 - other.confidenceIndex) / 50, 0, 1) * 15;
-    return { score: clamp(score, 0, 100), confidence: evidence >= 2 ? 'MEDIUM' : 'LOW', evidenceCount: evidence };
+    const evidenceConfidence=m.dataConfidencePct>0?m.dataConfidencePct:100;
+    return { score: clamp(score, 0, 100), confidence: evidence >= 2&&evidenceConfidence>=60 ? 'MEDIUM' : 'LOW',
+      evidenceCount:evidence,dataConfidencePct:evidenceConfidence,referenceDataAvailable:!!m.referenceDataAvailable };
   }
-  function countryRelations(a, b) {
+    function countryRelations(a, b) {
     const root = rootState();
     const from = profileId(a), to = profileId(b);
     const candidates = [
@@ -1469,7 +1485,12 @@
     const identity = centralBankByCode.get(norm(countryValue));
     if (!identity) return null;
     const profile = resolveProfile(identity.countryCode);
-    const macro = profile ? currentMacro(profile) : {};
+    const liveMacro = profile ? currentMacro(profile) : {};
+    const wb=worldBankApi();
+    const facts=profile&&wb&&typeof wb.getCountryFacts==='function'?wb.getCountryFacts(identity.countryCode):null;
+    const macro=Object.assign({},liveMacro);
+    if(facts)for(const key of ['gdpUsd','debtToGdpPct','reservesUsd','inflationPct','reservesToGdpPct'])
+      if(num(macro[key])===null&&num(facts[key])!==null)macro[key]=facts[key];
     const code = profile ? currencyCode(profile) : null;
     const policy = code && fx && typeof fx.getPolicy === 'function' ? fx.getPolicy(code) : null;
     const rateValue = code ? rate(code, 'SIMULATION') : null;
@@ -1484,7 +1505,7 @@
       exchangeRateLocalPerUsd:rateValue, inflationPct:num(macro.inflationPct),
       reservesUsd:num(macro.reservesUsd), debtToGdpPct:num(macro.debtToGdpPct),
       profileAvailable:!!profile && num(macro.gdpUsd)!==null,
-      dataStatus:profile && num(macro.gdpUsd)!==null ? 'LIVE_GAME_STATE' : 'তথ্য অনুপস্থিত',
+      dataStatus:profile&&num(liveMacro.gdpUsd)!==null?'LIVE_GAME_STATE':facts&&facts.referenceDataAvailable?'WORLD_BANK_WDI_REFERENCE':'তথ্য অনুপস্থিত',
       policy:policy ? clone(policy) : null
     };
   }
@@ -1573,7 +1594,6 @@
       const donorPotentialScore=donorWeight>0?Math.round(donorComponents.reduce((sum,row)=>sum+row.score*row.weight,0)/donorWeight*10)/10:null;
       const estimatedDonorCapacityUsd=gdp!==null&&reserves!==null&&gdp>0&&reserves>0
         ?Math.round(Math.min(gdp*0.005,reserves*0.02)*100)/100:null;
-      const credit=wb&&typeof wb.assessCountry==='function'?wb.assessCountry(identity.countryCode):null;
       const sourceInfo=facts&&facts.dataSources||{};
       const indicator=key=>referenceData[key]||null;
       rows.push({
@@ -1600,8 +1620,8 @@
         economicDataAvailable:!!(facts&&facts.economicDataAvailable),
         stabilityScore,stabilityRank:null,donorPotentialScore,
         estimatedDonorCapacityUsd,donorRank:null,
-        creditScore:num(credit&&credit.score),creditDecision:credit&&credit.decision||'DATA_INSUFFICIENT',
-        creditConfidencePct:num(credit&&credit.confidencePct)||0,
+        creditScore:null,creditDecision:'DATA_INSUFFICIENT',
+        creditConfidencePct:0,
         dataSources:clone(sourceInfo)
       });
     }
@@ -1724,7 +1744,7 @@
   }
 
   function institutionAssessment(profile, definition) {
-    const macro = currentMacro(profile);
+    const macro = creditMacro(profile);
     const risk = riskScore(profile);
     const network = institutionNetwork(false) || { contracts:[] };
     const capacity = num(definition.simulationCapacityUsd)||0;
@@ -1732,9 +1752,9 @@
     const available = Math.max(0,capacity-exposure);
     const gdp = num(macro.gdpUsd), debt = num(macro.debtUsd);
     const reasons = [];
-    if (gdp===null||gdp<=0) reasons.push('GDP data unavailable');
-    if (debt===null||debt<0) reasons.push('Public debt data unavailable');
-    if (risk.evidenceCount<2) reasons.push('Insufficient verified macro indicators');
+    if (gdp===null||gdp<=0) reasons.push('GDP data unavailable from live game state and published reference data');
+    if (debt===null||debt<0) reasons.push('Public debt data unavailable from live game state and published reference data');
+    if (risk.evidenceCount<2||risk.dataConfidencePct<45) reasons.push('Insufficient macroeconomic observations or low source confidence');
     if (num(macro.debtToGdpPct)!==null&&macro.debtToGdpPct>=250) reasons.push('Debt-to-GDP exceeds the in-game lending guardrail');
     if (num(macro.inflationPct)!==null&&macro.inflationPct>=60) reasons.push('Inflation stress is above the facility guardrail');
     if (risk.score>=80) reasons.push('Country risk score is above the facility limit');
@@ -1746,6 +1766,8 @@
       eligible:maximumLoanUsd>0, decision:maximumLoanUsd>0?'ELIGIBLE':'REJECTED',
       countryCode:profileId(profile), countryName:profile.name, institutionId:definition.id,
       riskScore:Math.round(risk.score*10)/10, riskConfidence:risk.confidence, evidenceCount:risk.evidenceCount,
+      dataConfidencePct:risk.dataConfidencePct,referenceDataAvailable:!!macro.referenceDataAvailable,
+      referenceStatus:macro.referenceStatus||'UNAVAILABLE',
       gdpUsd:gdp, debtUsd:debt, debtToGdpPct:num(macro.debtToGdpPct),
       inflationPct:num(macro.inflationPct), reservesUsd:num(macro.reservesUsd),
       institutionCapacityUsd:capacity, institutionExposureUsd:exposure,
@@ -2033,7 +2055,13 @@
     return{ok:failures===0,turn:currentTurnValue,processed,failures,
       repaymentsUsd:Math.round(paidUsd*100)/100,interestAccruedUsd:Math.round(interestAccruedUsd*100)/100};
   }
-    function getInstitutionNetwork() {
+    function getInstitutionOutstandingBalance(countryValue) {
+    const profile=resolveProfile(countryValue),code=profile?profileId(profile):norm(countryValue);
+    const network=institutionNetwork(false)||{contracts:[]};
+    return (network.contracts||[]).filter(row=>row&&row.countryCode===code&&!['REPAID','CANCELLED'].includes(String(row.status||'').toUpperCase()))
+      .reduce((sum,row)=>sum+Math.max(0,num(row.outstandingPrincipalUsd)||0)+Math.max(0,num(row.accruedInterestUsd)||0)+Math.max(0,num(row.unsyncedInterestUsd)||0),0);
+  }
+  function getInstitutionNetwork() {
     const network=institutionNetwork(false)||{applications:[],contracts:[]};
     const playerCode=playerProfile()&&profileId(playerProfile());
     const playerApplications=(network.applications||[]).filter(row=>row&&row.countryCode===playerCode&&row.source!=='NPC_AUTONOMOUS_LOAN_NEED');
@@ -2108,7 +2136,7 @@
       '<td>'+esc(row.exportsUsd===null?'তথ্য অনুপস্থিত':money(row.exportsUsd))+'</td><td>'+esc(row.importsUsd===null?'তথ্য অনুপস্থিত':money(row.importsUsd))+'</td>'+
       '<td>'+esc(row.currentAccountUsd===null?'তথ্য অনুপস্থিত':money(row.currentAccountUsd))+'</td>'+
       '<td>'+esc(row.fdiNetInflowsUsd===null?'তথ্য অনুপস্থিত':money(row.fdiNetInflowsUsd))+'</td>'+
-      '<td>'+esc(row.externalDebtUsd===null?'ত তথ্য অনুপস্থিত':money(row.externalDebtUsd))+'</td>'+
+      '<td>'+esc(row.externalDebtUsd===null?'তথ্য অনুপস্থিত':money(row.externalDebtUsd))+'</td>'+
       '<td>'+esc(row.referenceStatus)+' · '+esc(row.dataConfidencePct.toFixed(0))+'%</td></tr>').join('');
   }
   function institutionWorkspaceUi() {
@@ -2159,7 +2187,7 @@
     const query=norm(filter||'');
     const rows=getCentralBanks().filter(row=>!query||norm(row.countryName+' '+row.countryCode+' '+row.centralBankName+' '+row.currencyCode).includes(query));
     if(!rows.length)return '<tr><td colspan="7">No matching central bank in the canonical country roster.</td></tr>';
-    return rows.map(row=>'<tr><td>'+esc(row.countryName)+' ('+esc(row.countryCode)+')</td>'+
+    return rows.map(row=>'<tr><td><span class="ib-country-identity"><span class="ib-flag">'+countryFlagEmoji(row.iso2)+'</span><span>'+esc(row.countryName)+'<small>'+esc(row.countryCode)+'</small></span></span></td>'+
       '<td>'+esc(row.centralBankName)+'</td><td>'+esc(row.currencyCode||'তথ্য অনুপস্থিত')+'</td>'+
       '<td>'+esc(row.exchangeRateLocalPerUsd===null?'তথ্য অনুপস্থিত':qty(row.exchangeRateLocalPerUsd,6))+'</td>'+
       '<td>'+esc(row.inflationPct===null?'তথ্য অনুপস্থিত':qty(row.inflationPct,2)+'%')+'</td>'+
@@ -2322,18 +2350,32 @@
     });
     g.document.addEventListener('input', function (event) {
       const el=event.target;
+      if(el&&el.matches&&el.matches('[data-gbank-economic-search]')){
+        const panel=g.document.getElementById('ministry-dashboard-content')?.querySelector('[data-gbank-panel]');
+        const rows=panel&&panel.querySelector('[data-gbank-economic-rows]');
+        if(rows)rows.innerHTML=renderEconomicCountryRows(el.value);
+      }
       if(el&&el.matches&&el.matches('[data-gbank-central-search]')){
         const panel=g.document.getElementById('ministry-dashboard-content')?.querySelector('[data-gbank-panel]');
         const rows=panel&&panel.querySelector('[data-gbank-central-rows]');
         if(rows)rows.innerHTML=renderCentralBankRows(el.value);
       }
     });
+    g.document.addEventListener('toggle',function(event){
+      const details=event.target;
+      if(!details||!details.matches||!details.matches('[data-gbank-economic-directory]')||!details.open)return;
+      const rows=details.querySelector('[data-gbank-economic-rows]');
+      const search=details.querySelector('[data-gbank-economic-search]');
+      if(rows)rows.innerHTML=renderEconomicCountryRows(search&&search.value||'');
+    },true);
     g.document.addEventListener('click', function (event) {
       const button=event.target&&event.target.closest&&event.target.closest('[data-gbank-open-worldbank]');
       if(!button)return;
       event.preventDefault();
+      const wb=worldBankApi();
+      if(wb&&typeof wb.selectTab==='function')wb.selectTab('lend');
       const fm=g.OmegaFinanceMinistry||g.Omega&&g.Omega.FinanceMinistry;
-      if(fm&&typeof fm.selectTab==='function')fm.selectTab('worldbank');
+      if(fm&&typeof fm.selectTab==='function')fm.selectTab('banking');
     });
     g.document.addEventListener('change', function (event) {
       const el = event.target;
@@ -2360,6 +2402,16 @@
     if (ledger) ledger.innerHTML = renderLedgerRows(12);
     const applications=panel.querySelector('[data-gbank-institution-applications]');
     if(applications)applications.innerHTML=renderInstitutionApplicationRows();
+    const rankings=getInternationalBankingRankings();
+    const donorRows=panel.querySelector('[data-gbank-donor-ranking]');
+    if(donorRows)donorRows.innerHTML=renderDonorRankingRows(rankings.topDonors);
+    const stableRows=panel.querySelector('[data-gbank-stability-ranking]');
+    if(stableRows)stableRows.innerHTML=renderStabilityRankingRows(rankings.mostStable);
+    const economicDirectory=panel.querySelector('[data-gbank-economic-directory]');
+    const economicRows=panel.querySelector('[data-gbank-economic-rows]');
+    const economicSearch=panel.querySelector('[data-gbank-economic-search]');
+    if(economicDirectory&&economicDirectory.open&&economicRows)
+      economicRows.innerHTML=renderEconomicCountryRows(economicSearch&&economicSearch.value||'');
     const contracts=panel.querySelector('[data-gbank-institution-contracts]');
     if(contracts)contracts.innerHTML=renderInstitutionContractRows();
     const centralRows=panel.querySelector('[data-gbank-central-rows]');
@@ -2413,6 +2465,8 @@
       institutionApplications:(institutionNetwork(false)?.applications||[]).length,
       institutionalContracts:(institutionNetwork(false)?.contracts||[]).length,
       institutionNetworkUsesSingleClearingAuthority:true,
+      routedNotificationCount:(institutionNetwork(false)?.notificationQueue||[]).length,
+      npcLoanNeedCount:(institutionNetwork(false)?.applications||[]).filter(row=>row&&row.source==='NPC_AUTONOMOUS_LOAN_NEED').length,
       economicBoardCountryCount:centralBankRoster.length,
       privateCountryInboxEnabled:true,
       npcRequestsExcludePlayerNotifications:true,
@@ -2494,6 +2548,7 @@
     getReservedTreasuryUsd, reconcile: reconcileAll, processPendingTransfers,
     fundWorldBankLiquidity: transferWorldBankFunding,
     getCentralBanks, getCentralBank,
+    getInstitutionOutstandingBalance,
     getCountryEconomicBoard:countryEconomicBoard,
     getInternationalBankingRankings,
     getCountryInbox,
