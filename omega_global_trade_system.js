@@ -303,6 +303,15 @@
     try{return String(monetary.getCurrencyCode(profile)||'').trim().toUpperCase()||null;}
     catch(_){return null;}
   }
+  function fxRateLocalPerUsd(currencyCode){
+    const code=id(currencyCode);
+    if(!code)return null;
+    if(code==='USD')return 1;
+    const monetary=g.OmegaForexMonetaryEngine||g.Omega&&g.Omega.ForexMonetaryEngine;
+    if(!monetary||typeof monetary.getRate!=='function')return null;
+    const rate=num(monetary.getRate(code,'SIMULATION'));
+    return rate!==null&&rate>0?rate:null;
+  }
   function fxRate(buyer,seller){
     const bc=currencyOf(buyer),sc=currencyOf(seller);
     if(!bc||!sc)return null;
@@ -329,11 +338,29 @@
     if(direct!==null&&direct>0)return direct;
     return null;
   }
-  function settlementValues(buyer,seller,quantity,unitPrice){
-    const q=num(quantity),p=num(unitPrice),fx=fxRate(buyer,seller);
-    if(q===null||p===null||fx===null)return{buyerValue:null,sellerValue:null,fx};
-    const sellerValue=q*p;
-    return{buyerValue:sellerValue*fx,sellerValue,fx,buyerCurrency:currencyOf(buyer),sellerCurrency:currencyOf(seller)};
+  function settlementValues(buyer,seller,quantity,unitPrice,request={}){
+    const q=num(quantity),p=num(unitPrice),sellerDomesticCurrency=currencyOf(seller),
+      sellerDomesticRate=fxRateLocalPerUsd(sellerDomesticCurrency);
+    if(q===null||p===null||q<0||p<0||sellerDomesticRate===null)
+      return{buyerValue:null,sellerValue:null,fx:null,reason:'SELLER_USD_PRICE_CONVERSION_UNAVAILABLE'};
+    const bta=g.OmegaBilateralTradeAgreementV1||g.Omega?.BilateralTradeAgreementV1;
+    let agreement=null;
+    try{agreement=bta?.resolveCurrencyAgreement?.(buyer,seller,request.currencyAgreementId||null)||null;}catch(_){}
+    if(request.currencyAgreementId&&!agreement)
+      return{buyerValue:null,sellerValue:null,fx:null,reason:'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE',currencyAgreementId:request.currencyAgreementId};
+    const usdValue=q*p/sellerDomesticRate;
+    const buyerRate=agreement?num(agreement.buyerRateLocalPerUsd):1;
+    const sellerRate=agreement?num(agreement.sellerRateLocalPerUsd):1;
+    if(buyerRate===null||sellerRate===null||buyerRate<=0||sellerRate<=0)
+      return{buyerValue:null,sellerValue:null,fx:null,reason:'AGREED_SETTLEMENT_FX_RATE_INVALID'};
+    const buyerCurrency=agreement?id(agreement.buyerCurrencyCode):'USD';
+    const sellerCurrency=agreement?id(agreement.sellerCurrencyCode):'USD';
+    const buyerValue=usdValue*buyerRate,sellerValue=usdValue*sellerRate;
+    return{buyerValue,sellerValue,fx:buyerRate/sellerRate,buyerCurrency,sellerCurrency,
+      buyerRateLocalPerUsd:buyerRate,sellerRateLocalPerUsd:sellerRate,
+      currencyAgreementId:agreement?.agreementId||null,settlementMode:agreement?'BILATERAL_AGREED_CURRENCY':'USD_DEFAULT',
+      rateQuoteBasis:agreement?.rateQuoteBasis||'USD',usdValue,
+      sourceSellerCurrency:sellerDomesticCurrency,sourceSellerLocalPerUsd:sellerDomesticRate};
   }
 
   function financial(country){
@@ -887,7 +914,7 @@ function captureStockFlowPeriod(stateTransaction) {
   function sellerCanSettle(req){
     const inv=inventory(req.targetCountryId,req.resourceId),r=relation(req.countryId,req.targetCountryId),capacity=routeCapacity(req.countryId,req.resourceId);
     const q=num(req.quantity),buyerFin=financial(req.countryId),buyerInv=inventory(req.countryId,req.resourceId);
-    const values=settlementValues(req.countryId,req.targetCountryId,q,req.unitPrice),covertDeal=blackMarketDealFor(req);
+    const values=settlementValues(req.countryId,req.targetCountryId,q,req.unitPrice,req),covertDeal=blackMarketDealFor(req);
     const total=values.sellerValue;
     if(req.blackMarketDealId&&!covertDeal)return{ok:false,reason:'BLACK_MARKET_AUTHORIZATION_INVALID'};
     if(!r)return{ok:false,reason:'RELATION_NOT_OBSERVED'};
@@ -940,6 +967,8 @@ function captureStockFlowPeriod(stateTransaction) {
     if(!privateCompanyPurchase&&!g.OmegaGovernmentBanking&&buyerFin.liquidity<values.buyerValue)return{ok:false,reason:'BUYER_LIQUIDITY_INSUFFICIENT'};
     if(buyerInv.stock===null)return{ok:false,reason:'BUYER_RESOURCE_INVENTORY_NOT_OBSERVED'};
     return{ok:true,total:values.sellerValue,buyerTotal:values.buyerValue,sellerTotal:values.sellerValue,price:num(req.unitPrice),fx:values.fx,buyerCurrency:values.buyerCurrency,sellerCurrency:values.sellerCurrency,
+      buyerRateLocalPerUsd:values.buyerRateLocalPerUsd,sellerRateLocalPerUsd:values.sellerRateLocalPerUsd,
+      currencyAgreementId:values.currencyAgreementId,settlementMode:values.settlementMode,usdValue:values.usdValue,
       settlementAuthority:privateCompanyPurchase?'PRIVATE_COMPANY_WALLETS':'GOVERNMENT_BANKING_OR_COUNTRY_FINANCE'};
   }
 
@@ -1788,6 +1817,8 @@ function captureStockFlowPeriod(stateTransaction) {
         buyerCountryId:c,sellerCountryId:s,resourceId:req.resourceId,
         buyerCurrency:check.buyerCurrency,sellerCurrency:check.sellerCurrency,
         buyerTotal:check.buyerTotal,sellerTotal:check.sellerTotal,
+        buyerRateLocalPerUsd:check.buyerRateLocalPerUsd,sellerRateLocalPerUsd:check.sellerRateLocalPerUsd,
+        currencyAgreementId:check.currencyAgreementId,
         paymentDelayTurns:num(req.paymentDelayTurns),importTariffPct:num(req.importTariffPct)
       });
       g.__OMEGA_SETTLEMENT_TRACE.bankQuote=clone(bankQuote);
@@ -2478,7 +2509,7 @@ function captureStockFlowPeriod(stateTransaction) {
       }});
   }
   const API=Object.freeze({VERSION,TYPES,diagnostics,processAll,processCountry,processScheduledCountry,reviewRequest:sellerReviewDecision,isPlayableCountry:playableCountry,
-    getWorldActivity,processBlackMarketNetworkRequest,settleBlackMarketTransit,createRequest,createPrivateCompanyImportRequest,relationScore,marketPrice,inventory,currencyOf,fxRate,settlementValues});
+    getWorldActivity,processBlackMarketNetworkRequest,settleBlackMarketTransit,createRequest,createPrivateCompanyImportRequest,relationScore,marketPrice,inventory,currencyOf,fxRate,fxRateLocalPerUsd,settlementValues});
   g.Omega=g.Omega||{};g.Omega.GlobalTrade=API;g.OmegaGlobalTrade=API;
   try{init();}catch(e){g.OmegaGlobalTradeError=String(e?.message||e);}
 })(typeof window!=='undefined'?window:globalThis);
