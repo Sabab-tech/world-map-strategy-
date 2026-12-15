@@ -364,12 +364,19 @@
       };
       return value;
     }
+    function evidenceSource(source) {
+      if(source==='OMEGA_LIVE_GAME_STATE'||source==='OMEGA_LIVE_GAME_STATE_DERIVED')return 'OMEGA_LIVE_GAME_STATE';
+      if(source==='WORLD_BANK_WDI_V2'||source==='WORLD_BANK_WDI_DERIVED')return 'WORLD_BANK_WDI';
+      if(source==='OMEGA_COUNTRY_PROFILE_BASELINE'||source==='OMEGA_COUNTRY_PROFILE_BASELINE_DERIVED')return 'OMEGA_COUNTRY_PROFILE_BASELINE';
+      return source||null;
+    }
     function sameObservationPeriod(firstKey,secondKey) {
       const first=sources[firstKey],second=sources[secondKey];
       if(!first||!second)return false;
-      if(first.source==='OMEGA_LIVE_GAME_STATE'&&second.source==='OMEGA_LIVE_GAME_STATE')return true;
-      return first.source===second.source
-        &&['WORLD_BANK_WDI_V2','OMEGA_COUNTRY_PROFILE_BASELINE'].includes(first.source)
+      const firstBase=evidenceSource(first.source),secondBase=evidenceSource(second.source);
+      if(firstBase==='OMEGA_LIVE_GAME_STATE'&&secondBase==='OMEGA_LIVE_GAME_STATE')return true;
+      return firstBase===secondBase
+        &&['WORLD_BANK_WDI','OMEGA_COUNTRY_PROFILE_BASELINE'].includes(firstBase)
         &&finite(first.year)!==null&&finite(first.year)===finite(second.year);
     }
     function derivedProvenance(firstKey,secondKey,derivedFrom) {
@@ -380,7 +387,9 @@
       let source='MIXED_SOURCE_DERIVED',year=null;
       if(a==='OMEGA_LIVE_GAME_STATE'&&b==='OMEGA_LIVE_GAME_STATE')source='OMEGA_LIVE_GAME_STATE_DERIVED';
       else if(a==='WORLD_BANK_WDI_V2'&&b==='WORLD_BANK_WDI_V2'&&sameYear){source='WORLD_BANK_WDI_DERIVED';year=finite(first.year);}
-      else if(a==='OMEGA_COUNTRY_PROFILE_BASELINE'&&b==='OMEGA_COUNTRY_PROFILE_BASELINE')source='OMEGA_COUNTRY_PROFILE_BASELINE_DERIVED';
+      else if(a==='OMEGA_COUNTRY_PROFILE_BASELINE'&&b==='OMEGA_COUNTRY_PROFILE_BASELINE'){
+        source='OMEGA_COUNTRY_PROFILE_BASELINE_DERIVED';year=finite(first.year);
+      }
       return {source,year,derivedFrom,inputs:{[firstKey]:a||null,[secondKey]:b||null}};
     }
     const gdp = choose('gdpUsd', economy && economy.gdp, 'gdpUsd', indicators.gdpCurrentUsd);
@@ -388,7 +397,8 @@
     let debt = choose('debtUsd', economy && economy.debt, null, indicators.publicDebtUsd);
     const publicDebtLocalCurrency=choose('publicDebtLocalCurrency',null,'publicDebtLocalCurrency',null);
     const officialExchangeRate=choose('officialExchangeRateLocalPerUsd',null,'officialExchangeRateLocalPerUsd',null);
-    if(debt===null&&publicDebtLocalCurrency!==null&&officialExchangeRate!==null
+    if((debt===null||sources.debtUsd&&sources.debtUsd.source==='OMEGA_COUNTRY_PROFILE_BASELINE')
+        &&publicDebtLocalCurrency!==null&&officialExchangeRate!==null
         &&sameObservationPeriod('publicDebtLocalCurrency','officialExchangeRateLocalPerUsd')
         &&officialExchangeRate>0){
       debt=publicDebtLocalCurrency/officialExchangeRate;
