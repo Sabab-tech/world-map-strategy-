@@ -4,10 +4,12 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 
 const source=fs.readFileSync(new URL('../omega_black_market_network_v1.js',import.meta.url),'utf8');
+const countryManifest=JSON.parse(fs.readFileSync(new URL('../minister_country_roster_manifest_v1.json',import.meta.url),'utf8'));
+const playableRoster=Object.keys(countryManifest.countries).sort();
+const extraPlayableCountries=playableRoster.filter(code=>!['BGD','IRN','RUS','KAZ'].includes(code));
 
 function makeHarness(options={}){
  const player='BGD',buyer=options.buyer||'IRN',seller=options.seller||'RUS';
- const playableRoster=['BGD','IRN','RUS','KAZ',...Array.from({length:193},(_,i)=>'Z'+String(i+1).padStart(2,'0'))];
  const playableSet=new Set(playableRoster);
  const state={
   simulation:{turn:25,session:{playerCountryId:player}},
@@ -325,7 +327,7 @@ test('a third-country ban on a major buyer redirects its supplier’s exports in
 test('all country evidence is inspected while expensive seller-book queries stay bounded and rotate fairly', () => {
  const h=makeHarness(),api=h.ctx.OmegaBlackMarketNetworkV1;
  for(let i=0;i<48;i++){
-  const id='A'+String(i).padStart(2,'0');
+  const id=extraPlayableCountries[i];
   h.state.resource[id]={inventory:{},demandRuntime:{lastTurn:25,byResource:{copper:{
    resourceId:'copper',unmetDemand:5,demandPerDay:30,stockCoverageDays:4,stockCoverageTargetDays:5,
    procurementScore:0,activeFactoryInputDemandPerDay:0,unit:'tonnes'
@@ -343,7 +345,7 @@ test('all country evidence is inspected while expensive seller-book queries stay
   assert.equal(result.worldSimulation,'ALL_COUNTRIES_EVIDENCE_SCAN_BOUNDED_ROTATING_MARKET_QUERY');
   for(const call of h.offerCalls)seen.add(call.countryId);
  }
- assert.ok(seen.has('A47'),'the rotating query slots must eventually reach lower-ranked countries');
+ assert.ok(seen.has(extraPlayableCountries[47]),'the rotating query slots must eventually reach lower-ranked playable countries from the canonical manifest');
  assert.ok(h.offerCalls.length<=12*24);
 });
 
@@ -438,8 +440,8 @@ test('ordinary seller and buyer relationships produce no export-shock profile wi
 
 test('NPC seller-country scans are capped at 48 per market query and rotate across turns',()=>{
  const h=makeHarness(),api=h.ctx.OmegaBlackMarketNetworkV1;
- for(let i=1;i<=80;i++){
-  const code='Z'+String(i).padStart(2,'0');
+ for(let i=0;i<80;i++){
+  const code=extraPlayableCountries[i];
   h.state.resource[code]={inventory:{}};
   h.state.trade[code]={};
   h.state.foreign[code]={};
