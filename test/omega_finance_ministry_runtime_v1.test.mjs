@@ -482,7 +482,7 @@ test('World Bank tab is part of the Finance API and its host is mounted only whe
   assert.equal(context.OmegaFinanceMinistry.selectTab('worldbank').ok,true);
   const html=elements.get('ministry-dashboard-content').innerHTML;
   assert.ok(html.includes('data-owb-container'),'World Bank runtime must receive a dedicated tab mount point');
-  assert.ok(html.includes('International Lending Institution'));
+  assert.ok(html.includes('World Bank lending'));
   assert.ok(!html.includes('data-ofx-container'),'the FX mount must not leak into the World Bank tab');
 });
 
