@@ -41,6 +41,7 @@ function makeRuntime() {
       USA: { available: 5e12, omegaFinance: { treasuryBalanceUsd: 5e12, policy: { interestRateAnnualPct: 3 }, fiscalModel: { annualBudgetBalanceUsd: -1e12 } } },
       DGT: { available: 0, omegaFinance: { treasuryBalanceUsd: 0, policy: { interestRateAnnualPct: 3 }, fiscalModel: {} } }
     },
+    population: { BANGLADESH: { populationCurrent: 170e6 } },
     simulation: { turn: 1, session: { playerCountryId: 'BGD' } },
     governmentBanking: {
       worldBankLending: {

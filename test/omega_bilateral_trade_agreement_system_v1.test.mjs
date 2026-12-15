@@ -403,7 +403,7 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
 
   const exportProposal = bilateral.createProposal('BGD', {
     proposalId: 'BTP-BGD-SAU-EXPORT-PRIVACY', targetCountryId: 'SAU', direction: 'EXPORT',
-    resourceId: 'crude_oil', quantityPerDelivery: 100, unitPrice: 95,
+    resourceId: 'crude_oil', quantityPerDelivery: 100, unitPrice: 70,
     durationMonths: 12, intervalDays: 30
   });
   assert.equal(exportProposal.accepted, true, JSON.stringify(exportProposal));
