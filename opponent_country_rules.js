@@ -1197,6 +1197,10 @@ async evaluateAllCountries(t=TURN(),options={}){
   }
   queue(d,t){
     if(d?.decisionOrigin==='RUNTIME_CALCULATION'&&d?.selected?.action==='HOLD')return null;
+    let identity=null;
+    try{if(!this.coreCountrySet)this.coreCountryIds();identity=this.idr.resolve(d?.countryId);}
+    catch(_){return null;}
+    if(!identity?.id||!this.coreCountrySet.has(ID(identity.id)))return null;
     const r=SIM();if(!r?.enqueueCommand)return null;
     const sc=SCENARIOS.find(x=>x.id===d.scenarioId);if(!sc)return null;
     const id='OCR_V42_'+d.scenarioId;
