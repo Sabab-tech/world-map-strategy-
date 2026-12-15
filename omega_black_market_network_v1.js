@@ -6,7 +6,7 @@
 (function(g){
 'use strict';
 if(g.OmegaBlackMarketNetworkV1&&g.OmegaBlackMarketNetworkV1.VERSION==='1.4.0')return;
-const VERSION='1.4.0',AUTHORITY='OMEGA_BLACK_MARKET_NPC_NETWORK_V1';
+const VERSION='1.5.0',AUTHORITY='OMEGA_BLACK_MARKET_NPC_NETWORK_V1';
 const MAX_DEMAND_ROWS=14,MAX_PRODUCTS_PER_BUYER=3,MAX_WORLD_MARKET_QUERIES_PER_TURN=24,MAX_SELLERS_PER_MARKET_QUERY=48,
  PRIORITY_WORLD_MARKET_QUERIES=12,MAX_PENDING_PROCESSES=6,MAX_NEW_DEALS_PER_TURN=1,COOLDOWN_TURNS=8;
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:null;};
@@ -19,6 +19,49 @@ const market=()=>g.OmegaGlobalMarket||g.Omega?.GlobalMarket||null;
 const trade=()=>g.OmegaGlobalTrade||g.Omega?.GlobalTrade||null;
 const blackMarket=()=>g.OmegaBlackMarket||g.Omega?.BlackMarket||null;
 const mesh=()=>g.Omega?.MinistryInteroperability||g.OmegaMinistryInteroperability||null;
+function playableCountry(value){
+ const runtime=g.OmegaCountryRuntimeData||g.Omega?.CountryRuntimeData;
+ try{
+  if(typeof runtime?.isPlayableCountry==='function'&&runtime.diagnostics?.().ready===true)
+   return runtime.isPlayableCountry(value)===true;
+ }catch(_){}
+ const pool=g.OmegaMinisterIdentityPool||g.Omega?.MinisterIdentityPool;
+ try{
+  const roster=pool?.getPlayableCountryIds?.();
+  if(Array.isArray(roster)&&roster.length===197&&new Set(roster).size===197)
+   return pool.isPlayableCountry(value)===true;
+ }catch(_){}
+ const rules=g.OmegaOpponentCountryRules||g.Omega?.OpponentCountryRules;
+ try{
+  if(typeof rules?.isPlayableCountry==='function')return rules.isPlayableCountry(value)===true;
+ }catch(_){}
+ return false;
+}
+function playableCountryIds(){
+ const runtime=g.OmegaCountryRuntimeData||g.Omega?.CountryRuntimeData;
+ try{
+  const profiles=runtime?.listPlayableProfiles?.()||runtime?.listProfiles?.();
+  if(Array.isArray(profiles)&&profiles.length===197){
+   const ids=profiles.map(x=>String(x?.iso3||'').toUpperCase());
+   if(ids.every(x=>/^[A-Z]{3}$/.test(x))&&new Set(ids).size===197)return ids.sort();
+  }
+ }catch(_){}
+ const pool=g.OmegaMinisterIdentityPool||g.Omega?.MinisterIdentityPool;
+ try{
+  const ids=pool?.getPlayableCountryIds?.();
+  if(Array.isArray(ids)&&ids.length===197&&new Set(ids).size===197&&ids.every(x=>playableCountry(x)))
+   return ids.map(x=>String(x).toUpperCase()).sort();
+ }catch(_){}
+ const rules=g.OmegaOpponentCountryRules||g.Omega?.OpponentCountryRules;
+ try{
+  const manifest=rules?.getCountryRosterManifest?.(),countries=manifest?.countries;
+  if(Number(manifest?.counts?.countryEntities)===197&&countries&&Object.keys(countries).length===197){
+   const result=Object.values(countries).map(x=>String(x?.iso2||'').toUpperCase()).filter(x=>/^[A-Z]{2}$/.test(x));
+   if(result.length===197&&new Set(result).size===197)return result.sort();
+  }
+ }catch(_){}
+ return[];
+}
 function country(v){
  const raw=v&&typeof v==='object'?(v.iso3||v.iso3Code||v.countryCode||v.countryId||v.code||v.id||v.name):v;
  if(raw==null)return'';
@@ -36,21 +79,9 @@ function player(){
 function bucket(domain,c){const root=state()?.[domain],id=country(c);if(!root||typeof root!=='object'||Array.isArray(root))return{};
  const key=Object.keys(root).find(k=>country(k)===id);return key===undefined?{}:(root[key]||{});}
 function countries(domain){const root=state()?.[domain];if(!root||typeof root!=='object'||Array.isArray(root))return[];
- return [...new Set(Object.keys(root).map(country).filter(x=>/^[A-Z0-9]{2,3}$/.test(x)))].sort();}
+ return [...new Set(Object.keys(root).map(country).filter(x=>/^[A-Z0-9]{2,3}$/.test(x)&&playableCountry(x)))].sort();}
 function field(map,key){if(!map||typeof map!=='object')return undefined;const k=Object.keys(map).find(x=>token(x)===token(key));return k===undefined?undefined:map[k];}
-function worldCountries(){
- const out=new Set();
- for(const domain of ['resource','trade','foreign','finance','economy'])for(const id of countries(domain))out.add(id);
- try{
-  const registry=g.OmegaCanonicalIdentityRegistry||g.OmegaCountrySemanticBridge||g.Omega?.CanonicalIdentity;
-  const rows=registry?.list?.('COUNTRY')||registry?.list?.()||
-   registry?.getDataset?.('countries.json')||registry?.getDataset?.('./countries.json')||[];
-  for(const row of rows){
-   const id=country(row);if(id)out.add(id);
-  }
- }catch(_){}
- return [...out].sort();
-}
+function worldCountries(){return playableCountryIds();}
 function relation(a,b){const one=field(bucket('foreign',a).relations,b)||field(bucket('trade',a).relations,b);
  return one||field(bucket('foreign',b).relations,a)||field(bucket('trade',b).relations,a)||null;}
 function tariffRate(c){
@@ -469,6 +500,8 @@ function processPending(){
  return{processed};
 }
 function runTurn(){
+ const manifestCountries=playableCountryIds();
+ if(manifestCountries.length!==197)return{status:'WAITING_FOR_COUNTRY_MANIFEST',reason:'197_COUNTRY_MANIFEST_UNAVAILABLE',candidateCount:0,newDeal:null};
  const pc=player();if(!pc)return{status:'SKIPPED',reason:'PLAYER_COUNTRY_NOT_SELECTED',turn:turn()};
  if(g.__omegaBlackMarketNetworkProcessedTurn===turn())return{status:'ALREADY_PROCESSED',turn:turn()};
  g.__omegaBlackMarketNetworkProcessedTurn=turn();

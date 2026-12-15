@@ -46,6 +46,21 @@ test('all canonical country identities have an ISO-2-derived flag', async () => 
   assert.equal(api.flagFor('South Korea'), '🇰🇷');
 });
 
+test('playable country selector exposes exactly 197 identities while geography lookup preserves every source identity', async () => {
+  const { api } = await createRuntime();
+  assert.equal(api.listProfiles().length, 197);
+  assert.equal(api.listPlayableProfiles().length, 197);
+  assert.ok(api.listGeographicProfiles().length >= 249, 'geography identities remain preserved for map polygons and legacy lookup');
+  assert.equal(api.isPlayableCountry('BGD'), true);
+  assert.equal(api.isPlayableCountry('BD'), true);
+  assert.equal(api.isPlayableCountry('XKX'), false);
+  assert.equal(api.resolvePlayableCountry('XKX'), null);
+  assert.equal(api.resolveCountry('XKX')?.countryCode, 'XK',
+    'Kosovo remains resolvable for geography and legacy source records');
+  assert.equal(api.diagnostics().playableCountryCount, 197);
+  assert.ok(api.diagnostics().geographicIdentityCount >= 249);
+});
+
 test('country aliases resolve to the same canonical profile and source records', async () => {
   const { api } = await createRuntime();
   assert.equal(api.resolveCountry('USA')?.countryCode, 'US');
@@ -137,7 +152,8 @@ test('opponent runtime script is registered once',()=>{
 });
 test('concurrent country requests share one parsed source file',async()=>{
   const {api,requests}=await createRuntime();
-  assert.deepEqual(requests,['./economy_global_profiles_v1.json']);
+  assert.deepEqual(requests,['./economy_global_profiles_v1.json','./minister_country_roster_manifest_v1.json'],
+    'the economy profile cache and canonical 197-country Banking roster are each loaded once');
   const results=await Promise.all([api.loadCountryData('Bangladesh',['cities']),api.loadCountryData('Kosovo',['cities'])]);
   assert.equal(results[0].status,'READY');assert.equal(results[1].status,'READY');
   assert.equal(requests.filter(path=>path==='./cities.json').length,1);

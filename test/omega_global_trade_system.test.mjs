@@ -41,6 +41,13 @@ await import('../omega_opponent_deep_memory_system.js');
 globalThis.OmegaResourceStrategicPolicyRules=JSON.parse(fs.readFileSync(new URL('../resource_strategic_policy_rules_v1.json',import.meta.url),'utf8'));
 await import('../omega_resource_strategic_policy_runtime_v1.js');
 globalThis.Omega = globalThis.Omega || {};
+const countryRosterManifest = JSON.parse(fs.readFileSync(new URL('../minister_country_roster_manifest_v1.json', import.meta.url), 'utf8'));
+const playableCountryIds = Object.keys(countryRosterManifest.countries);
+const playableCountrySet = new Set(playableCountryIds);
+globalThis.OmegaMinisterIdentityPool = {
+  isPlayableCountry(value) { return playableCountrySet.has(String(value || '').trim().toUpperCase()); },
+  getPlayableCountryIds() { return playableCountryIds.slice(); }
+};
 const scheduledTradeHandlers = new Map();
 globalThis.Omega.WorldSimulationScheduler = {
   registerCountryHandler(id, handler, options) {
@@ -55,6 +62,34 @@ const trade=globalThis.OmegaGlobalTrade;
 assert.equal(trade.diagnostics().handlerInstalled,true,JSON.stringify(trade.diagnostics()));
 assert.equal(trade.diagnostics().schedulerHandlerRegistered,true,JSON.stringify(trade.diagnostics()));
 assert.equal(trade.diagnostics().autonomousCountryRequestCap,24);
+assert.equal(trade.isPlayableCountry('BGD'),true);
+assert.equal(trade.isPlayableCountry('SGS'),false,'a geography-only identity must not become a gameplay actor');
+const agreementResolverCalls = [];
+globalThis.OmegaBilateralTradeAgreementV1 = {
+  resolveCurrencyAgreement(buyer, seller, agreementId) {
+    agreementResolverCalls.push(agreementId || null);
+    return {
+      agreementId: agreementId || 'ACTIVE-BUT-NOT-SELECTED',
+      buyerCountryId: buyer, sellerCountryId: seller,
+      buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'INR',
+      buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 83,
+      settlementMode: 'RECIPROCAL_LOCAL_CURRENCIES',
+      status: 'ACTIVE', acceptedBy: [buyer, seller]
+    };
+  }
+};
+const defaultUsdSettlement = trade.settlementValues('BGD','SAU',2,5,{});
+assert.equal(agreementResolverCalls.length,0,'an active agreement must not silently override the USD default');
+assert.equal(defaultUsdSettlement.buyerCurrency,'USD');
+assert.equal(defaultUsdSettlement.sellerCurrency,'USD');
+assert.equal(defaultUsdSettlement.buyerValue,10);
+const optedInSettlement = trade.settlementValues('BGD','SAU',2,5,{currencyAgreementId:'BILATERAL-TEST'});
+assert.deepEqual(agreementResolverCalls,['BILATERAL-TEST']);
+assert.equal(optedInSettlement.buyerCurrency,'BDT');
+assert.equal(optedInSettlement.sellerCurrency,'INR');
+assert.equal(optedInSettlement.buyerValue,1200);
+assert.equal(optedInSettlement.sellerValue,830);
+delete globalThis.OmegaBilateralTradeAgreementV1;
 const scheduledTrade = scheduledTradeHandlers.get('omega.global-trade.country-autonomy');
 assert.ok(scheduledTrade,'NPC trade processing must use the shared country scheduler');
 assert.deepEqual(scheduledTrade.options.tiers,['ACTIVE','MACRO']);
@@ -628,7 +663,7 @@ const worldActivityBefore = JSON.stringify({
   seller:globalThis.Game.state.trade.SAU
 });
 const worldActivity = trade.getWorldActivity({limit:80,perCountry:12,refresh:true});
-assert.equal(worldActivity.summary.countryCount <= 249,true);
+assert.equal(worldActivity.summary.countryCount <= 197,true);
 assert.equal(worldActivity.summary.activityLimit,80);
 assert.ok(worldActivity.countries.some(row=>row.countryId==='BGD'));
 assert.ok(worldActivity.countries.some(row=>row.countryId==='SAU'));
@@ -721,3 +756,45 @@ assert.equal(belowMarketBtaRequest.decision,'ACCEPT',JSON.stringify(belowMarketB
 assert.equal(belowMarketBtaRequest.reason,'BILATERAL_AGREEMENT_FULFILLMENT');
 assert.equal(belowMarketBtaRequest.unitPrice,80,
   'Global Trade must preserve the ratified fixed contract price even below the Open Market price floor');
+
+// Bilateral currency and payment-delay terms must survive the real
+// Global Trade command handler, not just a BTA-side fixture.
+globalThis.OmegaBilateralTradeAgreementV1 = {
+  resolveCurrencyAgreement(buyer, seller, agreementId) {
+    if (agreementId !== 'GLOBAL-TRADE-BCA-1' || buyer !== 'BGD' || seller !== 'SAU') return null;
+    return {
+      agreementId, buyerCountryId: buyer, sellerCountryId: seller,
+      buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'INR',
+      buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 83,
+      settlementMode: 'RECIPROCAL_LOCAL_CURRENCIES', status: 'ACTIVE',
+      acceptedBy: [buyer, seller], effectiveTurn: 1, expiresTurn: 365
+    };
+  }
+};
+const inactiveCurrencyRequest = trade.createRequest('BGD', {
+  requestId: 'REQ-BCA-INACTIVE', targetCountryId: 'SAU', resourceId: 'crude_oil',
+  quantity: 1, unitPrice: 5, currencyAgreementId: 'NOT-ACTIVE'
+});
+assert.equal(inactiveCurrencyRequest.accepted, false);
+assert.equal(inactiveCurrencyRequest.reason, 'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE');
+const activeCurrencyRequest = trade.createRequest('BGD', {
+  requestId: 'REQ-BCA-PERSISTED', targetCountryId: 'SAU', resourceId: 'crude_oil',
+  quantity: 1, unitPrice: 5, currencyAgreementId: 'GLOBAL-TRADE-BCA-1', paymentDelayTurns: 2
+});
+assert.equal(activeCurrencyRequest.accepted, true, JSON.stringify(activeCurrencyRequest));
+const persistedCurrencyRequest = globalThis.Game.state.trade.BGD.importRequests.find(row => row.requestId === 'REQ-BCA-PERSISTED');
+assert.equal(persistedCurrencyRequest.currencyAgreementId, 'GLOBAL-TRADE-BCA-1');
+assert.equal(persistedCurrencyRequest.settlementMode, 'RECIPROCAL_LOCAL_CURRENCIES');
+assert.equal(persistedCurrencyRequest.buyerCurrencyCode, 'BDT');
+assert.equal(persistedCurrencyRequest.sellerCurrencyCode, 'INR');
+assert.equal(persistedCurrencyRequest.buyerRateLocalPerUsd, 120);
+assert.equal(persistedCurrencyRequest.sellerRateLocalPerUsd, 83);
+assert.equal(persistedCurrencyRequest.paymentDelayTurns, 2);
+const alteredRetry = trade.createRequest('BGD', {
+  requestId: 'REQ-BCA-PERSISTED', targetCountryId: 'SAU', resourceId: 'crude_oil',
+  quantity: 1, unitPrice: 5, currencyAgreementId: 'GLOBAL-TRADE-BCA-1', paymentDelayTurns: 3
+});
+assert.equal(alteredRetry.accepted, false);
+assert.equal(alteredRetry.reason, 'TRADE_REQUEST_ID_CONFLICT',
+  'idempotent request replay must not alter the currency agreement or payment delay');
+delete globalThis.OmegaBilateralTradeAgreementV1;

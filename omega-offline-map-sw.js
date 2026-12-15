@@ -3,7 +3,7 @@
  */
 "use strict";
 // Bump this shell namespace for every deployed app-shell release so installed clients refresh cached scripts and styles.
-const CACHE_NAME = "omega-offline-atlas-shell-v178";
+const CACHE_NAME = "omega-offline-atlas-shell-v180";
 const DATA_CACHE_NAME = "omega-country-data-v1";
 const DATA_CACHE_MAX_ENTRIES = 48;
 const DATA_CACHE_MAX_BYTES = 48 * 1024 * 1024;
@@ -43,7 +43,7 @@ const CORE_ASSETS = [
   "./omega_ui_photo_asset_system_v1.js",  "./omega_ui_photo_asset_catalog_v1.json",
   "./omega_shared_json_asset_loader_v1.js", "./omega_country_runtime_data_v1.js", "./omega_world_simulation_scheduler_v1.js", "./omega_daily_workload_scheduler_v1.js", "./omega_country_general_data_runtime_v1.js", "./omega_country_data_gateway_v1.js", "./omega_country_behavior_engine_v1.js", "./omega_country_overview_ministry_ui_v1.js", "./omega_country_sector_profile_ui_v1.js",   "./country_sector_profile_schema_v1.json",  "./resource_site_reserve_simulation_v1.json", 
   "./offline-hybrid-map.js", "./offline-hybrid-map.css",
-  "./omega_forex_monetary_engine_v1.js", 
+  "./omega_forex_monetary_engine_v1.js", "./omega_forex_monetary_engine_v1.css", "./omega_international_banking_ui_v1.css", 
   "./omega_government_banking_runtime_v1.js", "./omega_world_bank_lending_runtime_v1.js", "./omega_economic_transmission_runtime_v1.js",
   "./government_banking_rules_v1.json", "./financial_transmission_rules_v1.json",
   "./omega_finance_ministry_runtime_v1.js", "./omega_food_agriculture_runtime_v1.js", "./food_agriculture_rules_v1.json", 
@@ -184,7 +184,7 @@ function isShellAsset(value) {
     const url = new URL(value, INDEX_URL);
     if (url.origin !== self.location.origin || !url.pathname.startsWith(APP_BASE.pathname)) return false;
     if (/\.(?:m?js|css|woff2?)$/i.test(url.pathname)) return true;
-    return /\/(?:index\.html?|world\.json|economy_global_profiles_v1\.json|resource_economy_rules\.json|country_primary_resource_opening_baseline_v1\.json|finance_runtime_rules_v1\.json|resource_industrial_catalog_v1\.json|resource_country_resource_context_index\.json|country_factory_starting_baseline_v1\.json|country_private_factory_starting_baseline_v1\.json|food_agriculture_rules_v1\.json)$/i.test(url.pathname);
+    return /\/(?:index\.html?|world\.json|minister_country_roster_manifest_v1\.json|economy_global_profiles_v1\.json|resource_economy_rules\.json|country_primary_resource_opening_baseline_v1\.json|finance_runtime_rules_v1\.json|resource_industrial_catalog_v1\.json|resource_country_resource_context_index\.json|country_factory_starting_baseline_v1\.json|country_private_factory_starting_baseline_v1\.json|food_agriculture_rules_v1\.json)$/i.test(url.pathname);
   } catch (_) {
     return false;
   }
@@ -198,7 +198,7 @@ function isCoreOfflineData(url) {
   // These immutable bootstrap datasets are required before the player can open
   // the factory workspace. Install them with the versioned shell so first launch
   // and relaunch work without a network connection.
-  return /\/(?:world\.json|economy_global_profiles_v1\.json|resource_economy_rules\.json|country_primary_resource_opening_baseline_v1\.json|finance_runtime_rules_v1\.json|resource_industrial_catalog_v1\.json|resource_country_resource_context_index\.json|country_factory_starting_baseline_v1\.json|country_private_factory_starting_baseline_v1\.json|food_agriculture_rules_v1\.json)$/i.test(url.pathname);
+  return /\/(?:world\.json|minister_country_roster_manifest_v1\.json|economy_global_profiles_v1\.json|resource_economy_rules\.json|country_primary_resource_opening_baseline_v1\.json|finance_runtime_rules_v1\.json|resource_industrial_catalog_v1\.json|resource_country_resource_context_index\.json|country_factory_starting_baseline_v1\.json|country_private_factory_starting_baseline_v1\.json|food_agriculture_rules_v1\.json)$/i.test(url.pathname);
 }
 function isDataRequest(url) {
   // Core bootstrap JSON is served from the versioned shell cache. Mutable country

@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const countryManifest = JSON.parse(readFileSync(new URL('../minister_country_roster_manifest_v1.json', import.meta.url), 'utf8'));
+const playableCountryIds = Object.keys(countryManifest.countries);
 
 function readPath(root, path) {
   return String(path || '').split('.').reduce((value, key) => value == null ? undefined : value[key], root);
@@ -53,6 +57,15 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   } };
 
   globalThis.Omega = {};
+  const playableCountrySet = new Set(playableCountryIds);
+  globalThis.OmegaMinisterIdentityPool = {
+    getPlayableCountryIds() { return playableCountryIds.slice(); },
+    isPlayableCountry(value) { return playableCountrySet.has(String(value || '').trim().toUpperCase()); }
+  };
+  globalThis.OmegaForexMonetaryEngine = { getRate(code) {
+    const rates = { USD: 1, BDT: 120, INR: 83 };
+    return rates[String(code || '').toUpperCase()] ?? null;
+  } };
   const handlers = new Map();
   const schedulerHandlers = new Map();
   globalThis.Omega.WorldSimulationScheduler = {
@@ -160,11 +173,26 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
     currencyOf(country) {
       return globalThis.Game.state.finance[String(country).toUpperCase()]?.currencyCode || null;
     },
-    settlementValues(buyer, seller, quantity, unitPrice) {
-      const buyerCurrency = this.currencyOf(buyer), sellerCurrency = this.currencyOf(seller);
-      if (!buyerCurrency || !sellerCurrency) return { buyerValue: null, sellerValue: null, fx: null };
-      const value = Number(quantity) * Number(unitPrice);
-      return { buyerValue: value, sellerValue: value, fx: 1, buyerCurrency, sellerCurrency };
+    settlementValues(buyer, seller, quantity, unitPrice, request = {}) {
+      const usdValue = Number(quantity) * Number(unitPrice);
+      const agreementId = String(request.currencyAgreementId || '');
+      if (agreementId) {
+        const agreement = globalThis.OmegaBilateralTradeAgreementV1?.resolveCurrencyAgreement(buyer, seller, agreementId);
+        if (!agreement) return { buyerValue: null, sellerValue: null, fx: null,
+          reason: 'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE' };
+        return {
+          buyerValue: usdValue * agreement.buyerRateLocalPerUsd,
+          sellerValue: usdValue * agreement.sellerRateLocalPerUsd,
+          fx: agreement.buyerRateLocalPerUsd / agreement.sellerRateLocalPerUsd,
+          buyerCurrency: agreement.buyerCurrencyCode, sellerCurrency: agreement.sellerCurrencyCode,
+          buyerRateLocalPerUsd: agreement.buyerRateLocalPerUsd,
+          sellerRateLocalPerUsd: agreement.sellerRateLocalPerUsd,
+          currencyAgreementId: agreement.agreementId, settlementMode: agreement.settlementMode
+        };
+      }
+      return { buyerValue: usdValue, sellerValue: usdValue, fx: 1,
+        buyerCurrency: 'USD', sellerCurrency: 'USD',
+        buyerRateLocalPerUsd: 1, sellerRateLocalPerUsd: 1, settlementMode: 'USD_DEFAULT' };
     },
     relationScore(r) {
       if (!r) return null;
@@ -185,8 +213,10 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
       trade.importRequests.push({
         requestId: payload.requestId, countryId: c, targetCountryId: payload.targetCountryId,
         resourceId: payload.resourceId, quantity: payload.quantity, unitPrice: payload.unitPrice,
-        governmentContractId: payload.governmentContractId, status: 'SENT', stage: 'OPEN',
-        createdTurn: globalThis.Game.state.simulation.turn
+        governmentContractId: payload.governmentContractId,
+        currencyAgreementId: payload.currencyAgreementId || null,
+        paymentDelayTurns: payload.paymentDelayTurns ?? 0,
+        status: 'SENT', stage: 'OPEN', createdTurn: globalThis.Game.state.simulation.turn
       });
       return { accepted: true, requestId: payload.requestId };
     }
@@ -200,6 +230,40 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.deepEqual(bilateral.diagnostics().scheduledTiers, ['PLAYER', 'ACTIVE', 'MACRO']);
   assert.equal(bilateral.diagnostics().worldRosterScansOnTurn, false);
   assert.ok(schedulerHandlers.has('omega.bilateral-trade-agreement.country-runtime'));
+  assert.equal(bilateral.listPlayableCountryIds().length, 197);
+  assert.equal(bilateral.isPlayableCountry('BGD'), true);
+  assert.equal(bilateral.isPlayableCountry('XKX'), false);
+  const directActiveBypass = globalThis.Omega.MinistryInteroperability.dispatchCommand(
+    'trade', 'OMEGA_BILATERAL_PUT_CURRENCY_AGREEMENT', 'BGD',
+    { agreement: {
+      agreementId: 'BCA-DIRECT-ACTIVE-BYPASS', proposalId: 'BCP-DIRECT-ACTIVE-BYPASS',
+      proposerCountryId: 'BGD', acceptanceRequiredFrom: 'IND',
+      buyerCountryId: 'BGD', sellerCountryId: 'IND',
+      buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'INR',
+      buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 83,
+      rateQuoteBasis: 'LOCAL_CURRENCY_PER_USD',
+      effectiveTurn: 1, expiresTurn: 10, acceptedBy: ['BGD','IND'],
+      status: 'ACTIVE', paymentTerms: { method: 'BANK_TRANSFER', timing: 'PER_TRANSACTION', paymentDelayTurns: 0 }
+    } },
+    { turn: 0, commandType: 'OMEGA_BILATERAL_PUT_CURRENCY_AGREEMENT', correlationId: 'BCA-DIRECT-ACTIVE-BYPASS' }
+  );
+  assert.equal(directActiveBypass.status, 'FAILED');
+  assert.equal(directActiveBypass.result.reason, 'BILATERAL_CURRENCY_PENDING_PROPOSAL_MIRROR_REQUIRED',
+    'direct ministry commands must not create an active FX agreement without a two-country pending proposal');
+  assert.equal(bilateral.processCountry('XKX').reason, 'COUNTRY_NOT_IN_197_COUNTRY_MANIFEST',
+    'geography-only identities must not be scheduled as bilateral trade actors');
+  const territoryTrade = bilateral.createProposal('BGD', {
+    proposalId: 'BTP-BGD-XKX-MUST-BLOCK', targetCountryId: 'XKX', direction: 'IMPORT',
+    resourceId: 'crude_oil', quantityPerDelivery: 1, unitPrice: 1, durationMonths: 12, intervalDays: 30
+  });
+  assert.equal(territoryTrade.accepted, false);
+  assert.equal(territoryTrade.reason, 'COUNTRY_NOT_IN_197_COUNTRY_MANIFEST');
+  const territoryCurrency = bilateral.proposeCurrencyAgreement('BGD', {
+    buyerCountryId: 'BGD', sellerCountryId: 'XKX', buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'USD',
+    buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 1, effectiveTurn: 1, expiresTurn: 10
+  });
+  assert.equal(territoryCurrency.accepted, false);
+  assert.equal(territoryCurrency.reason, 'BILATERAL_CURRENCY_COUNTRY_NOT_IN_197_MANIFEST');
 
   // Unknown demand with no pending order is not evidence of a potential buyer.
   globalThis.Game.state.resource.NPL = {};
@@ -771,5 +835,127 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.equal(publicReserveReview.reasoningFactors.lendingInvestmentMegaprojectCommitments.status,'PRIVATE');
   assert.equal(publicReserveReview.reasoningFactors.debtRestructuring.status,'PRIVATE');
   assert.equal(publicReserveReview.reasoningFactors.diversification.status,'PRIVATE');
+
+  // A non-USD settlement is usable only after both counterparties accept
+  // the same currency, rate, expiry and payment terms.
+  const effectiveTurn = globalThis.Game.state.simulation.turn;
+  const currencyProposal = bilateral.proposeCurrencyAgreement('BGD', {
+    buyerCountryId: 'BGD', sellerCountryId: 'IND',
+    buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'INR',
+    buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 83,
+    effectiveTurn, expiresTurn: effectiveTurn + 10,
+    rateReference: 'TEST_MUTUALLY_ACCEPTED_FX',
+    paymentTerms: { method: 'BANK_TRANSFER', timing: 'PER_TRANSACTION', paymentDelayTurns: 2 }
+  });
+  assert.equal(currencyProposal.accepted, true, JSON.stringify(currencyProposal));
+  assert.equal(bilateral.resolveCurrencyAgreement('BGD', 'IND', currencyProposal.proposal.agreementId), null,
+    'a proposal must not activate one-sided settlement');
+  const currencyAcceptance = bilateral.acceptCurrencyAgreement('IND', currencyProposal.proposal.proposalId);
+  assert.equal(currencyAcceptance.accepted, true, JSON.stringify(currencyAcceptance));
+  assert.equal(currencyAcceptance.status, 'ACTIVE');
+  const activeCurrencyAgreement = bilateral.resolveCurrencyAgreement('BGD', 'IND', currencyProposal.proposal.agreementId);
+  assert.equal(activeCurrencyAgreement.buyerCurrencyCode, 'BDT');
+  assert.equal(activeCurrencyAgreement.sellerCurrencyCode, 'INR');
+  assert.equal(activeCurrencyAgreement.acceptedBy.includes('BGD'), true);
+  assert.equal(activeCurrencyAgreement.acceptedBy.includes('IND'), true);
+  assert.equal(activeCurrencyAgreement.paymentTerms.method, 'BANK_TRANSFER');
+  assert.equal(activeCurrencyAgreement.paymentTerms.timing, 'PER_TRANSACTION');
+  assert.equal(activeCurrencyAgreement.paymentTerms.paymentDelayTurns, 2);
+  const unsupportedPaymentTerms = bilateral.proposeCurrencyAgreement('BGD', {
+    buyerCountryId: 'BGD', sellerCountryId: 'IND',
+    buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'INR',
+    buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 83,
+    effectiveTurn, expiresTurn: effectiveTurn + 10,
+    paymentTerms: { method: 'NETTING', timing: 'MONTH_END', paymentDelayTurns: 30 }
+  });
+  assert.equal(unsupportedPaymentTerms.accepted, false);
+  assert.equal(unsupportedPaymentTerms.reason, 'BILATERAL_CURRENCY_PAYMENT_TERMS_UNSUPPORTED');
+  const usdDefaultQuote = globalThis.OmegaGlobalTrade.settlementValues('BGD', 'IND', 10, 2);
+  assert.equal(usdDefaultQuote.buyerCurrency, 'USD');
+  assert.equal(usdDefaultQuote.sellerCurrency, 'USD');
+  assert.equal(usdDefaultQuote.buyerValue, 20);
+  const bilateralQuote = globalThis.OmegaGlobalTrade.settlementValues('BGD', 'IND', 10, 2,
+    { currencyAgreementId: activeCurrencyAgreement.agreementId });
+  assert.equal(bilateralQuote.buyerCurrency, 'BDT');
+  assert.equal(bilateralQuote.sellerCurrency, 'INR');
+  assert.equal(bilateralQuote.buyerValue, 2400);
+  assert.equal(bilateralQuote.sellerValue, 1660);
+  assert.equal(bilateralQuote.currencyAgreementId, activeCurrencyAgreement.agreementId);
+  assert.equal(bilateralQuote.settlementMode, 'RECIPROCAL_LOCAL_CURRENCIES');
+
+  // A player-originated proposal is evaluated by the NPC counterpart on its
+  // next country turn using the observed Forex quote and bilateral relations.
+  globalThis.Game.state.simulation.playerCountryId = 'BGD';
+  globalThis.Game.state.simulation.turn = 100;
+  const npcAcceptedProposal = bilateral.proposeCurrencyAgreement('BGD', {
+    buyerCountryId: 'BGD', sellerCountryId: 'IND',
+    buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'INR',
+    buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 83,
+    effectiveTurn: 100, expiresTurn: 150,
+    paymentTerms: { method: 'BANK_TRANSFER', timing: 'PER_TRANSACTION', paymentDelayTurns: 1 }
+  });
+  assert.equal(npcAcceptedProposal.accepted, true, JSON.stringify(npcAcceptedProposal));
+  globalThis.Game.state.simulation.turn = 101;
+  const npcAcceptedReview = bilateral.processCountry('IND');
+  assert.equal(npcAcceptedReview.currencyAgreements[0].status, 'ACTIVE');
+  const npcAcceptedAgreement = bilateral.resolveCurrencyAgreement('BGD', 'IND', npcAcceptedProposal.proposal.agreementId);
+  assert.equal(npcAcceptedAgreement.status, 'ACTIVE');
+  assert.deepEqual(npcAcceptedAgreement.acceptedBy.slice().sort(), ['BGD', 'IND']);
+  assert.equal(bilateral.syncMarket('BGD', 'IND').accepted, true);
+  const agreedFxTradeProposal = bilateral.createProposal('BGD', {
+    proposalId: 'BTP-BGD-IND-AGREED-FX', targetCountryId: 'IND', direction: 'IMPORT',
+    resourceId: 'crude_oil', quantityPerDelivery: 1, unitPrice: 1,
+    durationMonths: 12, intervalDays: 30, currencyAgreementId: npcAcceptedAgreement.agreementId
+  });
+  assert.equal(agreedFxTradeProposal.accepted, true, JSON.stringify(agreedFxTradeProposal));
+  globalThis.Game.state.simulation.turn = 102;
+  const agreedFxContractReview = bilateral.processCountry('IND');
+  assert.equal(agreedFxContractReview.proposals.find(row => row.proposalId === agreedFxTradeProposal.proposal.proposalId)?.status, 'ACTIVE');
+  const agreedFxContract = globalThis.Game.state.trade.BGD.bilateralContracts.find(row => row.proposalId === agreedFxTradeProposal.proposal.proposalId);
+  assert.ok(agreedFxContract);
+  assert.equal(agreedFxContract.currencyAgreementId, npcAcceptedAgreement.agreementId);
+  assert.equal(agreedFxContract.buyerCurrencyCode, 'BDT');
+  assert.equal(agreedFxContract.sellerCurrencyCode, 'INR');
+  assert.equal(agreedFxContract.paymentDelayTurns, 1);
+  globalThis.Game.state.simulation.turn = agreedFxContract.nextDeliveryTurn;
+  bilateral.processCountry('BGD');
+  const actualDeliveryRequest = globalThis.Game.state.trade.BGD.importRequests.find(row => row.governmentContractId === agreedFxContract.agreementId);
+  assert.ok(actualDeliveryRequest, 'bilateral contract must create the real Global Trade request');
+  assert.equal(actualDeliveryRequest.currencyAgreementId, npcAcceptedAgreement.agreementId);
+  assert.equal(actualDeliveryRequest.paymentDelayTurns, 1);
+
+  // A materially stale FX quote is rejected and mirrored back to the proposer.
+  globalThis.Game.state.simulation.turn = 102;
+  const npcRejectedProposal = bilateral.proposeCurrencyAgreement('BGD', {
+    buyerCountryId: 'BGD', sellerCountryId: 'SAU',
+    buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'INR',
+    buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 300,
+    effectiveTurn: 102, expiresTurn: 150
+  });
+  assert.equal(npcRejectedProposal.accepted, true);
+  globalThis.Game.state.simulation.turn = 103;
+  const npcRejectedReview = bilateral.processCountry('SAU');
+  assert.equal(npcRejectedReview.currencyAgreements[0].status, 'REJECTED');
+  const rejectedOutbox = bilateral.getCurrencyAgreementProposals('BGD').outbox
+    .find(row => row.proposalId === npcRejectedProposal.proposal.proposalId);
+  assert.equal(rejectedOutbox.status, 'REJECTED');
+  assert.match(rejectedOutbox.rejectionReason, /FX_QUOTE_OUTSIDE/);
+
+  // NPC proposals to the player stay pending until the player explicitly decides.
+  globalThis.Game.state.simulation.turn = 104;
+  const playerIncoming = bilateral.proposeCurrencyAgreement('SAU', {
+    buyerCountryId: 'SAU', sellerCountryId: 'BGD',
+    buyerCurrencyCode: 'USD', sellerCurrencyCode: 'BDT',
+    buyerRateLocalPerUsd: 1, sellerRateLocalPerUsd: 120,
+    effectiveTurn: 104, expiresTurn: 150
+  });
+  assert.equal(playerIncoming.accepted, true);
+  globalThis.Game.state.simulation.turn = 105;
+  const playerInboxReview = bilateral.processCountry('BGD');
+  assert.equal(playerInboxReview.currencyAgreements[0].status, 'PLAYER_DECISION_REQUIRED');
+  assert.equal(bilateral.resolveCurrencyAgreement('SAU', 'BGD', playerIncoming.proposal.agreementId), null);
+  const playerAccepted = bilateral.acceptCurrencyAgreement('BGD', playerIncoming.proposal.proposalId);
+  assert.equal(playerAccepted.accepted, true);
+  assert.equal(bilateral.resolveCurrencyAgreement('SAU', 'BGD', playerIncoming.proposal.agreementId).status, 'ACTIVE');
 
 });

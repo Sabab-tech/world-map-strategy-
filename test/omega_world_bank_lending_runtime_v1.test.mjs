@@ -131,6 +131,10 @@ function makeRuntime() {
   const context = {
     console, Date, Math, Number, String, Object, Array, Map, Set, Promise, JSON, Intl,
     OmegaFinanceMinistry: finance,
+    OmegaGovernmentBanking: {
+      diagnostics: () => ({ initialized: true, centralBankRegistryReady: true }),
+      routeFinancingRequest: () => ({ ok: true, recipientCount: 196, playerVisible: false })
+    },
     Omega: { Simulation: { world: { state }, getPlayerCountryId: () => 'BGD' } },
     gameState: state,
     addEventListener(type, fn) {
@@ -191,13 +195,34 @@ test('loan requests require active player, respect the assessed cap and are idem
   await api.init();
   const beforeDebt = state.economy.BANGLADESH.debt;
   const beforeCapacity = api.getFacilitySnapshot().availableCapacityUsd;
+  let routedRequest=null;
+  context.OmegaGovernmentBanking = {
+    diagnostics: () => ({ initialized: true, centralBankRegistryReady: true }),
+    routeFinancingRequest(input) {
+      routedRequest = input;
+      return { ok:true, recipientCount:196, playerVisible:false };
+    }
+  };
   const first = api.requestLoan({ countryId: 'BGD', amountUsd: 500e6, purpose: 'infrastructure', requestId: 'test-application-1' });
   assert.equal(first.ok, true);
   assert.equal(first.loan.originalPrincipalUsd, 500e6);
   assert.equal(first.loan.status, 'ACTIVE');
+  assert.equal(first.loan.settlementCurrencyCode, 'USD');
+  assert.equal(first.loan.originalPrincipalCurrency, 500e6,
+    'the multilateral World Bank facility records its authoritative USD settlement denomination');
+  assert.equal(first.routedToCountryCount,196);
+  assert.equal(routedRequest.requestId,'test-application-1');
+  assert.equal(routedRequest.institutionId,'WORLD_BANK');
+  assert.equal(routedRequest.countryCode,'BGD');
+  assert.equal(routedRequest.source,'PLAYER_WORLD_BANK_LOAN_APPLICATION');
   assert.equal(state.economy.BANGLADESH.debt, beforeDebt + 500e6);
   assert.ok(state.finance.BGD.available > 1e9);
   assert.equal(api.getFacilitySnapshot().availableCapacityUsd, beforeCapacity - 500e6);
+  const localCurrencyAttempt = api.requestLoan({ countryId: 'BGD', amountUsd: 50e6, currencyCode: 'BDT',
+    purpose: 'infrastructure', requestId: 'test-local-currency-loan' });
+  assert.equal(localCurrencyAttempt.ok, false);
+  assert.equal(localCurrencyAttempt.code, 'WORLD_BANK_FACILITY_SETTLES_IN_USD');
+  assert.equal(api.getLoans('BGD').length, 1, 'an unsupported local-currency denomination must not create a World Bank loan');
   const duplicate = api.requestLoan({ countryId: 'BGD', amountUsd: 500e6, purpose: 'infrastructure', requestId: 'test-application-1' });
   assert.equal(duplicate.ok, true);
   assert.equal(duplicate.duplicate, true);
@@ -329,8 +354,8 @@ test('committed game turns automatically service World Bank contracts once and s
   assert.ok(loan.outstandingPrincipalUsd < issue.loan.originalPrincipalUsd, 'scheduled payment reduces contract principal');
   assert.ok(state.finance.BGD.omegaFinance.treasuryBalanceUsd < treasuryBefore, 'repayment debits Treasury cash');
   assert.ok(state.economy.BANGLADESH.debt < debtBefore, 'repayment reduces authoritative public debt');
-  assert.ok(Math.abs((debtBefore - state.economy.BANGLADESH.debt) - settled[0].principalPaidUsd) < 0.02,
-    'the game-state debt reduction equals principal; cash outflow includes principal and interest');
+  assert.ok(Math.abs((debtBefore - state.economy.BANGLADESH.debt) - settled[0].amountUsd) < 0.02,
+    'the consolidated national debt reduction includes principal and paid interest');
   const afterDebt = state.economy.BANGLADESH.debt;
   const afterTreasury = state.finance.BGD.omegaFinance.treasuryBalanceUsd;
   context.dispatchEvent(new context.CustomEvent('OMEGA_SIMULATION_TURN_COMMITTED', {
@@ -339,4 +364,140 @@ test('committed game turns automatically service World Bank contracts once and s
   assert.equal(state.economy.BANGLADESH.debt, afterDebt, 'a duplicate event cannot settle the same turn twice');
   assert.equal(state.finance.BGD.omegaFinance.treasuryBalanceUsd, afterTreasury);
   assert.equal(bank.ledger.filter(row => row.type === 'WORLD_BANK_DEBT_SERVICE_SETTLED' && row.turn === 2).length, 1);
+});
+
+
+test('World Bank country facts use live values first and WDI observations as sourced fallback data', async () => {
+  const { context, state } = makeRuntime();
+  const api = context.OmegaWorldBankLending;
+  await api.init();
+  const reference = state.governmentBanking.worldBankLending.reference.countries.DGT;
+  reference.data = {
+    gdpUsd: { value: 6.5e9, year: 2024, indicatorCode: 'NY.GDP.MKTP.CD' },
+    gdpGrowthPct: { value: 3.4, year: 2024, indicatorCode: 'NY.GDP.MKTP.KD.ZG' },
+    inflationPct: { value: 4.2, year: 2024, indicatorCode: 'FP.CPI.TOTL.ZG' },
+    unemploymentPct: { value: 6.2, year: 2024, indicatorCode: 'SL.UEM.TOTL.ZS' },
+    publicDebtLocalCurrency: { value: 450e9, year: 2024, indicatorCode: 'GC.DOD.TOTL.CN' },
+    officialExchangeRateLocalPerUsd: { value: 110, year: 2024, indicatorCode: 'PA.NUS.FCRF' },
+    reservesUsd: { value: 1.0e9, year: 2024, indicatorCode: 'FI.RES.TOTL.CD' }
+  };
+  const facts = api.getCountryFacts('DGT');
+  assert.equal(facts.simulationDataAvailable, false);
+  assert.equal(facts.referenceDataAvailable, true);
+  assert.equal(facts.gdpUsd, 6.5e9);
+  assert.equal(facts.inflationPct, 4.2);
+  assert.ok(Math.abs(facts.debtUsd - (450e9 / 110)) < 0.01);
+  assert.equal(facts.debtToGdpPct, facts.debtUsd / facts.gdpUsd * 100);
+  assert.equal(facts.creditDataComparable, true);
+  assert.ok(Math.abs(facts.creditDebtUsd - facts.debtUsd) < 0.01);
+  assert.equal(facts.dataSources.debtUsd.source, 'WORLD_BANK_WDI_DERIVED');
+  assert.equal(facts.dataSources.debtUsd.year, 2024);
+  assert.equal(facts.dataSources.publicDebtLocalCurrency.indicatorCode, 'GC.DOD.TOTL.CN');
+  assert.equal(facts.dataSources.officialExchangeRateLocalPerUsd.indicatorCode, 'PA.NUS.FCRF');
+  assert.equal(facts.dataSources.gdpUsd.source, 'WORLD_BANK_WDI_V2');
+  assert.equal(facts.dataSources.gdpUsd.year, 2024);
+  assert.equal(facts.dataSources.inflationPct.indicatorCode, 'FP.CPI.TOTL.ZG');
+  assert.ok(facts.dataConfidencePct >= 80);
+  assert.equal(facts.economicDataAvailable, true);
+  const assessment = api.assessCountry('DGT');
+  assert.notEqual(assessment.decision, 'DATA_INSUFFICIENT');
+  assert.equal(assessment.referenceDataAvailable, true);
+});
+
+
+test('World Bank does not disburse when the 197-country notification router is absent',async()=>{
+  const {context,state}=makeRuntime();
+  await context.OmegaWorldBankLending.init();
+  const beforeDebt=state.economy.BANGLADESH.debt;
+  const beforeCash=state.finance.BGD.available;
+  context.OmegaGovernmentBanking=null;
+  const result=context.OmegaWorldBankLending.requestLoan({
+    countryId:'BGD',amountUsd:500e6,purpose:'infrastructure',requestId:'missing-ib-router'
+  });
+  assert.equal(result.ok,false);
+  assert.equal(result.code,'IB_NOTIFICATION_ROUTER_NOT_READY');
+  assert.equal(state.economy.BANGLADESH.debt,beforeDebt);
+  assert.equal(state.finance.BGD.available,beforeCash);
+});
+
+
+test('World Bank blocks sovereign credit when GDP and debt observations come from different years',async()=>{
+  const {context,state}=makeRuntime();
+  const api=context.OmegaWorldBankLending;
+  await api.init();
+  const reference=state.governmentBanking.worldBankLending.reference.countries.DGT;
+  reference.data={
+    gdpUsd:{value:6.5e9,year:2024,indicatorCode:'NY.GDP.MKTP.CD'},
+    publicDebtPctGdp:{value:63,year:2023,indicatorCode:'GC.DOD.TOTL.GD.ZS'}
+  };
+  const facts=api.getCountryFacts('DGT');
+  assert.equal(facts.creditDataComparable,false);
+  assert.equal(facts.creditDebtUsd,null);
+  assert.equal(facts.economicDataAvailable,false);
+  const assessment=api.assessCountry('DGT');
+  assert.equal(assessment.decision,'DATA_INSUFFICIENT');
+  assert.equal(assessment.maxLoanUsd,0);
+});
+
+
+test('World Bank does not mix legacy baseline public debt with current WDI GDP for credit eligibility',async()=>{
+  const {context,state,profiles}=makeRuntime();
+  const api=context.OmegaWorldBankLending;
+  await api.init();
+  const profile=profiles.find(row=>row.iso3==='DGT');
+  profile.indicators={gdpCurrentUsd:20e9,publicDebtUsd:2e9,publicDebtToGdpPct:10};
+  profile.sourceValues={gdp:20e9,debt:2e9};
+  profile.provenance={status:'EXISTING_GAME_BASELINE_NOT_EXTERNALLY_REVALIDATED'};
+  state.economy.DATA_GAP={};
+  const reference=state.governmentBanking.worldBankLending.reference.countries.DGT;
+  reference.data={gdpUsd:{value:6.5e9,year:2024,indicatorCode:'NY.GDP.MKTP.CD'}};
+  const facts=api.getCountryFacts('DGT');
+  assert.equal(facts.gdpUsd,6.5e9);
+  assert.equal(facts.debtUsd,2e9);
+  assert.equal(facts.creditDataComparable,false);
+  assert.equal(facts.economicDataAvailable,false);
+  const assessment=api.assessCountry('DGT');
+  assert.equal(assessment.decision,'DATA_INSUFFICIENT');
+  assert.equal(assessment.maxLoanUsd,0);
+});
+
+
+test('World Bank prefers a same-year published central-government debt/GDP ratio over currency-converted stock',async()=>{
+  const {context,state}=makeRuntime();
+  const api=context.OmegaWorldBankLending;
+  await api.init();
+  const reference=state.governmentBanking.worldBankLending.reference.countries.DGT;
+  reference.data={
+    gdpUsd:{value:6.5e9,year:2024,indicatorCode:'NY.GDP.MKTP.CD'},
+    publicDebtPctGdp:{value:63,year:2024,indicatorCode:'GC.DOD.TOTL.GD.ZS'},
+    publicDebtLocalCurrency:{value:450e9,year:2024,indicatorCode:'GC.DOD.TOTL.CN'},
+    officialExchangeRateLocalPerUsd:{value:110,year:2024,indicatorCode:'PA.NUS.FCRF'}
+  };
+  const facts=api.getCountryFacts('DGT');
+  assert.equal(facts.creditDataComparable,true);
+  assert.equal(facts.debtToGdpPct,63);
+  assert.equal(facts.creditDebtUsd,6.5e9*0.63);
+  assert.equal(facts.debtUsd,6.5e9*0.63);
+  assert.equal(facts.dataSources.debtUsd.derivedFrom,'gdpUsd × debtToGdpPct / 100');
+});
+
+
+test('live sovereign debt and fiscal balances are never overwritten by WDI-derived estimates',async()=>{
+  const {context,state}=makeRuntime();
+  const api=context.OmegaWorldBankLending;
+  await api.init();
+  state.economy.DATA_GAP={debt:4e9,budget_balance:-900e6};
+  const reference=state.governmentBanking.worldBankLending.reference.countries.DGT;
+  reference.data={
+    gdpUsd:{value:6.5e9,year:2024,indicatorCode:'NY.GDP.MKTP.CD'},
+    publicDebtPctGdp:{value:63,year:2024,indicatorCode:'GC.DOD.TOTL.GD.ZS'},
+    fiscalBalancePctGdp:{value:-4,year:2024,indicatorCode:'GC.NLD.TOTL.GD.ZS'}
+  };
+  const facts=api.getCountryFacts('DGT');
+  assert.equal(facts.debtUsd,4e9,'live public debt remains authoritative');
+  assert.equal(facts.dataSources.debtUsd.source,'OMEGA_LIVE_GAME_STATE');
+  assert.equal(facts.creditDataComparable,false,'live debt cannot be paired with WDI GDP/ratio');
+  assert.equal(facts.creditDebtUsd,null);
+  assert.equal(facts.fiscalBalanceUsd,-900e6,'live fiscal balance remains authoritative');
+  assert.equal(facts.dataSources.fiscalBalanceUsd.source,'OMEGA_LIVE_GAME_STATE');
 });

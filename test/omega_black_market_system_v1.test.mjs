@@ -4,6 +4,9 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 const source=fs.readFileSync(new URL('../omega_black_market_system_v1.js',import.meta.url),'utf8');
 const tradeSource=fs.readFileSync(new URL('../omega_global_trade_system.js',import.meta.url),'utf8');
+const countryManifest=JSON.parse(fs.readFileSync(new URL('../minister_country_roster_manifest_v1.json',import.meta.url),'utf8'));
+const playableCountryIds=Object.keys(countryManifest.countries); 
+const playableCountrySet=new Set(playableCountryIds);
 function makeHarness(){
  const state={simulation:{turn:7,session:{playerCountryId:'BGD'}},
  resource:{BGD:{inventory:{},reserves:{}},SAU:{inventory:{coal:100},reserves:{coal:10},strategicReserve:{availableByResource:{coal:5}},
@@ -16,6 +19,7 @@ function makeHarness(){
   function resolveCountry(v){identityResolutionCalls.push(v);const x=String(v||'').toUpperCase(),id=x==='BANGLADESH'?'BGD':(x==='SAUDI ARABIA'?'SAU':x);return{id,iso3:id};}
  const ctx={Game:{state},Omega:{CanonicalIdentity:{resolveCountry}},
  OmegaCanonicalIdentityRegistry:{resolveCountry},
+ OmegaMinisterIdentityPool:{getPlayableCountryIds(){return playableCountryIds.slice();},isPlayableCountry(value){return playableCountrySet.has(String(value||'').toUpperCase());}},
  CustomEvent:class{constructor(type,init){this.type=type;this.detail=init?.detail;}},
  addEventListener(type,fn){const a=listeners.get(type)||[];a.push(fn);listeners.set(type,a);},
  dispatchEvent(e){for(const fn of listeners.get(e.type)||[])fn(e);return true;},
@@ -73,11 +77,26 @@ test('covert order stores a permit and sends the same quantity, price and zero-t
  assert.equal(d.status,'SENT');assert.equal(d.importTariffPct,0);assert.ok(d.permitId);
  assert.equal(h.ctx.OmegaGlobalTrade.lastRequest.payload.blackMarketDealId,d.dealId);
  assert.equal(h.ctx.OmegaGlobalTrade.lastRequest.payload.importTariffPct,0);
+ assert.equal(h.ctx.OmegaGlobalTrade.lastRequest.payload.settlementCurrency,'USD');
+ assert.equal(h.ctx.OmegaGlobalTrade.lastRequest.payload.settlementInstrument,'USD');
  assert.equal(api.validateAuthorization(d.dealId,{buyerCountryId:'BGD',sellerCountryId:'SAU',resourceId:'coal',quantity:10,unitPrice:d.unitPrice,blackMarketPermitId:d.permitId}).verified,true);
  assert.equal(api.validateAuthorization(d.dealId,{buyerCountryId:'BGD',sellerCountryId:'SAU',resourceId:'coal',quantity:11,unitPrice:d.unitPrice,blackMarketPermitId:d.permitId}),null);
  assert.equal(api.validateAuthorization(d.dealId,{buyerCountryId:'BGD',sellerCountryId:'SAU',resourceId:'coal',quantity:10,unitPrice:d.unitPrice}),null,'permit must be mandatory');
  assert.equal(api.validateAuthorization(d.dealId,{buyerCountryId:'BGD',sellerCountryId:'SAU',resourceId:'coal',quantity:10,unitPrice:d.unitPrice,blackMarketPermitId:'FORGED-PERMIT'}),null,'permit must match exact persisted deal');
 });
+test('Black Market rejects unbacked non-USD and commodity settlement instruments',()=>{
+ const h=makeHarness(),api=h.ctx.OmegaBlackMarket;
+ const offer=api.getOffers('BGD','coal',10).offers[0];
+ const gold=api.createDeal({buyerCountryId:'BGD',sellerCountryId:'SAU',resourceId:'coal',quantity:10,offerId:offer.offerId,settlementInstrument:'GOLD'});
+ assert.equal(gold.accepted,false);
+ assert.equal(gold.reason,'BLACK_MARKET_SETTLEMENT_INSTRUMENT_REQUIRES_VERIFIED_ASSET_TRANSFER');
+ const local=api.createDeal({buyerCountryId:'BGD',sellerCountryId:'SAU',resourceId:'coal',quantity:10,offerId:offer.offerId,settlementInstrument:'BDT'});
+ assert.equal(local.accepted,false);
+ assert.equal(local.reason,'BLACK_MARKET_NON_USD_REQUIRES_BILATERAL_CURRENCY_AGREEMENT');
+ assert.equal((h.state.trade.BGD.blackMarketDeals||[]).length,0,
+  'rejected settlement instruments must not create a deal or reserve assets');
+});
+
 test('foreign enforcement response is idempotent and records the issuer diplomatic adjustment',()=>{
  const h=makeHarness(),api=h.ctx.OmegaBlackMarket,o=api.getOffers('BGD','coal',10).offers[0];
  api.createDeal({buyerCountryId:'BGD',sellerCountryId:'SAU',resourceId:'coal',quantity:10,offerId:o.offerId});
@@ -255,6 +274,9 @@ test('export-restriction policy issuers receive a foreign response when a covert
  const result=api.handleTradeRejection({blackMarketDealId:deal.dealId,countryId:'BGD',targetCountryId:'SAU',
   resourceId:'coal',quantity:10,unitPrice:deal.unitPrice,blackMarketPermitId:deal.permitId},{reason:'BLACK_MARKET_INTERCEPTED'});
  assert.equal(result.status,'INTERCEPTED');
+ const observed=h.state.trade.SAU.blackMarketEvolutionOutcomes||[];
+ assert.equal(observed.some(row=>row.outcomeType==='CHECKPOINT'&&row.detectionOutcome==='DETECTED'&&row.routeRole==='ORIGIN'),true,
+  'a confirmed origin inspection must become country-specific Evolution evidence');
  assert.equal(h.state.foreign.SAU.blackMarketResponses.length,1);
  assert.equal(h.state.foreign.SAU.blackMarketResponses[0].policyIds.includes('DIR-SAU-COAL'),true);
  assert.equal(h.state.foreign.SAU.relationAdjustments.BGD[0].delta,-8);
@@ -264,15 +286,15 @@ test('export-restriction policy issuers receive a foreign response when a covert
 test('shipment thresholds scale with the share of verified seller free stock and penalties increase with size', () => {
  const h=makeHarness(),api=h.ctx.OmegaBlackMarket;
  const cases=[[0.89,'MICRO'],[2.6,'SMALL'],[7,'MODERATE'],[13,'LARGE'],[14,'CRITICAL']];
- let previousFine=0,previousSeizure=0,previousDetection=0;
+ let previousFine=0,previousSeizure=0;
  for(const [quantity,band] of cases){
   const offer=api.getOffers('BGD','coal',quantity).offers[0];
   assert.equal(offer.shipmentSizeBand,band);
   assert.ok(offer.sellerStockExposurePct>0);
   assert.ok(offer.fineRate>=previousFine);
   assert.ok(offer.seizureRate>=previousSeizure);
-  assert.ok(offer.detectionProbability>=previousDetection);
-  previousFine=offer.fineRate;previousSeizure=offer.seizureRate;previousDetection=offer.detectionProbability;
+  assert.equal(offer.detectionProbability,null,'unobserved checkpoints must not create a fixed detection probability');
+  previousFine=offer.fineRate;previousSeizure=offer.seizureRate;
  }
  assert.deepEqual(cases.map(x=>x[1]),['MICRO','SMALL','MODERATE','LARGE','CRITICAL']);
 });
@@ -286,7 +308,7 @@ test('repeat attempts within ten turns increase scrutiny and penalty rates', () 
  ];
  const offer=api.getOffers('BGD','coal',10).offers[0];
  assert.equal(offer.repeatAttempts10Turns,3);
- assert.ok(offer.detectionProbability>.2);
+ assert.equal(offer.detectionProbability,null,'repeat transaction attempts are not observed inspection outcomes');
  assert.ok(offer.fineRate>.29);
  assert.ok(offer.seizureRate>.45);
 });
@@ -366,8 +388,8 @@ test('attempt fine is calculated from quoted trade value, not the risk-adjusted 
  const deal=api.getDeal(made.deal.dealId,'BGD');
  assert.equal(deal.attemptedValueBuyer,offer.quotedTradeValueBuyer);
  assert.equal(deal.attemptedValueBuyer,Number((offer.unitPrice*10).toFixed(2)));
- assert.equal(deal.attemptedValueBuyer,deal.expectedBlackMarketTotal*1,
-  'USD seller/buyer currency fixture uses the same nominal quote value');
+ assert.equal(deal.expectedBlackMarketTotal,Number((deal.unitPrice*deal.quantity).toFixed(2)),
+  'the quoted total is separate from the risk-adjusted expected cost, which is unobserved here');
 });
 
 
@@ -396,6 +418,49 @@ test('repeat detected sanction violations escalate the issuer response severity 
  assert.equal(response.priorViolations30Turns,3);
  assert.equal(h.state.foreign.USA.relationAdjustments.BGD.at(-1).delta,-12);
  assert.equal(h.state.foreign.USA.relationAdjustments.SAU.at(-1).delta,-4);
+});
+
+test('Black Market risk remains unknown without evidence and learns country-specific checkpoint outcomes',()=>{
+ const h=makeHarness(),api=h.ctx.OmegaBlackMarket;
+ const initial=api.getOffers('BGD','coal',10).offers[0];
+ assert.equal(initial.detectionProbability,null);
+ assert.equal(initial.evolutionEvidence.status,'UNOBSERVED');
+ assert.equal(initial.expectedSavings,null);
+ h.state.interior=h.state.interior||{};h.state.intelligence=h.state.intelligence||{};
+ h.state.interior.BGD={customsInspectionCoverage:70,borderInspectionCoverage:60};
+ h.state.intelligence.BGD={tradeSurveillance:80};
+ const capabilityPrior=api.getOffers('BGD','coal',10).offers[0];
+ assert.equal(capabilityPrior.evolutionEvidence.evidenceLevel,'CAPABILITY_DERIVED_PRIOR');
+ assert.equal(capabilityPrior.evolutionEvidence.observations,0);
+ assert.ok(capabilityPrior.evolutionEvidence.confidence<0.5,'capability-only estimates must have lower confidence than observed outcomes');
+ h.state.trade.BGD.blackMarketEvolutionOutcomes=Array.from({length:10},(_,i)=>({
+  observationId:'OBS-'+i,outcomeType:'CHECKPOINT',resourceId:'coal',routeRole:'DESTINATION',
+  settlementInstrument:'USD',detectionOutcome:i<7?'DETECTED':'CLEARED',observedTurn:7,
+  capabilitySnapshot:{customsInspectionCoverage:70,surveillanceCapability:80,borderSurveillance:60}
+ }));
+ const learned=api.getOffers('BGD','coal',10).offers[0];
+ assert.ok(Math.abs(learned.detectionProbability-0.7)<0.02,'observed checkpoint outcomes must dominate the low-confidence capability prior');
+ assert.equal(learned.evolutionEvidence.observations,10);
+ assert.equal(learned.evolutionEvidence.detectedObservations,7);
+ assert.ok(learned.evolutionEvidence.confidence>0.7);
+ const profile=api.getEvolutionProfile('BGD');
+ assert.equal(profile.checkpointObservationCount,10);
+ assert.equal(profile.status,'LEARNING_FROM_OBSERVED_OUTCOMES');
+});
+
+test('country-specific strategy outcomes change future transaction ranking with explicit confidence',()=>{
+ const h=makeHarness(),api=h.ctx.OmegaBlackMarket;
+ h.state.trade.BGD.blackMarketEvolutionOutcomes=Array.from({length:8},(_,i)=>({
+  observationId:'STRATEGY-'+i,outcomeType:'STRATEGY',partnerCountryId:'SAU',resourceId:'coal',
+  settlementInstrument:'USD',strategyOutcome:'SUCCESS',observedTurn:7
+ }));
+ const estimate=api.adaptiveStrategyEstimate('BGD','SAU','coal','USD');
+ assert.ok(estimate.successRate>0.8);
+ assert.ok(estimate.confidence>0.6);
+ const offer=api.getOffers('BGD','coal',10).offers[0];
+ assert.equal(offer.strategyEvidence.observations,8);
+ assert.ok(offer.evolutionDecisionScore!==null,
+  'learned success should affect strategy ranking even when an independent risk prior is unavailable');
 });
 
 test('progressive seller scan preserves new sanction, tariff, shipment-size and country-motive evidence',()=>{

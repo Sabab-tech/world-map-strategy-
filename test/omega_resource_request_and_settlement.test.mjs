@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const countryManifest=JSON.parse(readFileSync(new URL('../minister_country_roster_manifest_v1.json',import.meta.url),'utf8'));
+const playableCountryIds=Object.keys(countryManifest.countries);
+const playableCountrySet=new Set(playableCountryIds);
 
+globalThis.OmegaMinisterIdentityPool={
+  getPlayableCountryIds(){return playableCountryIds.slice();},
+  isPlayableCountry(value){return playableCountrySet.has(String(value||'').trim().toUpperCase());}
+};
 globalThis.Game={state:{
   simulation:{turn:1},
   cabinet:{BDG:{autonomyReservations:[]},SAU:{autonomyReservations:[]}},
@@ -17,6 +25,11 @@ await import('../omega_universal_entity_identity_engine.js');
 await import('../omega_country_semantic_bridge.js');
 const identity=globalThis.OmegaCanonicalIdentityRegistry||globalThis.OmegaCountrySemanticBridge;
 await identity.init();
+// The identity runtime initializes after the fixture; rebind the test-only roster authority afterwards.
+globalThis.OmegaMinisterIdentityPool={
+  getPlayableCountryIds(){return playableCountryIds.slice();},
+  isPlayableCountry(value){return playableCountrySet.has(String(value||'').trim().toUpperCase());}
+};
 await import('../omega_ministry_registry.js');
 await import('../omega_ministry_state_provider.js');
 await import('../omega_ministry_information_policy.js');
@@ -46,7 +59,16 @@ assert.equal(sent.status,'APPLIED');
 assert.equal(globalThis.Game.state.trade.BDG.importRequests[0].status,'SENT');
 
 const trade=globalThis.OmegaGlobalTrade;
-console.log('REVIEW_DIAG', JSON.stringify(trade.reviewRequest(globalThis.Game.state.trade.BDG.importRequests[0]), null, 2));
+const liveRequest=globalThis.Game.state.trade.BDG.importRequests[0];
+console.log('REVIEW_DIAG', JSON.stringify(trade.reviewRequest(liveRequest), null, 2));
+console.log('TRADE_SCOPE_DIAG', JSON.stringify({
+  playableBGD: globalThis.OmegaMinisterIdentityPool?.isPlayableCountry?.('BDG'),
+  playableSAU: globalThis.OmegaMinisterIdentityPool?.isPlayableCountry?.('SAU'),
+  rosterCount: trade.getWorldActivity({refresh:true}).summary?.countryCount,
+  stage: liveRequest.stage, status: liveRequest.status,
+  processingLock: globalThis.__omegaGlobalTradeProcessing === true,
+  requestCountryId: liveRequest.countryId, requestTargetCountryId: liveRequest.targetCountryId
+}));
 trade.processAll();
 console.log('PROCESS_TRACE', JSON.stringify(globalThis.__OMEGA_LAST_TRADE_PROCESS_TRACE, null, 2));
 const req=globalThis.Game.state.trade.BDG.importRequests[0];

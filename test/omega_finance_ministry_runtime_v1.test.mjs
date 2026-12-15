@@ -482,7 +482,7 @@ test('World Bank tab is part of the Finance API and its host is mounted only whe
   assert.equal(context.OmegaFinanceMinistry.selectTab('worldbank').ok,true);
   const html=elements.get('ministry-dashboard-content').innerHTML;
   assert.ok(html.includes('data-owb-container'),'World Bank runtime must receive a dedicated tab mount point');
-  assert.ok(html.includes('International Lending Institution'));
+  assert.ok(html.includes('World Bank lending'));
   assert.ok(!html.includes('data-ofx-container'),'the FX mount must not leak into the World Bank tab');
 });
 
@@ -731,7 +731,7 @@ test('expense and authorized rollback update the same fiscal cash-flow aggregate
   assert.equal(duplicate.ok,false);
 });
 
-test('World Bank debt service posts one cash outflow but reduces debt by principal only',async()=>{
+test('World Bank debt service posts one cash outflow and reduces consolidated debt by principal plus interest',async()=>{
   const {context,state}=createRuntime();
   state.simulation.turn=0;
   await context.OmegaFinanceMinistry.init();
@@ -746,7 +746,7 @@ test('World Bank debt service posts one cash outflow but reduces debt by princip
   });
   assert.equal(result.ok,true);
   const fm=finance.getFinanceState('BGD');
-  assert.equal(state.economy.BANGLADESH.debt,debtBefore-80);
+  assert.equal(state.economy.BANGLADESH.debt,debtBefore-100);
   assert.equal(fm.treasuryBalanceUsd,cashBefore-100);
   assert.equal(fm.currentYearDebtPrincipalRepaymentUsd,80);
   assert.equal(fm.currentYearInterestUsd,20);
@@ -764,7 +764,7 @@ test('World Bank debt service posts one cash outflow but reduces debt by princip
   assert.equal(duplicate.duplicate,true);
   assert.equal(duplicate.transactionId,result.transactionId);
   const afterDuplicate=finance.getFinanceState('BGD');
-  assert.equal(state.economy.BANGLADESH.debt,debtBefore-80);
+  assert.equal(state.economy.BANGLADESH.debt,debtBefore-100);
   assert.equal(afterDuplicate.treasuryBalanceUsd,cashBefore-100);
   assert.equal(afterDuplicate.currentYearDebtPrincipalRepaymentUsd,80);
   assert.equal(afterDuplicate.currentYearInterestUsd,20);
@@ -1288,4 +1288,18 @@ test('NPC reserve coverage tiers use exact boundaries and UNKNOWN fiscal risk ne
   assert.equal(current.lastShortfallReason,'EXTERNAL_TREASURY_CASH_FELL_BELOW_PROTECTED_RESERVE');
   assert.equal(current.lifetimeReleasesUsd,releaseBefore,
     'external Treasury reconciliation is a separately recorded shortfall, not an authorized release');
+});
+
+
+test('Finance opens a combined International Banking route with the live World Bank loan desk and clearing host',async()=>{
+  const {context,elements}=createRuntime();
+  await context.OmegaFinanceMinistry.init();
+  const opened=context.OmegaFinanceMinistry.selectTab('banking');
+  assert.equal(opened.ok,true);
+  assert.equal(opened.tab,'banking');
+  const html=elements.get('ministry-dashboard-content').innerHTML;
+  assert.ok(html.includes('International Banking'));
+  assert.ok(html.includes('data-owb-container'),'the World Bank loan application desk must mount in the same route');
+  assert.ok(html.includes('data-ofx-container'),'the Government Banking action panel must mount in the same route');
+  assert.equal(context.OmegaFinanceMinistry.selectTab('not-a-tab').ok,false);
 });

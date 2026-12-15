@@ -1087,10 +1087,14 @@
     }else if(canonical==='transfer-budget'){
       payload.sourceDepartment=String(action?.sourceDepartment||action?.fromDepartment||'').toLowerCase().replace(/[\s-]+/g,'_');
       payload.targetDepartment=String(action?.targetDepartment||action?.toDepartment||'').toLowerCase().replace(/[\s-]+/g,'_');
-    }else if(canonical==='world-bank-debt-service'){
+    }else if(canonical==='world-bank-debt-service'||canonical==='institution-debt-service'||canonical==='institution-interest-accrual'){
       payload.principalPaidUsd=finite(action?.principalPaidUsd);
       payload.interestPaidUsd=finite(action?.interestPaidUsd);
       payload.authorization=String(action?.authorization||'');
+      if(canonical==='institution-debt-service'||canonical==='institution-interest-accrual'){
+        payload.institutionId=String(action?.institutionId||'');
+        payload.contractId=String(action?.contractId||'');
+      }
     }
     return JSON.stringify(payload);
   }
@@ -1130,7 +1134,7 @@
   }
   function isFiscalCashAction(type){
     return ['borrow','take-loan','transfer-budget','transfer-allocation','spend-budget','spend','pay-expense',
-      'repay-debt','world-bank-debt-service'].includes(type);
+      'repay-debt','world-bank-debt-service','institution-debt-service','institution-interest-accrual'].includes(type);
   }
   function applyAction(action){
     action=isObject(action)?action:{};
@@ -1391,7 +1395,7 @@
         return{ok:false,code:'WORLD_BANK_DEBT_SERVICE_SPLIT_INVALID',message:'Principal and interest must sum to the authorized settlement amount.'};
       if(amount>cash+0.01)return{ok:false,code:'INSUFFICIENT_TREASURY',message:'Treasury cannot cover scheduled World Bank debt service.'};
       if(principalPaid>debt+0.01)return{ok:false,code:'REPAY_EXCEEDS_DEBT',message:'World Bank principal repayment exceeds outstanding public debt.'};
-      e.debt=Math.max(0,debt-principalPaid);fm.treasuryBalanceUsd=Math.max(0,cash-amount);
+      e.debt=Math.max(0,debt-amount);fm.treasuryBalanceUsd=Math.max(0,cash-amount);
       fm.cumulativeDebtRepaymentUsd=(finite(fm.cumulativeDebtRepaymentUsd)||0)+principalPaid;
       fm.currentYearDebtPrincipalRepaymentUsd=(finite(fm.currentYearDebtPrincipalRepaymentUsd)||0)+principalPaid;
       fm.cumulativeInterestUsd=(finite(fm.cumulativeInterestUsd)||0)+interestPaid;
@@ -1402,6 +1406,43 @@
         amountUsd:amount,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid,
         description:String(action.description||'World Bank scheduled principal and interest repayment').slice(0,160)});
       fm.revision+=1;result={ok:true,code:'WORLD_BANK_DEBT_SERVICE_POSTED',message:'World Bank principal and interest were settled against Treasury and public debt.'};
+    }else if(type==='institution-interest-accrual'){
+      const institutionId=String(action.institutionId||'').trim().toUpperCase();
+      const contractId=String(action.contractId||'').trim();
+      if(action.authorization!=='OMEGA_GOVERNMENT_BANKING'||!institutionId||!contractId)
+        return{ok:false,code:'INSTITUTION_INTEREST_AUTHORIZATION_REQUIRED',message:'Only the unified Banking engine can accrue linked institutional contract interest.'};
+      if(amount===null||amount<=0)return{ok:false,code:'INSTITUTION_INTEREST_AMOUNT_INVALID'};
+      e.debt=Math.max(0,finite(e.debt)||0)+amount;
+      fm.cumulativeInterestUsd=(finite(fm.cumulativeInterestUsd)||0)+amount;
+      fm.currentYearInterestUsd=(finite(fm.currentYearInterestUsd)||0)+amount;
+      const accrualEntry=postLedger(fm,p,{department:'finance',action:'INSTITUTION_INTEREST_ACCRUAL',
+        category:'institutional_sovereign_debt',institutionId,contractId,amountUsd:amount,
+        description:String(action.description||('Accrued contract interest: '+institutionId)).slice(0,160)});
+      fm.revision+=1;result={ok:true,code:'INSTITUTION_INTEREST_ACCRUED',transactionId:accrualEntry.transactionId,
+        message:'Institutional interest was added once to the existing sovereign debt ledger.'};
+    }else if(type==='institution-debt-service'){
+      const institutionId=String(action.institutionId||'').trim().toUpperCase();
+      const contractId=String(action.contractId||'').trim();
+      if(action.authorization!=='OMEGA_GOVERNMENT_BANKING'||!institutionId||!contractId)
+        return{ok:false,code:'INSTITUTION_DEBT_SERVICE_AUTHORIZATION_REQUIRED',message:'Only the unified Government Banking institution network can post a linked institution contract payment.'};
+      const principalPaid=finite(action.principalPaidUsd),interestPaid=finite(action.interestPaidUsd);
+      const debt=Math.max(0,finite(e.debt)||0),cash=Math.max(0,finite(fm.treasuryBalanceUsd)||0);
+      if(amount===null||amount<=0||principalPaid===null||interestPaid===null||principalPaid<0||interestPaid<0||Math.abs(principalPaid+interestPaid-amount)>0.02)
+        return{ok:false,code:'INSTITUTION_DEBT_SERVICE_SPLIT_INVALID',message:'Principal and interest must sum to the authorized institution payment.'};
+      if(amount>cash+0.01)return{ok:false,code:'INSUFFICIENT_TREASURY',message:'Treasury cannot cover the institution contract payment.'};
+      if(principalPaid>debt+0.01)return{ok:false,code:'REPAY_EXCEEDS_DEBT',message:'Institution principal repayment exceeds outstanding public debt.'};
+      e.debt=Math.max(0,debt-amount);fm.treasuryBalanceUsd=Math.max(0,cash-amount);
+      fm.cumulativeDebtRepaymentUsd=(finite(fm.cumulativeDebtRepaymentUsd)||0)+principalPaid;
+      fm.currentYearDebtPrincipalRepaymentUsd=(finite(fm.currentYearDebtPrincipalRepaymentUsd)||0)+principalPaid;
+      fm.cumulativeInterestUsd=(finite(fm.cumulativeInterestUsd)||0)+interestPaid;
+      fm.currentYearInterestUsd=(finite(fm.currentYearInterestUsd)||0)+interestPaid;
+      const institutionFinanceBucket=financeBucketFor(root,p,true);
+      institutionFinanceBucket.debtRepayments=(finite(institutionFinanceBucket.debtRepayments)||0)+principalPaid;
+      const entry=postLedger(fm,p,{department:'finance',action:'INSTITUTION_DEBT_SERVICE',category:'institutional_sovereign_debt',
+        institutionId,contractId,amountUsd:amount,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid,
+        description:String(action.description||('Institution contract payment: '+institutionId)).slice(0,160)});
+      fm.revision+=1;result={ok:true,code:'INSTITUTION_DEBT_SERVICE_POSTED',transactionId:entry.transactionId,
+        message:'Institution principal and interest were settled against the existing Finance Treasury and national debt.'};
     }else return {ok:false,code:'UNKNOWN_FINANCE_ACTION',message:'Unknown Finance Ministry command.'};
     fm.ledger=fm.ledger.slice(-Number(rules.maximumLedgerEntries||500));
     if(result?.ok&&idempotencyKey){
@@ -1466,7 +1507,7 @@
     const rate=clamp(finite(fm.policy?.interestRateAnnualPct)??Number(rules.defaultPolicyInterestRatePct||3),0,100);
     // World Bank contract principal/interest are handled by the separate loan ledger.
     // Do not apply the general policy rate to the same principal a second time.
-    let worldBankBalance=0,worldBankInterest=0;
+    let worldBankBalance=0,worldBankInterest=0,institutionBalance=0;
     const worldBankApi=global.OmegaWorldBankLending||(global.Omega&&global.Omega.WorldBankLending);
     try{
       const state=worldBankApi&&typeof worldBankApi.diagnostics==='function'?worldBankApi.diagnostics():null;
@@ -1475,7 +1516,14 @@
         worldBankInterest=Math.max(0,finite(worldBankApi.accrueInterest(p.countryCode,years,turnNumber))||0);
       }
     }catch(_){}
-    const nonWorldBankDebt=Math.max(0,debtBefore-worldBankBalance);
+    const governmentBanking=global.OmegaGovernmentBanking||(global.Omega&&global.Omega.GovernmentBanking);
+    try{
+      const state=governmentBanking&&typeof governmentBanking.diagnostics==='function'?governmentBanking.diagnostics():null;
+      if(state?.initialized&&typeof governmentBanking.getInstitutionOutstandingBalance==='function')
+        institutionBalance=Math.min(Math.max(0,debtBefore-worldBankBalance),
+          Math.max(0,finite(governmentBanking.getInstitutionOutstandingBalance(p.countryCode))||0));
+    }catch(_){}
+    const nonWorldBankDebt=Math.max(0,debtBefore-worldBankBalance-institutionBalance);
     const interest=nonWorldBankDebt*(Math.pow(1+rate/100,years)-1);
     const debtAfter=debtBefore+interest+worldBankInterest;
     recalculateFiscal(p,fm,e);
@@ -1747,6 +1795,7 @@
       {id:'income',glyph:'↗',label:'Income & industry',sub:'Output and receipts'},
       {id:'treasury',glyph:'◇',label:'Treasury & debt',sub:'Cash and borrowing'},
       {id:'reports',glyph:'≡',label:'Reports',sub:'Indicators & ledger'},
+      {id:'banking',glyph:'IB',label:'International Banking',sub:'Loans, institutions & rankings'},
       {id:'fx',glyph:'FX',label:'FX & Banking',sub:'Currency & central bank'},
       {id:'macro',glyph:'MS',label:'Macro Stability',sub:'Growth, inflation & jobs'},
       {id:'analytics',glyph:'∿',label:'Analytics & graphs',sub:'30-day model & raw data'},
@@ -1764,10 +1813,11 @@
     else if(activeTab==='income')out+=renderIncomeTab(p,m,fm,editable,root);
     else if(activeTab==='treasury')out+=renderTreasuryTab(p,m,fm,editable,root);
     else if(activeTab==='reports')out+=renderReportsTab(p,m,fm,rows,editable,root);
+    else if(activeTab==='banking')out+='<section class="ofm-section ib-route"><div class="ofm-section-heading"><h3>International Banking</h3><span>World Bank lending · IMF · EU · ADB · national central banks · global economic board</span></div><div class="ib-unified-host"><div data-owb-container></div><div data-ofx-container></div></div></section>';
     else if(activeTab==='fx')out+='<section class="ofm-section"><div class="ofm-section-heading"><h3>Foreign Exchange & Government Banking</h3><span>Reference quotes, simulation rates and central-bank actions</span></div><p class="ofm-data-note">Currency conversion is an in-game clearing calculation, not a real bank transfer. Policy and reserve interventions apply only to the active player country. Reference rates may be unavailable offline; cached reference and simulation rates are labelled separately.</p><div data-ofx-container></div></section>';
     else if(activeTab==='macro')out+='<section class="ofm-section"><div class="ofm-section-heading"><h3>Macroeconomic Stability</h3><span>Policy stance, stability indicators and automatic stabilizers</span></div><p class="ofm-data-note">This panel combines the available baseline with modeled policies for growth, spending, inflation, debt and employment. It is a game model, not a credit rating or a real-world forecast. Missing baseline observations remain unavailable.</p><div data-omss-container></div></section>';
     else if(activeTab==='analytics')out+='<section class="ofm-section"><div data-ofa-container></div></section>';
-    else if(activeTab==='worldbank')out+='<section class="ofm-section"><div class="ofm-section-heading"><h3>International Lending Institution</h3><span>World Bank public indicators are references only; game loan contracts remain simulated.</span></div><div data-owb-container></div></section>';
+    else if(activeTab==='worldbank')out+='<section class="ofm-section"><div class="ofm-section-heading"><h3>World Bank lending</h3><span>WDI observations support preliminary credit assessment when live game fields are missing; loan contracts remain simulated.</span></div><div data-owb-container></div></section>';
     else if(activeTab==='investment')out+=global.OmegaGovernmentInvestmentUIV1&&typeof global.OmegaGovernmentInvestmentUIV1.render==='function'?global.OmegaGovernmentInvestmentUIV1.render(p.iso3||p.countryCode,editable,notice):'<section class="ofm-section"><p class="ofm-warning">Government Investment interface is unavailable.</p></section>';
     else out+=renderOverviewTab(p,m,fm,rows,editable,root);
     out+='</div><footer class="ofm-footer"><span>Country state: '+escapeHTML(p.countryCode)+' / '+escapeHTML(p.iso3)+'</span><span>Turn '+escapeHTML(String(currentTurn()))+'</span><span>Budget plan is not cash already spent.</span></footer></div>';
@@ -1784,6 +1834,19 @@
     if(status)status.textContent='FINANCE & TREASURY CONTROL ROOM';
     if(global.OmegaCabinetUI)global.OmegaCabinetUI.currentDashboardMinistryId='treasury_finance';
     content.innerHTML=dashboardHTML(p,m,fm,snap.rows,notice,root);uiContainer=content;
+    if(activeTab==='banking'||activeTab==='worldbank'){
+      const wb=global.OmegaWorldBankLending||(global.Omega&&global.Omega.WorldBankLending);
+      const fx=global.OmegaForexMonetaryEngine;
+      const banking=global.OmegaGovernmentBanking||(global.Omega&&global.Omega.GovernmentBanking);
+      if(wb&&typeof wb.init==='function'){
+        Promise.resolve(wb.init()).then(()=>{
+          if(typeof wb.selectTab==='function')wb.selectTab('lend');
+        }).catch(error=>console.warn('[OMEGA WORLD BANK INIT]',error));
+      }
+      [fx,banking].forEach(api=>{
+        if(api&&typeof api.init==='function')Promise.resolve(api.init()).catch(error=>console.warn('[OMEGA INTERNATIONAL BANKING]',error));
+      });
+    }
     const investmentForm=content.querySelector?.('[data-gov-invest-form]');
     if(investmentForm&&global.OmegaGovernmentInvestmentUIV1&&typeof global.OmegaGovernmentInvestmentUIV1.refreshForm==='function')
       global.OmegaGovernmentInvestmentUIV1.refreshForm(investmentForm,getPlayerCode());
@@ -1795,7 +1858,7 @@
       const tab=event.target?.closest?.('[data-ofm-tab]');
       if(tab){
         const id=String(tab.getAttribute('data-ofm-tab')||'overview');
-        if(['overview','budget','income','treasury','reports','fx','macro','analytics','worldbank','investment'].includes(id)){
+        if(['overview','budget','income','treasury','reports','banking','fx','macro','analytics','worldbank','investment'].includes(id)){
           activeTab=id;renderDashboard('finance');return;
         }
       }
@@ -1888,7 +1951,7 @@
       fiscalRiskIndex:fmtNumber(m.fiscalRiskIndex,1),treasuryBalanceUsd:fmtMoney(m.treasuryBalanceUsd),availableTreasuryUsd:fmtMoney(m.availableTreasuryUsd)};
     for(const n of content.querySelectorAll('[data-ofm-live]')){const k=n.getAttribute('data-ofm-live');if(own(vals,k))n.textContent=vals[k];}
   }
-  function isFinanceMinistryId(id){return ['finance','treasury_finance','central_bank','taxes','finance_ministry','ministry_of_finance'].includes(String(id||'').toLowerCase().replace(/[\s-]+/g,'_'));}
+  function isFinanceMinistryId(id){return ['finance','treasury_finance','central_bank','taxes','finance_ministry','ministry_of_finance','international_banking','banking'].includes(String(id||'').toLowerCase().replace(/[\s-]+/g,'_'));}
   function attachUiBridge(){
     if(uiHooksAttached)return;uiHooksAttached=true;
     global.addEventListener?.('OMEGA_READY',function(){if(!initialized)init().catch(error=>console.error('[OMEGA FINANCE INIT]',error));});
@@ -1996,7 +2059,7 @@
       if(global.OmegaCabinetUI)global.OmegaCabinetUI.activeCountry=p.countryCode;
       renderDashboard('finance');return {ok:true,countryCode:p.countryCode};
     },
-    selectTab:function(v){const tab=String(v||'overview');if(!['overview','budget','income','treasury','reports','fx','macro','analytics','worldbank','investment'].includes(tab))return {ok:false,code:'FINANCE_TAB_INVALID'};activeTab=tab;renderDashboard('finance');return {ok:true,tab};},
+    selectTab:function(v){const tab=String(v||'overview');if(!['overview','budget','income','treasury','reports','banking','fx','macro','analytics','worldbank','investment'].includes(tab))return {ok:false,code:'FINANCE_TAB_INVALID'};activeTab=tab;renderDashboard('finance');return {ok:true,tab};},
     getBudgetSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState());return {countryCode:p.countryCode,...budgetTotals(fm)};},
     getRevenueSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState()),m=worldSnapshot().byCode.get(p.countryCode)||currentMetrics(p);return revenueState(p,fm,m,rootState());},
     applyAction,advanceCountry,advanceTurn,renderDashboard,isFinanceMinistryId};

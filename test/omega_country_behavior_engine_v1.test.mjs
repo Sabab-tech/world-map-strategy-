@@ -78,14 +78,30 @@ async function loadCountryEngines() {
   return { context, runtime, behavior, adaptive };
 }
 
-test('runtime exposes a complete canonical country selection list without duplicate country codes', async () => {
+test('gameplay country selection exposes exactly 197 manifest identities while geographic identities remain resolvable', async () => {
   const { runtime } = await loadCountryEngines();
   const rows = runtime.listProfiles();
-  assert.ok(rows.length >= 249, 'country and territory selection should cover the existing canonical roster');
+  const geography = runtime.listGeographicProfiles();
+  assert.equal(rows.length, 197, 'gameplay country selection must use the single authoritative 197-country manifest');
+  assert.ok(geography.length >= 249, 'geographic identities remain available for map geometry and legacy alias lookup');
   const codes = rows.map(row => row.countryCode);
-  assert.equal(new Set(codes).size, codes.length, 'listProfiles should deduplicate ISO-2 country identity');
+  assert.equal(new Set(codes).size, codes.length, 'playable country list must deduplicate ISO-2 country identity');
   assert.ok(rows.some(row => row.countryCode === 'BD' && row.iso3 === 'BGD'), 'Bangladesh should expose the canonical codes');
   assert.ok(rows.some(row => row.countryCode === 'US' && row.iso3 === 'USA'), 'United States should expose the canonical codes');
+  const extra = geography.find(row => !runtime.isPlayableCountry(row.iso3 || row.countryCode));
+  assert.ok(extra, 'at least one non-playable geography identity remains available');
+  assert.equal(runtime.resolveCountry(extra.iso3 || extra.countryCode)?.countryCode, extra.countryCode,
+    'map geometry can still resolve the preserved geographic identity');
+  assert.equal(runtime.resolvePlayableCountry(extra.iso3 || extra.countryCode), null,
+    'the same geographic identity must not become a gameplay actor');
+});
+
+test('AI country behaviour engine refuses country and territory identities outside the 197-country roster', async () => {
+  const { runtime, behavior } = await loadCountryEngines();
+  assert.equal(runtime.isPlayableCountry('BGD'), true);
+  assert.equal(behavior.getBehaviorProfile('BGD').status === 'ENGINE_ERROR', false);
+  assert.equal(runtime.isPlayableCountry('XKX'), false, 'Kosovo remains a geographic/legacy identity, not a playable actor');
+  assert.equal(behavior.getBehaviorProfile('XKX'), null, 'non-playable identities must not enter AI analysis');
 });
 
 test('country behaviour profile cache follows country source revisions and returns defensive copies', async () => {
@@ -192,10 +208,12 @@ test('source-backed registry metrics take precedence over legacy country snapsho
     'metric provenance should identify the unified source registry');
 });
 
-test('all canonical country and territory identities build profiles and feed country-specific action scoring', async () => {
+test('all 197 playable country identities build profiles and feed country-specific action scoring', async () => {
   const { runtime, behavior, adaptive } = await loadCountryEngines();
   const countries = runtime.listProfiles();
-  assert.ok(countries.length >= 249, 'existing canonical roster should remain available');
+  assert.equal(countries.length, 197, 'the AI gameplay roster must contain exactly the 197 manifest countries');
+  assert.ok(runtime.listGeographicProfiles().length >= 249,
+    'territory and legacy geography records remain available separately for map lookups');
   const signatures = new Set();
   const failures = [];
   const scoredCountries = new Set();
@@ -245,9 +263,31 @@ test('all canonical country and territory identities build profiles and feed cou
     'different country evidence must create differentiated candidate scores rather than one common preset');
 });
 
-test('missing economic evidence stays null instead of creating a fictitious GDP or risk appetite', async () => {
-  const { behavior } = await loadCountryEngines();
-  const profile = behavior.getBehaviorProfile('AX');
+test('missing economic evidence stays null for a valid playable identity instead of creating a fictitious GDP or risk appetite', async () => {
+  const { context, behavior } = await loadCountryEngines();
+  const original = context.OmegaCountryRuntimeData;
+  const gapProfile = {
+    countryCode:'XG',iso3:'XGG',name:'Evidence Gap State',officialName:'Evidence Gap State',
+    economyKey:'EVIDENCE_GAP_STATE',populationKey:'EVIDENCE_GAP_STATE',
+    profileStatus:'AVAILABLE',indicators:{},sourceValues:{},populationValues:{},provenance:{status:'NO_ECONOMIC_OBSERVATIONS'}
+  };
+  context.OmegaCountryRuntimeData = Object.assign({},original,{
+    resolveCountry(value){
+      const code=String(value&&typeof value==='object'?(value.iso3||value.countryCode||value.name):value||'').toUpperCase();
+      return code==='XGG'||code==='XG'||code==='EVIDENCE GAP STATE'?gapProfile:original.resolveCountry(value);
+    },
+    isPlayableCountry(value){
+      const code=String(value&&typeof value==='object'?(value.iso3||value.countryCode||value.name):value||'').toUpperCase();
+      return code==='XGG'||code==='XG'||code==='EVIDENCE GAP STATE'||original.isPlayableCountry(value);
+    },
+    getProfile(value){
+      const code=String(value&&typeof value==='object'?(value.iso3||value.countryCode||value.name):value||'').toUpperCase();
+      return code==='XGG'||code==='XG'||code==='EVIDENCE GAP STATE'?gapProfile:original.getProfile(value);
+    }
+  });
+  behavior.invalidateAll();
+  const profile = behavior.getBehaviorProfile('XGG');
+  assert.ok(profile);
   assert.notEqual(profile.status, 'ENGINE_ERROR');
   assert.equal(profile.metrics.gdpUsd, null);
   assert.equal(profile.dimensions.riskAppetite.value, null);
@@ -278,8 +318,8 @@ test('authoritative resource inventory and production gaps alter supply behaviou
   context.OmegaResourceAuthoritativeAdapter = {
     getSummary() {
       return {
-        countryId: 'ALA',
-        live: { countryName: 'Test Territory' },
+        countryId: 'BGD',
+        live: { countryName: 'Bangladesh' },
         resourcesList: [
           { id: 'OIL', name: 'Oil', source: 'Game.state.resource', availability: 'AVAILABLE',
             inventory: 0, dailyProduction: 0, dailyConsumption: 10, reserve: null, stockDays: 0, selfSufficiencyRatio: 0 },
@@ -290,7 +330,7 @@ test('authoritative resource inventory and production gaps alter supply behaviou
     }
   };
 
-  const profile = behavior.getBehaviorProfile('AX');
+  const profile = behavior.getBehaviorProfile('BGD');
   const signals = profile.domainSignals.resources.runtimeState;
   assert.equal(signals.availability, 'AVAILABLE');
   assert.equal(signals.inventoryObservedCount, 2);

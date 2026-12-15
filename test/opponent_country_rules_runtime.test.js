@@ -6,6 +6,7 @@ const source=fs.readFileSync(new URL('../opponent_country_rules.js',import.meta.
 
 const countries=JSON.parse(fs.readFileSync(new URL('../countries.json',import.meta.url),'utf8'));
 const coreCountryContext=JSON.parse(fs.readFileSync(new URL('../resource_country_resource_context_index.json',import.meta.url),'utf8'));
+const countryManifest=JSON.parse(fs.readFileSync(new URL('../minister_country_roster_manifest_v1.json',import.meta.url),'utf8'));
 const populationData=JSON.parse(fs.readFileSync(new URL('../population.json',import.meta.url),'utf8'));
 const economyData=JSON.parse(fs.readFileSync(new URL('../economy.json',import.meta.url),'utf8'));
 const citiesData=JSON.parse(fs.readFileSync(new URL('../cities.json',import.meta.url),'utf8'));
@@ -44,7 +45,8 @@ const fake={
   CustomEvent:class{constructor(type,init={}){this.type=type;this.detail=init.detail;}},
   addEventListener(type,fn){const a=listeners.get(type)||[];a.push(fn);listeners.set(type,a);},
   dispatchEvent(event){for(const fn of listeners.get(event.type)||[])fn(event);return true;},
-  fetch:async url=>{fetchCount++;const source=String(url).split('?')[0];const data=source.endsWith('resource_country_resource_context_index.json')?coreCountryContext:countries;return{ok:true,json:async()=>data};},
+  fetch:async url=>{fetchCount++;const source=String(url).split('?')[0];const data=source.endsWith('resource_country_resource_context_index.json')?coreCountryContext:
+      source.endsWith('minister_country_roster_manifest_v1.json')?countryManifest:countries;return{ok:true,json:async()=>data};},
   Game:{state},
   ResourceMinistryEngine:{getIntegratedResourceState(){return resourceRuntime;}},
   Omega:{
@@ -68,7 +70,8 @@ assert.equal(api.diagnostics().initialized,true,'OMEGA_READY must initialize NPC
 assert.ok(api.diagnostics().registeredCommands>0,'NPC command handlers must bind before the scheduler queues decisions');
 await api.initialize({fetchCountries:true});
 const coreCountryIds=await api.listCountryIds();
-assert.equal(coreCountryContext.countryCount,197,'the authoritative playable core roster must declare exactly 197 countries');
+assert.equal(coreCountryContext.countryCount,197,'the supporting core resource context remains scoped to 197 countries');
+assert.equal(countryManifest.counts.countryEntities,197,'the single minister manifest must declare exactly 197 gameplay country identities');
 assert.equal(coreCountryIds.length,197,'NPC country list must contain exactly the 197 playable core countries');
 assert.equal(new Set(coreCountryIds).size,197,'NPC country IDs must be unique');
 assert.ok(coreCountryIds.includes('BD'),'Bangladesh must resolve into the playable core roster');
@@ -83,6 +86,8 @@ assert.equal(api.queueDecision({countryId:'AX',scenarioId:'RESOURCE_DEFICIT',dec
   'territory-only identities must not be able to enter the NPC command queue');
 assert.equal(queued.length,queuedBeforeExcludedAction,'rejected non-core actions must not enqueue a command');
 assert.equal(api.diagnostics().countryRoster.playableCoreCount,197);
+assert.equal(api.diagnostics().countryRoster.authority,'minister_country_roster_manifest_v1.json');
+assert.equal(api.getDataset('countryManifest').counts.countryEntities,197,'the authoritative manifest must load as a required runtime dataset');
 const fetchesBeforeOptional=fetchCount;
 await Promise.all([api.loadDataset('population'),api.loadDataset('population')]);
 assert.equal(fetchCount-fetchesBeforeOptional,1,'same dataset concurrent load is shared');
@@ -111,9 +116,9 @@ api.setDataset('population',populationData);
 api.setDataset('economy',economyData);
 api.setDataset('cities',citiesData);
 api.setDataset('relations',relationsData);
-assert.ok(api.instance.gw.c.size<=6,'the source gateway must retain the two required identity/core-roster datasets and four optional working datasets');
+assert.ok(api.instance.gw.c.size<=7,'the source gateway must retain the three required identity/roster datasets and four optional working datasets');
 api.setDataset('industry',{records:[{countryCode:'BD',output:1},{countryCode:'US',output:2}]});
-assert.ok(api.instance.gw.c.size<=6,'new datasets must evict the least-recent optional dataset instead of accumulating');
+assert.ok(api.instance.gw.c.size<=7,'new datasets must evict the least-recent optional dataset instead of accumulating');
 const indexedIndustry=api.instance.gw.peek('industry');
 const indexBuildsBefore=api.diagnostics().countryRecordIndex.buildCount;
 assert.strictEqual(api.instance.gw.findCountryRecord(indexedIndustry,['BD']),indexedIndustry.records[0]);

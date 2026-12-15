@@ -34,6 +34,24 @@
   const registry=()=>g.OmegaCanonicalIdentityRegistry||g.OmegaCountrySemanticBridge||g.Omega?.CanonicalIdentity||null;
   const canonical=v=>{const raw=String(v??'').trim();if(/^[A-Z]{3}$/i.test(raw))return id(raw);try{const r=registry()?.resolveCountry?.(v);if(r?.id)return id(r.id);}catch(_){}return id(v);};
   const interop=()=>g.Omega?.MinistryInteroperability||g.OmegaMinistryInteroperability||null;
+  function playableCountry(value){
+    const runtime=g.OmegaCountryRuntimeData||g.Omega?.CountryRuntimeData;
+    try{
+      if(typeof runtime?.isPlayableCountry==='function'&&runtime.isReady?.()===true)
+        return runtime.isPlayableCountry(value)===true;
+    }catch(_){}
+    const pool=g.OmegaMinisterIdentityPool||g.Omega?.MinisterIdentityPool;
+    try{
+      const roster=pool?.getPlayableCountryIds?.();
+      if(Array.isArray(roster)&&roster.length===197&&new Set(roster).size===197)
+        return pool.isPlayableCountry(value)===true;
+    }catch(_){}
+    const rules=g.OmegaOpponentCountryRules||g.Omega?.OpponentCountryRules;
+    try{
+      if(typeof rules?.isPlayableCountry==='function')return rules.isPlayableCountry(value)===true;
+    }catch(_){}
+    return false;
+  }
   const memory=()=>g.OmegaOpponentDeepMemory||g.Omega?.OpponentDeepMemory||null;
 
   function ids(){
@@ -57,7 +75,7 @@
         }
       }
     }
-    return [...out].filter(Boolean).sort();
+    return [...out].filter(v=>!!v&&playableCountry(v)).sort();
   }
   function read(root,path){
     let cur=root;
@@ -296,6 +314,15 @@
     try{return String(monetary.getCurrencyCode(profile)||'').trim().toUpperCase()||null;}
     catch(_){return null;}
   }
+  function fxRateLocalPerUsd(currencyCode){
+    const code=id(currencyCode);
+    if(!code)return null;
+    if(code==='USD')return 1;
+    const monetary=g.OmegaForexMonetaryEngine||g.Omega&&g.Omega.ForexMonetaryEngine;
+    if(!monetary||typeof monetary.getRate!=='function')return null;
+    const rate=num(monetary.getRate(code,'SIMULATION'));
+    return rate!==null&&rate>0?rate:null;
+  }
   function fxRate(buyer,seller){
     const bc=currencyOf(buyer),sc=currencyOf(seller);
     if(!bc||!sc)return null;
@@ -322,11 +349,34 @@
     if(direct!==null&&direct>0)return direct;
     return null;
   }
-  function settlementValues(buyer,seller,quantity,unitPrice){
-    const q=num(quantity),p=num(unitPrice),fx=fxRate(buyer,seller);
-    if(q===null||p===null||fx===null)return{buyerValue:null,sellerValue:null,fx};
-    const sellerValue=q*p;
-    return{buyerValue:sellerValue*fx,sellerValue,fx,buyerCurrency:currencyOf(buyer),sellerCurrency:currencyOf(seller)};
+  function settlementValues(buyer,seller,quantity,unitPrice,request={}){
+    const q=num(quantity),p=num(unitPrice),sellerDomesticCurrency=currencyOf(seller),
+      sellerDomesticRate=fxRateLocalPerUsd(sellerDomesticCurrency);
+    if(q===null||p===null||q<0||p<0||sellerDomesticRate===null)
+      return{buyerValue:null,sellerValue:null,fx:null,reason:'SELLER_USD_PRICE_CONVERSION_UNAVAILABLE'};
+    const bta=g.OmegaBilateralTradeAgreementV1||g.Omega?.BilateralTradeAgreementV1;
+    let agreement=null;
+    if(request.currencyAgreementId){try{agreement=bta?.resolveCurrencyAgreement?.(buyer,seller,request.currencyAgreementId)||null;}catch(_){}}
+    if(request.currencyAgreementId&&!agreement)
+      return{buyerValue:null,sellerValue:null,fx:null,reason:'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE',currencyAgreementId:request.currencyAgreementId};
+    if(agreement&&((request.buyerCurrencyCode&&id(request.buyerCurrencyCode)!==id(agreement.buyerCurrencyCode))||
+       (request.sellerCurrencyCode&&id(request.sellerCurrencyCode)!==id(agreement.sellerCurrencyCode))||
+       (num(request.buyerRateLocalPerUsd)!==null&&Math.abs(num(request.buyerRateLocalPerUsd)-num(agreement.buyerRateLocalPerUsd))>1e-10)||
+       (num(request.sellerRateLocalPerUsd)!==null&&Math.abs(num(request.sellerRateLocalPerUsd)-num(agreement.sellerRateLocalPerUsd))>1e-10)))
+      return{buyerValue:null,sellerValue:null,fx:null,reason:'TRADE_REQUEST_BILATERAL_CURRENCY_TERMS_MISMATCH',currencyAgreementId:request.currencyAgreementId};
+    const usdValue=q*p/sellerDomesticRate;
+    const buyerRate=agreement?num(agreement.buyerRateLocalPerUsd):1;
+    const sellerRate=agreement?num(agreement.sellerRateLocalPerUsd):1;
+    if(buyerRate===null||sellerRate===null||buyerRate<=0||sellerRate<=0)
+      return{buyerValue:null,sellerValue:null,fx:null,reason:'AGREED_SETTLEMENT_FX_RATE_INVALID'};
+    const buyerCurrency=agreement?id(agreement.buyerCurrencyCode):'USD';
+    const sellerCurrency=agreement?id(agreement.sellerCurrencyCode):'USD';
+    const buyerValue=usdValue*buyerRate,sellerValue=usdValue*sellerRate;
+    return{buyerValue,sellerValue,fx:buyerRate/sellerRate,buyerCurrency,sellerCurrency,
+      buyerRateLocalPerUsd:buyerRate,sellerRateLocalPerUsd:sellerRate,
+      currencyAgreementId:agreement?.agreementId||null,settlementMode:agreement?'BILATERAL_AGREED_CURRENCY':'USD_DEFAULT',
+      rateQuoteBasis:agreement?.rateQuoteBasis||'USD',usdValue,
+      sourceSellerCurrency:sellerDomesticCurrency,sourceSellerLocalPerUsd:sellerDomesticRate};
   }
 
   function financial(country){
@@ -655,10 +705,21 @@ function captureStockFlowPeriod(stateTransaction) {
     const p=cmd&&cmd.payload||{},buyer=canonical(ctx.countryId),seller=canonical(p.targetCountryId),resourceId=String(p.resourceId||'').trim();
     const quantity=num(p.quantity),unitPrice=num(p.unitPrice);
     if(!buyer||!seller)return{accepted:false,reason:'BUYER_AND_SELLER_COUNTRY_REQUIRED'};
+    if(!playableCountry(buyer)||!playableCountry(seller))return{accepted:false,reason:'COUNTRY_NOT_IN_197_COUNTRY_MANIFEST'};
     if(buyer===seller)return{accepted:false,reason:'SELF_TRADE_NOT_ALLOWED'};
     if(!resourceId)return{accepted:false,reason:'RESOURCE_ID_REQUIRED'};
     if(quantity===null||quantity<=0)return{accepted:false,reason:'QUANTITY_MUST_BE_POSITIVE'};
     if(unitPrice===null||unitPrice<0)return{accepted:false,reason:'UNIT_PRICE_MUST_BE_NON_NEGATIVE'};
+    const currencyAgreementId=String(p.currencyAgreementId||'').trim();
+    const paymentDelayTurns=p.paymentDelayTurns===undefined?0:num(p.paymentDelayTurns);
+    if(paymentDelayTurns===null||!Number.isInteger(paymentDelayTurns)||paymentDelayTurns<0||paymentDelayTurns>365)
+      return{accepted:false,reason:'TRADE_PAYMENT_DELAY_INVALID'};
+    const bta=g.OmegaBilateralTradeAgreementV1||g.Omega?.BilateralTradeAgreementV1;
+    let currencyAgreement=null;
+    if(currencyAgreementId){
+      try{currencyAgreement=bta?.resolveCurrencyAgreement?.(buyer,seller,currencyAgreementId)||null;}catch(_){}
+      if(!currencyAgreement)return{accepted:false,reason:'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE'};
+    }
     const blackMarketDealId=String(p.blackMarketDealId||'').trim(),bm=g.OmegaBlackMarket||g.Omega?.BlackMarket;
     const blackMarketDeal=blackMarketDealId?bm?.getAuthorizedDeal?.(blackMarketDealId,{buyerCountryId:buyer,sellerCountryId:seller,resourceId,quantity,unitPrice,blackMarketPermitId:p.blackMarketPermitId}):null;
     if(blackMarketDealId&&!blackMarketDeal)return{accepted:false,reason:'BLACK_MARKET_AUTHORIZATION_INVALID'};
@@ -702,6 +763,8 @@ function captureStockFlowPeriod(stateTransaction) {
         num(duplicate.quantity)===quantity&&num(duplicate.unitPrice)===unitPrice&&
         String(duplicate.currency||currencyOf(buyer)||'').toUpperCase()===String(p.currency||currencyOf(buyer)||'').toUpperCase()&&
         String(duplicate.governmentContractId||'')===String(p.governmentContractId||'')&&
+        String(duplicate.currencyAgreementId||'')===String(currencyAgreement?.agreementId||'')&&
+        num(duplicate.paymentDelayTurns)===paymentDelayTurns&&
         String(duplicate.transportMode||'')===String(p.transportMode||p.shippingMode||p.routeMode||'')&&
         String(duplicate.routeId||'')===String(p.routeId||'')&&
         String(duplicate.blackMarketDealId||'')===blackMarketDealId&&String(duplicate.blackMarketPermitId||'')===String(p.blackMarketPermitId||'')&&
@@ -723,6 +786,13 @@ function captureStockFlowPeriod(stateTransaction) {
       blackMarketDealId:blackMarketDeal?.dealId||null,blackMarketPermitId:blackMarketDeal?.permitId||null,
       ...(blackMarketDeal?{importTariffPct:0}:(p.importTariffPct===undefined?{}:{importTariffPct:p.importTariffPct})),
       governmentContractId:String(p.governmentContractId||p.contractId||'').trim()||null,
+      currencyAgreementId:currencyAgreement?.agreementId||null,
+      settlementMode:currencyAgreement?currencyAgreement.settlementMode:'USD_DEFAULT',
+      buyerCurrencyCode:currencyAgreement?id(currencyAgreement.buyerCurrencyCode):'USD',
+      sellerCurrencyCode:currencyAgreement?id(currencyAgreement.sellerCurrencyCode):'USD',
+      buyerRateLocalPerUsd:currencyAgreement?num(currencyAgreement.buyerRateLocalPerUsd):1,
+      sellerRateLocalPerUsd:currencyAgreement?num(currencyAgreement.sellerRateLocalPerUsd):1,
+      paymentDelayTurns:paymentDelayTurns,
       transportMode:String(p.transportMode||p.shippingMode||p.routeMode||'').trim()||null,
       routeId:String(p.routeId||'').trim()||null,
       buyerCompanyId:buyerCompanyId||null,sellerCompanyId:sellerCompanyId||null,
@@ -880,7 +950,7 @@ function captureStockFlowPeriod(stateTransaction) {
   function sellerCanSettle(req){
     const inv=inventory(req.targetCountryId,req.resourceId),r=relation(req.countryId,req.targetCountryId),capacity=routeCapacity(req.countryId,req.resourceId);
     const q=num(req.quantity),buyerFin=financial(req.countryId),buyerInv=inventory(req.countryId,req.resourceId);
-    const values=settlementValues(req.countryId,req.targetCountryId,q,req.unitPrice),covertDeal=blackMarketDealFor(req);
+    const values=settlementValues(req.countryId,req.targetCountryId,q,req.unitPrice,req),covertDeal=blackMarketDealFor(req);
     const total=values.sellerValue;
     if(req.blackMarketDealId&&!covertDeal)return{ok:false,reason:'BLACK_MARKET_AUTHORIZATION_INVALID'};
     if(!r)return{ok:false,reason:'RELATION_NOT_OBSERVED'};
@@ -933,6 +1003,8 @@ function captureStockFlowPeriod(stateTransaction) {
     if(!privateCompanyPurchase&&!g.OmegaGovernmentBanking&&buyerFin.liquidity<values.buyerValue)return{ok:false,reason:'BUYER_LIQUIDITY_INSUFFICIENT'};
     if(buyerInv.stock===null)return{ok:false,reason:'BUYER_RESOURCE_INVENTORY_NOT_OBSERVED'};
     return{ok:true,total:values.sellerValue,buyerTotal:values.buyerValue,sellerTotal:values.sellerValue,price:num(req.unitPrice),fx:values.fx,buyerCurrency:values.buyerCurrency,sellerCurrency:values.sellerCurrency,
+      buyerRateLocalPerUsd:values.buyerRateLocalPerUsd,sellerRateLocalPerUsd:values.sellerRateLocalPerUsd,
+      currencyAgreementId:values.currencyAgreementId,settlementMode:values.settlementMode,usdValue:values.usdValue,
       settlementAuthority:privateCompanyPurchase?'PRIVATE_COMPANY_WALLETS':'GOVERNMENT_BANKING_OR_COUNTRY_FINANCE'};
   }
 
@@ -1781,6 +1853,8 @@ function captureStockFlowPeriod(stateTransaction) {
         buyerCountryId:c,sellerCountryId:s,resourceId:req.resourceId,
         buyerCurrency:check.buyerCurrency,sellerCurrency:check.sellerCurrency,
         buyerTotal:check.buyerTotal,sellerTotal:check.sellerTotal,
+        buyerRateLocalPerUsd:check.buyerRateLocalPerUsd,sellerRateLocalPerUsd:check.sellerRateLocalPerUsd,
+        currencyAgreementId:check.currencyAgreementId,
         paymentDelayTurns:num(req.paymentDelayTurns),importTariffPct:num(req.importTariffPct)
       });
       g.__OMEGA_SETTLEMENT_TRACE.bankQuote=clone(bankQuote);
@@ -2126,6 +2200,7 @@ function captureStockFlowPeriod(stateTransaction) {
   function processScheduledCountry(countryId,context={}){
     const c=canonical(countryId),player=playerSimulationCountryId();
     if(!c)return{status:'SKIPPED',reason:'NPC_TRADE_COUNTRY_REQUIRED'};
+    if(!playableCountry(c))return{status:'SKIPPED',reason:'COUNTRY_NOT_IN_197_COUNTRY_MANIFEST',countryId:c};
     if(player&&c===player)return{status:'SKIPPED',reason:'PLAYER_COUNTRY_HANDLED_BY_TRADE_TURN'};
     const token=String(num(context.turn)??turn())+':'+c;
     if(scheduledCountryTurns.has(token))return{status:'ALREADY_UPDATED',countryId:c,turn:turn(),requestCount:0};
@@ -2153,6 +2228,7 @@ function captureStockFlowPeriod(stateTransaction) {
   function processPlayerCountryTurn(){
     const selected=playerSimulationCountryId();
     if(!selected)return{status:'SKIPPED',reason:'PLAYER_COUNTRY_NOT_SELECTED'};
+    if(!playableCountry(selected))return{status:'SKIPPED',reason:'PLAYER_COUNTRY_NOT_IN_197_COUNTRY_MANIFEST',countryId:selected};
     const token=String(turn())+':'+selected;
     if(g.__omegaGlobalTradeProcessedToken===token)return{status:'ALREADY_UPDATED',countryId:selected,turn:turn()};
     const result=processCountryRequests(selected);
@@ -2398,9 +2474,9 @@ function captureStockFlowPeriod(stateTransaction) {
   }
   function processBlackMarketNetworkRequest(input={}){
     const buyer=canonical(input.buyerCountryId),requestId=String(input.requestId||''),dealId=String(input.dealId||''),permitId=String(input.permitId||'');
-    if(!buyer||!requestId||!dealId||!permitId)return{accepted:false,reason:'BLACK_MARKET_NETWORK_REQUEST_SCOPE_INVALID'};
+    if(!buyer||!playableCountry(buyer)||!requestId||!dealId||!permitId)return{accepted:false,reason:'BLACK_MARKET_NETWORK_REQUEST_SCOPE_INVALID'};
     const rows=countryValue(buyer,'trade.importRequests'),req=Array.isArray(rows)?rows.find(x=>String(x.requestId)===requestId):null;
-    if(!req||String(req.blackMarketDealId||'')!==dealId||String(req.blackMarketPermitId||'')!==permitId)return{accepted:false,reason:'BLACK_MARKET_NETWORK_REQUEST_NOT_FOUND'};
+    if(!req||!playableCountry(req.targetCountryId)||String(req.blackMarketDealId||'')!==dealId||String(req.blackMarketPermitId||'')!==permitId)return{accepted:false,reason:'BLACK_MARKET_NETWORK_REQUEST_NOT_FOUND_OR_COUNTRY_NOT_PLAYABLE'};
     const bm=g.OmegaBlackMarket||g.Omega?.BlackMarket,deal=bm?.getAuthorizedDeal?.(dealId,{buyerCountryId:buyer,sellerCountryId:req.targetCountryId,
       resourceId:req.resourceId,quantity:req.quantity,unitPrice:req.unitPrice,blackMarketPermitId:permitId});
     if(!deal||deal.autonomousNetwork!==true)return{accepted:false,reason:'BLACK_MARKET_NETWORK_AUTHORIZATION_REQUIRED'};
@@ -2413,9 +2489,9 @@ function captureStockFlowPeriod(stateTransaction) {
   }
   function settleBlackMarketTransit(input={}){
     const buyer=canonical(input.buyerCountryId),requestId=String(input.requestId||''),dealId=String(input.dealId||''),permitId=String(input.permitId||'');
-    if(!buyer||!requestId||!dealId||!permitId)return{accepted:false,reason:'BLACK_MARKET_TRANSIT_SETTLEMENT_SCOPE_INVALID'};
+    if(!buyer||!playableCountry(buyer)||!requestId||!dealId||!permitId)return{accepted:false,reason:'BLACK_MARKET_TRANSIT_SETTLEMENT_SCOPE_INVALID'};
     const rows=countryValue(buyer,'trade.importRequests'),req=Array.isArray(rows)?rows.find(x=>String(x.requestId)===requestId):null;
-    if(!req||String(req.blackMarketDealId||'')!==dealId||String(req.blackMarketPermitId||'')!==permitId||String(req.status||'').toUpperCase()!=='ACCEPTED')
+    if(!req||!playableCountry(req.targetCountryId)||String(req.blackMarketDealId||'')!==dealId||String(req.blackMarketPermitId||'')!==permitId||String(req.status||'').toUpperCase()!=='ACCEPTED')
       return{accepted:false,reason:'BLACK_MARKET_TRANSIT_REQUEST_NOT_ACCEPTED'};
     const bm=g.OmegaBlackMarket||g.Omega?.BlackMarket,deal=bm?.getAuthorizedDeal?.(dealId,{buyerCountryId:buyer,sellerCountryId:req.targetCountryId,
       resourceId:req.resourceId,quantity:req.quantity,unitPrice:req.unitPrice,blackMarketPermitId:permitId});
@@ -2427,6 +2503,7 @@ function captureStockFlowPeriod(stateTransaction) {
     return{accepted:true,status:'SETTLED',settlementId:closed.settlementId||null,request:clone(closed)};
   }
   function createRequest(countryId,payload={}){
+    if(!playableCountry(countryId)||!playableCountry(payload.targetCountryId))return{accepted:false,reason:'TRADE_COUNTRY_NOT_IN_197_COUNTRY_MANIFEST'};
     installHandlers();
     const requestId=String(payload.requestId||('TRADE-'+turn()+'-'+canonical(countryId)+'-'+token(payload.resourceId||'RESOURCE')+'-'+Date.now()));
     const result=command('trade','OMEGA_TRADE_CREATE_IMPORT_REQUEST',countryId,{...clone(payload),requestId});
@@ -2440,7 +2517,7 @@ function captureStockFlowPeriod(stateTransaction) {
       lifecycle=g.OmegaPrivateEnterpriseLifecycleV1||g.Omega?.PrivateEnterpriseLifecycleV1,
       companyIds=Array.isArray(lifecycle?.companyIds)?lifecycle.companyIds.map(x=>String(x).toUpperCase()):[],
       market=g.OmegaGlobalMarket||g.Omega?.GlobalMarket;
-    if(!buyer||buyer!==playerSimulationCountryId())return{accepted:false,reason:'PLAYER_COUNTRY_SCOPE_ONLY'};
+    if(!buyer||!playableCountry(buyer)||!playableCountry(seller)||buyer!==playerSimulationCountryId())return{accepted:false,reason:'PLAYER_OR_COUNTERPARTY_NOT_IN_197_COUNTRY_MANIFEST'};
     if(!seller||seller===buyer||!resourceId||quantity===null||quantity<=0)
       return{accepted:false,reason:'PRIVATE_IMPORT_REQUEST_FIELDS_INVALID'};
     if(!companyIds.includes(buyerCompanyId)||!companyIds.includes(sellerCompanyId))
@@ -2467,8 +2544,8 @@ function captureStockFlowPeriod(stateTransaction) {
         sourceBatchIds:supplier.sourceBatchIds,authority:'OMEGA_GLOBAL_MARKET_EXECUTABLE_CLEARING'
       }});
   }
-  const API=Object.freeze({VERSION,TYPES,diagnostics,processAll,processCountry,processScheduledCountry,reviewRequest:sellerReviewDecision,
-    getWorldActivity,processBlackMarketNetworkRequest,settleBlackMarketTransit,createRequest,createPrivateCompanyImportRequest,relationScore,marketPrice,inventory,currencyOf,fxRate,settlementValues});
+  const API=Object.freeze({VERSION,TYPES,diagnostics,processAll,processCountry,processScheduledCountry,reviewRequest:sellerReviewDecision,isPlayableCountry:playableCountry,
+    getWorldActivity,processBlackMarketNetworkRequest,settleBlackMarketTransit,createRequest,createPrivateCompanyImportRequest,relationScore,marketPrice,inventory,currencyOf,fxRate,fxRateLocalPerUsd,settlementValues});
   g.Omega=g.Omega||{};g.Omega.GlobalTrade=API;g.OmegaGlobalTrade=API;
   try{init();}catch(e){g.OmegaGlobalTradeError=String(e?.message||e);}
 })(typeof window!=='undefined'?window:globalThis);
