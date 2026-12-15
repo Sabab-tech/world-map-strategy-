@@ -75,11 +75,17 @@
   function validCompany(company){return COMPANY_IDS.indexOf(id(company))>=0;}
   function reserveHandler(command,ctx){
     var p=command.payload||{},root=readRoot(ctx),company=id(p.companyId),transferId=String(p.transferId||'').trim(),
-      amount=num(p.amount),currency=id(p.currencyCode),host=id(p.hostCountryId),existing=findRecord(root,transferId);
-    if(!validCompany(company)||!transferId||!currency||!/^([A-Z]{3})$/.test(host)||amount===null||amount<=0)
+      amount=num(p.amount),currency=id(p.currencyCode),host=id(p.hostCountryId),existing=findRecord(root,transferId),
+      settlementCurrencyCode=id(p.settlementCurrencyCode||'USD'),currencyAgreementId=String(p.currencyAgreementId||'').trim(),
+      settlementMode=id(p.settlementMode||'USD_DEFAULT'),buyerRate=num(p.buyerRateLocalPerUsd),sellerRate=num(p.sellerRateLocalPerUsd);
+    if(!validCompany(company)||!transferId||!currency||!/^([A-Z]{3})$/.test(host)||amount===null||amount<=0||
+       !['USD','BILATERAL'].includes(settlementCurrencyCode)||
+       (settlementCurrencyCode==='USD'&&(currencyAgreementId||settlementMode!=='USD_DEFAULT'))||
+       (settlementCurrencyCode==='BILATERAL'&&(!currencyAgreementId||buyerRate===null||buyerRate<=0||sellerRate===null||sellerRate<=0)))
       return{accepted:false,reason:'FDI_RESERVATION_FIELDS_INVALID'};
     if(existing){
       if(existing.companyId!==company||existing.hostCountryId!==host||existing.currencyCode!==currency||
+         existing.settlementCurrencyCode!==settlementCurrencyCode||String(existing.currencyAgreementId||'')!==currencyAgreementId||
          Math.abs((num(existing.amount)||0)-amount)>.01)
         return{accepted:false,reason:'FDI_TRANSFER_IDEMPOTENCY_COLLISION'};
       if(existing.status==='RESERVED'||existing.status==='SETTLED')return{accepted:true,duplicate:true,transferId,status:existing.status};
@@ -94,11 +100,15 @@
     account.internationalInvestmentEscrowBalance=round(Math.max(0,num(account.internationalInvestmentEscrowBalance)||0)+amount,2);
     account.revision=(num(account.revision)||0)+1;
     saveRecord(root,{transferId:transferId,companyId:company,investorCountryId:ctx.countryId,hostCountryId:host,
-      amount:amount,currencyCode:currency,status:'RESERVED',createdTurn:ctx.simulationTurn,updatedTurn:ctx.simulationTurn,
-      authority:AUTHORITY});
+      amount:amount,currencyCode:currency,amountUsd:num(p.amountUsd),settlementCurrencyCode:settlementCurrencyCode,
+      settlementMode:settlementMode,currencyAgreementId:currencyAgreementId||null,
+      buyerRateLocalPerUsd:buyerRate,sellerRateLocalPerUsd:sellerRate,
+      status:'RESERVED',createdTurn:ctx.simulationTurn,updatedTurn:ctx.simulationTurn,authority:AUTHORITY});
     ledgerPush(root,{transactionId:transferId+':RESERVE',type:'PRIVATE_COMPANY_FOREIGN_INVESTMENT_RESERVATION',
       transferId:transferId,companyId:company,investorCountryId:ctx.countryId,hostCountryId:host,amount:amount,
-      currency:currency,direction:'RESERVE',status:'POSTED',turn:ctx.simulationTurn,
+      amountUsd:num(p.amountUsd),currency:currency,settlementCurrencyCode:settlementCurrencyCode,
+      settlementMode:settlementMode,currencyAgreementId:currencyAgreementId||null,
+      direction:'RESERVE',status:'POSTED',turn:ctx.simulationTurn,
       balanceAfter:account.availableBalance,escrowAfter:account.internationalInvestmentEscrowBalance,authority:AUTHORITY});
     writeRoot(ctx,root);return{accepted:true,transferId,status:'RESERVED',availableBalance:account.availableBalance};
   }
