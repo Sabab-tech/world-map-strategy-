@@ -294,6 +294,17 @@
       });
     });
   }
+  function getPlayableCountryIds() {
+    if (!manifestData || !manifestData.countries || typeof manifestData.countries !== 'object') return [];
+    return Object.keys(manifestData.countries).map(function(code) { return normalizeCode(code); }).filter(Boolean).sort();
+  }
+  function isPlayableCountry(value) {
+    if (!manifestData || !manifestData.countries) return false;
+    try {
+      const code = resolveCountryCode(value);
+      return !!code && Object.prototype.hasOwnProperty.call(manifestData.countries, code);
+    } catch (_) { return false; }
+  }
   function getCoverage() {
     const count = Object.keys(manifestData && manifestData.countries || {}).length;
     const ministries = Array.isArray(manifestData && manifestData.ministryDefinitions) ? manifestData.ministryDefinitions.length : 0;
@@ -314,6 +325,8 @@
     getCoverage:getCoverage,
     resolveCountryCode:resolveCountryCode,
     getCountryRoster:getCountryRoster,
+    getPlayableCountryIds:getPlayableCountryIds,
+    isPlayableCountry:isPlayableCountry,
     getCandidates:getCandidates
   });
 })(typeof window !== 'undefined' ? window : globalThis);
