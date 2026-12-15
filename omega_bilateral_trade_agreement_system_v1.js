@@ -1433,9 +1433,18 @@
   function putCurrencyProposalHandler(cmd, ctx) {
     var payload = cmd && cmd.payload || {}, proposal = clone(payload.proposal || {});
     var box = id(payload.box || 'INBOX') === 'OUTBOX' ? 'OUTBOX' : 'INBOX';
-    if (!proposal.proposalId || !proposal.agreementId || !canonical(proposal.buyerCountryId) ||
-        !canonical(proposal.sellerCountryId) || canonical(proposal.buyerCountryId) === canonical(proposal.sellerCountryId))
+    var buyer = canonical(proposal.buyerCountryId), seller = canonical(proposal.sellerCountryId);
+    var proposer = canonical(proposal.proposerCountryId), requiredFrom = canonical(proposal.acceptanceRequiredFrom);
+    var expectedCounterparty = proposer === buyer ? seller : proposer === seller ? buyer : null;
+    if (!proposal.proposalId || !proposal.agreementId || !buyer || !seller || buyer === seller ||
+        !isPlayableCountry(buyer) || !isPlayableCountry(seller) ||
+        !proposer || !isPlayableCountry(proposer) || !expectedCounterparty || requiredFrom !== expectedCounterparty ||
+        !['PENDING_COUNTERPARTY_ACCEPTANCE','ACCEPTED','REJECTED'].includes(id(proposal.status)))
       return { accepted: false, reason: 'BILATERAL_CURRENCY_PROPOSAL_INVALID' };
+    var commandCountry = canonical(ctx && ctx.countryId);
+    var expectedBox = commandCountry === proposer ? 'OUTBOX' : commandCountry === expectedCounterparty ? 'INBOX' : null;
+    if (box !== expectedBox)
+      return { accepted: false, reason: 'BILATERAL_CURRENCY_PROPOSAL_OWNER_OR_BOX_MISMATCH' };
     var path = box === 'OUTBOX' ? 'trade.bilateralCurrencyAgreementOutbox' : 'trade.bilateralCurrencyAgreementInbox';
     var prior = ctx.stateTransaction.get(path), rows = Array.isArray(prior) ? clone(prior) : [];
     var index = rows.findIndex(function (row) { return String(row.proposalId) === String(proposal.proposalId); });
@@ -1454,6 +1463,7 @@
     var agreement = clone(cmd && cmd.payload && cmd.payload.agreement || {});
     var buyer = canonical(agreement.buyerCountryId), seller = canonical(agreement.sellerCountryId);
     if (!agreement.agreementId || !buyer || !seller || buyer === seller ||
+        !isPlayableCountry(buyer) || !isPlayableCountry(seller) ||
         !Array.isArray(agreement.acceptedBy) || !agreement.acceptedBy.includes(buyer) ||
         !agreement.acceptedBy.includes(seller) ||
         !['RATIFICATION_PENDING', 'ACTIVE', 'SUSPENDED', 'EXPIRED', 'REVOKED'].includes(id(agreement.status)))
@@ -1465,6 +1475,12 @@
         num(agreement.effectiveTurn) === null || num(agreement.expiresTurn) === null ||
         num(agreement.expiresTurn) < num(agreement.effectiveTurn))
       return { accepted: false, reason: 'BILATERAL_CURRENCY_TERMS_INVALID' };
+    var paymentTerms = agreement.paymentTerms || {};
+    var paymentDelay = num(paymentTerms.paymentDelayTurns ?? 0);
+    if (id(paymentTerms.method || 'BANK_TRANSFER') !== 'BANK_TRANSFER' ||
+        id(paymentTerms.timing || 'PER_TRANSACTION') !== 'PER_TRANSACTION' ||
+        paymentDelay === null || !Number.isInteger(paymentDelay) || paymentDelay < 0 || paymentDelay > 365)
+      return { accepted: false, reason: 'BILATERAL_CURRENCY_PAYMENT_TERMS_UNSUPPORTED' };
     var prior = ctx.stateTransaction.get('trade.bilateralCurrencyAgreements');
     var rows = Array.isArray(prior) ? clone(prior) : [];
     var index = rows.findIndex(function (row) { return String(row.agreementId) === String(agreement.agreementId); });
@@ -1563,7 +1579,8 @@
     if (id(proposal.status) !== 'PENDING_COUNTERPARTY_ACCEPTANCE')
       return { accepted: false, reason: 'CURRENCY_PROPOSAL_NOT_PENDING', status: proposal.status };
     var proposer = canonical(proposal.proposerCountryId), buyer = canonical(proposal.buyerCountryId), seller = canonical(proposal.sellerCountryId);
-    if (!proposer || ![buyer, seller].includes(accepter) || accepter === proposer)
+    if (!proposer || ![buyer, seller].includes(accepter) || accepter === proposer ||
+        canonical(proposal.acceptanceRequiredFrom) !== accepter || ![proposer, buyer, seller, accepter].every(isPlayableCountry))
       return { accepted: false, reason: 'CURRENCY_PROPOSAL_ACCEPTANCE_PARTY_MISMATCH' };
     if (![proposer, buyer, seller, accepter].every(isPlayableCountry))
       return { accepted: false, reason: 'CURRENCY_PROPOSAL_COUNTRY_NOT_IN_197_MANIFEST' };
@@ -1645,8 +1662,10 @@
     });
     if (!proposal || id(proposal.status) !== 'PENDING_COUNTERPARTY_ACCEPTANCE')
       return { accepted: false, reason: 'CURRENCY_PROPOSAL_NOT_PENDING' };
-    if (canonical(proposal.proposerCountryId) === reviewer ||
-        canonical(proposal.acceptanceRequiredFrom) !== reviewer)
+    var proposerCountry = canonical(proposal.proposerCountryId), buyerCountry = canonical(proposal.buyerCountryId), sellerCountry = canonical(proposal.sellerCountryId);
+    if (proposerCountry === reviewer || ![proposerCountry, buyerCountry, sellerCountry, reviewer].every(isPlayableCountry) ||
+        ![buyerCountry, sellerCountry].includes(reviewer) || canonical(proposal.acceptanceRequiredFrom) !== reviewer ||
+        proposerCountry !== buyerCountry && proposerCountry !== sellerCountry)
       return { accepted: false, reason: 'CURRENCY_PROPOSAL_REJECTION_PARTY_MISMATCH' };
     var proposer = canonical(proposal.proposerCountryId);
     var rejected = Object.assign({}, clone(proposal), {
@@ -1671,7 +1690,8 @@
     var reviewer = canonical(country), proposer = canonical(proposal && proposal.proposerCountryId);
     var buyer = canonical(proposal && proposal.buyerCountryId), seller = canonical(proposal && proposal.sellerCountryId);
     if (!reviewer || !proposal || !proposer || buyer === seller || ![buyer, seller].includes(reviewer) ||
-        proposer === reviewer || canonical(proposal.acceptanceRequiredFrom) !== reviewer)
+        proposer === reviewer || ![proposer, buyer, seller, reviewer].every(isPlayableCountry) ||
+        ![buyer, seller].includes(proposer) || canonical(proposal.acceptanceRequiredFrom) !== reviewer)
       return { decision: 'REJECT', reason: 'CURRENCY_PROPOSAL_PARTY_MISMATCH' };
     if (num(proposal.expiresTurn) === null || turn() > num(proposal.expiresTurn))
       return { decision: 'REJECT', reason: 'CURRENCY_PROPOSAL_EXPIRED' };
