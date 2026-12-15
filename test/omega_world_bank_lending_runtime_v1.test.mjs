@@ -193,6 +193,7 @@ test('loan requests require active player, respect the assessed cap and are idem
   const beforeCapacity = api.getFacilitySnapshot().availableCapacityUsd;
   let routedRequest=null;
   context.OmegaGovernmentBanking = {
+    diagnostics: () => ({ initialized: true, centralBankRegistryReady: true }),
     routeFinancingRequest(input) {
       routedRequest = input;
       return { ok:true, recipientCount:196, playerVisible:false };
