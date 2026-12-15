@@ -890,6 +890,10 @@
     catch (_) { return null; }
   }
   function getBehaviorProfile(value,options={}) {
+    // Keep geography identity resolution separate from the gameplay actor roster.
+    // Non-playable territories may remain resolvable for map geometry, but they
+    // must never receive an AI country behaviour profile or decision score.
+    if(typeof runtime()?.isPlayableCountry!=='function'||runtime().isPlayableCountry(value)!==true)return null;
     const countryId=profileCacheIdentity(value),sourceVersion=currentCountrySourceVersion(countryId);
     const cacheKey=sourceVersion===null?null:countryId+'|'+sourceVersion;
     if(cacheKey&&options?.forceRefresh!==true&&profileCache.has(cacheKey)){
