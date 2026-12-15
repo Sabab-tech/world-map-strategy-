@@ -59,8 +59,10 @@
     task=(async()=>{
       const rules=g.Omega?.OpponentCountryRules||g.OmegaOpponentCountryRules;let values=[];
       if(typeof rules?.listCountryIds==='function')try{const rows=await rules.listCountryIds();if(Array.isArray(rows))values=rows;}catch(_){}
-      if(!values.length)try{values=(g.OmegaCountryRuntimeData?.listProfiles?.()||[]).map(x=>x?.countryCode||x?.iso2||x?.iso3);}catch(_){}
+      // The identity/profile registry also contains territories and geography-only rows.
+      // Never use it as a fallback playable roster; absence of the 197-country authority blocks NPC scheduling.
       const ids=[...new Set(values.map(countryId).filter(Boolean))].sort();
+      if(ids.length!==197)return[];
       if(ids.length){cachedRoster=ids;cachedRosterTurn=turn;}
       return ids;
     })().finally(()=>{if(rosterTask===task)rosterTask=null});
