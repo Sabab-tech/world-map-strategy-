@@ -812,8 +812,8 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
     .find(row => row.proposalId === 'BTP-NPC-RESERVE-AFFORDABILITY').review;
   assert.notEqual(internalReserveReview.decision, 'WAITING_DATA');
   assert.equal(internalReserveReview.decisionFactors.buyerGrossAvailableForeignCurrency, 350000);
-  assert.equal(internalReserveReview.decisionFactors.buyerAvailableForeignCurrency, 1,
-    'NPC buyer liquidity is reduced by its protected national Treasury reserve');
+  assert.equal(internalReserveReview.decisionFactors.buyerAvailableForeignCurrency, 0,
+    'the protected national Treasury reserve and due bilateral buyer commitment consume the remaining spendable balance');
   assert.equal(internalReserveReview.decisionFactors.buyerNationalReserveUsd, 349999);
   assert.equal(internalReserveReview.reasoningFactors.reserveRebuilding.status,'KNOWN');
   assert.equal(internalReserveReview.reasoningFactors.reserveRebuilding.value.coverageDays,45);
