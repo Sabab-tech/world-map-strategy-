@@ -1624,7 +1624,7 @@
     if (!proposal || id(proposal.status) !== 'PENDING_COUNTERPARTY_ACCEPTANCE')
       return { accepted: false, reason: 'CURRENCY_PROPOSAL_NOT_PENDING' };
     if (canonical(proposal.proposerCountryId) === reviewer ||
-        canonical(proposal.acceptanceRequiredFrom || proposal.buyerCountryId === reviewer ? proposal.sellerCountryId : proposal.buyerCountryId) !== reviewer)
+        canonical(proposal.acceptanceRequiredFrom) !== reviewer)
       return { accepted: false, reason: 'CURRENCY_PROPOSAL_REJECTION_PARTY_MISMATCH' };
     var proposer = canonical(proposal.proposerCountryId);
     var rejected = Object.assign({}, clone(proposal), {
@@ -1653,8 +1653,8 @@
       return { decision: 'REJECT', reason: 'CURRENCY_PROPOSAL_PARTY_MISMATCH' };
     if (num(proposal.expiresTurn) === null || turn() > num(proposal.expiresTurn))
       return { decision: 'REJECT', reason: 'CURRENCY_PROPOSAL_EXPIRED' };
-    if (num(proposal.effectiveTurn) === null || num(proposal.effectiveTurn) < turn() ||
-        num(proposal.expiresTurn) <= num(proposal.effectiveTurn))
+    if (num(proposal.effectiveTurn) === null || num(proposal.effectiveTurn) < (num(proposal.createdTurn) ?? turn()) ||
+        num(proposal.expiresTurn) <= num(proposal.effectiveTurn) || turn() > num(proposal.expiresTurn))
       return { decision: 'REJECT', reason: 'CURRENCY_PROPOSAL_EFFECTIVE_TERM_INVALID' };
     var buyerCode = id(proposal.buyerCurrencyCode), sellerCode = id(proposal.sellerCurrencyCode);
     if (!currencyCodeAvailable(buyerCode) || !currencyCodeAvailable(sellerCode))
