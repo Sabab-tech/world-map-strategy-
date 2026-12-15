@@ -1586,7 +1586,7 @@
     var seller = canonical(proposal.sellerCountryId), buyer = canonical(proposal.buyerCountryId);
     var durationMonths = num(terms.durationMonths), intervalDays = num(terms.intervalDays);
     var paymentSchedule = id(terms.paymentSchedule || 'PER_DELIVERY_ON_SETTLEMENT');
-    var currencyAgreement = resolveCurrencyAgreement(buyer, seller, terms.currencyAgreementId || null);
+    var currencyAgreement = terms.currencyAgreementId ? resolveCurrencyAgreement(buyer, seller, terms.currencyAgreementId) : null;
     if (terms.currencyAgreementId && !currencyAgreement)
       return { accepted: false, reason: 'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE' };
     if (!seller || !buyer || seller === buyer || DURATION_MONTHS.indexOf(durationMonths) < 0 ||
