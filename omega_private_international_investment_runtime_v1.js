@@ -115,13 +115,18 @@
   function receiveHandler(command,ctx){
     var p=command.payload||{},root=readRoot(ctx),company=id(p.companyId),transferId=String(p.transferId||'').trim(),
       investor=id(p.investorCountryId),currency=id(p.currencyCode),amount=num(p.amount),amountUsd=num(p.amountUsd),
+      settlementCurrencyCode=id(p.settlementCurrencyCode||'USD'),currencyAgreementId=String(p.currencyAgreementId||'').trim(),
+      settlementMode=id(p.settlementMode||'USD_DEFAULT'),buyerRate=num(p.buyerRateLocalPerUsd),sellerRate=num(p.sellerRateLocalPerUsd),
       existing=findRecord(root,transferId);
     if(!validCompany(company)||!transferId||!/^([A-Z]{3})$/.test(investor)||!currency||
-       amount===null||amount<=0||amountUsd===null||amountUsd<=0)
+       amount===null||amount<=0||amountUsd===null||amountUsd<=0||!['USD','BILATERAL'].includes(settlementCurrencyCode)||
+       (settlementCurrencyCode==='USD'&&(currencyAgreementId||settlementMode!=='USD_DEFAULT'))||
+       (settlementCurrencyCode==='BILATERAL'&&(!currencyAgreementId||buyerRate===null||buyerRate<=0||sellerRate===null||sellerRate<=0)))
       return{accepted:false,reason:'FDI_RECEIPT_FIELDS_INVALID'};
     if(existing){
       if(existing.companyId!==company||existing.investorCountryId!==investor||
-         existing.currencyCode!==currency||Math.abs((num(existing.amount)||0)-amount)>.01)
+         existing.currencyCode!==currency||existing.settlementCurrencyCode!==settlementCurrencyCode||
+         String(existing.currencyAgreementId||'')!==currencyAgreementId||Math.abs((num(existing.amount)||0)-amount)>.01)
         return{accepted:false,reason:'FDI_RECEIPT_IDEMPOTENCY_COLLISION'};
       if(existing.status==='RECEIVED'||existing.status==='SETTLED')return{accepted:true,duplicate:true,transferId,status:existing.status};
       return{accepted:false,reason:'FDI_RECEIPT_ALREADY_EXISTS',status:existing.status};
@@ -148,6 +153,8 @@
     account.revision=(num(account.revision)||0)+1;
     var receipt={transferId:transferId,companyId:company,investorCompanyId:company,investorCountryId:investor,
       hostCountryId:ctx.countryId,amount:amount,amountUsd:amountUsd,currencyCode:currency,
+      settlementCurrencyCode:settlementCurrencyCode,settlementMode:settlementMode,currencyAgreementId:currencyAgreementId||null,
+      buyerRateLocalPerUsd:buyerRate,sellerRateLocalPerUsd:sellerRate,
       investorAmount:num(p.investorAmount),investorCurrencyCode:id(p.investorCurrencyCode),
       investorLocalPerUsd:num(p.investorLocalPerUsd),hostLocalPerUsd:num(p.hostLocalPerUsd),
       status:'RECEIVED',turn:ctx.simulationTurn,authority:AUTHORITY};
@@ -157,7 +164,9 @@
     if(root.foreignInvestmentLedger.length>2048)root.foreignInvestmentLedger.splice(0,root.foreignInvestmentLedger.length-2048);
     ledgerPush(root,{transactionId:transferId+':RECEIVE',type:'PRIVATE_COMPANY_FOREIGN_INVESTMENT_RECEIPT',
       transferId:transferId,companyId:company,investorCountryId:investor,hostCountryId:ctx.countryId,
-      amount:amount,amountUsd:amountUsd,currency:currency,direction:'CREDIT',status:'POSTED',turn:ctx.simulationTurn,
+      amount:amount,amountUsd:amountUsd,currency:currency,settlementCurrencyCode:settlementCurrencyCode,
+      settlementMode:settlementMode,currencyAgreementId:currencyAgreementId||null,
+      direction:'CREDIT',status:'POSTED',turn:ctx.simulationTurn,
       balanceAfter:account.availableBalance,authority:AUTHORITY});
     writeRoot(ctx,root);return{accepted:true,transferId,status:'RECEIVED',hostAmount:amount,currencyCode:currency};
   }
@@ -166,6 +175,9 @@
       record=findRecord(root,transferId),company=id(p.companyId);
     if(!record||record.companyId!==company||record.investorCountryId!==id(p.investorCountryId))
       return{accepted:false,reason:'FDI_HOST_RECEIPT_NOT_FOUND'};
+    if(id(record.settlementCurrencyCode||'USD')!==id(p.settlementCurrencyCode||'USD')||
+       String(record.currencyAgreementId||'')!==String(p.currencyAgreementId||''))
+      return{accepted:false,reason:'FDI_SETTLEMENT_TERMS_MISMATCH'};
     if(record.status==='SETTLED')return{accepted:true,duplicate:true,transferId,status:'SETTLED'};
     if(record.status!=='RECEIVED')return{accepted:false,reason:'FDI_HOST_RECEIPT_NOT_SETTLEABLE',status:record.status};
     record.status='SETTLED';record.settledTurn=ctx.simulationTurn;record.updatedTurn=ctx.simulationTurn;saveRecord(root,record);
@@ -175,7 +187,9 @@
     }
     ledgerPush(root,{transactionId:transferId+':CONFIRM',type:'PRIVATE_COMPANY_FOREIGN_INVESTMENT_SETTLEMENT_CONFIRMATION',
       transferId:transferId,companyId:company,investorCountryId:record.investorCountryId,hostCountryId:ctx.countryId,
-      amount:record.amount,currency:record.currencyCode,direction:'MEMO',status:'POSTED',turn:ctx.simulationTurn,authority:AUTHORITY});
+      amount:record.amount,amountUsd:record.amountUsd,currency:record.currencyCode,
+      settlementCurrencyCode:record.settlementCurrencyCode||'USD',settlementMode:record.settlementMode||'USD_DEFAULT',
+      currencyAgreementId:record.currencyAgreementId||null,direction:'MEMO',status:'POSTED',turn:ctx.simulationTurn,authority:AUTHORITY});
     writeRoot(ctx,root);return{accepted:true,transferId,status:'SETTLED'};
   }
   function settleHandler(command,ctx){
@@ -195,7 +209,9 @@
     saveRecord(root,record);
     ledgerPush(root,{transactionId:transferId+':DEBIT',type:'PRIVATE_COMPANY_FOREIGN_INVESTMENT_DEBIT',
       transferId:transferId,companyId:company,investorCountryId:ctx.countryId,hostCountryId:record.hostCountryId,
-      amount:amount,currency:record.currencyCode,direction:'DEBIT',status:'POSTED',turn:ctx.simulationTurn,
+      amount:amount,amountUsd:record.amountUsd,currency:record.currencyCode,
+      settlementCurrencyCode:record.settlementCurrencyCode||'USD',settlementMode:record.settlementMode||'USD_DEFAULT',
+      currencyAgreementId:record.currencyAgreementId||null,direction:'DEBIT',status:'POSTED',turn:ctx.simulationTurn,
       balanceAfter:account.availableBalance,escrowAfter:account.internationalInvestmentEscrowBalance,authority:AUTHORITY});
     writeRoot(ctx,root);return{accepted:true,transferId,status:'SETTLED',capitalSpent:amount};
   }
