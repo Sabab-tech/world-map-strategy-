@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const countryManifest=JSON.parse(readFileSync(new URL('../minister_country_roster_manifest_v1.json',import.meta.url),'utf8'));
+const playableCountryIds=Object.keys(countryManifest.countries);
+const playableCountrySet=new Set(playableCountryIds);
 
+globalThis.OmegaMinisterIdentityPool={
+  getPlayableCountryIds(){return playableCountryIds.slice();},
+  isPlayableCountry(value){return playableCountrySet.has(String(value||'').trim().toUpperCase());}
+};
 globalThis.Game={state:{
   simulation:{turn:1},
   cabinet:{BDG:{autonomyReservations:[]},SAU:{autonomyReservations:[]}},
