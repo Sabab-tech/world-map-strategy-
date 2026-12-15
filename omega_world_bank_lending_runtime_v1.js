@@ -567,7 +567,9 @@
     if (history.arrearsContracts > 0) reasons.push('Prior simulated loan record contains overdue payments; the history component lowers the next credit score.');
     if (history.contracts === 0) reasons.push('No prior simulated World Bank loan contract exists; credit history is not penalized, but this component is unavailable.');
     if (facts.gdpPerCapitaUsd === null) reasons.push('Population is missing from game state; the standard simulation facility tier is used.');
-    const criticalDataMissing = !facts.economicDataAvailable || facts.gdpUsd === null || facts.gdpUsd <= 0 || facts.debtToGdpPct === null;
+    if(!facts.creditDataComparable) reasons.push('GDP and public-debt values do not share a comparable live-state or same-source, same-year observation basis.');
+    const criticalDataMissing = !facts.economicDataAvailable || !facts.creditDataComparable
+      || facts.gdpUsd === null || facts.gdpUsd <= 0 || facts.debtToGdpPct === null;
     let decision = 'DATA_INSUFFICIENT';
     if (insolventHold) decision = 'REJECT_HIGH_RISK';
     else if (!criticalDataMissing && confidence < 60) decision = 'CONDITIONAL_DATA_GAP';
@@ -576,8 +578,8 @@
     else if (!criticalDataMissing && score >= 55) decision = 'CONDITIONAL';
     else if (!criticalDataMissing) decision = 'WATCHLIST';
 
-    const debtCapUsd = facts.gdpUsd !== null && facts.debtToGdpPct !== null
-      ? Math.max(0, facts.gdpUsd * 2.5 - (facts.debtUsd !== null ? facts.debtUsd : facts.gdpUsd * facts.debtToGdpPct / 100))
+    const debtCapUsd = facts.gdpUsd !== null && facts.creditDebtUsd !== null && facts.creditDataComparable
+      ? Math.max(0, facts.gdpUsd * 2.5 - facts.creditDebtUsd)
       : 0;
     const capPct = score !== null && score >= 80 ? 3
       : score !== null && score >= 70 ? 2.5
@@ -602,7 +604,8 @@
       facilityCapacityUsd: facility.capacityUsd, facilityExposureUsd: facility.outstandingPrincipalUsd,
       facilityAvailableUsd: facility.availableCapacityUsd,
       debtToGdpPct: round(facts.debtToGdpPct, 2), gdpUsd: round(facts.gdpUsd, 2),
-      debtUsd: round(facts.debtUsd, 2), gdpGrowthPct: round(facts.gdpGrowthPct, 2),
+      debtUsd: round(facts.debtUsd, 2),creditDebtUsd:round(facts.creditDebtUsd,2),
+      creditDataComparable:facts.creditDataComparable,gdpGrowthPct: round(facts.gdpGrowthPct, 2),
       inflationPct: round(facts.inflationPct, 2), reservesUsd: round(facts.reservesUsd, 2),
       reservesToGdpPct: round(facts.reservesToGdpPct, 2), treasuryUsd: round(facts.treasuryUsd, 2),
       fiscalBalanceToGdpPct: round(facts.fiscalBalanceToGdpPct, 2), population: facts.population,
