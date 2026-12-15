@@ -813,7 +813,7 @@ class Runtime{
     this.tr=new Trace;
     this.gw=o.gateway||new Gateway({...o,trace:this.tr});
     this.idr=new Identity(this.gw,this.tr);
-    this.coreCountryRoster=null;this.coreCountrySet=null;this.coreCountryRosterError=null;
+    this.coreCountryRoster=null;this.coreCountrySet=null;this.coreCountryAliasToId=null;this.coreCountryRosterError=null;
     this.actors=new ActorRegistry(this.gw,this.tr,this.idr,()=>this.coreCountryIds());
     this.cap=new CapRegistry(this.gw,this.tr);
     this.graph=new Graph(this.tr);
@@ -855,38 +855,69 @@ class Runtime{
   trimRunCache(){
     while(this.runs.size>MAX_CACHED_COUNTRY_RUNS)this.runs.delete(this.runs.keys().next().value);
   }
-  invalidateCoreCountryRoster(){this.coreCountryRoster=null;this.coreCountrySet=null;this.coreCountryRosterError=null;}
+  invalidateCoreCountryRoster(){this.coreCountryRoster=null;this.coreCountrySet=null;this.coreCountryAliasToId=null;this.coreCountryRosterError=null;}
   coreCountryIds(){
     if(this.coreCountryRoster)return this.coreCountryRoster.slice();
     try{
       const manifest=this.gw.peek('coreCountries');
-      const countries=manifest?.countries;
-      if(!manifest||!countries||typeof countries!=='object'||Array.isArray(countries))
+      const coreCountries=manifest?.countries;
+      const countryRows=ROWS(this.gw.peek('countries'));
+      if(!manifest||!coreCountries||typeof coreCountries!=='object'||Array.isArray(coreCountries))
         throw Error('CORE_COUNTRY_ROSTER_UNAVAILABLE');
-      const iso3Ids=Object.keys(countries).map(ID);
+      if(!countryRows.length)throw Error('GEOGRAPHY_COUNTRY_INDEX_UNAVAILABLE');
+      const iso3Ids=Object.keys(coreCountries).map(ID);
       if(Number(manifest.countryCount)!==CORE_COUNTRY_COUNT||iso3Ids.length!==CORE_COUNTRY_COUNT||
          iso3Ids.some(id=>!/^[A-Z]{3}$/.test(id)))
         throw Error('CORE_COUNTRY_ROSTER_COUNT_MISMATCH');
+      const byIso3=new Map(),aliasCandidates=new Map();
+      const addAlias=(alias,countryCode)=>{
+        const key=ID(alias);if(!key)return;
+        const values=aliasCandidates.get(key)||new Set();values.add(countryCode);aliasCandidates.set(key,values);
+      };
+      for(const row of countryRows){
+        const iso2=ID(row?.iso2||row?.countryCode||row?.code||'');
+        const iso3=ID(row?.iso3||row?.iso3Code||'');
+        if(!/^[A-Z]{2}$/.test(iso2)||!/^[A-Z]{3}$/.test(iso3))continue;
+        const previous=byIso3.get(iso3);
+        if(previous&&previous!==iso2)throw Error('GEOGRAPHY_COUNTRY_ISO3_COLLISION:'+iso3);
+        byIso3.set(iso3,iso2);
+        for(const alias of [iso2,row?.code,row?.countryCode,iso3,row?.numericCode,row?.name,row?.officialName,row?.shortName])
+          addAlias(alias,iso2);
+      }
       const ids=[],unmapped=[];
       for(const iso3 of iso3Ids){
-        const identity=this.idr.resolve(iso3);
-        const raw=identity?.raw?.raw||identity?.raw||{};
-        const countryCode=ID(raw.countryCode||raw.iso2||raw.code||identity?.id||'');
-        if(!/^[A-Z]{2}$/.test(countryCode)){unmapped.push(iso3);continue;}
+        const countryCode=byIso3.get(iso3);
+        if(!countryCode){unmapped.push(iso3);continue;}
         ids.push(countryCode);
       }
       if(unmapped.length||ids.length!==CORE_COUNTRY_COUNT||new Set(ids).size!==CORE_COUNTRY_COUNT)
-        throw Error('CORE_COUNTRY_IDENTITY_MAPPING_MISMATCH'+(unmapped.length?':'+unmapped.slice(0,8).join(','):''));
+        throw Error('CORE_COUNTRY_GEOGRAPHY_MAPPING_MISMATCH'+(unmapped.length?':'+unmapped.slice(0,8).join(','):''));
       this.coreCountryRoster=ids.sort();
       this.coreCountrySet=new Set(this.coreCountryRoster);
+      this.coreCountryAliasToId=new Map([...aliasCandidates.entries()]
+        .filter(([,values])=>values.size===1).map(([alias,values])=>[alias,[...values][0]]));
       this.coreCountryRosterError=null;
       this.tr.add({layer:'L01_CANONICAL_IDENTITY',type:'PLAYABLE_CORE_COUNTRY_ROSTER_VALIDATED',
-        countryCount:this.coreCountryRoster.length,authority:'resource_country_resource_context_index.json'});
+        countryCount:this.coreCountryRoster.length,authority:'resource_country_resource_context_index.json',
+        identityMappingAuthority:'countries.json'});
       return this.coreCountryRoster.slice();
     }catch(error){
       this.coreCountryRosterError=String(error?.message||error);
       throw error;
     }
+  }
+  canonicalCoreCountryId(value){
+    if(!this.coreCountrySet)this.coreCountryIds();
+    const key=ID(value);
+    return this.coreCountryAliasToId?.get(key)||(this.coreCountrySet?.has(key)?key:null);
+  }
+  rebuildActors(){
+    if(!this.gw.has('countries')||!this.gw.has('coreCountries')){
+      this.actors.m.clear();
+      return false;
+    }
+    this.actors.rebuild();
+    return true;
   }
   async init(o={}){
     if(this.initialized&&o.force!==true)return this.diag();
@@ -894,14 +925,12 @@ class Runtime{
     const task=(async()=>{
       try{
         try{if(g.OmegaCountryRuntimeData?.ready)await g.OmegaCountryRuntimeData.ready;}catch(_){}
+        if(o.fetchCountries!==false&&!this.gw.has('countries'))await this.gw.load('countries',{copy:false});
         this.idr.rebuild();
-        if(o.fetchCountries!==false&&!this.idr.list().length&&!this.gw.has('countries')){
-          await this.gw.load('countries',{copy:false});this.idr.rebuild();
-        }
         if(!this.gw.has('coreCountries'))await this.gw.load('coreCountries',{copy:false});
         this.invalidateCoreCountryRoster();
         this.coreCountryIds();
-        this.actors.rebuild();this.cap.rebuild();this.actors.rebuild();this.graph.build();this.bind();
+        this.rebuildActors();this.cap.rebuild();this.rebuildActors();this.graph.build();this.bind();
         this.initialized=this.bound.size>0;
         this.lastError=this.initialized?null:(this.lastError||'OPPONENT_RUNTIME_COMMAND_BINDING_UNAVAILABLE');
         return this.diag();
@@ -912,22 +941,21 @@ class Runtime{
     finally{if(this.initPromise===task)this.initPromise=null;}
   }
   async countries(){
-    if(!this.idr.list().length)this.idr.rebuild();
-    if(!this.idr.list().length&&!this.gw.has('countries'))await this.gw.load('countries',{copy:false});
+    if(!this.gw.has('countries'))await this.gw.load('countries',{copy:false});
     this.idr.rebuild();
     if(!this.gw.has('coreCountries'))await this.gw.load('coreCountries',{copy:false});
     this.invalidateCoreCountryRoster();
     const ids=this.coreCountryIds();
-    this.actors.rebuild();
+    this.rebuildActors();
     return ids;
   }
   async evaluate(c,t=TURN(),options={}){
     const countryId=ID(c);
     if(!countryId)return{status:'SKIPPED',reason:'COUNTRY_ID_INVALID'};
-    let identity=null;
-    try{if(!this.coreCountrySet)this.coreCountryIds();identity=this.idr.resolve(countryId);}
+    let playableCountryId=null;
+    try{playableCountryId=this.canonicalCoreCountryId(countryId);}
     catch(error){return{status:'BLOCKED',countryId,reason:'CORE_COUNTRY_ROSTER_UNAVAILABLE',error:String(error?.message||error)};}
-    if(identity?.id&&!this.coreCountrySet.has(ID(identity.id)))
+    if(playableCountryId?!this.coreCountrySet.has(playableCountryId):!this.actors.resolve(countryId))
       return{status:'SKIPPED',countryId,reason:'COUNTRY_NOT_IN_CORE_GAME_ROSTER'};
     const sourceToken=this.scheduler.sourceToken(countryId);
     if(options.forceFull!==true&&!this.scheduler.should(countryId,t,sourceToken)){
@@ -1197,10 +1225,10 @@ async evaluateAllCountries(t=TURN(),options={}){
   }
   queue(d,t){
     if(d?.decisionOrigin==='RUNTIME_CALCULATION'&&d?.selected?.action==='HOLD')return null;
-    let identity=null;
-    try{if(!this.coreCountrySet)this.coreCountryIds();identity=this.idr.resolve(d?.countryId);}
+    let playableCountryId=null;
+    try{playableCountryId=this.canonicalCoreCountryId(d?.countryId);}
     catch(_){return null;}
-    if(!identity?.id||!this.coreCountrySet.has(ID(identity.id)))return null;
+    if(!playableCountryId||!this.coreCountrySet.has(playableCountryId))return null;
     const r=SIM();if(!r?.enqueueCommand)return null;
     const sc=SCENARIOS.find(x=>x.id===d.scenarioId);if(!sc)return null;
     const id='OCR_V42_'+d.scenarioId;
@@ -1325,14 +1353,14 @@ save(){
     this.kernel.hyd=new Map();
     this.idr.rebuild();
     this.cap.rebuild();
-    this.actors.rebuild();
+    this.rebuildActors();
     this.graph.build();
     return this.diag();
   }
 }
 function ASSESS(r){return{countryId:r.countryId,simulationTurn:r.turn,problemSignals:Object.entries(r.signals).filter(([k,o])=>EVAL_DIR(k,o.raw,DIR[k]?.problemWhen).state==='TRUE').map(([k])=>k),opportunitySignals:Object.entries(r.signals).filter(([k,o])=>DIR[k]?.opportunityWhen&&DIRECTION(o.raw)===DIR[k].opportunityWhen).map(([k])=>k),unknownSignals:Object.entries(r.signals).filter(([,o])=>o.status!=='AVAILABLE').map(([k])=>k),gaps:CLONE(r.gapPressure.gaps),scenarios:r.scenarios.map(x=>x.id),goals:r.goals.map(x=>x.goalId),decisions:r.decisions.map(x=>x.decisionId),forecasts:CLONE(r.forecasts),reconciliation:CLONE(r.reconciliation),development:CLONE(r.development)};}
 const RT=new Runtime();
-const API={VERSION:V,SCHEMA_VERSION:SV,LAYERS:CLONE(LAYERS),DATASETS:CLONE(DATASETS),SIGNAL_SOURCE_REGISTRY:CLONE(SIGNAL_SOURCE_RULES),STATE_DIRECTION_REGISTRY:CLONE(DIR),CAPABILITY_PATTERNS:CLONE(SIGNALS),GAP_RELATION_REGISTRY:CLONE(REL),ACTION_TYPES:CLONE(ACTIONS),SCENARIO_REGISTRY:CLONE(SCENARIOS),RUNTIME_LAYER_REGISTRY:CLONE(LAYERS),instance:RT,initialize:o=>RT.init(o||{}),attachToSimulation:()=>RT.attach(),onTurnCommitted:t=>RT.turnCommitted(t??TURN()),evaluateAllCountries:(t,o)=>RT.evaluateAllCountries(t??TURN(),o||{}),evaluateCountry:(c,t)=>RT.evaluate(c,t),queueDecision:(d,t)=>RT.queue(d,t??TURN()),assessCountryState:(c,t)=>RT.assess(c,t),scenarioAudit:(c,t)=>RT.scenarioAudit(c,t),listCountryIds:()=>RT.countries(),listActors:(type)=>RT.actors.list(type),evaluateActor:(actorId,t)=>RT.evaluate(actorId,t),evaluateDirection:(s,o,e)=>EVAL_DIR(s,o,e),resolveSignalSource:k=>CLONE(SIGNAL_SOURCE_RULES[String(k||'').toUpperCase()]||[]),loadDataset:async(k,o)=>{const wasLoaded=RT.gw.has(k),v=await RT.gw.load(k,o||{});if(k==='countries'||k==='coreCountries')RT.invalidateCoreCountryRoster();if(!wasLoaded&&RT.gw.has(k)){RT.idr.rebuild();RT.cap.rebuild();RT.actors.rebuild();RT.invalidateAllDerived('DATASET_LOADED:'+k);}return v;},releaseDataset:k=>{const released=RT.gw.release(k);if(k==='countries'||k==='coreCountries')RT.invalidateCoreCountryRoster();RT.idr.rebuild();RT.cap.rebuild();try{RT.actors.rebuild();}catch(_){}if(released)RT.invalidateAllDerived('DATASET_RELEASED:'+k);return released;},releaseOptionalDatasets:()=>RT.gw.releaseOptional(),setDataset:(k,v)=>{RT.gw.set(k,v);if(k==='countries'||k==='coreCountries')RT.invalidateCoreCountryRoster();RT.idr.rebuild();RT.cap.rebuild();RT.actors.rebuild();RT.invalidateAllDerived('DATASET_REPLACED:'+k);return true;},getDataset:k=>RT.gw.get(k),getDatasetProfile:k=>RT.gw.profile(k),getHydratedState:c=>RT.kernel.getHydrated(c),handleOutcome:e=>RT.outcome(e),markDirty:(c,n,r)=>RT.markDirty(c,n,r),invalidateCountry:(c,n,r)=>RT.markDirty(c,n,r),getCountrySourceVersion:c=>RT.scheduler.sourceVersion(ID(RT.idr.resolve(c)?.id||c)),invalidateAllDerived:()=>RT.invalidateAllDerived(),setReasoningAdapter:f=>RT.setReasoningAdapter(f),reason:(c,t)=>RT.reason(c,t),diagnostics:()=>RT.diag(),saveState:()=>RT.save(),loadState:s=>RT.load(s),getTrace:()=>RT.tr.save(),buildDependencyGraph:c=>{RT.graph.build();const s=RT.kernel.snap(c,TURN());return RT.graph.down(Object.keys(s.signals).filter(k=>s.signals[k].status==='AVAILABLE'));}};
+const API={VERSION:V,SCHEMA_VERSION:SV,LAYERS:CLONE(LAYERS),DATASETS:CLONE(DATASETS),SIGNAL_SOURCE_REGISTRY:CLONE(SIGNAL_SOURCE_RULES),STATE_DIRECTION_REGISTRY:CLONE(DIR),CAPABILITY_PATTERNS:CLONE(SIGNALS),GAP_RELATION_REGISTRY:CLONE(REL),ACTION_TYPES:CLONE(ACTIONS),SCENARIO_REGISTRY:CLONE(SCENARIOS),RUNTIME_LAYER_REGISTRY:CLONE(LAYERS),instance:RT,initialize:o=>RT.init(o||{}),attachToSimulation:()=>RT.attach(),onTurnCommitted:t=>RT.turnCommitted(t??TURN()),evaluateAllCountries:(t,o)=>RT.evaluateAllCountries(t??TURN(),o||{}),evaluateCountry:(c,t)=>RT.evaluate(c,t),queueDecision:(d,t)=>RT.queue(d,t??TURN()),assessCountryState:(c,t)=>RT.assess(c,t),scenarioAudit:(c,t)=>RT.scenarioAudit(c,t),listCountryIds:()=>RT.countries(),listActors:(type)=>RT.actors.list(type),evaluateActor:(actorId,t)=>RT.evaluate(actorId,t),evaluateDirection:(s,o,e)=>EVAL_DIR(s,o,e),resolveSignalSource:k=>CLONE(SIGNAL_SOURCE_RULES[String(k||'').toUpperCase()]||[]),loadDataset:async(k,o)=>{const wasLoaded=RT.gw.has(k),v=await RT.gw.load(k,o||{});if(k==='countries'||k==='coreCountries')RT.invalidateCoreCountryRoster();if(!wasLoaded&&RT.gw.has(k)){RT.idr.rebuild();RT.cap.rebuild();RT.rebuildActors();RT.invalidateAllDerived('DATASET_LOADED:'+k);}return v;},releaseDataset:k=>{const released=RT.gw.release(k);if(k==='countries'||k==='coreCountries')RT.invalidateCoreCountryRoster();RT.idr.rebuild();RT.cap.rebuild();RT.rebuildActors();if(released)RT.invalidateAllDerived('DATASET_RELEASED:'+k);return released;},releaseOptionalDatasets:()=>RT.gw.releaseOptional(),setDataset:(k,v)=>{RT.gw.set(k,v);if(k==='countries'||k==='coreCountries')RT.invalidateCoreCountryRoster();RT.idr.rebuild();RT.cap.rebuild();RT.rebuildActors();RT.invalidateAllDerived('DATASET_REPLACED:'+k);return true;},getDataset:k=>RT.gw.get(k),getDatasetProfile:k=>RT.gw.profile(k),getHydratedState:c=>RT.kernel.getHydrated(c),handleOutcome:e=>RT.outcome(e),markDirty:(c,n,r)=>RT.markDirty(c,n,r),invalidateCountry:(c,n,r)=>RT.markDirty(c,n,r),getCountrySourceVersion:c=>RT.scheduler.sourceVersion(ID(RT.idr.resolve(c)?.id||c)),invalidateAllDerived:()=>RT.invalidateAllDerived(),setReasoningAdapter:f=>RT.setReasoningAdapter(f),reason:(c,t)=>RT.reason(c,t),diagnostics:()=>RT.diag(),saveState:()=>RT.save(),loadState:s=>RT.load(s),getTrace:()=>RT.tr.save(),buildDependencyGraph:c=>{RT.graph.build();const s=RT.kernel.snap(c,TURN());return RT.graph.down(Object.keys(s.signals).filter(k=>s.signals[k].status==='AVAILABLE'));}};
 if(g.navigator?.serviceWorker?.addEventListener){
   g.navigator.serviceWorker.addEventListener('message',event=>{
     const message=event?.data;
