@@ -16,6 +16,7 @@
   var MAX_CONTRACTS_PER_COUNTRY_TURN = 24;
   var MAX_REPORT_AGE_TURNS = 30;
   var DURATION_MONTHS = Object.freeze([12, 24, 60, 84, 120]);
+  var playableCountryRosterCache = null;
   var processedTurns = new Set();
   var unregisterScheduler = null;
   var installed = { ready: false, registered: 0, total: 11, errors: [] };
@@ -171,6 +172,7 @@
   function globalMarket() { return g.OmegaGlobalMarket || g.Omega && g.Omega.GlobalMarket || null; }
   function interop() { return g.Omega && g.Omega.MinistryInteroperability || g.OmegaMinistryInteroperability || null; }
   function countryIds() {
+    if (playableCountryRosterCache) return playableCountryRosterCache.slice();
     var runtime = g.OmegaCountryRuntimeData || g.Omega && g.Omega.CountryRuntimeData;
     try {
       var profiles = runtime && (runtime.listPlayableProfiles ? runtime.listPlayableProfiles() :
@@ -178,7 +180,10 @@
       if (Array.isArray(profiles) && profiles.length === 197) {
         var runtimeIds = profiles.map(function (row) { return canonical(row && (row.iso3 || row.countryCode)); });
         if (runtimeIds.every(function (code) { return /^[A-Z]{3}$/.test(code); }) &&
-            new Set(runtimeIds).size === 197) return runtimeIds.sort();
+            new Set(runtimeIds).size === 197) {
+          playableCountryRosterCache = runtimeIds.sort();
+          return playableCountryRosterCache.slice();
+        }
       }
     } catch (_) {}
     var pool = g.OmegaMinisterIdentityPool || g.Omega && g.Omega.MinisterIdentityPool;
@@ -187,7 +192,10 @@
       if (Array.isArray(poolIds) && poolIds.length === 197) {
         var normalizedPool = poolIds.map(canonical);
         if (normalizedPool.every(function (code) { return /^[A-Z]{3}$/.test(code); }) &&
-            new Set(normalizedPool).size === 197) return normalizedPool.sort();
+            new Set(normalizedPool).size === 197) {
+          playableCountryRosterCache = normalizedPool.sort();
+          return playableCountryRosterCache.slice();
+        }
       }
     } catch (_) {}
     var rules = g.OmegaOpponentCountryRules || g.Omega && g.Omega.OpponentCountryRules;
@@ -196,12 +204,19 @@
       var countries = manifest && manifest.countries;
       if (Number(manifest && manifest.counts && manifest.counts.countryEntities) === 197 &&
           countries && Object.keys(countries).length === 197) {
-        var manifestIds = Object.values(countries).map(function (row) { return canonical(row && row.countryCode); });
+        var manifestIds = Object.keys(countries).map(canonical);
         if (manifestIds.every(function (code) { return /^[A-Z]{3}$/.test(code); }) &&
-            new Set(manifestIds).size === 197) return manifestIds.sort();
+            new Set(manifestIds).size === 197) {
+          playableCountryRosterCache = manifestIds.sort();
+          return playableCountryRosterCache.slice();
+        }
       }
     } catch (_) {}
     return [];
+  }
+  function isPlayableCountry(value) {
+    var code = canonical(value), roster = countryIds();
+    return !!roster.length && roster.indexOf(code) >= 0;
   }
   function dispatch(owner, type, country, payload) {
     var mesh = interop(), cid = canonical(country);
@@ -747,6 +762,8 @@
   }
   function createProposal(playerCountry, payload) {
     var player = canonical(playerCountry), p = clone(payload || {}), target = canonical(p.targetCountryId);
+    if (!isPlayableCountry(player) || !isPlayableCountry(target))
+      return { accepted: false, reason: 'COUNTRY_NOT_IN_197_COUNTRY_MANIFEST' };
     var preview = previewProposal(player, p);
     if (!preview.canSend) return { accepted: false, reason: preview.reason, feasibility: preview };
     var pid = String(p.proposalId || proposalId(player, target, p.resourceId, p)).trim();
@@ -1493,6 +1510,8 @@
     var effectiveTurn = num(input.effectiveTurn) ?? turn(), expiresTurn = num(input.expiresTurn);
     if (!buyer || !seller || buyer === seller || ![buyer, seller].includes(proposer))
       return { accepted: false, reason: 'BILATERAL_CURRENCY_PARTIES_INVALID' };
+    if (![buyer, seller, proposer].every(isPlayableCountry))
+      return { accepted: false, reason: 'BILATERAL_CURRENCY_COUNTRY_NOT_IN_197_MANIFEST' };
     if (!currencyCodeAvailable(buyerCode) || !currencyCodeAvailable(sellerCode))
       return { accepted: false, reason: 'BILATERAL_CURRENCY_CODE_NOT_IN_FOREX_MARKET',
         buyerCode: buyerCode, sellerCode: sellerCode };
@@ -1539,6 +1558,7 @@
   }
   function acceptCurrencyAgreement(country, proposalIdValue) {
     var accepter = canonical(country), proposals = getCurrencyAgreementProposals(accepter);
+    if (!isPlayableCountry(accepter)) return { accepted: false, reason: 'COUNTRY_NOT_IN_197_COUNTRY_MANIFEST' };
     var proposal = proposals.inbox.find(function (row) { return String(row.proposalId) === String(proposalIdValue); });
     if (!proposal) return { accepted: false, reason: 'CURRENCY_PROPOSAL_NOT_FOUND_IN_COUNTERPARTY_INBOX' };
     if (id(proposal.status) !== 'PENDING_COUNTERPARTY_ACCEPTANCE')
@@ -1587,7 +1607,7 @@
   }
   function resolveCurrencyAgreement(buyerCountry, sellerCountry, agreementIdValue) {
     var buyer = canonical(buyerCountry), seller = canonical(sellerCountry);
-    if (!buyer || !seller || buyer === seller) return null;
+    if (!buyer || !seller || buyer === seller || !isPlayableCountry(buyer) || !isPlayableCountry(seller)) return null;
     var buyerRows = getCurrencyAgreements(buyer), sellerRows = getCurrencyAgreements(seller);
     var candidates = buyerRows.filter(function (row) {
       return (!agreementIdValue || String(row.agreementId) === String(agreementIdValue)) &&
@@ -1618,6 +1638,7 @@
   }
   function rejectCurrencyAgreement(country, proposalIdValue, reason) {
     var reviewer = canonical(country), inbox = getCurrencyAgreementProposals(reviewer);
+    if (!isPlayableCountry(reviewer)) return { accepted: false, reason: 'COUNTRY_NOT_IN_197_COUNTRY_MANIFEST' };
     var proposal = inbox.inbox.find(function (row) {
       return String(row.proposalId) === String(proposalIdValue);
     });
@@ -2094,6 +2115,9 @@
   function processCountry(country) {
     var c = canonical(country);
     if (!c) return { status: 'SKIPPED', reason: 'BILATERAL_COUNTRY_ID_REQUIRED' };
+    var roster = countryIds();
+    if (!roster.length) return { status: 'WAITING_FOR_COUNTRY_ROSTER', reason: 'CANONICAL_197_COUNTRY_MANIFEST_NOT_READY' };
+    if (roster.indexOf(c) < 0) return { status: 'SKIPPED', reason: 'COUNTRY_NOT_IN_197_COUNTRY_MANIFEST', countryId: c };
     var tokenKey = c + ':' + turn();
     if (processedTurns.has(tokenKey)) return { status: 'ALREADY_PROCESSED', countryId: c, turn: turn(), processed: 0 };
     processedTurns.add(tokenKey);
@@ -2352,6 +2376,8 @@
   var API = Object.freeze({
     VERSION: VERSION,
     diagnostics: diagnostics,
+    listPlayableCountryIds: countryIds,
+    isPlayableCountry: isPlayableCountry,
     syncMarket: syncMarket,
     getMarketReport: getMarketReport,
     previewProposal: previewProposal,
