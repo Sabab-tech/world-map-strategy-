@@ -2359,8 +2359,8 @@
       '<label>Seller rate (local units per USD)<input name="sellerRateLocalPerUsd" type="number" min="0.000001" step="any" value="'+esc(sellerRate===null?'':String(sellerRate))+'" required></label>'+
       '<label>Effective turn<input name="effectiveTurn" type="number" min="'+esc(turn())+'" step="1" value="'+esc(turn())+'" required></label>'+
       '<label>Expiry turn<input name="expiresTurn" type="number" min="'+esc(turn()+1)+'" step="1" value="'+esc(turn()+365)+'" required></label>'+
-      '<label>Payment method<select name="paymentMethod"><option value="BANK_TRANSFER">Bank transfer</option><option value="NETTING">Bilateral netting</option></select></label>'+
-      '<label>Payment timing<select name="paymentTiming"><option value="PER_TRANSACTION">Per transaction</option><option value="MONTH_END">Monthly net settlement</option></select></label>'+
+      '<label>Payment method<select name="paymentMethod"><option value="BANK_TRANSFER">Bank transfer</option></select></label>'+
+      '<label>Payment delay (turns)<input name="paymentDelayTurns" type="number" min="0" max="365" step="1" value="0" required></label>'+
       '<button type="submit">Send currency agreement proposal</button></form>'+
       '<div class="ofx-result" data-gbank-currency-result role="status">Proposal does not change settlement rules until the counterparty accepts and both country ledgers show the same active contract.</div>'+
       '<h5>Incoming proposals requiring your decision</h5><div data-gbank-currency-inbox>'+renderCurrencyAgreementInbox()+'</div>'+
@@ -2592,6 +2592,23 @@
         const target = resolveProfile(el.value);
         const to = g.document.querySelector('[data-gbank-action="transfer"] select[name="toCurrencyCode"]');
         if (target && to) to.value = currencyCode(target) || USD;
+      }
+      const currencyForm=el&&el.closest&&el.closest('[data-gbank-action="currency-proposal"]');
+      if(currencyForm&&el.matches&&el.matches('select[name="partnerCountryId"],select[name="playerRole"],select[name="buyerCurrencyCode"],select[name="sellerCurrencyCode"]')){
+        const partner=resolveProfile(currencyForm.querySelector('[name="partnerCountryId"]')?.value);
+        const player=playerProfile(),role=String(currencyForm.querySelector('[name="playerRole"]')?.value||'BUYER').toUpperCase();
+        if(partner&&player&&(el.name==='partnerCountryId'||el.name==='playerRole')){
+          const buyer=role==='SELLER'?partner:player,seller=role==='SELLER'?player:partner;
+          const buyerCode=currencyCode(buyer)||USD,sellerCode=currencyCode(seller)||USD;
+          currencyForm.querySelector('[name="buyerCurrencyCode"]').value=buyerCode;
+          currencyForm.querySelector('[name="sellerCurrencyCode"]').value=sellerCode;
+          currencyForm.querySelector('[name="buyerRateLocalPerUsd"]').value=currencyRateLocalPerUsd(buyerCode)??'';
+          currencyForm.querySelector('[name="sellerRateLocalPerUsd"]').value=currencyRateLocalPerUsd(sellerCode)??'';
+        }else if(el.name==='buyerCurrencyCode'){
+          currencyForm.querySelector('[name="buyerRateLocalPerUsd"]').value=currencyRateLocalPerUsd(el.value)??'';
+        }else if(el.name==='sellerCurrencyCode'){
+          currencyForm.querySelector('[name="sellerRateLocalPerUsd"]').value=currencyRateLocalPerUsd(el.value)??'';
+        }
       }
     });
   }
