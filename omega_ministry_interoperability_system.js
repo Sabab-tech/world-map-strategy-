@@ -216,18 +216,18 @@
     ],
     foreign:[
       'foreign.relations','foreign.treaties','foreign.negotiations',
-      'foreign.sanctions','foreign.embassies','foreign.negotiationRequests'
+      'foreign.sanctions','foreign.embassies','foreign.negotiationRequests','foreign.diplomaticIncidents'
     ],
     intelligence:[
       'intelligence.threats','intelligence.state','intelligence.cyber',
-      'intelligence.sources','intelligence.threatLevel'
+      'intelligence.sources','intelligence.threatLevel','intelligence.covertOperations','intelligence.covertReports','intelligence.detectedOperations'
     ],
     defense:[
       'defense.procurement','defense.readiness','defense.threatLevel'
     ],
     military:[
       'military.combat','military.readiness','military.forceStructure','military.logistics',
-      'military.recruitmentQueue','military.trainingQueue','military.organizationQueue','military.equipmentQueue','military.equipmentInventory','military.facilities'
+      'military.recruitmentQueue','military.trainingQueue','military.mobilizationQueue','military.mobilizationReadiness','military.mobilization','military.mobilizationCostPerPersonnel','military.mobilizationDurationTurns','military.organizationQueue','military.equipmentQueue','military.equipmentInventory','military.facilities'
     ],
     interior:[
       'interior.stability','interior.corruption','interior.security','interior.housingAssets','cities.housing.available',

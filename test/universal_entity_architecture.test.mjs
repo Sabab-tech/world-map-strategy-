@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import '../omega_universal_entity_identity_engine.js';
 import '../opponent_country_rules.js';
 import '../offline_query_engine.js';
@@ -100,9 +101,13 @@ assert.notEqual(coreUnknown.status, 'RESOLVED');
 assert.equal(coreUnknown.id, null);
 
 const opponent = globalThis.Omega.OpponentCountryRules;
-opponent.setDataset('countries', countries);
+const geographyCountries=JSON.parse(readFileSync(new URL('../countries.json',import.meta.url),'utf8'));
+const coreCountryContext=JSON.parse(readFileSync(new URL('../resource_country_resource_context_index.json',import.meta.url),'utf8'));
+opponent.setDataset('countries',geographyCountries);
+opponent.setDataset('coreCountries',coreCountryContext);
+await opponent.initialize({force:true,fetchCountries:false});
 const listed = await opponent.listCountryIds();
-assert.equal(listed.length, 250);
+assert.equal(listed.length, 197,'generic identity fixtures must not expand the playable NPC roster');
 
 const runtime = opponent.instance;
 const originalEvaluate = runtime.evaluate;
@@ -121,16 +126,16 @@ runtime.evaluate = async (countryId, turn) => {
 try {
   const batch = await opponent.evaluateAllCountries(17, { excludePlayer: false, queue: false, concurrency: 8 });
   assert.equal(batch.status, 'COMPLETE');
-  assert.equal(batch.totalCountries, 250);
-  assert.equal(batch.selectedCountries, 250);
-  assert.equal(batch.evaluated, 250);
+  assert.equal(batch.totalCountries, 197);
+  assert.equal(batch.selectedCountries, 197);
+  assert.equal(batch.evaluated, 197);
   assert.equal(batch.skipped, 0);
   assert.equal(batch.failed, 0);
   assert.equal(batch.concurrency, 8);
   assert.equal(batch.dispatchMode, 'SAME_TICK_COOPERATIVE_CONCURRENT');
   assert.equal(batch.starvationFree, true);
-  assert.equal(calls.length, 250);
-  assert.equal(new Set(calls.map(x => x.countryId)).size, 250);
+  assert.equal(calls.length, 197);
+  assert.equal(new Set(calls.map(x => x.countryId)).size, 197);
   assert.deepEqual(calls.map(x => x.countryId).sort(), listed.slice().sort());
   assert.ok(maxActive > 1, 'country evaluations must overlap within the shared batch');
   assert.ok(maxActive <= 8, 'batch concurrency must respect configured lane count');
@@ -139,7 +144,8 @@ try {
 }
 
 console.log('OMEGA UNIVERSAL ENTITY ARCHITECTURE TEST: PASS');
-console.log('Canonical country entities tested:', countries.length);
+console.log('Synthetic identity entities tested:', countries.length);
+console.log('Playable core NPC countries tested:', listed.length);
 console.log('Future-dataset heuristic discovery: PASS');
 console.log('Universal ID selector / resolver / record linker: PASS');
 console.log('Single runtime multi-country dispatcher:', calls.length, 'countries');

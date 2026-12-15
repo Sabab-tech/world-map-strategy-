@@ -12,7 +12,7 @@
     MIN_EVALUATIONS_PER_TURN:2,EMA_ALPHA:0.25,SAMPLE_WINDOW:8,
     MOBILE_BLOCKING_PRESSURE_MS:8,DESKTOP_BLOCKING_PRESSURE_MS:14,LONG_TASK_PRESSURE_MS:50
   });
-  const EVENT_PATTERN = /TRADE|DIPLOMAC|RELATION|FOREIGN|TREATY|WAR|SANCTION|CONFLICT|BORDER|CRISIS|DISASTER|PROJECT|MILITARY|IMPORT|EXPORT|SETTLEMENT/i;
+  const EVENT_PATTERN = /TRADE|DIPLOMAC|RELATION|FOREIGN|TREATY|WAR|SANCTION|CONFLICT|BORDER|CRISIS|DISASTER|PROJECT|MILITARY|IMPORT|EXPORT|COVERT|ESPIONAGE|SABOTAGE|SETTLEMENT/i;
   const ACTIVE_PROJECT_STATES = new Set(['UNDER_CONSTRUCTION','COMMISSIONING']);
   const ACTIVE_TRADE_STATES = new Set(['SENT','ACCEPTED','COUNTER_OFFERED','SETTLEMENT_PREPARING','PENDING_SETTLEMENT']);
   const PRIORITY = Object.freeze({WAR:100,CONFLICT:95,SANCTION:90,CRISIS:85,TREATY:75,SETTLEMENT:75,DIPLOMAC:70,RELATION:70,TRADE:65,IMPORT:65,EXPORT:60,MILITARY:55,PROJECT:45,FOREIGN:40});
@@ -59,9 +59,17 @@
     task=(async()=>{
       const rules=g.Omega?.OpponentCountryRules||g.OmegaOpponentCountryRules;let values=[];
       if(typeof rules?.listCountryIds==='function')try{const rows=await rules.listCountryIds();if(Array.isArray(rows))values=rows;}catch(_){}
-      if(!values.length)try{values=(g.OmegaCountryRuntimeData?.listProfiles?.()||[]).map(x=>x?.countryCode||x?.iso2||x?.iso3);}catch(_){}
+      // The production country runtime must prove it loaded the canonical 197-country manifest.
+      // Lightweight injected test adapters may omit diagnostics, but production must never
+      // fall back to geography/profile identities that include territories.
+      if(typeof rules?.diagnostics==='function'){
+        let authority=null;try{authority=rules.diagnostics()?.countryRoster||null;}catch(_){}
+        if(!authority||authority.status!=='VALIDATED'||Number(authority.playableCoreCount)!==197)return[];
+      }
       const ids=[...new Set(values.map(countryId).filter(Boolean))].sort();
-      if(ids.length){cachedRoster=ids;cachedRosterTurn=turn;}
+      if(!ids.length)return[];
+      if(typeof rules?.diagnostics==='function'&&ids.length!==197)return[];
+      cachedRoster=ids;cachedRosterTurn=turn;
       return ids;
     })().finally(()=>{if(rosterTask===task)rosterTask=null});
     rosterTask=task;

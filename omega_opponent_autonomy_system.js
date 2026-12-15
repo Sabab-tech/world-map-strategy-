@@ -13,7 +13,7 @@
 (function(g){
   'use strict';
 
-  const VERSION='1.1.0';
+  const VERSION='1.2.1';
   if(g.OmegaOpponentAutonomy?.VERSION===VERSION)return;
 
   const clone=(v,seen=new WeakMap())=>{
@@ -567,9 +567,10 @@
   function actionSubject(action){
     const a=String(action||'').toUpperCase();
     if(['IMPORT','EXPORT','SUPPLIER_CHANGE'].includes(a))return a==='IMPORT'?'import':'trade';
+    if(['ESPIONAGE_COLLECT','SABOTAGE_FACTORY'].includes(a))return'intelligence';
     if(['HOUSING_BUILD'].includes(a))return'housing';
     if(['INDUSTRY_BUILD','DOMESTIC_EXPANSION','PROCESSING_EXPANSION'].includes(a))return'industry';
-    if(['SECURITY_PREPARATION','MILITARY_RECRUIT','MILITARY_TRAIN','MILITARY_ORGANIZE','MILITARY_EQUIP','MILITARY_FACILITY_BUILD'].includes(a))return'military';
+    if(['SECURITY_PREPARATION','MILITARY_RECRUIT','MILITARY_TRAIN','MILITARY_MOBILIZE','MILITARY_ORGANIZE','MILITARY_EQUIP','MILITARY_FACILITY_BUILD'].includes(a))return'military';
     if(['DEBT_MANAGEMENT','FINANCIAL_TRANSACTION','PROJECT_INVESTMENT'].includes(a))return'finance';
     if(['INFRASTRUCTURE_EXPANSION','MAINTENANCE','REPAIR'].includes(a))return'infrastructure';
     if(['DIPLOMATIC_ADJUSTMENT','TREATY_NEGOTIATION'].includes(a))return'diplomacy';
@@ -601,7 +602,7 @@
       FOOD_SHORTAGE:['IMPORT','DOMESTIC_EXPANSION','RESERVE_RELEASE','EFFICIENCY'],
       HOUSING_SHORTAGE:['HOUSING_BUILD','INFRASTRUCTURE_EXPANSION','MIGRATION_POLICY'],
       FACTORY_EXPANSION:['DOMESTIC_EXPANSION','INDUSTRY_BUILD','PROCESSING_EXPANSION','EFFICIENCY'],
-      SECURITY_PREPARATION:['MILITARY_FACILITY_BUILD','MILITARY_RECRUIT','MILITARY_TRAIN','MILITARY_ORGANIZE','MILITARY_EQUIP','SECURITY_PREPARATION'],
+      SECURITY_PREPARATION:['MILITARY_FACILITY_BUILD','MILITARY_MOBILIZE','MILITARY_RECRUIT','MILITARY_TRAIN','MILITARY_ORGANIZE','MILITARY_EQUIP','SECURITY_PREPARATION'],
       PUBLIC_SERVICE_SHORTAGE:['INFRASTRUCTURE_EXPANSION','PROJECT_INVESTMENT','POLICY_REVIEW']
     };
     return defaults[sc]||['POLICY_REVIEW'];
@@ -673,6 +674,7 @@
     const strategy=g.OmegaOpponentAdaptiveStrategy||g.Omega?.OpponentAdaptiveStrategy||null;
     let strategyEvaluation=null;
     let relations=null;
+    let covertEvaluation=null;
     let status='READY';
     const reasons=[];
     if(['IMPORT'].includes(a)){
@@ -696,6 +698,38 @@
         else if(financial.liquidity-reservation.money<estimatedCost){status='BLOCKED';reasons.push('INSUFFICIENT_UNRESERVED_TREASURY');}
       }
     }
+    if(['TREATY_NEGOTIATION','ESPIONAGE_COLLECT','SABOTAGE_FACTORY'].includes(a)){
+      const strategic=g.Omega?.CountryDecisionAnalysis||g.OmegaCountryDecisionAnalysis||null;
+      let target=decision?.targetCountryId||null;
+      if(!target)target=strategic?.selectTarget?.(countryId,a)?.targetCountryId||null;
+      if(!target){
+        status='WAIT_DATA';reasons.push('BILATERAL_TARGET_NOT_OBSERVED');
+      }else{
+        target=canonicalId(target);targetCountryId=target;memoryTarget=target;plan.targetCountryId=target;
+        const relation=relationRecord(countryId,target);
+        relations=relationScore(countryId,target);
+        if(a==='TREATY_NEGOTIATION'){
+          if(!relation){status='WAIT_DATA';reasons.push('FOREIGN_RELATION_NOT_OBSERVED');}
+          else if(relation.war_state===true||relation.sanctions===true){status='BLOCKED';reasons.push('WAR_OR_SANCTIONS_BLOCK_TREATY');}
+          else{plan.quantity=plan.quantity??1;plan.cost=plan.cost??0;}
+        }else{
+          try{covertEvaluation=strategic?.evaluateCovertAction?.(countryId,target,a)||null;}catch(_){covertEvaluation=null;}
+          if(covertEvaluation?.status!=='READY'){
+            status=covertEvaluation?.status==='BLOCKED'?'BLOCKED':'WAIT_DATA';
+            reasons.push(covertEvaluation?.reason||'COVERT_OPERATION_EVIDENCE_UNAVAILABLE');
+          }else{
+            plan.cost=plan.cost??covertEvaluation.cost;
+            plan.durationTurns=plan.durationTurns??covertEvaluation.durationTurns;
+            plan.quantity=plan.quantity??1;
+            plan.factoryId=covertEvaluation.factoryId||null;
+            if(financial.liquidity===null){status='WAIT_DATA';reasons.push('TREASURY_LIQUIDITY_NOT_OBSERVED');}
+            else if(financial.liquidity-reservation.money<(num(plan.cost)||0)){
+              status='BLOCKED';reasons.push('INSUFFICIENT_UNRESERVED_TREASURY');
+            }
+          }
+        }
+      }
+    }
     try{memoryEvaluation=deepMemory?.scoreAction?.(countryId,a,memoryTarget)||null;}catch(_){memoryEvaluation=null;}
     try{strategyEvaluation=strategy?.scoreAction?.(countryId,a)||null;}catch(_){strategyEvaluation=null;}
     if(['HOUSING_BUILD','INDUSTRY_BUILD','DOMESTIC_EXPANSION','PROCESSING_EXPANSION','INFRASTRUCTURE_EXPANSION','MILITARY_FACILITY_BUILD'].includes(a)){
@@ -711,6 +745,28 @@
       }
       if(financial.liquidity===null){status='WAIT_DATA';reasons.push('TREASURY_LIQUIDITY_NOT_OBSERVED');}
       if(plan.cost!==null&&financial.liquidity!==null&&financial.liquidity-reservation.money<plan.cost){status='BLOCKED';reasons.push('INSUFFICIENT_UNRESERVED_TREASURY');}
+    }
+
+    if(a==='MILITARY_MOBILIZE'){
+      const structure=readState(countryId,'military.forceStructure').value;
+      const reserve=scalar(structure?.reservePersonnel??structure?.reserve_personnel??structure?.reserves?.personnel);
+      const readiness=scalar(readState(countryId,'military.mobilizationReadiness').value)??scalar(readState(countryId,'military.mobilization.readiness').value);
+      const costPerPersonnel=scalar(readState(countryId,'military.mobilizationCostPerPersonnel').value);
+      const durationObserved=scalar(readState(countryId,'military.mobilizationDurationTurns').value);
+      if(reserve===null){status='WAIT_DATA';reasons.push('RESERVE_PERSONNEL_NOT_OBSERVED');}
+      else if(readiness===null){status='WAIT_DATA';reasons.push('MOBILIZATION_READINESS_NOT_OBSERVED');}
+      else if((readiness>1?readiness/100:readiness)<.5){status='BLOCKED';reasons.push('MOBILIZATION_READINESS_BELOW_POLICY_THRESHOLD');}
+      if(plan.quantity===null){status='WAIT_DATA';reasons.push('MOBILIZATION_QUANTITY_NOT_OBSERVED');}
+      else if(reserve!==null&&plan.quantity>reserve){status='BLOCKED';reasons.push('RESERVE_PERSONNEL_INSUFFICIENT');}
+      if(plan.cost===null&&costPerPersonnel!==null&&plan.quantity!==null)
+        plan.cost=plan.quantity*costPerPersonnel;
+      if(plan.durationTurns===null&&durationObserved!==null)plan.durationTurns=durationObserved;
+      if(plan.cost===null){status='WAIT_DATA';reasons.push('MOBILIZATION_COST_NOT_OBSERVED');}
+      if(plan.durationTurns===null||plan.durationTurns<=0){status='WAIT_DATA';reasons.push('MOBILIZATION_DURATION_NOT_OBSERVED');}
+      if(financial.liquidity===null){status='WAIT_DATA';reasons.push('TREASURY_LIQUIDITY_NOT_OBSERVED');}
+      else if(plan.cost!==null&&financial.liquidity-reservation.money<plan.cost){
+        status='BLOCKED';reasons.push('INSUFFICIENT_UNRESERVED_TREASURY');
+      }
     }
 
     if(['MILITARY_RECRUIT','MILITARY_TRAIN','MILITARY_ORGANIZE','MILITARY_EQUIP'].includes(a)){
@@ -759,6 +815,7 @@
       score+=w*v;totalWeight+=w;
     }
     score=totalWeight?score/totalWeight:0;
+    if(covertEvaluation?.score!==undefined&&covertEvaluation?.score!==null)score=score*.82+covertEvaluation.score*.18;
     return{
       action:a,status,reason:reasons.join('|')||null,score:Number(score.toFixed(6)),
       targetCountryId,
@@ -772,7 +829,8 @@
       labor:{available:labor.available,reserved:lreservation(reservation.labor)},
       reservations:reservation,
       material,
-      relationScore:relations
+      relationScore:relations,
+      covertEvaluation:clone(covertEvaluation)
     };
   }
 
@@ -916,6 +974,14 @@
 
   function decide(decision){
     const countryId=canonicalId(decision?.countryId);
+    const simulation=getSimulation(),worldState=g.Omega?.Simulation?.world?.state||g.Game?.state||g.gameState||{};
+    let playerCountry='';
+    try{playerCountry=canonicalId(simulation?.getPlayerCountryId?.()||worldState?.simulation?.session?.playerCountryId||worldState?.playerCountryId||'');}catch(_){}
+    if(countryId&&playerCountry&&countryId===playerCountry){
+      return{...clone(decision),autonomyVersion:VERSION,decisionOrigin:'OMEGA_AUTONOMY_ORCHESTRATOR',
+        selectedAction:null,selected:null,candidateEvaluations:[],deferredActions:[],status:'PLAYER_CONTROLLED',
+        decisionAuthority:'PLAYER',reason:'PLAYER_COUNTRY_DECISIONS_RESERVED_FOR_PLAYER'};
+    }
     const candidates=candidateActions(decision);
     const evaluations=candidates.map(a=>candidateEvaluate(countryId,decision,a));
     const ready=evaluations.filter(x=>x.status==='READY');
@@ -932,6 +998,18 @@
       factorModel:DECISION_WEIGHTS,
       resourceId:decision?.runtimeMeasurement?.resourceId??decision?.measurement?.resourceId??null,
       targetCountryId:selected?.targetCountryId||decision?.targetCountryId||null,
+      countryAnalysisSummary:(()=>{
+        const report=(g.Omega?.CountryDecisionAnalysis||g.OmegaCountryDecisionAnalysis)?.analyzeCountry?.(countryId);
+        if(!report||report.status!=='COMPLETE')return null;
+        const econ=report.domains?.economy||{},mil=report.domains?.military||{};
+        return{countryId:report.countryId,turn:report.turn,sourceVersion:report.sourceVersion,
+          coverage:report.dataQuality?.coverage??null,missingIndicators:report.dataQuality?.missingIndicators??null,
+          alertCodes:(report.alerts||[]).map(row=>row.code).slice(0,16),
+          economy:{debtToGdp:econ.debtToGdp?.value??null,foreignCurrency:econ.foreignCurrency?.value??null,
+            tradeBalance:econ.tradeBalance?.value??null},
+          military:{readiness:mil.readiness?.value??null,mobilizationReadiness:mil.mobilizationReadiness?.value??null}};
+      })(),
+      decisionAuthority:'NPC_AUTONOMY',
       dataRouting:collectEvidence(countryId,[...new Set(candidates.map(actionSubject))],selected?.targetCountryId||null)
     };
     routed.status=selected?'ROUTED':'WAITING_FOR_EVIDENCE';
@@ -1358,11 +1436,13 @@
     if(amount===null||amount<0)return{accepted:false,reason:'FINANCE_AMOUNT_INVALID'};
     const available=scalar(ctx.stateTransaction.get('finance.available'));
     const reserves=scalar(ctx.stateTransaction.get('finance.reserves'));
-    const base=available!==null?available:reserves;
+    const liquidity=scalar(ctx.stateTransaction.get('finance.liquidity'));
+    const base=available!==null?available:reserves!==null?reserves:liquidity;
     if(base===null)return{accepted:false,reason:'FINANCE_STATE_UNAVAILABLE'};
     if(base<amount)return{accepted:false,reason:'INSUFFICIENT_TREASURY'};
     if(available!==null)ctx.stateTransaction.set('finance.available',available-amount);
-    else ctx.stateTransaction.set('finance.reserves',reserves-amount);
+    else if(reserves!==null)ctx.stateTransaction.set('finance.reserves',reserves-amount);
+    else ctx.stateTransaction.set('finance.liquidity',liquidity-amount);
     const committed=scalar(ctx.stateTransaction.get('finance.committed'))||0;
     ctx.stateTransaction.set('finance.committed',committed+amount);
     return{accepted:true,spent:amount,stateMutationAuthority:true};
@@ -1373,8 +1453,11 @@
     if(amount===null||amount<0)return{accepted:false,reason:'FINANCE_REFUND_AMOUNT_INVALID'};
     const available=scalar(ctx.stateTransaction.get('finance.available'));
     const reserves=scalar(ctx.stateTransaction.get('finance.reserves'));
-    if(available===null&&reserves===null)return{accepted:false,reason:'FINANCE_STATE_UNAVAILABLE'};
-    if(available!==null)ctx.stateTransaction.set('finance.available',available+amount);else ctx.stateTransaction.set('finance.reserves',reserves+amount);
+    const liquidity=scalar(ctx.stateTransaction.get('finance.liquidity'));
+    if(available===null&&reserves===null&&liquidity===null)return{accepted:false,reason:'FINANCE_STATE_UNAVAILABLE'};
+    if(available!==null)ctx.stateTransaction.set('finance.available',available+amount);
+    else if(reserves!==null)ctx.stateTransaction.set('finance.reserves',reserves+amount);
+    else ctx.stateTransaction.set('finance.liquidity',liquidity+amount);
     const committed=scalar(ctx.stateTransaction.get('finance.committed'));
     if(committed!==null)ctx.stateTransaction.set('finance.committed',Math.max(0,committed-amount));
     return{accepted:true,refunded:amount,stateMutationAuthority:true};
@@ -1539,6 +1622,42 @@
     return{accepted:true,item:key,quantity:q,assignment:row,remainingInventory:inv[key],stateMutationAuthority:true};
   }
 
+  function militaryMobilizationHandler(cmd,ctx){
+    const p=cmd?.payload||{},country=id(ctx.countryId),quantity=num(p.quantity),duration=num(p.durationTurns);
+    const world=g.Game?.state||g.gameState||{},player=id(world?.simulation?.session?.playerCountryId||world?.playerCountryId||'');
+    if(player&&country===player)return{accepted:false,reason:'PLAYER_COUNTRY_DECISIONS_RESERVED_FOR_PLAYER'};
+    if(quantity===null||quantity<=0)return{accepted:false,reason:'MOBILIZATION_QUANTITY_INVALID'};
+    if(duration===null||duration<=0||duration>30)return{accepted:false,reason:'MOBILIZATION_DURATION_INVALID'};
+    const structure=ctx.stateTransaction.get('military.forceStructure');
+    if(!structure||typeof structure!=='object')return{accepted:false,reason:'FORCE_STRUCTURE_STATE_UNAVAILABLE'};
+    const flatReserveKey=['reservePersonnel','reserve_personnel'].find(k=>structure[k]!==undefined);
+    const nestedReserve=structure.reserves&&typeof structure.reserves==='object'?'reserves':null;
+    const reserve=num(flatReserveKey?structure[flatReserveKey]:nestedReserve?structure.reserves.personnel:null);
+    if(reserve===null)return{accepted:false,reason:'RESERVE_PERSONNEL_NOT_OBSERVED'};
+    const readiness=scalar(ctx.stateTransaction.get('military.mobilizationReadiness'))??scalar(ctx.stateTransaction.get('military.mobilization.readiness'));
+    if(readiness===null)return{accepted:false,reason:'MOBILIZATION_READINESS_NOT_OBSERVED'};
+    if((readiness>1?readiness/100:readiness)<.5)return{accepted:false,reason:'MOBILIZATION_READINESS_BELOW_POLICY_THRESHOLD'};
+    if(quantity>reserve)return{accepted:false,reason:'RESERVE_PERSONNEL_INSUFFICIENT',available:reserve,requested:quantity};
+    const queueRaw=ctx.stateTransaction.get('military.mobilizationQueue');
+    const queue=Array.isArray(queueRaw)?queueRaw:[];
+    const decisionId=String(p.decisionId||p.correlationId||'');
+    if(decisionId&&queue.some(row=>row?.decisionId===decisionId))
+      return{accepted:true,duplicate:true,decisionId,queue:clone(queue)};
+    const nextStructure=clone(structure);
+    if(flatReserveKey)nextStructure[flatReserveKey]=reserve-quantity;
+    else nextStructure.reserves.personnel=reserve-quantity;
+    const row={
+      mobilizationId:String(p.mobilizationId||('MOB-'+turn()+'-'+country+'-'+(decisionId||quantity))),
+      countryId:country,quantity,durationTurns:Math.floor(duration),
+      status:'IN_MOBILIZATION',createdTurn:turn(),completionTurn:turn()+Math.floor(duration),
+      decisionId:decisionId||null,reservePersonnelBefore:reserve,reservePersonnelAfter:reserve-quantity
+    };
+    ctx.stateTransaction.set('military.forceStructure',nextStructure);
+    ctx.stateTransaction.set('military.mobilizationQueue',queue.concat([row]).slice(-256));
+    event('OMEGA_MILITARY_MOBILIZATION_STARTED',country,row,cmd.commandId,decisionId||row.mobilizationId);
+    return{accepted:true,mobilization:row,reservePersonnelRemaining:reserve-quantity,stateMutationAuthority:true};
+  }
+
   function militaryTickHandler(cmd,ctx){
     const p=cmd?.payload||{},turnNow=turn();
     const train=Array.isArray(ctx.stateTransaction.get('military.trainingQueue'))?ctx.stateTransaction.get('military.trainingQueue'):[];
@@ -1565,7 +1684,35 @@
       event('OMEGA_MILITARY_READINESS_CHANGED',ctx.countryId,{trainingId:x.trainingId,readinessBefore:current,readinessAfter:next,delta},cmd.commandId,x.decisionId||x.trainingId);
       event('OMEGA_MILITARY_TRAINING_COMPLETED',ctx.countryId,{trainingId:x.trainingId,quantity:x.quantity||null,skillGain:x.skillGain??null,experienceGain:x.experienceGain??null,moraleDelta:x.moraleDelta??null,proficiencyGain:x.proficiencyGain??null},cmd.commandId,x.decisionId||x.trainingId);
     }
-    return{accepted:true,completedTraining:nextTrain.filter(x=>x.status==='COMPLETED'&&x.completedTurn===turnNow).length};
+    const mobilization=Array.isArray(ctx.stateTransaction.get('military.mobilizationQueue'))?
+      ctx.stateTransaction.get('military.mobilizationQueue'):[];
+    const due=mobilization.filter(x=>x?.status==='IN_MOBILIZATION'&&turnNow>=Number(x.completionTurn||Infinity));
+    let completedMobilizations=0;
+    if(due.length){
+      const rawStructure=ctx.stateTransaction.get('military.forceStructure');
+      if(rawStructure&&typeof rawStructure==='object'){
+        const structure=clone(rawStructure);
+        const personnelKey=['personnel','activePersonnel','manpower'].find(k=>structure[k]!==undefined);
+        const current=personnelKey?scalar(structure[personnelKey]):null;
+        if(personnelKey&&current!==null){
+          let active=current;
+          const nextQueue=mobilization.map(row=>{
+            if(row?.status!=='IN_MOBILIZATION'||turnNow<Number(row.completionTurn||Infinity))return row;
+            const quantity=num(row.quantity);
+            if(quantity===null||quantity<=0)return row;
+            active+=quantity;completedMobilizations++;
+            const completed={...row,status:'MOBILIZED',completedTurn:turnNow,activePersonnelAfter:active};
+            event('OMEGA_MILITARY_MOBILIZATION_COMPLETED',ctx.countryId,completed,cmd.commandId,row.decisionId||row.mobilizationId);
+            return completed;
+          });
+          structure[personnelKey]=active;
+          ctx.stateTransaction.set('military.forceStructure',structure);
+          ctx.stateTransaction.set('military.mobilizationQueue',nextQueue);
+        }
+      }
+    }
+    return{accepted:true,completedTraining:nextTrain.filter(x=>x.status==='COMPLETED'&&x.completedTurn===turnNow).length,
+      completedMobilizations};
   }
 
   function threatFusion(countryId,targetCountryId=null){
@@ -1693,6 +1840,8 @@
 
   function bundleHandler(cmd){
     const p=cmd?.payload||{},c=id(p.countryId||cmd?.countryId),route=p.route;
+    const playerId=canonicalId((g.Omega?.CountryDecisionAnalysis||g.OmegaCountryDecisionAnalysis)?.playerCountryId?.()||g.Game?.state?.simulation?.session?.playerCountryId||'');
+    if(playerId&&canonicalId(c)===playerId)return{accepted:false,reason:'PLAYER_COUNTRY_DECISIONS_RESERVED_FOR_PLAYER'};
     if(!route?.selected)return{accepted:false,reason:'AUTONOMY_ROUTE_MISSING'};
     const selected=route.selected,a=String(selected.action||'').toUpperCase(),decisionId=route.decisionId||p.decisionId||null;
     const reservationId='RES-'+turn()+'-'+c+'-'+String(decisionId||a).replace(/[^A-Z0-9_-]/gi,'');
@@ -1738,6 +1887,19 @@
       },decisionId);
     }else if(a==='MILITARY_FACILITY_BUILD'){
       result=dispatch('projects','OMEGA_AUTO_PROJECT_CREATE',c,{projectId:'AUTO-MILFAC-'+turn()+'-'+c+'-'+String(decisionId||a),action:a,kind:'MILITARY_FACILITY',scenarioId:route.scenarioId,decisionId,reservationId,quantity:plan.plan.quantity,cost:plan.plan.cost,labor:plan.plan.labor,materials:plan.plan.materials,durationTurns:plan.plan.durationTurns,dependencies:SUBJECT_ROUTES.military.depends,linkedMinistries:SUBJECT_ROUTES.military.depends},decisionId);
+    }else if(a==='MILITARY_MOBILIZE'){
+      const cost=Math.max(0,num(plan.plan?.cost)||0);
+      const payment=cost>0?dispatch('finance','OMEGA_AUTO_FINANCE_COMMIT',c,{amount:cost,decisionId,correlationId:decisionId},decisionId):{status:'APPLIED',skipped:true};
+      if(payment?.status!=='APPLIED'){
+        result={status:'FAILED',reason:'MOBILIZATION_FINANCE_COMMIT_FAILED',detail:payment};
+      }else{
+        result=dispatch('military','OMEGA_AUTO_MILITARY_MOBILIZE',c,{
+          quantity:plan.plan.quantity,durationTurns:plan.plan.durationTurns,
+          reservationId,decisionId,correlationId:decisionId
+        },decisionId);
+        if(result?.status!=='APPLIED'&&cost>0)
+          dispatch('finance','OMEGA_AUTO_FINANCE_REFUND',c,{amount:cost,decisionId,correlationId:decisionId},decisionId);
+      }
     }else if(a==='MILITARY_RECRUIT'){
       result=dispatch('military','OMEGA_AUTO_MILITARY_RECRUIT',c,{quantity:plan.plan.quantity,reservationId,decisionId,correlationId:decisionId},decisionId);
     }else if(a==='MILITARY_ORGANIZE'){
@@ -1748,6 +1910,20 @@
       result=dispatch('military','OMEGA_AUTO_MILITARY_EQUIP',c,{quantity:plan.plan.quantity,item:plan.plan.item,cost:plan.plan.cost,materials:plan.plan.materials,reservationId,decisionId,correlationId:decisionId},decisionId);
     }else if(a==='TREATY_NEGOTIATION'){
       result=dispatch('foreign','OMEGA_AUTO_TREATY_NEGOTIATION_START',c,{targetCountryId:plan.targetCountryId,reservationId,decisionId},decisionId);
+    }else if(['ESPIONAGE_COLLECT','SABOTAGE_FACTORY'].includes(a)){
+      const cost=Math.max(0,num(plan.plan?.cost)||0);
+      const payment=cost>0?dispatch('finance','OMEGA_AUTO_FINANCE_COMMIT',c,{amount:cost,decisionId,correlationId:decisionId},decisionId):{status:'APPLIED',skipped:true};
+      if(payment?.status!=='APPLIED'){
+        result={status:'FAILED',reason:'COVERT_OPERATION_PAYMENT_FAILED',detail:payment};
+      }else{
+        const covert=g.Omega?.OpponentCovertOperations||g.OmegaOpponentCovertOperations||null;
+        result=covert?.executeOperation?.({countryId:c,targetCountryId:plan.targetCountryId,action:a,
+          operationId:decisionId,factoryId:plan.plan?.factoryId,durationTurns:plan.plan?.durationTurns,cost})||
+          {status:'FAILED',reason:'COVERT_OPERATION_RUNTIME_UNAVAILABLE'};
+        if(result?.status!=='APPLIED'&&cost>0)
+          dispatch('finance','OMEGA_AUTO_FINANCE_REFUND',c,{amount:cost,decisionId,correlationId:decisionId},decisionId);
+      }
+      dispatch('cabinet','OMEGA_AUTO_RELEASE_RESERVATION',c,{reservationId,correlationId:decisionId},decisionId);
     }else{
       result={status:'FAILED',reason:'NO_AUTONOMY_EXECUTOR_FOR_ACTION:'+a};
     }
@@ -1777,6 +1953,7 @@
       OMEGA_AUTO_RESOURCE_RESTORE:resourceRestoreHandler,
       OMEGA_AUTO_INFRASTRUCTURE_COMMISSION:infrastructureCommission,
       OMEGA_AUTO_MILITARY_RECRUIT:recruitmentHandler,
+      OMEGA_AUTO_MILITARY_MOBILIZE:militaryMobilizationHandler,
       OMEGA_AUTO_MILITARY_TRAIN:trainingHandler,
       OMEGA_AUTO_MILITARY_ORGANIZE:militaryOrganizeHandler,
       OMEGA_AUTO_MILITARY_EQUIP:equipmentHandler,
@@ -1814,6 +1991,7 @@
       ['OMEGA_AUTO_RESOURCE_RESTORE','resource',{affectedStateDomains:['resource']}],
       ['OMEGA_AUTO_INFRASTRUCTURE_COMMISSION','transport',{affectedStateDomains:['transport']}],
       ['OMEGA_AUTO_MILITARY_RECRUIT','military',{affectedStateDomains:['military']}],
+      ['OMEGA_AUTO_MILITARY_MOBILIZE','military',{affectedStateDomains:['military']}],
       ['OMEGA_AUTO_MILITARY_TRAIN','military',{affectedStateDomains:['military']}],
       ['OMEGA_AUTO_MILITARY_ORGANIZE','military',{affectedStateDomains:['military']}],
       ['OMEGA_AUTO_MILITARY_EQUIP','military',{affectedStateDomains:['military']}],
@@ -1874,7 +2052,8 @@
         try{sim?.enqueueCommand?.({commandId:'OAS-TICK-'+turn()+'-'+id(country),commandType:'OMEGA_AUTO_PROJECT_TICK',actionId:'OMEGA_AUTO_PROJECT_TICK',sourceMinistryId:'projects',countryId:country,payload:{countryId:country},options:{origin:'OMEGA_AUTONOMY_PROJECT_CLOCK'}});}catch(_){}
       }
       const training=Array.isArray(militaryRoot[militaryKey]?.trainingQueue)?militaryRoot[militaryKey].trainingQueue:[];
-      if(training.some(x=>String(x.status||'').toUpperCase()==='IN_TRAINING')){
+      const mobilization=Array.isArray(militaryRoot[militaryKey]?.mobilizationQueue)?militaryRoot[militaryKey].mobilizationQueue:[];
+      if(training.some(x=>String(x.status||'').toUpperCase()==='IN_TRAINING')||mobilization.some(x=>String(x.status||'').toUpperCase()==='IN_MOBILIZATION')){
         try{sim?.enqueueCommand?.({commandId:'OAS-MIL-TICK-'+turn()+'-'+id(country),commandType:'OMEGA_AUTO_MILITARY_TICK',actionId:'OMEGA_AUTO_MILITARY_TICK',sourceMinistryId:'military',countryId:country,payload:{countryId:country},options:{origin:'OMEGA_AUTONOMY_MILITARY_CLOCK'}});}catch(_){}
       }
     }
@@ -1908,9 +2087,12 @@
       housingExecutor:true,
       factoryExecutor:true,
       militaryRecruitmentExecutor:true,
+      militaryMobilizationExecutor:true,
       militaryTrainingExecutor:true,
       militaryEquipmentExecutor:true,
       treatyInitiator:true,
+      countryAnalysisAvailable:!!(g.Omega?.CountryDecisionAnalysis||g.OmegaCountryDecisionAnalysis),
+      covertOperations:g.Omega?.OpponentCovertOperations?.diagnostics?.()||null,
       counterpartyResponse,
       counterpartyResponseSchedulerRegistered:!!bilateralDiagnostics?.schedulerRegistered,
       threatFusion:true,

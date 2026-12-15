@@ -69,6 +69,9 @@ await import('../omega_opponent_treaty_lifecycle_system.js');
 await import('../omega_opponent_second_order_consequence_system.js');
 
 const rules=globalThis.Omega.OpponentCountryRules;
+const opponentInit=await rules.initialize({fetchCountries:true});
+assert.equal(opponentInit.countryRoster.playableCoreCount,197,'opponent runtime must initialise the authoritative 197-country core roster');
+assert.equal((await rules.listCountryIds()).length,197,'the NPC evaluation roster must contain exactly 197 countries');
 const evalResult=await rules.evaluateCountry('BD',1);
 assert.equal(evalResult.countryId,'BD');
 assert.equal(evalResult.status,'COMPLETE');
