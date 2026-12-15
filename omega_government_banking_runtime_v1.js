@@ -1719,12 +1719,13 @@
       delete privateMessage.recipientCountryCodes;
       network.inboxByCountry[countryCode].push(privateMessage);
       network.inboxByCountry[countryCode]=network.inboxByCountry[countryCode].slice(-64);
-      dispatch('OMEGA_IB_COUNTRY_FINANCING_REQUEST_RECEIVED',{
-        messageId:message.messageId,requestId,countryCode,
-        borrowerCountryCode:identity.countryCode,borrowerCountryName:identity.countryName,
-        institutionId:message.institutionId,amountUsd:message.amountUsd,purpose:message.purpose,
-        source:message.source,createdTurn:message.createdTurn
-      });
+    });
+    dispatch('OMEGA_IB_COUNTRY_INBOX_BATCH_UPDATED',{
+      messageId:message.messageId,requestId,
+      borrowerCountryCode:identity.countryCode,borrowerCountryName:identity.countryName,
+      recipientCountryCodes:clone(recipients),recipientCount:recipients.length,
+      institutionId:message.institutionId,amountUsd:message.amountUsd,purpose:message.purpose,
+      source:message.source,createdTurn:message.createdTurn,playerVisible:false
     });
     network.notificationQueue.push(message);
     network.notificationQueue=network.notificationQueue.slice(-2048);
@@ -2699,7 +2700,7 @@
       tradeSettlementIntegration: typeof api.prepareTradeSettlement === 'function',
       centralBankRosterCount:centralBankRoster.length,
       centralBankRegistryReady:centralBankRoster.length===197,
-      institutionCount:INSTITUTION_CATALOG.length,
+      institutionCount:getInstitutionCatalog().length,
       institutionApplications:(institutionNetwork(false)?.applications||[]).length,
       institutionalContracts:(institutionNetwork(false)?.contracts||[]).length,
       institutionNetworkUsesSingleClearingAuthority:true,
