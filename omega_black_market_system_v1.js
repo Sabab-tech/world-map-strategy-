@@ -469,9 +469,9 @@ function createDeal(input={}){
  if(currencyAgreementId){try{currencyAgreement=bilateral?.resolveCurrencyAgreement?.(buyer,seller,currencyAgreementId)||null;}catch(_){}}
  if(currencyAgreementId&&!currencyAgreement)return{accepted:false,reason:'BILATERAL_CURRENCY_AGREEMENT_NOT_ACTIVE'};
  const settlementInstrument=id(input.settlementInstrument||(currencyAgreement?currencyAgreement.buyerCurrencyCode:'USD'));
+ if(!/^[A-Z]{3}$/.test(settlementInstrument))return{accepted:false,reason:'BLACK_MARKET_SETTLEMENT_INSTRUMENT_REQUIRES_VERIFIED_ASSET_TRANSFER'};
  if(!currencyAgreement&&settlementInstrument!=='USD')return{accepted:false,reason:'BLACK_MARKET_NON_USD_REQUIRES_BILATERAL_CURRENCY_AGREEMENT'};
  if(currencyAgreement&&settlementInstrument!==id(currencyAgreement.buyerCurrencyCode))return{accepted:false,reason:'BLACK_MARKET_SETTLEMENT_CURRENCY_DOES_NOT_MATCH_BILATERAL_AGREEMENT'};
- if(!/^[A-Z]{3}$/.test(settlementInstrument))return{accepted:false,reason:'BLACK_MARKET_SETTLEMENT_INSTRUMENT_REQUIRES_VERIFIED_ASSET_TRANSFER'};
  const book=getOffers(buyer,rid,q,autonomousNetwork?{networkAuthority:'OMEGA_BLACK_MARKET_NPC_NETWORK_V1'}:{});if(book.status!=='READY')return{accepted:false,reason:book.reason||'BLACK_MARKET_OFFERS_UNAVAILABLE'};
  const offer=book.offers.find(x=>x.sellerCountryId===seller&&(!input.offerId||x.offerId===input.offerId));if(!offer)return{accepted:false,reason:'BLACK_MARKET_OFFER_NOT_FOUND_OR_STALE'};
  const rel=relation(buyer,seller);if(!rel||rel.war_state===true)return{accepted:false,reason:'WAR_OR_RELATION_EVIDENCE_REQUIRED'};
@@ -764,10 +764,10 @@ function handleTradeRejection(request,decision){
   settlementInstrument:deal.settlementInstrument||deal.currency||'USD',strategyOutcome:outcome,eventType:'TRADE_REJECTED',reason:decision?.reason||null});
  if(String(decision?.reason||'')==='BLACK_MARKET_INTERCEPTED'){
   const stage=id(decision?.stage),checkpointCountry=country(decision?.checkpointCountryId)||
-   (stage.includes('ORIGIN')||stage.includes('EXPORT')?deal.sellerCountryId:
+   (stage.includes('ORIGIN')||stage.includes('EXPORT')||stage==='PRE_DISPATCH'||!stage?deal.sellerCountryId:
     stage.includes('DESTINATION')||stage.includes('IMPORT')?deal.buyerCountryId:null);
   const checkpointRole=id(decision?.checkpointRole)||
-   (stage.includes('ORIGIN')||stage.includes('EXPORT')?'ORIGIN':
+   (stage.includes('ORIGIN')||stage.includes('EXPORT')||stage==='PRE_DISPATCH'||!stage?'ORIGIN':
     stage.includes('DESTINATION')||stage.includes('IMPORT')?'DESTINATION':stage.includes('TRANSIT')?'TRANSIT_HUB':null);
   if(checkpointCountry&&checkpointRole)recordEvolutionOutcome(checkpointCountry,{outcomeType:'CHECKPOINT',
    observationId:String(decision?.observationId||('BM-EVO-INTERCEPT:'+deal.dealId+':'+checkpointCountry+':'+checkpointRole)),
