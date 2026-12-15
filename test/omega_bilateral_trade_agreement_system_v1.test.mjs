@@ -823,8 +823,10 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.equal(internalReserveReview.reasoningFactors.debtRestructuring.status,'KNOWN');
   assert.equal(internalReserveReview.reasoningFactors.debtRestructuring.value[0].evidence.value.activeLoanCount,1);
   assert.equal(internalReserveReview.reasoningFactors.debtRestructuring.value[0].evidence.value.latestRestructuringStatus,'APPROVED_SIMULATED_WORKOUT');
-  assert.equal(internalReserveReview.reasoningFactors.diversification.status,'KNOWN');
-  assert.ok(internalReserveReview.reasoningFactors.diversification.value.observedAlternativeSupplierCount > 0);
+  assert.equal(internalReserveReview.reasoningFactors.diversification.status,'UNKNOWN',
+    'market alternatives are not queried after the buyer has zero spendable currency and the review exits on affordability');
+  assert.ok(internalReserveReview.missingData.includes('diversification'),
+    'uncollected alternatives must remain explicitly unknown rather than being inferred');
   assert.ok(internalReserveReview.missingData.includes('criticalImports'),
     'critical import status remains explicitly missing when the resource authority does not provide it');
   const publicReserveReview = globalThis.Game.state.trade.BGD.bilateralProposalOutbox
