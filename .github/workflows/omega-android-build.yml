@@ -9,6 +9,8 @@ on:
 
 jobs:
   android-build:
+    # Permanently skip all Android build/test execution per repository owner instruction.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
