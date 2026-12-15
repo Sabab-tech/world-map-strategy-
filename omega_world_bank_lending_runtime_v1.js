@@ -22,6 +22,8 @@
     { key: 'inflationPct', code: 'FP.CPI.TOTL.ZG', label: 'Inflation, consumer prices (annual %)' },
     { key: 'unemploymentPct', code: 'SL.UEM.TOTL.ZS', label: 'Unemployment, total (% of labor force)' },
     { key: 'publicDebtPctGdp', code: 'GC.DOD.TOTL.GD.ZS', label: 'Central government debt (% of GDP)' },
+    { key: 'publicDebtLocalCurrency', code: 'GC.DOD.TOTL.CN', label: 'Central government debt, total (current LCU)' },
+    { key: 'officialExchangeRateLocalPerUsd', code: 'PA.NUS.FCRF', label: 'Official exchange rate (LCU per US$, period average)' },
     { key: 'population', code: 'SP.POP.TOTL', label: 'Population, total' },
     { key: 'reservesUsd', code: 'FI.RES.TOTL.CD', label: 'Total reserves including gold (current US$)' },
     { key: 'fiscalBalancePctGdp', code: 'GC.NLD.TOTL.GD.ZS', label: 'Government net lending / borrowing (% of GDP)' },
@@ -332,6 +334,16 @@
     const referenceData = isObject(reference.data) ? reference.data : {};
     const indicators = profileIndicators(profile);
     const sources = {};
+    let baselineObservationYear=null;
+    try{
+      const runtimeData=global.OmegaCountryRuntimeData||(global.Omega&&global.Omega.CountryRuntimeData);
+      const dataset=runtimeData&&typeof runtimeData.getSourceDataset==='function'
+        ?runtimeData.getSourceDataset('economy_global_profiles_v1.json'):null;
+      baselineObservationYear=finite(profile.baselineYear)
+        ??finite(profile.provenance&&profile.provenance.baselineYear)
+        ??finite(profile.sourceValues&&profile.sourceValues.observation_year)
+        ??finite(dataset&&dataset.metadata&&dataset.metadata.baselineYear);
+    }catch(_){}
     function choose(key, liveValue, referenceKey, profileValue, derivedFrom) {
       const live = finite(liveValue);
       const official = finite(referenceData[referenceKey] && referenceData[referenceKey].value);
@@ -344,13 +356,21 @@
         year = finite(referenceData[referenceKey] && referenceData[referenceKey].year);
       } else if (baseline !== null) {
         value = baseline; source = 'OMEGA_COUNTRY_PROFILE_BASELINE';
-        year = finite(profile.sourceValues && profile.sourceValues.observation_year);
+        year = baselineObservationYear;
       }
       if (value !== null) sources[key] = {
         source,year,derivedFrom:derivedFrom||null,
         indicatorCode:official!==null&&referenceData[referenceKey]?referenceData[referenceKey].indicatorCode||null:null
       };
       return value;
+    }
+    function sameObservationPeriod(firstKey,secondKey) {
+      const first=sources[firstKey],second=sources[secondKey];
+      if(!first||!second)return false;
+      if(first.source==='OMEGA_LIVE_GAME_STATE'&&second.source==='OMEGA_LIVE_GAME_STATE')return true;
+      return first.source===second.source
+        &&['WORLD_BANK_WDI_V2','OMEGA_COUNTRY_PROFILE_BASELINE'].includes(first.source)
+        &&finite(first.year)!==null&&finite(first.year)===finite(second.year);
     }
     function derivedProvenance(firstKey,secondKey,derivedFrom) {
       const first=sources[firstKey],second=sources[secondKey];
@@ -366,34 +386,56 @@
     const gdp = choose('gdpUsd', economy && economy.gdp, 'gdpUsd', indicators.gdpCurrentUsd);
     const debtToGdpDirect = choose('debtToGdpPct', null, 'publicDebtPctGdp', indicators.publicDebtToGdpPct);
     let debt = choose('debtUsd', economy && economy.debt, null, indicators.publicDebtUsd);
-    const debtToGdp = gdp !== null && gdp > 0 && debt !== null
-      ? debt / gdp * 100 : debtToGdpDirect;
-    if (gdp !== null && gdp > 0 && debt !== null)
-      sources.debtToGdpPct=derivedProvenance('debtUsd','gdpUsd','debtUsd / gdpUsd × 100')||sources.debtToGdpPct;
-    if (debt === null && gdp !== null && debtToGdp !== null) {
-      debt = gdp * debtToGdp / 100;
-      sources.debtUsd = derivedProvenance('gdpUsd','debtToGdpPct','gdpUsd × debtToGdpPct / 100')
-        ||{source:'DERIVED_FROM_DEBT_TO_GDP',year:null,derivedFrom:'gdpUsd × debtToGdpPct'};
+    const publicDebtLocalCurrency=choose('publicDebtLocalCurrency',null,'publicDebtLocalCurrency',null);
+    const officialExchangeRate=choose('officialExchangeRateLocalPerUsd',null,'officialExchangeRateLocalPerUsd',null);
+    if(debt===null&&publicDebtLocalCurrency!==null&&officialExchangeRate!==null
+        &&sameObservationPeriod('publicDebtLocalCurrency','officialExchangeRateLocalPerUsd')
+        &&officialExchangeRate>0){
+      debt=publicDebtLocalCurrency/officialExchangeRate;
+      const localDebtSource=sources.publicDebtLocalCurrency;
+      sources.debtUsd={
+        source:'WORLD_BANK_WDI_DERIVED',year:localDebtSource.year,
+        derivedFrom:'publicDebtLocalCurrency / officialExchangeRateLocalPerUsd',
+        inputs:{publicDebtLocalCurrency:localDebtSource.indicatorCode||null,
+          officialExchangeRateLocalPerUsd:sources.officialExchangeRateLocalPerUsd.indicatorCode||null}
+      };
     }
+    const debtAmountComparable=sameObservationPeriod('debtUsd','gdpUsd')&&gdp!==null&&gdp>0;
+    const debtRatioComparable=sameObservationPeriod('debtToGdpPct','gdpUsd')&&gdp!==null&&gdp>0;
+    let debtToGdp=debtAmountComparable?debt/gdp*100:debtToGdpDirect;
+    if(debtAmountComparable)
+      sources.debtToGdpPct=derivedProvenance('debtUsd','gdpUsd','debtUsd / gdpUsd × 100')||sources.debtToGdpPct;
+    if(!debtAmountComparable&&debtRatioComparable&&debtToGdpDirect!==null){
+      debt=gdp*debtToGdpDirect/100;
+      sources.debtUsd=derivedProvenance('gdpUsd','debtToGdpPct','gdpUsd × debtToGdpPct / 100')
+        ||{source:'DERIVED_FROM_COMPARABLE_DEBT_TO_GDP',year:sources.debtToGdpPct&&sources.debtToGdpPct.year||null,
+          derivedFrom:'gdpUsd × debtToGdpPct / 100'};
+    }
+    const creditDataComparable=debtAmountComparable||debtRatioComparable;
+    const creditDebtUsd=debtAmountComparable?debt
+      :debtRatioComparable&&debtToGdpDirect!==null?gdp*debtToGdpDirect/100:null;
     const growth = choose('gdpGrowthPct', economy && economy.gdp_growth, 'gdpGrowthPct', indicators.gdpGrowthPct);
     const inflation = choose('inflationPct', economy && economy.inflation, 'inflationPct', indicators.inflationRatePct);
     const unemployment = choose('unemploymentPct', economy && economy.unemployment_rate, 'unemploymentPct', indicators.unemploymentRatePct);
     const reserves = choose('reservesUsd', economy && economy.reserves, 'reservesUsd', indicators.foreignExchangeReservesUsd);
-    const reservesToGdp = gdp !== null && gdp > 0 && reserves !== null ? reserves / gdp * 100 : null;
+    const reservesComparable=sameObservationPeriod('reservesUsd','gdpUsd')&&gdp!==null&&gdp>0;
+    const reservesToGdp=reservesComparable&&reserves!==null?reserves/gdp*100:null;
     if(reservesToGdp!==null)sources.reservesToGdpPct=derivedProvenance('reservesUsd','gdpUsd','reservesUsd / gdpUsd × 100');
     const fiscalBalanceDirect = choose('fiscalBalanceUsd', economy && economy.budget_balance, null,
       indicators.currentBudgetBalanceUsd);
+    const fiscalBalancePctDirect=choose('fiscalBalanceToGdpPct',null,'fiscalBalancePctGdp',indicators.budgetBalanceToGdpPct);
     let fiscalBalance = fiscalBalanceDirect;
-    let fiscalBalanceToGdp = fiscalBalance !== null && gdp !== null && gdp > 0 ? fiscalBalance / gdp * 100 : null;
-    if(fiscalBalanceToGdp!==null)sources.fiscalBalanceToGdpPct=derivedProvenance('fiscalBalanceUsd','gdpUsd','fiscalBalanceUsd / gdpUsd × 100');
-    if (fiscalBalance === null) {
-      const fiscalPct = choose('fiscalBalanceToGdpPct', null, 'fiscalBalancePctGdp', null);
-      if (fiscalPct !== null && gdp !== null) {
-        fiscalBalanceToGdp = fiscalPct;
-        fiscalBalance = gdp * fiscalPct / 100;
-        sources.fiscalBalanceUsd = derivedProvenance('gdpUsd','fiscalBalanceToGdpPct','gdpUsd × fiscalBalanceToGdpPct / 100')
-          ||{source:'WORLD_BANK_WDI_DERIVED',year:null,derivedFrom:'gdpUsd × fiscalBalanceToGdpPct'};
-      }
+    const fiscalBalanceComparable=sameObservationPeriod('fiscalBalanceUsd','gdpUsd')&&gdp!==null&&gdp>0;
+    const fiscalRatioComparable=sameObservationPeriod('fiscalBalanceToGdpPct','gdpUsd')&&gdp!==null&&gdp>0;
+    let fiscalBalanceToGdp=fiscalBalanceComparable&&fiscalBalance!==null
+      ?fiscalBalance/gdp*100:fiscalBalancePctDirect;
+    if(fiscalBalanceComparable)
+      sources.fiscalBalanceToGdpPct=derivedProvenance('fiscalBalanceUsd','gdpUsd','fiscalBalanceUsd / gdpUsd × 100');
+    if(!fiscalBalanceComparable&&fiscalRatioComparable&&fiscalBalancePctDirect!==null){
+      fiscalBalance=gdp*fiscalBalancePctDirect/100;
+      sources.fiscalBalanceUsd=derivedProvenance('gdpUsd','fiscalBalanceToGdpPct','gdpUsd × fiscalBalanceToGdpPct / 100')
+        ||{source:'WORLD_BANK_WDI_DERIVED',year:sources.fiscalBalanceToGdpPct&&sources.fiscalBalanceToGdpPct.year||null,
+          derivedFrom:'gdpUsd × fiscalBalanceToGdpPct / 100'};
     }
     const getWdi = key => {
       const item=referenceData[key];
@@ -416,9 +458,10 @@
     if (population !== null && !sources.population) {
       sources.population=livePopulation!==null?{source:'OMEGA_LIVE_GAME_STATE',year:null}
         :wdiPopulation!==null?{source:'WORLD_BANK_WDI_V2',year:finite(referenceData.population.year)}
-        :{source:'OMEGA_COUNTRY_PROFILE_BASELINE',year:null};
+        :{source:'OMEGA_COUNTRY_PROFILE_BASELINE',year:baselineObservationYear};
     }
-    const gdpPerCapitaUsd=gdp!==null&&population!==null&&population>0?gdp/population:null;
+    const populationComparable=sameObservationPeriod('gdpUsd','population');
+    const gdpPerCapitaUsd=populationComparable&&gdp!==null&&population!==null&&population>0?gdp/population:null;
     if(gdpPerCapitaUsd!==null)sources.gdpPerCapitaUsd=derivedProvenance('gdpUsd','population','gdpUsd / population');
     const treasury = finite(model && model.treasuryBalanceUsd)
       ?? finite(root.finance && root.finance[iso3Of(profile)] && root.finance[iso3Of(profile)].available);
@@ -440,7 +483,8 @@
       profileStatus:profile.profileStatus||'UNKNOWN',
       simulationDataAvailable:!!economy&&finite(economy.gdp)!==null,
       referenceDataAvailable:Object.keys(referenceData).some(key=>finite(referenceData[key]&&referenceData[key].value)!==null),
-      economicDataAvailable:gdp!==null&&gdp>0&&debtToGdp!==null,
+      economicDataAvailable:gdp!==null&&gdp>0&&debtToGdp!==null&&creditDataComparable,
+      creditDataComparable:creditDataComparable,creditDebtUsd:creditDebtUsd,
       dataConfidencePct:round(quality*100,1),dataSources:sources,
       gdpUsd:gdp,debtUsd:debt,debtToGdpPct:debtToGdp,
       gdpGrowthPct:growth,inflationPct:inflation,unemploymentPct:unemployment,
