@@ -289,6 +289,7 @@ assert.equal(playerDecision.decisionAuthority,'PLAYER');
 globalThis.Game.state.simulation.session=priorSession;
 
 // Reserve mobilization uses observed reserve manpower, readiness, cost and duration.
+const activePersonnelBeforeMobilization=globalThis.Game.state.military.BGD.forceStructure.personnel;
 const mobilizationPlan=autonomy.planDecision({
   decisionId:'TEST-MOBILIZATION-PLAN',countryId:'BGD',scenarioId:'MOBILIZATION_PRESSURE',
   candidateActions:['MILITARY_MOBILIZE'],
@@ -306,16 +307,16 @@ const mobilization=autonomy.dispatch('OMEGA_AUTO_MILITARY_MOBILIZE','BGD',{
 });
 assert.equal(mobilization.status,'APPLIED',JSON.stringify(mobilization));
 assert.equal(globalThis.Game.state.military.BGD.forceStructure.reservePersonnel,4750);
-assert.equal(globalThis.Game.state.military.BGD.forceStructure.personnel,1000,
+assert.equal(globalThis.Game.state.military.BGD.forceStructure.personnel,activePersonnelBeforeMobilization,
   'active strength must not increase before the mobilization duration elapses');
 assert.equal(globalThis.Game.state.military.BGD.mobilizationQueue[0].status,'IN_MOBILIZATION');
 globalThis.Game.state.simulation.turn=6;
 autonomy.dispatch('OMEGA_AUTO_MILITARY_TICK','BGD',{});
-assert.equal(globalThis.Game.state.military.BGD.forceStructure.personnel,1000);
+assert.equal(globalThis.Game.state.military.BGD.forceStructure.personnel,activePersonnelBeforeMobilization);
 globalThis.Game.state.simulation.turn=7;
 const mobilizationTick=autonomy.dispatch('OMEGA_AUTO_MILITARY_TICK','BGD',{});
 assert.equal(mobilizationTick.status,'APPLIED');
-assert.equal(globalThis.Game.state.military.BGD.forceStructure.personnel,1250);
+assert.equal(globalThis.Game.state.military.BGD.forceStructure.personnel,activePersonnelBeforeMobilization+250);
 assert.equal(globalThis.Game.state.military.BGD.mobilizationQueue[0].status,'MOBILIZED');
 
 
