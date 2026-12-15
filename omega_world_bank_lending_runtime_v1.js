@@ -922,12 +922,11 @@
     if (!player || codeOf(player) !== codeOf(profile))
       return { ok: false, code: 'PLAYER_COUNTRY_SCOPE_VIOLATION', message: 'Only the active player country can issue the Finance Treasury borrowing action.' };
     const ibRouter=g.OmegaGovernmentBanking||(g.Omega&&g.Omega.GovernmentBanking);
-    if(ibRouter){
-      const routerState=typeof ibRouter.diagnostics==='function'?ibRouter.diagnostics():null;
-      if(!routerState||routerState.initialized!==true||routerState.centralBankRegistryReady!==true)
-        return{ok:false,code:'IB_NOTIFICATION_ROUTER_NOT_READY',
-          message:'The 197-country Banking notification network is not ready. Open the International Banking workspace and retry; no World Bank loan was disbursed.'};
-    }
+    const routerState=ibRouter&&typeof ibRouter.diagnostics==='function'?ibRouter.diagnostics():null;
+    if(!ibRouter||typeof ibRouter.routeFinancingRequest!=='function'
+        ||!routerState||routerState.initialized!==true||routerState.centralBankRegistryReady!==true)
+      return{ok:false,code:'IB_NOTIFICATION_ROUTER_NOT_READY',
+        message:'The 197-country Banking notification network is not ready. Open the International Banking workspace and retry; no World Bank loan was disbursed.'};
     const bank = store(true);
     const requestId = String(input.requestId || ('WB-' + codeOf(profile) + '-' + currentTurn() + '-' + bank.nextSequence)).slice(0, 120);
     const allowedPurposes = ['infrastructure', 'health', 'education', 'climate', 'emergency', 'budget-support'];
@@ -992,6 +991,12 @@
     if (!liquidity.ok) return { ok: false, code: liquidity.code, liquidity: liquidity,
       message: 'The simulated institution does not currently have sufficient cash or approved partner funding.' };
     const terms = negotiated.terms;
+    const routed=ibRouter.routeFinancingRequest({requestId,countryCode:codeOf(profile),amountUsd:amount,
+      institutionId:'WORLD_BANK',institutionName:'World Bank Group',purpose,
+      source:'PLAYER_WORLD_BANK_LOAN_APPLICATION'});
+    if(!routed||routed.ok!==true)
+      return{ok:false,code:'IB_NOTIFICATION_ROUTING_FAILED',
+        message:'The loan request could not be sent to the other country banking inboxes. No World Bank loan was disbursed.'};
     const financeResult = finance.applyAction({
       type: 'borrow', countryId: codeOf(profile), amountUsd: amount,
       transactionId: 'WB-LOAN-' + requestId,
@@ -1030,13 +1035,7 @@
       creditScore: assessment.score, turn: currentTurn(), timestamp: new Date().toISOString()
     });
     bank.applications = bank.applications.slice(-MAX_HISTORY);
-    const ib=g.OmegaGovernmentBanking||(g.Omega&&g.Omega.GovernmentBanking);
-    const routed=ib&&typeof ib.routeFinancingRequest==='function'
-      ?ib.routeFinancingRequest({requestId,countryCode:codeOf(profile),amountUsd:amount,
-        institutionId:'WORLD_BANK',institutionName:'World Bank Group',purpose,
-        source:'PLAYER_WORLD_BANK_LOAN_APPLICATION'})
-      :null;
-    loan.routedToCountryCount=routed&&routed.ok?routed.recipientCount:0;
+    loan.routedToCountryCount=routed.recipientCount||0;
     bankLedger({
       type: 'WORLD_BANK_LOAN_ISSUED', loanId: loanId, countryCode: codeOf(profile),
       countryName: profile.name, amountUsd: round(amount, 2), program: terms.program,
