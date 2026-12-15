@@ -115,8 +115,14 @@ function makeRuntime() {
     getState: () => ({ simulationDay: Math.floor(state.simulation.turn / 24) }),
     getPolicy: () => ({ currencyRegime: 'FLOAT', moneySupplyGrowthPct: 4 })
   };
+  const dispatchedEvents=[];
+  class TestCustomEvent {
+    constructor(type,init={}){this.type=type;this.detail=init.detail||null;}
+  }
   const context = vm.createContext({
     console,
+    CustomEvent:TestCustomEvent,
+    dispatchEvent(event){dispatchedEvents.push(event);return true;},
     OmegaGlobalTrade: {
       resolveCurrencyAgreement(buyer, seller, agreementId) {
         if (agreementId !== 'TEST-BILATERAL-FX' || buyer !== 'BGD' || seller !== 'NGA') return null;
@@ -137,7 +143,7 @@ function makeRuntime() {
   context.OmegaFinanceMinistry = finance;
   context.OmegaForexMonetaryEngine = fx;
   vm.runInContext(bankingSource, context, { filename: 'omega_government_banking_runtime_v1.js' });
-  return { context, state, profiles, finance, fx, bank: context.OmegaGovernmentBanking };
+  return { context, state, profiles, finance, fx, dispatchedEvents, bank: context.OmegaGovernmentBanking };
 }
 
 test('banking seeds USD clearing balances only from the existing Finance Treasury', async () => {
@@ -425,6 +431,10 @@ test('institution applications, approvals and disbursement use one Finance Treas
   assert.equal(application.ok, true);
   assert.equal(application.application.status, 'APPROVED_PENDING_ACCEPTANCE');
   assert.equal(application.application.routedToCountryCount, 196);
+  const inboxEvents=r.dispatchedEvents.filter(event=>event.type==='OMEGA_IB_COUNTRY_INBOX_BATCH_UPDATED');
+  assert.equal(inboxEvents.length,1,'one batch notification is emitted instead of 196 global events');
+  assert.equal(inboxEvents[0].detail.recipientCount,196);
+  assert.equal(inboxEvents[0].detail.recipientCountryCodes.length,196);
   const bankInbox = r.bank.getCountryInbox('NGA');
   assert.equal(bankInbox.length, 1);
   assert.equal(bankInbox[0].requestId, request.requestId);
