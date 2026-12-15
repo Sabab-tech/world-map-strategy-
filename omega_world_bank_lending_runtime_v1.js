@@ -470,9 +470,10 @@
       sources.currentAccountToGdpPct=derivedProvenance('currentAccountUsd','gdpUsd','currentAccountUsd / gdpUsd × 100');
     const populationRecord = isObject(root.population)
       ? (root.population[profile.populationKey] || root.population[profile.economyKey] || null) : null;
-    const livePopulation=finite(populationRecord && (populationRecord.population || populationRecord.populationCurrent || populationRecord.population_2015));
+    const livePopulation=finite(populationRecord && (populationRecord.populationCurrent || populationRecord.population));
     const wdiPopulation=finite(referenceData.population && referenceData.population.value);
-    const baselinePopulation=finite(profile.populationValues && profile.populationValues.population_2015);
+    const historicalPopulation=finite(populationRecord&&populationRecord.population_2015);
+    const baselinePopulation=historicalPopulation??finite(profile.populationValues && profile.populationValues.population_2015);
     const population=livePopulation??wdiPopulation??baselinePopulation;
     if (population !== null && !sources.population) {
       sources.population=livePopulation!==null?{source:'OMEGA_LIVE_GAME_STATE',year:null}
