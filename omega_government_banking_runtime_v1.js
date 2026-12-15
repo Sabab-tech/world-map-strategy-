@@ -1611,8 +1611,12 @@
       rows.push({
         countryCode:identity.countryCode,countryName:identity.countryName,iso2:identity.iso2,
         flag:countryFlagEmoji(identity.iso2),continent:identity.continent,
-        gdpUsd:gdp,debtToGdpPct:debtPct,inflationPct:inflation,gdpGrowthPct:growth,
+        gdpUsd:gdp,debtUsd:num(facts&&facts.debtUsd),debtToGdpPct:debtPct,
+        inflationPct:inflation,gdpGrowthPct:growth,
         reservesUsd:reserves,reservesToGdpPct:reservesPct,fiscalBalanceToGdpPct:fiscalPct,
+        population:num(facts&&facts.population),gdpPerCapitaUsd:num(facts&&facts.gdpPerCapitaUsd),
+        unemploymentPct:num(facts&&facts.unemploymentPct),
+        currencyCode:facts&&facts.currencyCode||null,fxRateLocalPerUsd:num(facts&&facts.fxRateLocalPerUsd),
         currentAccountUsd:currentAccount,
         exportsUsd:num(tradeData.exports&&tradeData.exports.value),
         importsUsd:num(tradeData.imports&&tradeData.imports.value),
@@ -1623,6 +1627,22 @@
         taxRevenuePctGdp:num(tradeData.taxRevenuePctGdp&&tradeData.taxRevenuePctGdp.value),
         manufacturingPctGdp:num(tradeData.manufacturingPctGdp&&tradeData.manufacturingPctGdp.value),
         grossSavingsPctGdp:num(tradeData.grossSavingsPctGdp&&tradeData.grossSavingsPctGdp.value),
+        debtYear:num(sourceInfo.debtUsd&&sourceInfo.debtUsd.year),
+        debtSource:sourceInfo.debtUsd&&sourceInfo.debtUsd.source||null,
+        populationYear:num(sourceInfo.population&&sourceInfo.population.year),
+        populationSource:sourceInfo.population&&sourceInfo.population.source||null,
+        unemploymentYear:num(sourceInfo.unemploymentPct&&sourceInfo.unemploymentPct.year),
+        unemploymentSource:sourceInfo.unemploymentPct&&sourceInfo.unemploymentPct.source||null,
+        currentAccountYear:num(tradeData.currentAccount&&tradeData.currentAccount.year),
+        exportsYear:num(tradeData.exports&&tradeData.exports.year),
+        importsYear:num(tradeData.imports&&tradeData.imports.year),
+        investmentYear:num(tradeData.investment&&tradeData.investment.year),
+        fdiYear:num(tradeData.fdiNetInflows&&tradeData.fdiNetInflows.year),
+        externalDebtYear:num(tradeData.externalDebt&&tradeData.externalDebt.year),
+        externalDebtServiceYear:num(tradeData.externalDebtService&&tradeData.externalDebtService.year),
+        taxRevenueYear:num(tradeData.taxRevenuePctGdp&&tradeData.taxRevenuePctGdp.year),
+        manufacturingYear:num(tradeData.manufacturingPctGdp&&tradeData.manufacturingPctGdp.year),
+        grossSavingsYear:num(tradeData.grossSavingsPctGdp&&tradeData.grossSavingsPctGdp.year),
         gdpYear:num(sourceInfo.gdpUsd&&sourceInfo.gdpUsd.year),
         gdpSource:sourceInfo.gdpUsd&&sourceInfo.gdpUsd.source||null,
         debtToGdpYear:num(sourceInfo.debtToGdpPct&&sourceInfo.debtToGdpPct.year),
@@ -2150,18 +2170,30 @@
         if(b.gdpUsd===null&&a.gdpUsd!==null)return -1;
         return (b.gdpUsd||0)-(a.gdpUsd||0)||a.countryName.localeCompare(b.countryName);
       });
-    if(!rows.length)return '<tr><td colspan="14">No matching country records.</td></tr>';
+    if(!rows.length)return '<tr><td colspan="25">No matching country records.</td></tr>';
+    const cell=(value,formatted,source,year)=>'<td>'+esc(value===null?'তথ্য অনুপস্থিত':formatted)+'<small>'+esc(source?indicatorProvenance(source,year):(year?'WDI '+year:'তথ্য অনুপস্থিত'))+'</small></td>';
     return rows.map(row=>'<tr><td><span class="ib-country-identity"><span class="ib-flag">'+row.flag+'</span><span>'+esc(row.countryName)+'<small>'+esc(row.countryCode)+'</small></span></span></td>'+
       '<td>'+esc(row.donorRank===null?'—':row.donorRank)+'</td><td>'+esc(row.stabilityRank===null?'—':row.stabilityRank)+'</td>'+
-      '<td>'+esc(row.gdpUsd===null?'তথ্য অনুপস্থিত':money(row.gdpUsd))+'<small>'+esc(indicatorProvenance(row.gdpSource,row.gdpYear))+'</small></td>'+
-      '<td>'+esc(row.inflationPct===null?'তথ্য অনুপস্থিত':qty(row.inflationPct,2)+'%')+'<small>'+esc(indicatorProvenance(row.inflationSource,row.inflationYear))+'</small></td>'+
-      '<td>'+esc(row.gdpGrowthPct===null?'তথ্য অনুপস্থিত':qty(row.gdpGrowthPct,2)+'%')+'<small>'+esc(indicatorProvenance(row.growthSource,row.growthYear))+'</small></td>'+
+      cell(row.gdpUsd,money(row.gdpUsd),row.gdpSource,row.gdpYear)+
+      cell(row.inflationPct,qty(row.inflationPct,2)+'%',row.inflationSource,row.inflationYear)+
+      cell(row.gdpGrowthPct,qty(row.gdpGrowthPct,2)+'%',row.growthSource,row.growthYear)+
+      cell(row.debtUsd,money(row.debtUsd),row.debtSource,row.debtYear)+
       '<td>'+esc(row.debtToGdpPct===null?'তথ্য অনুপস্থিত':qty(row.debtToGdpPct,1)+'%')+'<small>'+esc(indicatorProvenance(row.debtToGdpSource,row.debtToGdpYear))+'</small></td>'+
-      '<td>'+esc(row.reservesUsd===null?'তথ্য অনুপস্থিত':money(row.reservesUsd))+'<small>'+esc(indicatorProvenance(row.reserveSource,row.reserveYear))+'</small></td>'+
-      '<td>'+esc(row.exportsUsd===null?'তথ্য অনুপস্থিত':money(row.exportsUsd))+'</td><td>'+esc(row.importsUsd===null?'তথ্য অনুপস্থিত':money(row.importsUsd))+'</td>'+
-      '<td>'+esc(row.currentAccountUsd===null?'তথ্য অনুপস্থিত':money(row.currentAccountUsd))+'</td>'+
-      '<td>'+esc(row.fdiNetInflowsUsd===null?'তথ্য অনুপস্থিত':money(row.fdiNetInflowsUsd))+'</td>'+
-      '<td>'+esc(row.externalDebtUsd===null?'তথ্য অনুপস্থিত':money(row.externalDebtUsd))+'</td>'+
+      cell(row.reservesUsd,money(row.reservesUsd),row.reserveSource,row.reserveYear)+
+      cell(row.population,qty(row.population,0),row.populationSource,row.populationYear)+
+      '<td>'+esc(row.gdpPerCapitaUsd===null?'তথ্য অনুপস্থিত':money(row.gdpPerCapitaUsd))+'</td>'+
+      cell(row.unemploymentPct,qty(row.unemploymentPct,2)+'%',row.unemploymentSource,row.unemploymentYear)+
+      cell(row.exportsUsd,money(row.exportsUsd),'WORLD_BANK_WDI_V2',row.exportsYear)+
+      cell(row.importsUsd,money(row.importsUsd),'WORLD_BANK_WDI_V2',row.importsYear)+
+      cell(row.currentAccountUsd,money(row.currentAccountUsd),'WORLD_BANK_WDI_V2',row.currentAccountYear)+
+      cell(row.investmentUsd,money(row.investmentUsd),'WORLD_BANK_WDI_V2',row.investmentYear)+
+      cell(row.fdiNetInflowsUsd,money(row.fdiNetInflowsUsd),'WORLD_BANK_WDI_V2',row.fdiYear)+
+      cell(row.externalDebtUsd,money(row.externalDebtUsd),'WORLD_BANK_WDI_V2',row.externalDebtYear)+
+      cell(row.externalDebtServiceUsd,money(row.externalDebtServiceUsd),'WORLD_BANK_WDI_V2',row.externalDebtServiceYear)+
+      cell(row.taxRevenuePctGdp,qty(row.taxRevenuePctGdp,2)+'%','WORLD_BANK_WDI_V2',row.taxRevenueYear)+
+      cell(row.manufacturingPctGdp,qty(row.manufacturingPctGdp,2)+'%','WORLD_BANK_WDI_V2',row.manufacturingYear)+
+      cell(row.grossSavingsPctGdp,qty(row.grossSavingsPctGdp,2)+'%','WORLD_BANK_WDI_V2',row.grossSavingsYear)+
+      '<td>'+esc(row.currencyCode||'তথ্য অনুপস্থিত')+'</td><td>'+esc(row.fxRateLocalPerUsd===null?'তথ্য অনুপস্থিত':qty(row.fxRateLocalPerUsd,6))+'</td>'+
       '<td>'+esc(row.dataStatus)+' · '+esc(row.dataConfidencePct.toFixed(0))+'%</td></tr>').join('');
   }
   function institutionWorkspaceUi() {
@@ -2192,7 +2224,7 @@
       '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>#</th><th>Country</th><th>Stability</th><th>Inflation</th><th>Debt / GDP</th><th>Confidence</th></tr></thead><tbody>'+renderStabilityRankingRows(rankings.mostStable)+'</tbody></table></div></section></div>'+
       '<details class="ib-country-register" data-gbank-economic-directory><summary>197-country economic data board · GDP, inflation, trade, debt and reserves</summary>'+
       '<label class="ofx-search">Search by country, ISO code or region<input type="search" data-gbank-economic-search placeholder="e.g. Bangladesh, USA, Asia"></label>'+
-      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Donor rank</th><th>Stability rank</th><th>GDP · USD / year</th><th>Inflation / year</th><th>GDP growth / year</th><th>Debt / GDP</th><th>Reserves · USD / year</th><th>Exports · USD</th><th>Imports · USD</th><th>Current account · USD</th><th>FDI · USD</th><th>External debt · USD</th><th>Source / confidence</th></tr></thead>'+
+      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Donor rank</th><th>Stability rank</th><th>GDP · USD</th><th>Inflation</th><th>GDP growth</th><th>Public debt · USD</th><th>Debt / GDP</th><th>Reserves · USD</th><th>Population</th><th>GDP per capita · USD</th><th>Unemployment</th><th>Exports · USD</th><th>Imports · USD</th><th>Current account · USD</th><th>Investment · USD</th><th>FDI · USD</th><th>External debt · USD</th><th>Debt service · USD</th><th>Tax revenue / GDP</th><th>Manufacturing / GDP</th><th>Gross savings / GDP</th><th>Currency</th><th>FX / USD</th><th>Source / confidence</th></tr></thead>'+
       '<tbody data-gbank-economic-rows><tr><td colspan="14">Open the country board to load sourced country rows.</td></tr></tbody></table></div>'+
       '<p class="ofx-note">Source: World Bank World Development Indicators (WDI). Each indicator retains its own latest available observation year. Missing values are not inferred. Donor capacity is a game estimate, not an actual country commitment or official credit limit.</p></details>'+
       '<h5>Participating institutions and programmes</h5><div class="ib-institution-grid">'+cards+'</div>'+
