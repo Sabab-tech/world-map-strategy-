@@ -2265,7 +2265,7 @@
     return '<details class="ofx-section" data-gbank-central-directory><summary><strong>National central bank register · '+centralBankRoster.length+' / 197 countries</strong></summary>'+
       '<p>Each country has its own national central-bank identity. Countries using a shared currency retain a national authority record while the FX policy/rate remains shared by currency issuer. Missing game-state values are shown as “তথ্য অনুপস্থিত”.</p>'+
       '<label>Search country, ISO3 or currency<input type="search" data-gbank-central-search placeholder="Search all 197 countries"></label>'+
-      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Central bank</th><th>Currency</th><th>FX rate / USD</th><th>Inflation</th><th>FX reserves</th><th>Data status</th></tr></thead><tbody data-gbank-central-rows>'+renderCentralBankRows('')+'</tbody></table></div>'+
+      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Central bank</th><th>Currency</th><th>FX rate / USD</th><th>Inflation</th><th>FX reserves</th><th>Data status</th></tr></thead><tbody data-gbank-central-rows><tr><td colspan="7">Expand to load the 197-country register.</td></tr></tbody></table></div>'+
       '<p class="ofx-note">Roster source: the canonical minister country roster manifest. This list does not include territories or unrecognised entities.</p></details>';
   }
 
@@ -2417,6 +2417,11 @@
     });
     g.document.addEventListener('input', function (event) {
       const el=event.target;
+      if(el&&el.matches&&el.matches('[data-gbank-central-search]')){
+        const panel=g.document.getElementById('ministry-dashboard-content')?.querySelector('[data-gbank-panel]');
+        const rows=panel&&panel.querySelector('[data-gbank-central-rows]');
+        if(rows)rows.innerHTML=renderCentralBankRows(el.value);
+      }
       if(el&&el.matches&&el.matches('[data-gbank-economic-search]')){
         const panel=g.document.getElementById('ministry-dashboard-content')?.querySelector('[data-gbank-panel]');
         const rows=panel&&panel.querySelector('[data-gbank-economic-rows]');
@@ -2430,10 +2435,16 @@
     });
     g.document.addEventListener('toggle',function(event){
       const details=event.target;
-      if(!details||!details.matches||!details.matches('[data-gbank-economic-directory]')||!details.open)return;
-      const rows=details.querySelector('[data-gbank-economic-rows]');
-      const search=details.querySelector('[data-gbank-economic-search]');
-      if(rows)rows.innerHTML=renderEconomicCountryRows(search&&search.value||'');
+      if(!details||!details.matches||!details.open)return;
+      if(details.matches('[data-gbank-economic-directory]')){
+        const rows=details.querySelector('[data-gbank-economic-rows]');
+        const search=details.querySelector('[data-gbank-economic-search]');
+        if(rows)rows.innerHTML=renderEconomicCountryRows(search&&search.value||'');
+      }else if(details.matches('[data-gbank-central-directory]')){
+        const rows=details.querySelector('[data-gbank-central-rows]');
+        const search=details.querySelector('[data-gbank-central-search]');
+        if(rows)rows.innerHTML=renderCentralBankRows(search&&search.value||'');
+      }
     },true);
     g.document.addEventListener('click', function (event) {
       const button=event.target&&event.target.closest&&event.target.closest('[data-gbank-open-worldbank]');
