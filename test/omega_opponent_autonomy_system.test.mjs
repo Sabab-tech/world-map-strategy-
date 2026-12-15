@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 
 globalThis.CustomEvent = globalThis.CustomEvent || class CustomEvent {
   constructor(type,init={}){this.type=String(type);this.detail=init.detail;}
@@ -75,6 +76,14 @@ await import('../omega_ministry_interoperability_system.js');
 await import('../omega_simulation_runtime.js');
 await import('../opponent_country_rules.js');
 await import('../omega_opponent_autonomy_system.js');
+
+const coreCountryContext=JSON.parse(await fs.readFile(new URL('../resource_country_resource_context_index.json',import.meta.url),'utf8'));
+const opponentRules=globalThis.Omega.OpponentCountryRules;
+if(opponentRules.instance.initPromise)await opponentRules.instance.initPromise;
+opponentRules.setDataset('coreCountries',coreCountryContext);
+opponentRules.setDataset('countries',countryBridge.getDataset('countries.json'));
+await opponentRules.initialize({force:true,fetchCountries:false});
+assert.equal((await opponentRules.listCountryIds()).length,197,'autonomy runtime must use only the authoritative playable country roster');
 
 const autonomy=globalThis.OmegaOpponentAutonomy;
 assert(autonomy,'autonomy API missing');
