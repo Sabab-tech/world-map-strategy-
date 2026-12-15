@@ -59,6 +59,34 @@ const trade=globalThis.OmegaGlobalTrade;
 assert.equal(trade.diagnostics().handlerInstalled,true,JSON.stringify(trade.diagnostics()));
 assert.equal(trade.diagnostics().schedulerHandlerRegistered,true,JSON.stringify(trade.diagnostics()));
 assert.equal(trade.diagnostics().autonomousCountryRequestCap,24);
+assert.equal(trade.isPlayableCountry('BGD'),true);
+assert.equal(trade.isPlayableCountry('SGS'),false,'a geography-only identity must not become a gameplay actor');
+const agreementResolverCalls = [];
+globalThis.OmegaBilateralTradeAgreementV1 = {
+  resolveCurrencyAgreement(buyer, seller, agreementId) {
+    agreementResolverCalls.push(agreementId || null);
+    return {
+      agreementId: agreementId || 'ACTIVE-BUT-NOT-SELECTED',
+      buyerCountryId: buyer, sellerCountryId: seller,
+      buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'INR',
+      buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 83,
+      settlementMode: 'RECIPROCAL_LOCAL_CURRENCIES',
+      status: 'ACTIVE', acceptedBy: [buyer, seller]
+    };
+  }
+};
+const defaultUsdSettlement = trade.settlementValues('BGD','SAU',2,5,{});
+assert.equal(agreementResolverCalls.length,0,'an active agreement must not silently override the USD default');
+assert.equal(defaultUsdSettlement.buyerCurrency,'USD');
+assert.equal(defaultUsdSettlement.sellerCurrency,'USD');
+assert.equal(defaultUsdSettlement.buyerValue,10);
+const optedInSettlement = trade.settlementValues('BGD','SAU',2,5,{currencyAgreementId:'BILATERAL-TEST'});
+assert.deepEqual(agreementResolverCalls,['BILATERAL-TEST']);
+assert.equal(optedInSettlement.buyerCurrency,'BDT');
+assert.equal(optedInSettlement.sellerCurrency,'INR');
+assert.equal(optedInSettlement.buyerValue,1200);
+assert.equal(optedInSettlement.sellerValue,830);
+delete globalThis.OmegaBilateralTradeAgreementV1;
 const scheduledTrade = scheduledTradeHandlers.get('omega.global-trade.country-autonomy');
 assert.ok(scheduledTrade,'NPC trade processing must use the shared country scheduler');
 assert.deepEqual(scheduledTrade.options.tiers,['ACTIVE','MACRO']);
