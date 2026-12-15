@@ -1481,9 +1481,32 @@
         id(paymentTerms.timing || 'PER_TRANSACTION') !== 'PER_TRANSACTION' ||
         paymentDelay === null || !Number.isInteger(paymentDelay) || paymentDelay < 0 || paymentDelay > 365)
       return { accepted: false, reason: 'BILATERAL_CURRENCY_PAYMENT_TERMS_UNSUPPORTED' };
+    var country = canonical(ctx && ctx.countryId);
+    var outbox = ctx.stateTransaction.get('trade.bilateralCurrencyAgreementOutbox');
+    var inbox = ctx.stateTransaction.get('trade.bilateralCurrencyAgreementInbox');
+    var proposalRows = (Array.isArray(outbox) ? outbox : []).concat(Array.isArray(inbox) ? inbox : []);
+    var proposal = proposalRows.find(function (row) {
+      return String(row.agreementId) === String(agreement.agreementId) &&
+        String(row.proposalId) === String(agreement.proposalId);
+    });
+    if (!proposal || id(proposal.status) !== 'PENDING_COUNTERPARTY_ACCEPTANCE' ||
+        canonical(proposal.buyerCountryId) !== buyer || canonical(proposal.sellerCountryId) !== seller ||
+        canonical(proposal.proposerCountryId) !== canonical(agreement.proposerCountryId) ||
+        canonical(proposal.acceptanceRequiredFrom) !== canonical(agreement.acceptanceRequiredFrom) ||
+        hash(proposal.paymentTerms || {}) !== hash(agreement.paymentTerms || {}))
+      return { accepted: false, reason: 'BILATERAL_CURRENCY_PENDING_PROPOSAL_MIRROR_REQUIRED' };
+    if (id(agreement.status) === 'RATIFICATION_PENDING' &&
+        (canonical(agreement.lastAcceptedBy) !== canonical(proposal.acceptanceRequiredFrom) ||
+         !Array.isArray(agreement.acceptedBy) || !agreement.acceptedBy.includes(buyer) ||
+         !agreement.acceptedBy.includes(seller)))
+      return { accepted: false, reason: 'BILATERAL_CURRENCY_COUNTERPARTY_ACCEPTANCE_REQUIRED' };
     var prior = ctx.stateTransaction.get('trade.bilateralCurrencyAgreements');
     var rows = Array.isArray(prior) ? clone(prior) : [];
     var index = rows.findIndex(function (row) { return String(row.agreementId) === String(agreement.agreementId); });
+    if (id(agreement.status) === 'ACTIVE' &&
+        (index < 0 || id(rows[index].status) !== 'RATIFICATION_PENDING' ||
+         canonical(rows[index].lastAcceptedBy) !== canonical(proposal.acceptanceRequiredFrom)))
+      return { accepted: false, reason: 'BILATERAL_CURRENCY_ACTIVE_REQUIRES_TWO_SIDED_PENDING_RATIFICATION' };
     if (index >= 0) {
       var current = rows[index];
       var immutable = ['buyerCountryId','sellerCountryId','buyerCurrencyCode','sellerCurrencyCode',
