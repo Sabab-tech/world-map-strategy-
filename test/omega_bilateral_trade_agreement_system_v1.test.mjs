@@ -213,8 +213,10 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
       trade.importRequests.push({
         requestId: payload.requestId, countryId: c, targetCountryId: payload.targetCountryId,
         resourceId: payload.resourceId, quantity: payload.quantity, unitPrice: payload.unitPrice,
-        governmentContractId: payload.governmentContractId, status: 'SENT', stage: 'OPEN',
-        createdTurn: globalThis.Game.state.simulation.turn
+        governmentContractId: payload.governmentContractId,
+        currencyAgreementId: payload.currencyAgreementId || null,
+        paymentDelayTurns: payload.paymentDelayTurns ?? 0,
+        status: 'SENT', stage: 'OPEN', createdTurn: globalThis.Game.state.simulation.turn
       });
       return { accepted: true, requestId: payload.requestId };
     }
@@ -870,6 +872,28 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   const npcAcceptedAgreement = bilateral.resolveCurrencyAgreement('BGD', 'IND', npcAcceptedProposal.proposal.agreementId);
   assert.equal(npcAcceptedAgreement.status, 'ACTIVE');
   assert.deepEqual(npcAcceptedAgreement.acceptedBy.slice().sort(), ['BGD', 'IND']);
+  assert.equal(bilateral.syncMarket('BGD', 'IND').accepted, true);
+  const agreedFxTradeProposal = bilateral.createProposal('BGD', {
+    proposalId: 'BTP-BGD-IND-AGREED-FX', targetCountryId: 'IND', direction: 'IMPORT',
+    resourceId: 'crude_oil', quantityPerDelivery: 1, unitPrice: 1,
+    durationMonths: 12, intervalDays: 30, currencyAgreementId: npcAcceptedAgreement.agreementId
+  });
+  assert.equal(agreedFxTradeProposal.accepted, true, JSON.stringify(agreedFxTradeProposal));
+  globalThis.Game.state.simulation.turn = 102;
+  const agreedFxContractReview = bilateral.processCountry('IND');
+  assert.equal(agreedFxContractReview.proposals.find(row => row.proposalId === agreedFxTradeProposal.proposal.proposalId)?.status, 'ACTIVE');
+  const agreedFxContract = globalThis.Game.state.trade.BGD.bilateralContracts.find(row => row.proposalId === agreedFxTradeProposal.proposal.proposalId);
+  assert.ok(agreedFxContract);
+  assert.equal(agreedFxContract.currencyAgreementId, npcAcceptedAgreement.agreementId);
+  assert.equal(agreedFxContract.buyerCurrencyCode, 'BDT');
+  assert.equal(agreedFxContract.sellerCurrencyCode, 'INR');
+  assert.equal(agreedFxContract.paymentDelayTurns, 1);
+  globalThis.Game.state.simulation.turn = agreedFxContract.nextDeliveryTurn;
+  bilateral.processCountry('BGD');
+  const actualDeliveryRequest = globalThis.Game.state.trade.BGD.importRequests.find(row => row.governmentContractId === agreedFxContract.agreementId);
+  assert.ok(actualDeliveryRequest, 'bilateral contract must create the real Global Trade request');
+  assert.equal(actualDeliveryRequest.currencyAgreementId, npcAcceptedAgreement.agreementId);
+  assert.equal(actualDeliveryRequest.paymentDelayTurns, 1);
 
   // A materially stale FX quote is rejected and mirrored back to the proposer.
   globalThis.Game.state.simulation.turn = 102;
