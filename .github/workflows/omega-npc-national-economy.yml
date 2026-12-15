@@ -16,6 +16,12 @@ on:
       - "test/omega_global_trade_system.test.mjs"
       - "omega_opponent_treaty_lifecycle_system.js"
       - "test/omega_opponent_treaty_lifecycle_system.test.mjs"
+      - "omega_country_decision_analysis_runtime_v1.js"
+      - "omega_opponent_covert_operations_v1.js"
+      - "omega_opponent_autonomy_system.js"
+      - "opponent_country_rules.js"
+      - "omega_ministry_interoperability_system.js"
+      - "test/omega_country_decision_analysis_runtime.test.mjs"
       - "omega_resource_command_center_ui_v1.js"
       - "test/omega_resource_command_center_ui_v1.test.mjs"
       - "omega_finance_ministry_runtime_v1.js"
@@ -45,6 +51,12 @@ on:
       - "test/omega_global_trade_system.test.mjs"
       - "omega_opponent_treaty_lifecycle_system.js"
       - "test/omega_opponent_treaty_lifecycle_system.test.mjs"
+      - "omega_country_decision_analysis_runtime_v1.js"
+      - "omega_opponent_covert_operations_v1.js"
+      - "omega_opponent_autonomy_system.js"
+      - "opponent_country_rules.js"
+      - "omega_ministry_interoperability_system.js"
+      - "test/omega_country_decision_analysis_runtime.test.mjs"
       - "omega_resource_command_center_ui_v1.js"
       - "test/omega_resource_command_center_ui_v1.test.mjs"
       - "omega_finance_ministry_runtime_v1.js"
@@ -76,7 +88,7 @@ jobs:
       - name: Verify NPC macro-economy runtime
         run: npm run test:npc-macro-economy && node --test test/omega_npc_macro_evidence_contract_v1.test.mjs
       - name: Verify world trade and bounded treaty autonomy
-        run: npm run test:global-trade && npm run test:treaty-lifecycle
+        run: npm run test:global-trade && npm run test:country-decision-analysis && npm run test:opponent-autonomy && npm run test:intelligence && npm run test:treaty-lifecycle
       - name: Verify world market activity UI
         run: node --test test/omega_resource_command_center_ui_v1.test.mjs
       - name: Verify bounded macro country execution
