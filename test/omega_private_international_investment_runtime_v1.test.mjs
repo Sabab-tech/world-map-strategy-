@@ -245,7 +245,7 @@ test('unsupported identities, same-country transfers, insufficient capital, and 
   missingFx.state.finance.BGD.omegaFinance.companyCapitalAccounts[COMPANY].currency = 'ZZZ';
   assert.equal((await missingFx.api.invest({ investorCountryId: 'BGD', hostCountryId: 'USA',
     companyId: COMPANY, requestId: 'FDI-FX-001', amount: 100 })).reason,
-  'INVESTOR_WALLET_AND_COUNTRY_CURRENCY_MISMATCH');
+  'INVESTOR_WALLET_AND_SETTLEMENT_CURRENCY_MISMATCH');
 });
 
 test('foreign capital initialization failure does not write a cross-border transfer', async () => {
