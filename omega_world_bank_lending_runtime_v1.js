@@ -1002,6 +1002,13 @@
       creditScore: assessment.score, turn: currentTurn(), timestamp: new Date().toISOString()
     });
     bank.applications = bank.applications.slice(-MAX_HISTORY);
+    const ib=g.OmegaGovernmentBanking||(g.Omega&&g.Omega.GovernmentBanking);
+    const routed=ib&&typeof ib.routeFinancingRequest==='function'
+      ?ib.routeFinancingRequest({requestId,countryCode:codeOf(profile),amountUsd:amount,
+        institutionId:'WORLD_BANK',institutionName:'World Bank Group',purpose,
+        source:'PLAYER_WORLD_BANK_LOAN_APPLICATION'})
+      :null;
+    loan.routedToCountryCount=routed&&routed.ok?routed.recipientCount:0;
     bankLedger({
       type: 'WORLD_BANK_LOAN_ISSUED', loanId: loanId, countryCode: codeOf(profile),
       countryName: profile.name, amountUsd: round(amount, 2), program: terms.program,
@@ -1010,7 +1017,8 @@
       issueFxRateLocalPerUsd: fxQuote.localPerUsd, originalPrincipalCurrency: loan.originalPrincipalCurrency
     });
     evaluateAll(true);
-    return { ok: true, loan: clone(loan), loanId: loanId, financeResult: clone(financeResult), liquidity: liquidity };
+    return { ok: true, loan: clone(loan), loanId: loanId, financeResult: clone(financeResult), liquidity: liquidity,
+      routedToCountryCount:routed&&routed.ok?routed.recipientCount:0 };
   }
   function accrueInterest(value, years, turnNumber) {
     const profile = resolveProfile(value);
