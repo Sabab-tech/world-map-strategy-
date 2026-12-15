@@ -1,0 +1,90 @@
+/* OMEGA International Banking — compact institutional interface.
+   Scoped to the Finance / Banking route; existing map and ministry surfaces are untouched. */
+.ib-route, .ib-unified-host, .ib-workspace, .ib-workspace * { box-sizing: border-box; }
+.ib-route { padding: 10px !important; }
+.ib-route > .ofm-section-heading h3 { font-size: 16px !important; line-height: 1.25 !important; }
+.ib-route > .ofm-section-heading span { font-size: 10px !important; }
+.ib-unified-host { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; min-width: 0; }
+.ib-unified-host [data-owb-container], .ib-unified-host [data-ofx-container] { min-width: 0; width: 100%; }
+.ib-unified-host [data-owb-container] svg,
+.ib-unified-host [data-ofx-container] svg { display: none !important; }
+.ib-unified-host [data-owb-container] h1,
+.ib-unified-host [data-owb-container] h2,
+.ib-unified-host [data-owb-container] h3 { font-size: 16px !important; line-height: 1.25 !important; }
+.ib-unified-host [data-owb-container] h4,
+.ib-unified-host [data-ofx-container] h4 { font-size: 13px !important; line-height: 1.3 !important; }
+.ib-unified-host [data-owb-container] h5,
+.ib-unified-host [data-ofx-container] h5 { font-size: 11px !important; line-height: 1.35 !important; }
+.ib-unified-host [data-owb-container] p,
+.ib-unified-host [data-ofx-container] p { font-size: 10px !important; line-height: 1.45 !important; }
+.ib-unified-host [data-owb-container] button,
+.ib-unified-host [data-ofx-container] button { min-height: 32px !important; padding: 7px 10px !important; font-size: 10px !important; }
+.ib-unified-host [data-owb-container] input,
+.ib-unified-host [data-owb-container] select,
+.ib-unified-host [data-ofx-container] input,
+.ib-unified-host [data-ofx-container] select { min-height: 32px !important; font-size: 11px !important; }
+.ofx-panel { padding: 10px !important; border-radius: 10px !important; font-size: 11px !important; }
+.ofx-panel h3 { font-size: 16px !important; font-family: Inter,system-ui,sans-serif !important; }
+.ofx-panel h4 { font-size: 13px !important; }
+.ofx-panel h5 { font-size: 11px !important; }
+.ofx-panel .ofx-kpis { grid-template-columns: repeat(auto-fit,minmax(min(100%,125px),1fr)) !important; gap: 7px !important; margin: 8px 0 !important; }
+.ofx-panel .ofx-kpis article { padding: 8px !important; border-radius: 8px !important; }
+.ofx-panel .ofx-kpis span,
+.ofx-panel .ofx-kpis small { font-size: 9px !important; }
+.ofx-panel .ofx-kpis strong { font-size: 14px !important; line-height: 1.25 !important; }
+.ofx-panel .ofx-section { margin: 8px 0 !important; padding: 9px !important; border-radius: 8px !important; }
+.ofx-panel .ofx-form { gap: 8px !important; margin: 8px 0 !important; }
+.ofx-panel .ofx-form label,
+.ofx-panel .ofx-search { font-size: 10px !important; gap: 4px !important; }
+.ofx-panel input, .ofx-panel select { min-height: 32px !important; padding: 6px 8px !important; font-size: 11px !important; }
+.ofx-panel button { min-height: 32px !important; padding: 7px 10px !important; font-size: 10px !important; border-radius: 6px !important; }
+.ofx-panel .ofx-table { font-size: 10px !important; line-height: 1.35 !important; }
+.ofx-panel .ofx-table th, .ofx-panel .ofx-table td { padding: 6px 7px !important; }
+.ofx-panel .ofx-table th { font-size: 9px !important; }
+.ofx-panel .ofx-note, .ofx-panel .ofx-footnote { font-size: 9px !important; line-height: 1.4 !important; }
+.ofx-panel .ofx-result { padding: 8px !important; font-size: 10px !important; }
+.ib-workspace { margin-top: 8px !important; padding: 10px !important; }
+.ib-section-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:10px; }
+.ib-section-head h4 { margin:0 0 4px !important; font-size:14px !important; }
+.ib-section-head p { margin:0 !important; max-width:740px; font-size:10px !important; }
+.ib-status { flex:0 0 auto; padding:4px 7px; border:1px solid rgba(100,160,190,.35); border-radius:5px; color:#b8d5e5; background:rgba(20,54,76,.4); font-size:9px; white-space:nowrap; }
+.ib-rank-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; margin:10px 0; }
+.ib-rank-panel { min-width:0; padding:8px; border:1px solid rgba(100,145,175,.25); border-radius:8px; background:rgba(6,17,30,.45); }
+.ib-rank-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:5px 10px; margin-bottom:7px; }
+.ib-rank-heading h5 { margin:0 !important; color:#d9e8f2; font-size:11px !important; }
+.ib-rank-heading small { color:#91a8ba; font-size:9px; }
+.ib-institution-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr)); gap:8px; margin:9px 0 13px; }
+.ib-institution-card { min-width:0; padding:9px; border:1px solid rgba(100,145,175,.25); border-radius:8px; background:rgba(8,21,35,.56); }
+.ib-institution-top { display:flex; justify-content:space-between; align-items:flex-start; gap:7px; }
+.ib-institution-top strong { color:#e4eff7; font-size:11px; line-height:1.35; }
+.ib-institution-top span { color:#8bb6cb; font:9px ui-monospace,monospace; }
+.ib-institution-amount { margin:8px 0 4px; color:#f1f7fb; font:600 15px/1.2 ui-monospace,monospace; overflow-wrap:anywhere; }
+.ib-institution-meta { color:#92a9bb; font-size:9px; line-height:1.4; }
+.ib-institution-card p { margin:7px 0 !important; font-size:9px !important; line-height:1.4 !important; }
+.ib-application-form { grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr)) !important; padding:9px; border:1px solid rgba(100,145,175,.26); border-radius:8px; background:rgba(4,15,27,.44); }
+.ib-country-register { margin:12px 0; padding:9px; border:1px solid rgba(100,145,175,.25); border-radius:8px; background:rgba(6,17,30,.35); }
+.ib-country-register > summary { color:#d6eaf5 !important; font-size:11px !important; }
+.ib-country-identity { display:inline-flex; align-items:center; gap:7px; min-width:0; }
+.ib-country-identity > span:last-child { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.ib-country-identity small { color:#8ba4b8; font-size:9px; }
+.ib-flag { display:inline-flex; align-items:center; justify-content:center; width:25px; min-width:25px; height:18px; font:19px/1 system-ui,sans-serif; }
+.ofx-panel .ib-country-register .ofx-search { max-width:360px; }
+.ib-unified-host [data-owb-container] .owb-section,
+.ib-unified-host [data-owb-container] section { min-width:0; }
+.ib-unified-host [data-owb-container] svg { width:0 !important; height:0 !important; }
+.ib-unified-host [data-owb-container] table { font-size:10px !important; }
+@media (max-width:760px) {
+  .ib-rank-grid { grid-template-columns:minmax(0,1fr); }
+  .ib-section-head { flex-direction:column; }
+  .ib-status { align-self:flex-start; }
+}
+@media (max-width:520px) {
+  .ib-route { padding:6px !important; }
+  .ib-rank-panel { padding:6px; }
+  .ib-institution-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ib-institution-card { padding:7px; }
+  .ib-institution-amount { font-size:12px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .ib-route *, .ib-route *::before, .ib-route *::after { animation:none !important; transition:none !important; }
+}
