@@ -41,9 +41,12 @@ await import('../omega_opponent_deep_memory_system.js');
 globalThis.OmegaResourceStrategicPolicyRules=JSON.parse(fs.readFileSync(new URL('../resource_strategic_policy_rules_v1.json',import.meta.url),'utf8'));
 await import('../omega_resource_strategic_policy_runtime_v1.js');
 globalThis.Omega = globalThis.Omega || {};
+const countryRosterManifest = JSON.parse(fs.readFileSync(new URL('../minister_country_roster_manifest_v1.json', import.meta.url), 'utf8'));
+const playableCountryIds = Object.keys(countryRosterManifest.countries);
+const playableCountrySet = new Set(playableCountryIds);
 globalThis.OmegaMinisterIdentityPool = {
-  isPlayableCountry(value) { return ['BGD','SAU'].includes(String(value || '').trim().toUpperCase()); },
-  getPlayableCountryIds() { return ['BGD','SAU']; }
+  isPlayableCountry(value) { return playableCountrySet.has(String(value || '').trim().toUpperCase()); },
+  getPlayableCountryIds() { return playableCountryIds.slice(); }
 };
 const scheduledTradeHandlers = new Map();
 globalThis.Omega.WorldSimulationScheduler = {
