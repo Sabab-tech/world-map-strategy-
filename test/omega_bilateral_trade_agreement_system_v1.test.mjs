@@ -800,7 +800,7 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
     buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 83,
     effectiveTurn, expiresTurn: effectiveTurn + 10,
     rateReference: 'TEST_MUTUALLY_ACCEPTED_FX',
-    paymentTerms: { method: 'NETTING', timing: 'MONTH_END' }
+    paymentTerms: { method: 'BANK_TRANSFER', timing: 'PER_TRANSACTION', paymentDelayTurns: 2 }
   });
   assert.equal(currencyProposal.accepted, true, JSON.stringify(currencyProposal));
   assert.equal(bilateral.resolveCurrencyAgreement('BGD', 'IND', currencyProposal.proposal.agreementId), null,
@@ -813,6 +813,18 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.equal(activeCurrencyAgreement.sellerCurrencyCode, 'INR');
   assert.equal(activeCurrencyAgreement.acceptedBy.includes('BGD'), true);
   assert.equal(activeCurrencyAgreement.acceptedBy.includes('IND'), true);
+  assert.equal(activeCurrencyAgreement.paymentTerms.method, 'BANK_TRANSFER');
+  assert.equal(activeCurrencyAgreement.paymentTerms.timing, 'PER_TRANSACTION');
+  assert.equal(activeCurrencyAgreement.paymentTerms.paymentDelayTurns, 2);
+  const unsupportedPaymentTerms = bilateral.proposeCurrencyAgreement('BGD', {
+    buyerCountryId: 'BGD', sellerCountryId: 'IND',
+    buyerCurrencyCode: 'BDT', sellerCurrencyCode: 'INR',
+    buyerRateLocalPerUsd: 120, sellerRateLocalPerUsd: 83,
+    effectiveTurn, expiresTurn: effectiveTurn + 10,
+    paymentTerms: { method: 'NETTING', timing: 'MONTH_END', paymentDelayTurns: 30 }
+  });
+  assert.equal(unsupportedPaymentTerms.accepted, false);
+  assert.equal(unsupportedPaymentTerms.reason, 'BILATERAL_CURRENCY_PAYMENT_TERMS_UNSUPPORTED');
   const usdDefaultQuote = globalThis.OmegaGlobalTrade.settlementValues('BGD', 'IND', 10, 2);
   assert.equal(usdDefaultQuote.buyerCurrency, 'USD');
   assert.equal(usdDefaultQuote.sellerCurrency, 'USD');
