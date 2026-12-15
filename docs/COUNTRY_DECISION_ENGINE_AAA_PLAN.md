@@ -45,3 +45,15 @@ Every metric carries an availability status and source path. Missing values rema
 
 ## Future strategic-country layer
 Add country-specific modules only for explicitly marked strategic states (economic scale, critical geography, force projection, nuclear status, alliance leadership or global trade leverage). Each module may alter priorities and capability constraints but must consume the same common analysis contract and remain country-scoped.
+
+## Implemented runtime contract
+- Every directly observed runtime metric reports its state path, confidence label, observation turn and observation year when the simulation actually exposes a year. Unknown years remain null.
+- Derived indicators such as debt-to-GDP identify their inputs as derived evidence; they are not silently promoted to authoritative source facts.
+- Live mine-state counts are kept distinct from reference deposit-catalog counts. A static deposit is not presented as an operational mine.
+- Country analysis cache keys include canonical country, simulation turn and the Country Rules source version. Covert-operation and diplomatic state-change events invalidate the affected country observations.
+- Treaty supply checks prefer an explicit trade-availability amount, then authoritative inventory, then production. Inventory and production are never summed as if they were one stock pool.
+- Covert action cost is reserved and settled by the existing Finance command handlers; covert state changes are recorded through the owning ministry transaction handlers. Replayed operation IDs remain idempotent.
+- The player country can be analysed and can be targeted by NPC actions, but autonomy cannot choose or enqueue its policy decisions.
+
+## Implementation status
+The common analysis, NPC decision integration, treaty review extensions, covert-operation lifecycle, script boot wiring and focused regression tests are implemented on the feature branch. The common baseline is shared by NPC countries. Strategic-country specialization remains an additive future phase and has not been enabled globally.
