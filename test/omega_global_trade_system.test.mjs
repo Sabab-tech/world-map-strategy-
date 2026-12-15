@@ -41,6 +41,10 @@ await import('../omega_opponent_deep_memory_system.js');
 globalThis.OmegaResourceStrategicPolicyRules=JSON.parse(fs.readFileSync(new URL('../resource_strategic_policy_rules_v1.json',import.meta.url),'utf8'));
 await import('../omega_resource_strategic_policy_runtime_v1.js');
 globalThis.Omega = globalThis.Omega || {};
+globalThis.OmegaMinisterIdentityPool = {
+  isPlayableCountry(value) { return ['BGD','SAU'].includes(String(value || '').trim().toUpperCase()); },
+  getPlayableCountryIds() { return ['BGD','SAU']; }
+};
 const scheduledTradeHandlers = new Map();
 globalThis.Omega.WorldSimulationScheduler = {
   registerCountryHandler(id, handler, options) {
@@ -628,7 +632,7 @@ const worldActivityBefore = JSON.stringify({
   seller:globalThis.Game.state.trade.SAU
 });
 const worldActivity = trade.getWorldActivity({limit:80,perCountry:12,refresh:true});
-assert.equal(worldActivity.summary.countryCount <= 249,true);
+assert.equal(worldActivity.summary.countryCount <= 197,true);
 assert.equal(worldActivity.summary.activityLimit,80);
 assert.ok(worldActivity.countries.some(row=>row.countryId==='BGD'));
 assert.ok(worldActivity.countries.some(row=>row.countryId==='SAU'));
