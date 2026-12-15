@@ -1902,7 +1902,7 @@
     const registerSearch = '<input class="owb-search" type="search" data-owb-country-filter="true" placeholder="Search country name or ISO code" value="' + esc(uiState.search) + '" aria-label="Search country lending register">';
     return '<section class="owb-section"><div class="owb-section-head"><h4>Country lending register</h4><span class="owb-sub" data-owb-register-count>Showing ' + esc(table.shown) + ' of ' + esc(table.total) + ' matches (' + esc(table.totalCountries) + ' profiles)</span></div>'
       + registerSearch + '<div class="owb-table-wrap"><table class="owb-table"><thead><tr><th>Country</th><th>Score</th><th>Decision</th><th>Modeled limit</th><th>Simulation tier</th><th>Confidence</th></tr></thead><tbody data-owb-country-rows>' + table.html + '</tbody></table></div>'
-      + '<p class="owb-sub">Country rows use their exact canonical identity. Missing simulation facts remain unavailable; World Bank reference observations are not used to fill credit fields.</p></section>';
+      + '<p class="owb-sub">Country rows use their exact canonical identity. Live OMEGA game values take priority; the latest available World Bank WDI observation can fill a missing credit input for a preliminary assessment, with its year and a lower confidence score. Missing values remain unavailable when neither source has an observation.</p></section>';
   }
   function renderPartnersPane(profile, assessment, bank, canAct, facility) {
     const liquidity = bank.liquidity || {};
@@ -1951,7 +1951,7 @@
       + '<div class="owb-data-grid"><div class="owb-metric"><small>Provider region</small><strong>' + esc(metadata.region && metadata.region.value || 'N/A') + '</strong></div>'
       + '<div class="owb-metric"><small>Provider income class</small><strong>' + esc(metadata.incomeLevel && metadata.incomeLevel.value || 'N/A') + '</strong></div>'
       + '<div class="owb-metric"><small>Provider lending metadata</small><strong>' + esc(metadata.lendingType && metadata.lendingType.value || 'N/A') + '</strong></div></div>'
-      + '<p class="owb-sub">The official reference values may be delayed, revised or absent. They are kept separate from the game’s simulated values and never overwrite a country’s runtime economy.</p></section>';
+      + '<p class="owb-sub">The official reference values may be delayed, revised or absent. They never overwrite a country’s runtime economy. A WDI observation is only a sourced fallback when the corresponding live game field is missing; every field retains its own observation year and confidence effect.</p></section>';
   }
   function renderRulesPane(assessment) {
     const terms = termsFor(assessment, 'infrastructure');
@@ -1967,7 +1967,7 @@
       + '<li><strong>Penalty:</strong> late-payment spread is capped at 2 percentage points above the agreed rate, with total effective rate capped at 10.5%.</li>'
       + '<li><strong>Default sequence:</strong> notice at 30 days, mediation review at 90 days, default/new-credit hold at 180 days, restructuring review at 270 days, insolvency review at 360 days overdue.</li>'
       + '<li><strong>Institution liquidity:</strong> no new loan is posted unless simulation cash exists or an eligible partner has funded the cash pool.</li>'
-      + '<li><strong>Data integrity:</strong> missing game GDP or debt/GDP blocks approval. External reference observations cannot fill missing inputs.</li></ul></div>'
+      + '<li><strong>Data integrity:</strong> live game values take priority. If a live GDP or debt/GDP field is absent, the latest World Bank WDI observation may be used as a separately labelled preliminary credit input; old profile baselines alone do not satisfy the confidence gate. WDI never overwrites the country simulation state.</li></ul></div>'
       + '<p class="owb-sub">Rules are explicit game mechanics inspired by lending and sovereign workout concepts. They are not claims about actual World Bank term sheets or binding international law.</p></section>';
   }
   function renderPanelHTML() {
