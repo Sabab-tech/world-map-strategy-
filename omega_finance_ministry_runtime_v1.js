@@ -1834,7 +1834,7 @@
     if(status)status.textContent='FINANCE & TREASURY CONTROL ROOM';
     if(global.OmegaCabinetUI)global.OmegaCabinetUI.currentDashboardMinistryId='treasury_finance';
     content.innerHTML=dashboardHTML(p,m,fm,snap.rows,notice,root);uiContainer=content;
-    if(activeTab==='banking'){
+    if(activeTab==='banking'||activeTab==='worldbank'){
       const wb=global.OmegaWorldBankLending||(global.Omega&&global.Omega.WorldBankLending);
       const fx=global.OmegaForexMonetaryEngine;
       const banking=global.OmegaGovernmentBanking||(global.Omega&&global.Omega.GovernmentBanking);
