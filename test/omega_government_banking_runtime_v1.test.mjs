@@ -56,7 +56,10 @@ function makeRuntime() {
     VERSION: 'TEST_FINANCE',
     init: async () => ({ initialized: true }),
     getProfiles: () => profiles,
-    getPlayerCountry: () => profiles[0],
+    getPlayerCountry: () => {
+      const activeId = state.simulation && (state.simulation.session && state.simulation.session.playerCountryId || state.simulation.playerCountryId);
+      return activeId ? byId.get(String(activeId).toUpperCase()) || profiles[0] : profiles[0];
+    },
     resolveCountry: value => byId.get(String(value || '').toUpperCase()) || null,
     getFinanceState: value => {
       const p = finance.resolveCountry(value);

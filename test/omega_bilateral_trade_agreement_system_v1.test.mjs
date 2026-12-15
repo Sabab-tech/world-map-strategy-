@@ -907,7 +907,7 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.equal(bilateral.syncMarket('BGD', 'IND').accepted, true);
   const agreedFxTradeProposal = bilateral.createProposal('BGD', {
     proposalId: 'BTP-BGD-IND-AGREED-FX', targetCountryId: 'IND', direction: 'IMPORT',
-    resourceId: 'crude_oil', quantityPerDelivery: 1, unitPrice: 1,
+    resourceId: 'crude_oil', quantityPerDelivery: 1, unitPrice: 75,
     durationMonths: 12, intervalDays: 30, currencyAgreementId: npcAcceptedAgreement.agreementId
   });
   assert.equal(agreedFxTradeProposal.accepted, true, JSON.stringify(agreedFxTradeProposal));
