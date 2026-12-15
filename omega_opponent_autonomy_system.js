@@ -998,7 +998,17 @@
       factorModel:DECISION_WEIGHTS,
       resourceId:decision?.runtimeMeasurement?.resourceId??decision?.measurement?.resourceId??null,
       targetCountryId:selected?.targetCountryId||decision?.targetCountryId||null,
-      countryAnalysis:(g.Omega?.CountryDecisionAnalysis||g.OmegaCountryDecisionAnalysis)?.analyzeCountry?.(countryId)||null,
+      countryAnalysisSummary:(()=>{
+        const report=(g.Omega?.CountryDecisionAnalysis||g.OmegaCountryDecisionAnalysis)?.analyzeCountry?.(countryId);
+        if(!report||report.status!=='COMPLETE')return null;
+        const econ=report.domains?.economy||{},mil=report.domains?.military||{};
+        return{countryId:report.countryId,turn:report.turn,sourceVersion:report.sourceVersion,
+          coverage:report.dataQuality?.coverage??null,missingIndicators:report.dataQuality?.missingIndicators??null,
+          alertCodes:(report.alerts||[]).map(row=>row.code).slice(0,16),
+          economy:{debtToGdp:econ.debtToGdp?.value??null,foreignCurrency:econ.foreignCurrency?.value??null,
+            tradeBalance:econ.tradeBalance?.value??null},
+          military:{readiness:mil.readiness?.value??null,mobilizationReadiness:mil.mobilizationReadiness?.value??null}};
+      })(),
       decisionAuthority:'NPC_AUTONOMY',
       dataRouting:collectEvidence(countryId,[...new Set(candidates.map(actionSubject))],selected?.targetCountryId||null)
     };
