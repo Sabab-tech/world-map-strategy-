@@ -223,8 +223,8 @@ class Gateway{
         let value;
         if(typeof process!=='undefined'&&!!process?.versions?.node&&typeof window==='undefined'){
           const fs=await import('node:fs/promises');
-          const root=String(process.env.OMEGA_ROOT||process.cwd()).replace(/[\\\\/]+$/,'');
-          const filename=String(path).startsWith('/')?String(path):root+'/'+String(path).replace(/^\\.\\//,'');
+          const root=String(process.env.OMEGA_ROOT||process.cwd()).replace(/[\\/]+$/,'');
+          const filename=String(path).startsWith('/')?String(path):root+'/'+String(path).replace(/^\.\//,'');
           value=JSON.parse(await fs.readFile(filename,'utf8'));
         }else if(this.useSharedJsonLoader&&shared&&typeof shared.load==='function'){
           value=await shared.load(path);
