@@ -592,6 +592,25 @@ test('country-to-country sovereign loan requires lender offer and borrower accep
   assert.equal(r.state.finance.NGA.available,400);
   assert.equal(r.state.finance.BGD.available,1100);
   assert.equal(r.state.economy.BANGLADESH.debt,400000100);
+  assert.equal(r.bank.getInstitutionOutstandingBalance('BGD'),100,
+    'Finance policy-rate accrual must exclude the bilateral contract principal');
+  r.state.simulation.turn=2;
+  const serviced=r.bank.processBilateralCountryLoanContracts({detail:{simulationTurn:2,stepDurationMs:86400000}});
+  assert.equal(serviced.ok,true,JSON.stringify(serviced));
+  const contractAfterInterest=r.bank.getCountryBilateralLoans('BGD').contracts[0];
+  assert.ok(contractAfterInterest.accruedInterestUsd>0);
+  assert.ok(Math.abs(r.bank.getInstitutionOutstandingBalance('BGD')-
+    (contractAfterInterest.outstandingPrincipalUsd+contractAfterInterest.accruedInterestUsd))<0.000001,
+    'bilateral principal and separately accrued interest stay excluded from general Finance policy interest');
+  const repaid=r.bank.repayCountryLoan({contractId:accepted.contract.contractId,
+    amountUsd:contractAfterInterest.outstandingPrincipalUsd+contractAfterInterest.accruedInterestUsd,
+    transactionId:'TEST-CBL-BGD-NGA-REPAY'});
+  assert.equal(repaid.ok,true,JSON.stringify(repaid));
+  assert.equal(repaid.contract.status,'REPAID');
+  assert.ok(Math.abs(r.state.finance.NGA.available-500.01369863013696)<0.00001);
+  assert.ok(Math.abs(r.state.finance.BGD.available-999.986301369863)<0.00001);
+  assert.equal(r.state.economy.BANGLADESH.debt,400000000);
+  assert.equal(r.bank.getInstitutionOutstandingBalance('BGD'),0);
   const duplicate=r.bank.acceptCountryLoanOffer({requestId:'TEST-CBL-BGD-NGA'});
   assert.equal(duplicate.ok,false,'disbursed requests cannot be accepted twice');
 });
