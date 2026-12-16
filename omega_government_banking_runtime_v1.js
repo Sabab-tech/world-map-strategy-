@@ -2630,9 +2630,14 @@
   }
     function getInstitutionOutstandingBalance(countryValue) {
     const profile=resolveProfile(countryValue),code=profile?profileId(profile):norm(countryValue);
-    const network=institutionNetwork(false)||{contracts:[]};
-    return (network.contracts||[]).filter(row=>row&&row.countryCode===code&&!['REPAID','CANCELLED'].includes(String(row.status||'').toUpperCase()))
+    const network=institutionNetwork(false)||{contracts:[],bilateralContracts:[]};
+    const institutionBalance=(network.contracts||[]).filter(row=>row&&row.countryCode===code&&!['REPAID','CANCELLED'].includes(String(row.status||'').toUpperCase()))
       .reduce((sum,row)=>sum+Math.max(0,num(row.outstandingPrincipalUsd)||0)+Math.max(0,num(row.accruedInterestUsd)||0)+Math.max(0,num(row.unsyncedInterestUsd)||0),0);
+    const bilateralBalance=(network.bilateralContracts||[]).filter(row=>row&&row.borrowerCountryCode===code&&!['REPAID','CANCELLED'].includes(String(row.status||'').toUpperCase()))
+      .reduce((sum,row)=>sum+Math.max(0,num(row.outstandingPrincipalUsd)||0)+Math.max(0,num(row.accruedInterestUsd)||0),0);
+    // Finance's general sovereign policy rate must exclude both institutional and bilateral
+    // contract balances; each contract runtime accrues its own negotiated interest exactly once.
+    return institutionBalance+bilateralBalance;
   }
   function getInstitutionNetwork() {
     const network=institutionNetwork(false)||{applications:[],contracts:[]};
