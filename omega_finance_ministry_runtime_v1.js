@@ -1467,6 +1467,144 @@
     safeDispatch('OMEGA_FINANCE_STATE_UPDATED',{countryCode:p.countryCode,action:type,turn:currentTurn(),revision:fm.revision});
     return Object.assign(result,{countryCode:p.countryCode,treasuryBalanceUsd:fm.treasuryBalanceUsd,revision:fm.revision});
   }
+  function postBilateralLoanTransaction(input){
+    input=isObject(input)?input:{};
+    if(input.authorization!=='OMEGA_GOVERNMENT_BANKING')
+      return{ok:false,code:'BILATERAL_FINANCE_AUTHORIZATION_REQUIRED'};
+    const operation=String(input.operation||'').trim().toUpperCase();
+    if(!['DISBURSE','INTEREST_ACCRUAL','REPAYMENT'].includes(operation))
+      return{ok:false,code:'BILATERAL_FINANCE_OPERATION_INVALID'};
+    const lender=resolveProfile(input.lenderCountryId||input.lenderCountryCode);
+    const borrower=resolveProfile(input.borrowerCountryId||input.borrowerCountryCode);
+    if(!lender||!borrower)return{ok:false,code:'BILATERAL_FINANCE_COUNTRY_NOT_FOUND'};
+    if(lender.countryCode===borrower.countryCode)
+      return{ok:false,code:'BILATERAL_FINANCE_SAME_COUNTRY'};
+    if(!isPlayable(lender)||!isPlayable(borrower))
+      return{ok:false,code:'BILATERAL_FINANCE_ECONOMIC_BASELINE_UNAVAILABLE'};
+    const contractId=String(input.contractId||'').trim();
+    const transactionId=String(input.transactionId||'').trim().slice(0,160);
+    if(!contractId||!transactionId)return{ok:false,code:'BILATERAL_FINANCE_REFERENCE_REQUIRED'};
+    const amount=finite(input.amountUsd);
+    const principal=finite(input.principalUsd);
+    const interest=finite(input.interestUsd);
+    if(amount===null||amount<=0||principal===null||interest===null||principal<0||interest<0)
+      return{ok:false,code:'BILATERAL_FINANCE_AMOUNT_INVALID'};
+    if(operation==='DISBURSE'&&(principal<=0||interest!==0||Math.abs(amount-principal)>0.02))
+      return{ok:false,code:'BILATERAL_FINANCE_DISBURSEMENT_SPLIT_INVALID'};
+    if(operation==='INTEREST_ACCRUAL'&&(principal!==0||interest<=0||Math.abs(amount-interest)>0.02))
+      return{ok:false,code:'BILATERAL_FINANCE_ACCRUAL_SPLIT_INVALID'};
+    if(operation==='REPAYMENT'&&(principal+interest<=0||Math.abs(amount-principal-interest)>0.02))
+      return{ok:false,code:'BILATERAL_FINANCE_REPAYMENT_SPLIT_INVALID'};
+    const root=rootState();
+    const banking=ensureObject(root,'governmentBanking');
+    const network=ensureObject(banking,'institutionNetwork');
+    const postings=ensureObject(network,'bilateralFinancePostings');
+    const fingerprint=JSON.stringify({operation,lender:lender.countryCode,borrower:borrower.countryCode,
+      contractId,amountUsd:Math.round(amount*100)/100,principalUsd:Math.round(principal*100)/100,
+      interestUsd:Math.round(interest*100)/100});
+    const prior=postings[transactionId];
+    if(prior){
+      if(prior.fingerprint!==fingerprint)
+        return{ok:false,code:'BILATERAL_FINANCE_IDEMPOTENCY_CONFLICT',transactionId};
+      return Object.assign({},clone(prior.result||{}),{ok:true,duplicate:true,code:'BILATERAL_FINANCE_ALREADY_POSTED'});
+    }
+    const lenderModel=ensureFinanceState(lender,root),borrowerModel=ensureFinanceState(borrower,root);
+    reconcileExternalTreasury(lender,lenderModel,root);
+    reconcileExternalTreasury(borrower,borrowerModel,root);
+    updateFiscalPeriodAccount(lenderModel,currentTurn());
+    updateFiscalPeriodAccount(borrowerModel,currentTurn());
+    const lenderEconomy=root.economy?.[lender.economyKey]||getEconomyRecord(lender);
+    const borrowerEconomy=root.economy?.[borrower.economyKey]||getEconomyRecord(borrower);
+    if(!isObject(lenderEconomy)||!isObject(borrowerEconomy))
+      return{ok:false,code:'BILATERAL_FINANCE_ECONOMY_STATE_UNAVAILABLE'};
+    const lenderCash=Math.max(0,finite(lenderModel.treasuryBalanceUsd)||0);
+    const borrowerCash=Math.max(0,finite(borrowerModel.treasuryBalanceUsd)||0);
+    const lenderReserve=Math.max(0,finite(lenderModel.nationalReserve?.balanceUsd)||0,lenderCash*0.10);
+    const borrowerReserve=Math.max(0,finite(borrowerModel.nationalReserve?.balanceUsd)||0,borrowerCash*0.10);
+    let result=null;
+    if(operation==='DISBURSE'){
+      if(lenderCash-principal<lenderReserve-0.01)
+        return{ok:false,code:'BILATERAL_LENDER_LIQUIDITY_BELOW_RESERVE',availableUsd:Math.max(0,lenderCash-lenderReserve),requiredUsd:principal};
+      lenderModel.treasuryBalanceUsd=lenderCash-principal;
+      borrowerModel.treasuryBalanceUsd=borrowerCash+principal;
+      borrowerEconomy.debt=Math.max(0,finite(borrowerEconomy.debt)||0)+principal;
+      borrowerModel.cumulativeBorrowingUsd=(finite(borrowerModel.cumulativeBorrowingUsd)||0)+principal;
+      borrowerModel.currentYearBorrowingUsd=(finite(borrowerModel.currentYearBorrowingUsd)||0)+principal;
+      borrowerModel.sovereignLoanLiabilitiesUsd=(finite(borrowerModel.sovereignLoanLiabilitiesUsd)||0)+principal;
+      lenderModel.sovereignLoanAssetsUsd=(finite(lenderModel.sovereignLoanAssetsUsd)||0)+principal;
+      postLedger(borrowerModel,borrower,{department:'finance',action:'INTERNATIONAL_BILATERAL_LOAN_DISBURSED',
+        category:'sovereign_bilateral_debt',amountUsd:principal,contractId,lenderCountryCode:lender.countryCode,
+        lenderCountryName:lender.name,counterpartyCountryCode:lender.countryCode,transactionId,
+        description:'Cross-border sovereign loan proceeds credited to Treasury'});
+      postLedger(lenderModel,lender,{department:'finance',action:'INTERNATIONAL_BILATERAL_LOAN_ASSET_ORIGINATED',
+        category:'sovereign_bilateral_loan_asset',amountUsd:principal,contractId,borrowerCountryCode:borrower.countryCode,
+        borrowerCountryName:borrower.name,counterpartyCountryCode:borrower.countryCode,transactionId,
+        description:'Sovereign loan asset funded from lender Treasury'});
+      result={ok:true,code:'BILATERAL_LOAN_DISBURSED',transactionId,amountUsd:principal,
+        lenderTreasuryBalanceUsd:lenderModel.treasuryBalanceUsd,borrowerTreasuryBalanceUsd:borrowerModel.treasuryBalanceUsd};
+    }else if(operation==='INTEREST_ACCRUAL'){
+      borrowerEconomy.debt=Math.max(0,finite(borrowerEconomy.debt)||0)+interest;
+      borrowerModel.cumulativeInterestUsd=(finite(borrowerModel.cumulativeInterestUsd)||0)+interest;
+      borrowerModel.currentYearInterestUsd=(finite(borrowerModel.currentYearInterestUsd)||0)+interest;
+      borrowerModel.sovereignLoanLiabilitiesUsd=(finite(borrowerModel.sovereignLoanLiabilitiesUsd)||0)+interest;
+      lenderModel.sovereignLoanInterestReceivableUsd=(finite(lenderModel.sovereignLoanInterestReceivableUsd)||0)+interest;
+      postLedger(borrowerModel,borrower,{department:'finance',action:'INTERNATIONAL_BILATERAL_INTEREST_ACCRUAL',
+        category:'sovereign_bilateral_debt',amountUsd:interest,contractId,lenderCountryCode:lender.countryCode,
+        counterpartyCountryCode:lender.countryCode,transactionId,
+        description:'Daily interest accrued on bilateral sovereign loan'});
+      postLedger(lenderModel,lender,{department:'finance',action:'INTERNATIONAL_BILATERAL_INTEREST_RECEIVABLE',
+        category:'sovereign_bilateral_loan_asset',amountUsd:interest,contractId,borrowerCountryCode:borrower.countryCode,
+        counterpartyCountryCode:borrower.countryCode,transactionId,
+        description:'Bilateral sovereign loan interest receivable accrued'});
+      result={ok:true,code:'BILATERAL_INTEREST_ACCRUED',transactionId,amountUsd:interest};
+    }else{
+      const total=principal+interest;
+      if(borrowerCash-total<borrowerReserve-0.01)
+        return{ok:false,code:'BILATERAL_BORROWER_LIQUIDITY_BELOW_RESERVE',
+          availableUsd:Math.max(0,borrowerCash-borrowerReserve),requiredUsd:total};
+      const debt=Math.max(0,finite(borrowerEconomy.debt)||0);
+      if(total>debt+0.02)
+        return{ok:false,code:'BILATERAL_REPAYMENT_EXCEEDS_RECORDED_DEBT',debtUsd:debt,repaymentUsd:total};
+      borrowerModel.treasuryBalanceUsd=borrowerCash-total;
+      lenderModel.treasuryBalanceUsd=lenderCash+total;
+      borrowerEconomy.debt=Math.max(0,debt-total);
+      borrowerModel.cumulativeDebtRepaymentUsd=(finite(borrowerModel.cumulativeDebtRepaymentUsd)||0)+principal;
+      borrowerModel.currentYearDebtPrincipalRepaymentUsd=(finite(borrowerModel.currentYearDebtPrincipalRepaymentUsd)||0)+principal;
+      borrowerModel.cumulativeInterestUsd=(finite(borrowerModel.cumulativeInterestUsd)||0)+interest;
+      borrowerModel.currentYearInterestUsd=(finite(borrowerModel.currentYearInterestUsd)||0)+interest;
+      borrowerModel.sovereignLoanLiabilitiesUsd=Math.max(0,(finite(borrowerModel.sovereignLoanLiabilitiesUsd)||0)-total);
+      lenderModel.sovereignLoanAssetsUsd=Math.max(0,(finite(lenderModel.sovereignLoanAssetsUsd)||0)-principal);
+      lenderModel.sovereignLoanInterestReceivableUsd=Math.max(0,(finite(lenderModel.sovereignLoanInterestReceivableUsd)||0)-interest);
+      lenderModel.sovereignLoanInterestIncomeUsd=(finite(lenderModel.sovereignLoanInterestIncomeUsd)||0)+interest;
+      postLedger(borrowerModel,borrower,{department:'finance',action:'INTERNATIONAL_BILATERAL_LOAN_REPAYMENT',
+        category:'sovereign_bilateral_debt',amountUsd:total,principalPaidUsd:principal,interestPaidUsd:interest,
+        contractId,lenderCountryCode:lender.countryCode,counterpartyCountryCode:lender.countryCode,transactionId,
+        description:'Bilateral sovereign loan principal and interest paid'});
+      postLedger(lenderModel,lender,{department:'finance',action:'INTERNATIONAL_BILATERAL_LOAN_RECEIPT',
+        category:'sovereign_bilateral_loan_asset',amountUsd:total,principalReceivedUsd:principal,
+        interestReceivedUsd:interest,contractId,borrowerCountryCode:borrower.countryCode,
+        counterpartyCountryCode:borrower.countryCode,transactionId,
+        description:'Bilateral sovereign loan principal and interest received'});
+      result={ok:true,code:'BILATERAL_REPAYMENT_POSTED',transactionId,amountUsd:total,principalPaidUsd:principal,
+        interestPaidUsd:interest,lenderTreasuryBalanceUsd:lenderModel.treasuryBalanceUsd,
+        borrowerTreasuryBalanceUsd:borrowerModel.treasuryBalanceUsd};
+    }
+    lenderModel.revision=(finite(lenderModel.revision)||0)+1;
+    borrowerModel.revision=(finite(borrowerModel.revision)||0)+1;
+    lenderModel.lastSyncedTreasuryBalanceUsd=lenderModel.treasuryBalanceUsd;
+    borrowerModel.lastSyncedTreasuryBalanceUsd=borrowerModel.treasuryBalanceUsd;
+    updateFiscalPeriodAccount(lenderModel,currentTurn());
+    updateFiscalPeriodAccount(borrowerModel,currentTurn());
+    syncEconomyRecord(lender,lenderModel,root);
+    syncEconomyRecord(borrower,borrowerModel,root);
+    postings[transactionId]={fingerprint,result:clone(result),turn:currentTurn(),
+      lenderCountryCode:lender.countryCode,borrowerCountryCode:borrower.countryCode,contractId};
+    const limit=20000,keys=Object.keys(postings);
+    if(keys.length>limit)for(const old of keys.slice(0,keys.length-limit))delete postings[old];
+    safeDispatch('OMEGA_FINANCE_STATE_UPDATED',{countryCode:lender.countryCode,action:'bilateral-loan',turn:currentTurn(),revision:lenderModel.revision});
+    safeDispatch('OMEGA_FINANCE_STATE_UPDATED',{countryCode:borrower.countryCode,action:'bilateral-loan',turn:currentTurn(),revision:borrowerModel.revision});
+    return result;
+  }
   function recalculateFiscal(p,fm,e){
     const gdp=finite(e?.gdp)??finite(p.indicators?.gdpCurrentUsd);if(gdp===null||gdp<=0)return;
     fm.fiscalModel.annualRevenueUsd=gdp*(finite(fm.policy?.taxRatePct)??Number(rules.defaultTaxRatePct||18))/100;
@@ -2093,6 +2231,7 @@
       updateAutomaticNationalReserve(p,fm,currentTurn());
       syncEconomyRecord(p,fm,root);
     }return clone(fm);},
+    postBilateralLoanTransaction,
     getSectorJournal,
     getMonthlyFiscalClose:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;
       const fm=ensureFinanceState(p,rootState());return clone(fm.monthlyFiscalCloseV1||{schemaVersion:1,history:[],current:null,lastClosedPeriodKey:null,revision:0});},
