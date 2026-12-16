@@ -2847,7 +2847,7 @@
       '<h5>Country-to-country loan contracts · principal, interest and repayments</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Role</th><th>Counterparty</th><th>Principal outstanding</th><th>Accrued interest</th><th>Annual rate</th><th>Status</th><th>Action</th></tr></thead><tbody data-gbank-bilateral-contracts>'+renderBilateralLoanContracts()+'</tbody></table></div>'+
       '<p class="ofx-note">Bilateral interest is priced from borrower sovereign risk, debt/GDP, inflation and maturity, with a 2–18% game-policy range. Lenders retain a 10% Treasury liquidity floor or their higher national reserve balance, and cannot lend cash already reserved for payments. Reference observations are evidence only; missing or incomparable credit data rejects lending.</p></section>'+
       '<details class="ib-country-register" data-gbank-domestic-bank-directory><summary>Domestic banking systems · central bank, commercial-bank networks and local lending policy · 197 countries</summary>'+
-      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Central bank</th><th>Domestic commercial / development banks</th><th>Currency</th><th>Policy / deposit rate</th><th>Prime / SME lending rate</th><th>Balance-sheet data</th></tr></thead><tbody data-gbank-domestic-bank-rows>'+renderDomesticBankDirectoryRows()+'</tbody></table></div>'+
+      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Central bank</th><th>Domestic commercial / development banks</th><th>Currency</th><th>Policy / deposit rate</th><th>Prime / SME lending rate</th><th>Balance-sheet data</th></tr></thead><tbody data-gbank-domestic-bank-rows><tr><td colspan="7">Expand this directory to load country banking profiles.</td></tr></tbody></table></div>'+
       '<p class="ofx-note">These are OMEGA country banking counterparts, not claims about the names or balance sheets of real-world banks. Each country has one linked monetary authority and modeled public-commercial, private-commercial and development-finance networks. Deposits, bank capital, non-performing loans and opening commercial-bank loan books remain unavailable until a game event creates them; no starting balances are invented. Rate quotes are game-policy spreads rather than live market quotes.</p></details>'+
       '<div class="ib-worldbank-embedded" data-gbank-worldbank-host hidden aria-label="World Bank loan desk"></div>' +
       '<p class="ofx-note">World Bank applications use the existing World Bank credit, liquidity and contract ledger. EU Financial Support represents a regional assistance instrument, not a commercial bank. All institution finance settles in USD through this one in-game clearing authority.</p></section>';
@@ -3198,6 +3198,15 @@
       }
       refreshPanel();
     });
+    g.document.addEventListener('toggle', function(event){
+      const details=event&&event.target;
+      if(!details||!details.matches||!details.matches('[data-gbank-domestic-bank-directory]')||!details.open)return;
+      const rows=details.querySelector('[data-gbank-domestic-bank-rows]');
+      if(rows&&rows.getAttribute('data-loaded')!=='true'){
+        rows.innerHTML=renderDomesticBankDirectoryRows();
+        rows.setAttribute('data-loaded','true');
+      }
+    },true);
     g.document.addEventListener('input', function (event) {
       const el=event.target;
       if(el&&el.matches&&el.matches('[data-gbank-economic-search]')){
