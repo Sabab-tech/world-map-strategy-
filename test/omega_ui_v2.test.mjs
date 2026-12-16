@@ -1825,7 +1825,7 @@ test('production shell loads UI v2 and excludes retired UI controllers from the 
 test('world command dock exposes the unified mobile-first primary routes', () => {
   const dock = globalThis.OmegaUIV2WorldCommandDock;
   assert.ok(dock);
-  assert.deepEqual(dock.routes.map((item) => item.id), ['map','overview','government','economy','more']);
+  assert.deepEqual(dock.routes.map((item) => item.id), ['map','overview','government','economy','banking','more']);
   assert.equal(typeof dock.mount, 'function');
   assert.equal(typeof dock.launch, 'function');
 });

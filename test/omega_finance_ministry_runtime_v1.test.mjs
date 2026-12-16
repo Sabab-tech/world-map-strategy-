@@ -1371,7 +1371,7 @@ test('Finance dashboard stylesheet is loaded in online and offline app shells',(
   assert.ok(serviceWorker.includes('"./omega_finance_ministry_embedded_v2.css"'));
   assert.ok(financeCss.includes('.omega-v2-finance-ministry-page .ofm-dashboard'));
   assert.ok(!serviceWorker.includes('"./omega_finance_ministry_v1.css"'));
-  assert.match(serviceWorker,/omega-offline-atlas-shell-v181/);
+  assert.match(serviceWorker,/omega-offline-atlas-shell-v182/);
 });
 
 test('Finance renderToHost embeds the Finance dashboard and keeps Banking tabs on the embedded host',async()=>{
