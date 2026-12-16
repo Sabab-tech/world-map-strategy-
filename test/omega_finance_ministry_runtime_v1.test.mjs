@@ -1362,3 +1362,19 @@ test('Finance renderToHost embeds the Finance dashboard and keeps Banking tabs o
   assert.match(bankingHost.innerHTML,/International Banking/);
   assert.equal(bankingMounts,1);
 });
+
+test('bilateral Finance postings require banking authorization and reject self-lending',async()=>{
+  const {context}=createRuntime();
+  await context.OmegaFinanceMinistry.init();
+  const finance=context.OmegaFinanceMinistry;
+  const unauthorized=finance.postBilateralLoanTransaction({operation:'DISBURSE',
+    lenderCountryId:'BGD',borrowerCountryId:'BGD',contractId:'CBL-SELF',
+    transactionId:'CBL-SELF-1',amountUsd:100,principalUsd:100,interestUsd:0});
+  assert.equal(unauthorized.ok,false);
+  assert.equal(unauthorized.code,'BILATERAL_FINANCE_AUTHORIZATION_REQUIRED');
+  const self=finance.postBilateralLoanTransaction({authorization:'OMEGA_GOVERNMENT_BANKING',
+    operation:'DISBURSE',lenderCountryId:'BGD',borrowerCountryId:'BGD',
+    contractId:'CBL-SELF',transactionId:'CBL-SELF-2',amountUsd:100,principalUsd:100,interestUsd:0});
+  assert.equal(self.ok,false);
+  assert.equal(self.code,'BILATERAL_FINANCE_SAME_COUNTRY');
+});
