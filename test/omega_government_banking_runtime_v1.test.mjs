@@ -614,3 +614,108 @@ test('country-to-country sovereign loan requires lender offer and borrower accep
   const duplicate=r.bank.acceptCountryLoanOffer({requestId:'TEST-CBL-BGD-NGA'});
   assert.equal(duplicate.ok,false,'disbursed requests cannot be accepted twice');
 });
+
+test('NPC bilateral terms stay in the deterministic 3–7% band for NPC-to-NPC loans',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  const request=r.bank.requestCountryLoan({lenderCountryCode:'NGA',amountUsd:100,purpose:'infrastructure',requestId:'NPC-BAND-BGD-NGA'});
+  assert.equal(request.ok,true);
+  r.state.simulation.playerCountryId='USA';
+  const first=r.bank.processAutonomousBilateralLoanDecisions({detail:{turn:5}});
+  assert.equal(first.ok,true);
+  assert.equal(first.accepted,1);
+  const data=r.bank.getCountryBilateralLoans('BGD');
+  assert.equal(data.contracts.length,1);
+  assert.ok(data.contracts[0].annualInterestRatePct>=3&&data.contracts[0].annualInterestRatePct<=7);
+  const quote=data.contracts[0].annualInterestRatePct;
+  assert.equal(r.state.finance.NGA.available,400);
+  assert.equal(r.state.finance.BGD.available,1100);
+  r.state.simulation.turn=10;
+  const replay=r.bank.processAutonomousBilateralLoanDecisions({detail:{turn:10}});
+  assert.equal(replay.ok,true);
+  assert.equal(r.bank.getCountryBilateralLoans('BGD').contracts[0].annualInterestRatePct,quote);
+});
+
+test('player borrower can counter an NPC offer and receives a deterministic counter before accepting',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  const request=r.bank.requestCountryLoan({lenderCountryCode:'NGA',amountUsd:100,purpose:'infrastructure',requestId:'PLAYER-COUNTER-BGD-NGA'});
+  assert.equal(request.ok,true);
+  const openingBorrowerCash=r.state.finance.BGD.available;
+  const openingLenderCash=r.state.finance.NGA.available;
+  const initial=r.bank.processAutonomousBilateralLoanDecisions({detail:{turn:5}});
+  assert.equal(initial.ok,true);
+  assert.equal(initial.offered,1);
+  const offered=r.bank.getCountryBilateralLoans('BGD').offersReceived.find(row=>row.requestId==='PLAYER-COUNTER-BGD-NGA');
+  assert.ok(offered);
+  assert.ok(offered.annualInterestRatePct>=3&&offered.annualInterestRatePct<=7);
+  const counter=r.bank.counterCountryLoanOffer({requestId:'PLAYER-COUNTER-BGD-NGA',
+    amountUsd:90,annualInterestRatePct:2.5,termYears:6,graceYears:0});
+  assert.equal(counter.ok,true,JSON.stringify(counter));
+  assert.equal(counter.request.status,'COUNTERED');
+  assert.equal(counter.request.counterTerms.annualInterestRatePct,2.5);
+  assert.equal(r.state.finance.BGD.available,openingBorrowerCash);
+  assert.equal(r.state.finance.NGA.available,openingLenderCash);
+  r.state.simulation.turn=10;
+  const reply=r.bank.processAutonomousBilateralLoanDecisions({detail:{turn:10}});
+  assert.equal(reply.ok,true);
+  const returned=r.bank.getCountryBilateralLoans('BGD').offersReceived.find(row=>row.requestId==='PLAYER-COUNTER-BGD-NGA');
+  assert.ok(returned);
+  assert.equal(returned.status,'OFFERED');
+  assert.ok(returned.annualInterestRatePct>=3&&returned.annualInterestRatePct<=7);
+  assert.equal(r.state.finance.BGD.available,openingBorrowerCash);
+  assert.equal(r.state.finance.NGA.available,openingLenderCash);
+  const accepted=r.bank.acceptCountryLoanOffer({requestId:'PLAYER-COUNTER-BGD-NGA'});
+  assert.equal(accepted.ok,true,JSON.stringify(accepted));
+  assert.equal(accepted.contract.status,'ACTIVE');
+  assert.equal(r.state.finance.BGD.available,openingBorrowerCash+returned.offeredAmountUsd);
+  assert.equal(r.state.finance.NGA.available,openingLenderCash-returned.offeredAmountUsd);
+});
+
+test('every country exposes borrower, lender and bank-rate education without inventing bank balance sheets',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  const policy=r.bank.getCountryLoanPolicy('BGD');
+  assert.equal(policy.countryCode,'BGD');
+  assert.equal(typeof policy.borrower.whenToBorrow,'string');
+  assert.equal(typeof policy.borrower.whenToAvoid,'object');
+  assert.equal(typeof policy.lender.whenToLend,'string');
+  assert.equal(typeof policy.lender.whenToAvoid,'string');
+  assert.equal(policy.negotiation.npcRateMinPct,3);
+  assert.equal(policy.negotiation.npcRateMaxPct,7);
+  assert.equal(policy.negotiation.playerNegotiationMinPct,2);
+  assert.equal(policy.negotiation.playerNegotiationMaxPct,18);
+  assert.equal(policy.bank.targetNetInterestSpreadMinPct,3);
+  assert.equal(policy.bank.targetNetInterestSpreadMaxPct,5);
+  assert.ok(['HEALTHY','THIN','WIDE'].includes(policy.bank.spreadStatus));
+  assert.equal(policy.bank.balanceSheetStatus,'NO_VERIFIED_OPENING_COMMERCIAL_BANK_BALANCE_SHEET');
+  const directory=r.bank.getDomesticBankingDirectory();
+  assert.equal(directory.length,197);
+  assert.ok(directory.every(row=>row.rateGuidance&&row.modeledRates&&row.balanceSheet));
+});
+
+test('international banking workspace renders loan application, country request, counter and policy controls',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  const host={innerHTML:'',setAttribute(name,value){this[name]=value;}};
+  const rendered=await r.bank.renderInternationalBankingPanel(host);
+  assert.equal(rendered.ok,true);
+  assert.match(host.innerHTML,/data-gbank-action="institution-request"/);
+  assert.match(host.innerHTML,/data-gbank-action="bilateral-request"/);
+  assert.match(host.innerHTML,/data-gbank-action="bilateral-counter"/);
+  assert.match(host.innerHTML,/data-gbank-policy-country/);
+  assert.match(host.innerHTML,/data-gbank-jump="gbank-bilateral-request"/);
+  assert.match(host.innerHTML,/name="annualInterestRatePct" type="number" min="3" max="7"/);
+});
+
+test('counter-offer API is restricted to the active borrower country',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  const request=r.bank.requestCountryLoan({lenderCountryCode:'NGA',amountUsd:100,requestId:'COUNTER-SCOPE-BGD-NGA'});
+  assert.equal(request.ok,true);
+  r.state.simulation.playerCountryId='USA';
+  const denied=r.bank.counterCountryLoanOffer({requestId:'COUNTER-SCOPE-BGD-NGA',amountUsd:100,
+    annualInterestRatePct:5,termYears:5,graceYears:0});
+  assert.equal(denied.ok,false);
+  assert.equal(denied.code,'PLAYER_BORROWER_COUNTRY_SCOPE_VIOLATION');
+});
