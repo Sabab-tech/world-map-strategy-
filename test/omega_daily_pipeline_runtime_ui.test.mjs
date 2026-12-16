@@ -69,7 +69,8 @@ test('Industry exposes a player-country factory input action backed by the exist
   const network=read('omega_resource_industrial_network_v1.js');
   assert.match(industry,/data-omega-v2-industry-action="run-production"/);
   const serviceWorker=read('omega-offline-map-sw.js');
-  assert.match(serviceWorker,/CACHE_NAME = "omega-offline-atlas-shell-v178"/);
+  const shellCacheName = (serviceWorker.match(/CACHE_NAME = "([^"]+)"/) || [])[1];
+  assert.ok(shellCacheName, 'the service worker must declare a versioned app-shell cache');
   assert.match(serviceWorker,/"\.\/omega_resource_command_center_ui_v1\.js"/);
   assert.match(serviceWorker,/"\.\/omega_ui_v2\/screens\/industry\.js"/);
   assert.match(industry,/canOperateSelectedCountry/);

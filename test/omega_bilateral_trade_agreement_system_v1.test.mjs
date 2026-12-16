@@ -403,7 +403,7 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
 
   const exportProposal = bilateral.createProposal('BGD', {
     proposalId: 'BTP-BGD-SAU-EXPORT-PRIVACY', targetCountryId: 'SAU', direction: 'EXPORT',
-    resourceId: 'crude_oil', quantityPerDelivery: 100, unitPrice: 95,
+    resourceId: 'crude_oil', quantityPerDelivery: 100, unitPrice: 70,
     durationMonths: 12, intervalDays: 30
   });
   assert.equal(exportProposal.accepted, true, JSON.stringify(exportProposal));
@@ -549,7 +549,8 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.equal(balance.totalExportValue, 0);
   assert.equal(balance.tradeBalance, -9700);
   assert.equal(balance.settledTransactionCount, 1);
-  assert.equal(balance.outstandingContractQuantity, 2000);
+  // Includes the original agreement plus the newly ratified 75-unit contract's remaining deliveries.
+  assert.equal(balance.outstandingContractQuantity, 3200);
   assert.equal(balance.inTransitStatus, 'NOT_INFERRED_FROM_SETTLEMENT_LEDGER');
   const globalBalance = bilateral.getGlobalTradeBalance('SAU');
   assert.equal(globalBalance.totalExportValue, 9700);
@@ -811,8 +812,8 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
     .find(row => row.proposalId === 'BTP-NPC-RESERVE-AFFORDABILITY').review;
   assert.notEqual(internalReserveReview.decision, 'WAITING_DATA');
   assert.equal(internalReserveReview.decisionFactors.buyerGrossAvailableForeignCurrency, 350000);
-  assert.equal(internalReserveReview.decisionFactors.buyerAvailableForeignCurrency, 1,
-    'NPC buyer liquidity is reduced by its protected national Treasury reserve');
+  assert.equal(internalReserveReview.decisionFactors.buyerAvailableForeignCurrency, 0,
+    'the protected national Treasury reserve and due bilateral buyer commitment consume the remaining spendable balance');
   assert.equal(internalReserveReview.decisionFactors.buyerNationalReserveUsd, 349999);
   assert.equal(internalReserveReview.reasoningFactors.reserveRebuilding.status,'KNOWN');
   assert.equal(internalReserveReview.reasoningFactors.reserveRebuilding.value.coverageDays,45);
@@ -822,8 +823,10 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.equal(internalReserveReview.reasoningFactors.debtRestructuring.status,'KNOWN');
   assert.equal(internalReserveReview.reasoningFactors.debtRestructuring.value[0].evidence.value.activeLoanCount,1);
   assert.equal(internalReserveReview.reasoningFactors.debtRestructuring.value[0].evidence.value.latestRestructuringStatus,'APPROVED_SIMULATED_WORKOUT');
-  assert.equal(internalReserveReview.reasoningFactors.diversification.status,'KNOWN');
-  assert.ok(internalReserveReview.reasoningFactors.diversification.value.observedAlternativeSupplierCount > 0);
+  assert.equal(internalReserveReview.reasoningFactors.diversification.status,'UNKNOWN',
+    'market alternatives are not queried after the buyer has zero spendable currency and the review exits on affordability');
+  assert.ok(internalReserveReview.missingData.includes('diversification'),
+    'uncollected alternatives must remain explicitly unknown rather than being inferred');
   assert.ok(internalReserveReview.missingData.includes('criticalImports'),
     'critical import status remains explicitly missing when the resource authority does not provide it');
   const publicReserveReview = globalThis.Game.state.trade.BGD.bilateralProposalOutbox
@@ -904,7 +907,7 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.equal(bilateral.syncMarket('BGD', 'IND').accepted, true);
   const agreedFxTradeProposal = bilateral.createProposal('BGD', {
     proposalId: 'BTP-BGD-IND-AGREED-FX', targetCountryId: 'IND', direction: 'IMPORT',
-    resourceId: 'crude_oil', quantityPerDelivery: 1, unitPrice: 1,
+    resourceId: 'crude_oil', quantityPerDelivery: 1, unitPrice: 75,
     durationMonths: 12, intervalDays: 30, currencyAgreementId: npcAcceptedAgreement.agreementId
   });
   assert.equal(agreedFxTradeProposal.accepted, true, JSON.stringify(agreedFxTradeProposal));

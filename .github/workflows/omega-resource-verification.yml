@@ -30,7 +30,7 @@ jobs:
           node-version: 24
       - name: Capture raw resource datasets for local audit
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: omega-resource-datasets-${{ github.sha }}
           path: |
@@ -198,14 +198,14 @@ jobs:
 
       - name: Upload historical marker reconciliation report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: omega-resource-legacy-canonical-reconciliation
           path: omega_resource_legacy_canonical_reconciliation_report.json
 
       - name: Upload verified certificate
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: omega-resource-verification-certificate
           path: omega_resource_verification_certificate.json

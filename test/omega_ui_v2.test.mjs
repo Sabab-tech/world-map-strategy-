@@ -1547,7 +1547,7 @@ test('Government entry mount synchronizes existing layer, sidebar and map visibi
     }
   };
   globalThis.OmegaUIV2App = { mount(_root, options) { mountedOptions = options; return { ok:true, mounted:true, route:'government' }; } };
-  globalThis.OmegaCountryRuntimeData = { listProfiles() { profileListReads += 1; return []; } };
+  globalThis.OmegaCountryRuntimeData = { listProfiles() { profileListReads += 1; return [{ iso3:'BGD', name:'Bangladesh' }]; } };
   globalThis.Game = { Map:{ active:true, setUiActive(active) { this.active=active === true; return true; } } };
   globalThis.OmegaLayerManager = manager;
   globalThis.OmegaMinistryViewCountry = 'BGD';

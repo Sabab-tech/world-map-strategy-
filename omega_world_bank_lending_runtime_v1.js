@@ -997,7 +997,7 @@
     const player = playerProfile();
     if (!player || codeOf(player) !== codeOf(profile))
       return { ok: false, code: 'PLAYER_COUNTRY_SCOPE_VIOLATION', message: 'Only the active player country can issue the Finance Treasury borrowing action.' };
-    const ibRouter=g.OmegaGovernmentBanking||(g.Omega&&g.Omega.GovernmentBanking);
+    const ibRouter=global.OmegaGovernmentBanking||(global.Omega&&global.Omega.GovernmentBanking);
     const routerState=ibRouter&&typeof ibRouter.diagnostics==='function'?ibRouter.diagnostics():null;
     if(!ibRouter||typeof ibRouter.routeFinancingRequest!=='function'
         ||!routerState||routerState.initialized!==true||routerState.centralBankRegistryReady!==true)

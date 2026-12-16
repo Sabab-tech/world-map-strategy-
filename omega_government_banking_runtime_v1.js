@@ -359,14 +359,21 @@
     const economy = obj(root.economy) && profile.economyKey && obj(root.economy[profile.economyKey])
       ? root.economy[profile.economyKey] : {};
     const indicators = obj(profile.indicators) ? profile.indicators : {};
-    const gdp = num(economy.gdp) ?? num(indicators.gdpCurrentUsd);
-    const debt = num(economy.debt) ?? num(indicators.publicDebtUsd);
+    const liveGdp = num(economy.gdp);
+    const liveDebt = num(economy.debt);
+    const liveDebtComparable = liveGdp !== null && liveGdp > 0 && liveDebt !== null && liveDebt >= 0;
+    const gdp = liveGdp ?? num(indicators.gdpCurrentUsd);
+    const debt = liveDebt ?? num(indicators.publicDebtUsd);
     const reserves = num(economy.reserves) ?? num(indicators.foreignExchangeReservesUsd);
     const inflation = num(economy.inflation) ?? num(indicators.inflationRatePct);
     const trade = num(economy.trade_balance) ?? num(indicators.tradeBalanceUsd);
     return {
       gdpUsd: gdp, debtUsd: debt, debtToGdpPct: gdp > 0 && debt !== null ? debt / gdp * 100 : num(indicators.publicDebtToGdpPct),
       reservesUsd: reserves, reservesToGdpPct: gdp > 0 && reserves !== null ? reserves / gdp * 100 : num(indicators.reservesToGdpPct),
+      // Only a GDP/debt pair read together from the authoritative live economy record is credit-comparable.
+      // Profile baselines remain usable for context, but never establish a sovereign credit ceiling alone.
+      creditDebtUsd: liveDebtComparable ? liveDebt : null,
+      creditDataComparable: liveDebtComparable,
       inflationPct: inflation, tradeBalanceUsd: trade,
       economy: economy
     };

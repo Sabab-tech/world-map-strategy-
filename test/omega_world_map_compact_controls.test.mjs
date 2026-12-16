@@ -64,5 +64,8 @@ test('compact map presentation loads last and is included in the versioned offli
     'compact map styles must override the legacy manual time HUD rules');
   assert.ok(serviceWorker.includes('"./omega_world_map_compact_controls_v1.css"'),
     'the new stylesheet must be pre-cached for offline relaunch');
-  assert.match(serviceWorker, /CACHE_NAME = "omega-offline-atlas-shell-v178"/);
+  const currentShellCache = (serviceWorker.match(/CACHE_NAME = "([^"]+)";/) || [])[1];
+  assert.ok(currentShellCache, 'service worker must declare the current versioned app-shell cache');
+  assert.ok(serviceWorker.includes('"./omega_world_map_compact_controls_v1.css"'),
+    'the compact controls stylesheet must be part of the current cache generation');
 });

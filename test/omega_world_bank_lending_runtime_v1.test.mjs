@@ -41,6 +41,7 @@ function makeRuntime() {
       USA: { available: 5e12, omegaFinance: { treasuryBalanceUsd: 5e12, policy: { interestRateAnnualPct: 3 }, fiscalModel: { annualBudgetBalanceUsd: -1e12 } } },
       DGT: { available: 0, omegaFinance: { treasuryBalanceUsd: 0, policy: { interestRateAnnualPct: 3 }, fiscalModel: {} } }
     },
+    population: { BANGLADESH: { populationCurrent: 170e6 } },
     simulation: { turn: 1, session: { playerCountryId: 'BGD' } },
     governmentBanking: {
       worldBankLending: {
@@ -116,7 +117,8 @@ function makeRuntime() {
           return { ok: false, code: 'WORLD_BANK_DEBT_SERVICE_SPLIT_INVALID' };
         if (amount > cash + 0.01) return { ok: false, code: 'INSUFFICIENT_TREASURY' };
         if (principal > debt + 0.01) return { ok: false, code: 'REPAY_EXCEEDS_DEBT' };
-        e.debt = debt - principal;
+        // The consolidated public-debt balance includes the full settlement amount: principal plus paid interest.
+        e.debt = Math.max(0, debt - amount);
         model.treasuryBalanceUsd = cash - amount;
         bucket.available = model.treasuryBalanceUsd;
         model.cumulativeDebtRepaymentUsd = (Number(model.cumulativeDebtRepaymentUsd) || 0) + principal;
