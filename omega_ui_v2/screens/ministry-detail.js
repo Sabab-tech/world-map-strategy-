@@ -802,7 +802,7 @@
           '<strong>' + esc(activeMinisterName) + '</strong></div></div>' +
         ministryVisualMarkup(id, row) +
         '<div class="omega-v2-section-title">Country monetary authority</div>' + content +
-        '<div class="omega-v2-actions"><button type="button" class="omega-v2-button omega-v2-button--primary" data-omega-v2-detail-navigate="treasury_finance">Open Finance Ministry · International Banking</button></div>' +
+        '<div class="omega-v2-actions"><button type="button" class="omega-v2-button omega-v2-button--primary" data-omega-v2-open-international-banking="true">Open International Banking</button></div>' +
         '<p class="omega-v2-source">Central Bank owns country-level monetary policy and reserve operations. Sovereign financing, institutions, rankings, bilateral finance and international clearing are managed only in Government → Treasury &amp; Finance → International Banking.</p></section>';
     } else if (id === 'trade') {
       var tradePageTitle = section === 'dashboard' ? 'Overview'
@@ -844,6 +844,13 @@
       root.addEventListener('click', function (event) {
         var target = event && event.target;
         if (!target || typeof target.closest !== 'function') return;
+        var internationalBankShortcut = target.closest('[data-omega-v2-open-international-banking]');
+        if (internationalBankShortcut && root.contains(internationalBankShortcut) && !internationalBankShortcut.disabled) {
+          var shortcutOptions = root.__omegaV2MinistryDetailOptions || {};
+          if (typeof shortcutOptions.onOpenInternationalBanking === 'function') shortcutOptions.onOpenInternationalBanking();
+          else if (typeof shortcutOptions.onNavigate === 'function') shortcutOptions.onNavigate('treasury_finance');
+          return;
+        }
         var tab = target.closest('[data-omega-v2-ministry-section]');
         if (tab && root.contains(tab)) {
           var current = root.__omegaV2MinistryDetailOptions || {};
