@@ -1366,8 +1366,11 @@ test('UI v2 Finance entry opens International Banking by default without staging
 test('Finance dashboard stylesheet is loaded in online and offline app shells',()=>{
   const index=readFileSync('index.html','utf8');
   const serviceWorker=readFileSync('omega-offline-map-sw.js','utf8');
-  assert.ok(index.includes('href="omega_finance_ministry_v1.css"'));
-  assert.ok(serviceWorker.includes('"./omega_finance_ministry_v1.css"'));
+  const financeCss=readFileSync('omega_finance_ministry_embedded_v2.css','utf8');
+  assert.ok(index.includes('href="omega_finance_ministry_embedded_v2.css"'));
+  assert.ok(serviceWorker.includes('"./omega_finance_ministry_embedded_v2.css"'));
+  assert.ok(financeCss.includes('.omega-v2-finance-ministry-page .ofm-dashboard'));
+  assert.doesNotMatch(serviceWorker,/"\\.\\/omega_finance_ministry_v1\\.css"/);
   assert.match(serviceWorker,/omega-offline-atlas-shell-v181/);
 });
 
