@@ -1291,7 +1291,7 @@ test('NPC reserve coverage tiers use exact boundaries and UNKNOWN fiscal risk ne
 });
 
 
-test('Finance opens a combined International Banking route with the live World Bank loan desk and clearing host',async()=>{
+test('Finance opens the canonical single-workspace International Banking route',async()=>{
   const {context,elements}=createRuntime();
   await context.OmegaFinanceMinistry.init();
   const opened=context.OmegaFinanceMinistry.selectTab('banking');
@@ -1299,8 +1299,9 @@ test('Finance opens a combined International Banking route with the live World B
   assert.equal(opened.tab,'banking');
   const html=elements.get('ministry-dashboard-content').innerHTML;
   assert.ok(html.includes('International Banking'));
-  assert.ok(html.includes('data-owb-container'),'the World Bank loan application desk must mount in the same route');
-  assert.ok(html.includes('data-ofx-container'),'the Government Banking action panel must mount in the same route');
+  assert.ok(html.includes('data-gbank-finance-host'),'the shared Government Banking renderer must mount inside Finance Ministry');
+  assert.equal(html.includes('data-owb-container'),false,'World Bank must be embedded by the shared workspace, not a second legacy host');
+  assert.equal(html.includes('data-ofx-container'),false,'FX controls remain in their separate Finance tab, not a duplicate Banking renderer');
   assert.equal(context.OmegaFinanceMinistry.selectTab('not-a-tab').ok,false);
 });
 
@@ -1322,7 +1323,7 @@ test('Finance Ministry International Banking tab mounts the shared 197-country w
   assert.equal(selected.ok,true);
   await new Promise(resolve=>setImmediate(resolve));
   assert.match(content.innerHTML,/data-gbank-finance-host/);
-  assert.doesNotMatch(content.innerHTML,/data-owb-container[\\s\\S]*data-ofx-container/,
+  assert.doesNotMatch(content.innerHTML,/data-owb-container[\s\S]*data-ofx-container/,
     'Finance Banking must mount one shared workspace instead of two disconnected legacy hosts');
   assert.match(host.innerHTML,/International Banking/);
   assert.equal(host.attributes['data-mount-status'],'ready');
