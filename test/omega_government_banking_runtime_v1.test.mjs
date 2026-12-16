@@ -701,6 +701,12 @@ test('every country exposes borrower, lender and bank-rate education without inv
 test('international banking workspace renders loan application, country request, counter and policy controls',async()=>{
   const r=makeRuntime();
   await r.bank.init();
+  const request=r.bank.requestCountryLoan({lenderCountryCode:'NGA',amountUsd:100,
+    purpose:'infrastructure',requestId:'RENDER-CBL-BGD-NGA'});
+  assert.equal(request.ok,true);
+  const decision=r.bank.processAutonomousBilateralLoanDecisions({detail:{turn:5}});
+  assert.equal(decision.ok,true);
+  assert.equal(decision.offered,1);
   const host={innerHTML:'',setAttribute(name,value){this[name]=value;}};
   const rendered=await r.bank.renderInternationalBankingPanel(host);
   assert.equal(rendered.ok,true);
@@ -709,7 +715,7 @@ test('international banking workspace renders loan application, country request,
   assert.match(host.innerHTML,/data-gbank-action="bilateral-counter"/);
   assert.match(host.innerHTML,/data-gbank-policy-country/);
   assert.match(host.innerHTML,/data-gbank-jump="gbank-bilateral-request"/);
-  assert.match(host.innerHTML,/name="annualInterestRatePct" type="number" min="3" max="7"/);
+  assert.match(host.innerHTML,/name="annualInterestRatePct" type="number" min="2" max="18"/);
 });
 
 test('counter-offer API is restricted to the active borrower country',async()=>{
