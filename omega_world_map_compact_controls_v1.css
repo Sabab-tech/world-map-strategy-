@@ -356,8 +356,9 @@ body:not(.omega-ui-v2-cabinet-active) #omega-global-time-hud .ogth-clock-progres
 /* Five compact vector-icon destinations retain the existing delegated route handler. */
 #omega-atlas-command-dock {
   bottom: calc(5px + env(safe-area-inset-bottom, 0px)) !important;
-  width: min(460px, calc(100vw - 18px)) !important;
-  max-width: 460px !important;
+  width: min(520px, calc(100vw - 18px)) !important;
+  max-width: 520px !important;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
   gap: 3px !important;
   padding: 4px !important;
   border: 1px solid rgba(126, 174, 204, .2) !important;
