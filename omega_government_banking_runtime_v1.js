@@ -2265,7 +2265,7 @@
         const donors=getInternationalBankingRankings().topDonors||[];
         for(const donor of donors){
           const lender=resolveProfile(donor.countryCode);
-          if(!lender||profileId(lender)===identity.countryCode||profileId(lender)===playerCode)continue;
+          if(!lender||profileId(lender)===identity.countryCode)continue;
           const bilateral=createBilateralCountryLoanRequest(resolveProfile(identity.countryCode),lender,
             application.amountUsd,'autonomous-stabilisation','NPC_AUTONOMOUS_COUNTRY_LOAN',
             'NPC-CBL-'+identity.countryCode+'-'+profileId(lender)+'-'+currentTurnValue);
