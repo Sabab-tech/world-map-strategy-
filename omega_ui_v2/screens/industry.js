@@ -4133,7 +4133,7 @@
         '<div class="omega-v2-factory-actions fp-card-front-actions">' +
           '<button type="button" class="omega-v2-factory-button omega-v2-factory-button--build" data-omega-v2-factory-build-details data-omega-v2-factory-build="' + esc(id) + '" data-factory-card-key="' + esc(cardKey) + '" data-factory-type="' + esc(type) + '"' +
             (canOperate ? '' : ' disabled title="Manage is available only for the active player country."') +
-            '><span aria-hidden="true" class="omega-v2-action-icon omega-v2-action-icon--build"></span>Manage</button>' +
+            '><span aria-hidden="true" class="omega-v2-action-icon omega-v2-action-icon--build"></span>Build</button>' +
           '<button type="button" class="omega-v2-factory-button fp-card-details-button" data-omega-v2-factory-details data-factory-card-key="' + esc(cardKey) + '" aria-expanded="' + (state.expandedKey === cardKey ? 'true' : 'false') + '">Details <span aria-hidden="true">i</span></button>' +
           '<button type="button" class="omega-v2-factory-button omega-v2-factory-button--destroy fp-card-destroy-button" data-omega-v2-factory-destroy="' + esc(id) + '"' +
             (!canOperate || isDecommissioned ? ' disabled title="This factory cannot be decommissioned from the current country view."' : '') + '>Destroy</button>' +
@@ -4238,7 +4238,7 @@
           '<button type="button" class="omega-v2-factory-button omega-v2-factory-button--build" data-omega-v2-factory-build-details data-omega-v2-factory-build="CATALOG" data-factory-card-key="' +
           esc(cardKey) + '" data-factory-type="' + esc(type) + '"' +
           (canBuild ? '' : ' disabled title="' + esc(disabledReason) + '"') +
-          '><span aria-hidden="true" class="omega-v2-action-icon omega-v2-action-icon--build"></span>Manage</button>' +
+          '><span aria-hidden="true" class="omega-v2-action-icon omega-v2-action-icon--build"></span>Build</button>' +
           '<button type="button" class="omega-v2-factory-button fp-card-details-button" data-omega-v2-factory-details data-factory-card-key="' + esc(cardKey) +
           '" aria-expanded="' + (state.expandedKey === cardKey ? 'true' : 'false') + '">Details <span aria-hidden="true">i</span></button>' +
         '</div>' +
@@ -4269,19 +4269,13 @@
       var byCategory = categoryA.localeCompare(categoryB);
       return byCategory || String(a && (a.name || a.type) || '').localeCompare(String(b && (b.name || b.type) || ''));
     });
-    var visibleLimit = Math.max(3, Math.floor(num(model.factoryTypeVisibleCount) || 3));
-    var visibleRows = rows.slice(0, visibleLimit);
-    var cards = visibleRows.map(function (item) { return factoryTypeCard(item, model); }).join('');
-    var remaining = Math.max(0, rows.length - visibleRows.length);
-    var nextCount = Math.min(3, remaining);
-    var showMore = remaining > 0
-      ? '<button type="button" class="omega-v2-factory-button fp-type-show-more" data-factory-type-show-more>' +
-        'Show next ' + nextCount + ' factory types · ' + remaining + ' remaining</button>'
-      : '';
+    // Render the complete catalogue in one pass so every factory type is visible
+    // and exposes the same Build action without a hidden three-card pagination.
+    var cards = rows.map(function (item) { return factoryTypeCard(item, model); }).join('');
     var empty = '<div class="omega-v2-factory-type-empty">No factory types available.</div>';
     return '<section class="fp-type-catalog" aria-label="Factory types">' +
       '<div class="fp-factory-catalog-workspace' + (factoryCardUiState(model).expandedKey ? ' fp-workspace--detail-open' : '') +
-      '"><div class="fp-type-catalog-grid">' + (cards || empty) + '</div>' + showMore + '</div></section>';
+      '"><div class="fp-type-catalog-grid">' + (cards || empty) + '</div></div></section>';
   }
 
   function factoryAssetsWorkspaceMarkup(root, model, options) {
