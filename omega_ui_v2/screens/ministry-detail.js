@@ -686,6 +686,46 @@
     return render(root, options);
   }
 
+  function centralBankOverviewMarkup(country) {
+    var banking = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
+    var record = banking && typeof banking.getCentralBank === 'function' ? banking.getCentralBank(country) : null;
+    if (!record) {
+      return '<div class="omega-v2-empty" role="status">Central Bank data are not ready for this country. No economic or monetary values have been guessed.</div>';
+    }
+    function shown(value, suffix) {
+      return value === null || value === undefined || value === '' || !Number.isFinite(Number(value))
+        ? 'তথ্য অনুপস্থিত' : String(Number(value).toLocaleString('en-US', { maximumFractionDigits:2 })) + (suffix || '');
+    }
+    function money(value) {
+      return value === null || value === undefined || !Number.isFinite(Number(value))
+        ? 'তথ্য অনুপস্থিত' : 'USD ' + Number(value).toLocaleString('en-US', { maximumFractionDigits:0 });
+    }
+    var diagnostics = banking && typeof banking.diagnostics === 'function' ? banking.diagnostics() : {};
+    var fields = [
+      ['National Central Bank', record.centralBankName || 'তথ্য অনুপস্থিত'],
+      ['Currency', record.currencyCode || 'তথ্য অনুপস্থিত'],
+      ['Exchange rate · local / USD', shown(record.exchangeRateLocalPerUsd)],
+      ['Inflation', shown(record.inflationPct, '%')],
+      ['Foreign-exchange reserves', money(record.reservesUsd)],
+      ['Public debt / GDP', shown(record.debtToGdpPct, '%')],
+      ['Monetary policy authority', record.monetaryPolicyAuthority || 'তথ্য অনুপস্থিত'],
+      ['Data status', record.dataStatus || 'তথ্য অনুপস্থিত']
+    ];
+    return '<section class="omega-v2-central-bank-overview" data-omega-v2-central-bank-overview>' +
+      '<header class="omega-v2-card-header"><div><h2 class="omega-v2-card-title">' + esc(record.countryName || country) + ' Central Bank</h2>' +
+      '<p class="omega-v2-card-meta">Country-specific monetary identity · ' + esc(record.countryCode || country) +
+      (record.sharedCurrencyPolicy ? ' · shared currency policy' : ' · national monetary authority') + '</p></div>' +
+      '<span class="omega-v2-status" data-state="' + (record.profileAvailable ? 'operational' : 'unknown') + '">' +
+      esc(record.profileAvailable ? 'PROFILE AVAILABLE' : 'PARTIAL DATA') + '</span></header>' +
+      '<div class="omega-v2-grid">' + fields.map(function (item) {
+        return '<article class="omega-v2-card"><div class="omega-v2-card-title">' + esc(item[0]) +
+          '</div><div class="omega-v2-card-meta">' + esc(item[1]) + '</div></article>';
+      }).join('') + '</div>' +
+      '<p class="omega-v2-source">Central-bank roster: ' + esc(diagnostics.centralBankRosterCount || 0) +
+      ' / 197 country identities. Values use the live game record or labelled reference baseline; unavailable fields remain “তথ্য অনুপস্থিত”.</p>' +
+      '</section>';
+  }
+
   function render(root, options) {
     options = options || {};
     if (!root) return { ok:false, code:'MINISTRY_DETAIL_ROOT_REQUIRED' };
@@ -696,11 +736,16 @@
     var allowedSections = id === 'trade' ? ['dashboard','settlement','market'] : SECTIONS.filter(function (key) { return key !== 'market' && key !== 'settlement'; });
     var section = allowedSections.indexOf(options.section) >= 0 ? options.section : 'dashboard';
     var marketTab = options.marketTab === 'black-market' ? 'black-market' : options.marketTab === 'transactions' ? 'transactions' : options.marketTab === 'negotiate' ? 'negotiate' : 'commodities';
+    var centralBankTab = options.centralBankTab === 'international' ? 'international' : 'central';
     var rawRows = scalarRows(domain && domain.record);
     var categories = options.sectionData && Array.isArray(options.sectionData[section]) ? options.sectionData[section] : null;
     var content;
     if (!row) {
       content = '<div class="omega-v2-empty">The selected ID is not present in the current ministry directory. No substitute ministry was created.</div>';
+    } else if (id === 'central_bank') {
+      content = centralBankTab === 'international'
+        ? '<div class="omega-v2-central-bank-host" data-omega-v2-international-bank-host role="region" aria-label="International Bank">Loading International Banking workspace…</div>'
+        : '<div class="omega-v2-central-bank-host" data-omega-v2-central-bank-summary role="region" aria-label="Central Bank">Loading country Central Bank profile…</div>';
     } else if (id === 'trade' && section === 'dashboard') {
       content = tradeDashboardOverviewMarkup(country);
     } else if (id === 'trade' && section === 'settlement') {
@@ -734,7 +779,25 @@
     var activeMinisterName = row && row.ministerName || 'Minister not recorded';
     var portraitSlot = row && g.OmegaUIV2Government && typeof g.OmegaUIV2Government.renderMinisterPortrait === 'function' ? g.OmegaUIV2Government.renderMinisterPortrait(row) : '';
     var visibleSections = allowedSections;
-    if (id === 'trade') {
+    if (id === 'central_bank') {
+      var centralBankLabel = centralBankTab === 'international' ? 'International Bank' : 'Central Bank';
+      var centralBankNav = '<nav class="omega-v2-filterbar omega-v2-central-bank-nav" role="tablist" aria-label="Central Bank sections">' +
+        '<button type="button" class="omega-v2-button ' + (centralBankTab === 'central' ? 'omega-v2-button--accent' : 'omega-v2-button--quiet') +
+        '" data-omega-v2-central-bank-tab="central" role="tab" aria-selected="' + (centralBankTab === 'central' ? 'true' : 'false') + '">Central Bank</button>' +
+        '<button type="button" class="omega-v2-button ' + (centralBankTab === 'international' ? 'omega-v2-button--accent' : 'omega-v2-button--quiet') +
+        '" data-omega-v2-central-bank-tab="international" role="tab" aria-selected="' + (centralBankTab === 'international' ? 'true' : 'false') + '">International Bank</button></nav>';
+      root.innerHTML = '<section class="omega-v2-shell omega-v2-ministry-detail omega-v2-central-bank-page" data-omega-v2-central-bank-page="true">' +
+        '<header class="omega-v2-heading"><div class="omega-v2-ministry-detail-mark">' + emblem +
+          '<div><div class="omega-v2-eyebrow">ALL MINISTRIES · CENTRAL BANKING</div><h1 class="omega-v2-title">Central Bank</h1>' +
+          '<p class="omega-v2-subtitle">Country ' + esc(country || 'Not recorded') + ' · monetary authority and international financing workspace</p></div></div>' +
+          '<span class="omega-v2-status" data-state="operational">BANKING WORKSPACE</span></header>' +
+        '<div class="omega-v2-card omega-v2-ministry-appointed-minister"><h2 class="omega-v2-card-title">Minister / Governor</h2><div class="omega-v2-minister-table-person">' +
+          (portraitSlot || '<div class="omega-v2-minister-portrait" data-omega-v2-minister-portrait-slot><span class="omega-v2-minister-portrait-placeholder">MINISTER PORTRAIT</span><small>Image pending</small></div>') +
+          '<strong>' + esc(activeMinisterName) + '</strong></div></div>' +
+        ministryVisualMarkup(id, row) + centralBankNav +
+        '<div class="omega-v2-section-title">' + esc(centralBankLabel) + '</div>' + content +
+        '<p class="omega-v2-source">Central Bank and International Bank are two views over the existing country monetary runtime and the single shared international clearing / loan ledger. No duplicate bank actor or duplicate loan ledger is created.</p></section>';
+    } else if (id === 'trade') {
       var tradePageTitle = section === 'dashboard' ? 'Overview'
         : section === 'settlement' ? 'Trade Settlement'
         : marketTab === 'black-market' ? 'Black Market'
@@ -774,6 +837,13 @@
       root.addEventListener('click', function (event) {
         var target = event && event.target;
         if (!target || typeof target.closest !== 'function') return;
+        var centralBankTabButton = target.closest('[data-omega-v2-central-bank-tab]');
+        if (centralBankTabButton && root.contains(centralBankTabButton)) {
+          var bankOptions = root.__omegaV2MinistryDetailOptions || {};
+          var nextBankTab = centralBankTabButton.getAttribute('data-omega-v2-central-bank-tab') === 'international' ? 'international' : 'central';
+          scheduleRender(root, Object.assign({}, bankOptions, { centralBankTab:nextBankTab }), 'Opening ' + (nextBankTab === 'international' ? 'International Bank' : 'Central Bank'));
+          return;
+        }
         var tab = target.closest('[data-omega-v2-ministry-section]');
         if (tab && root.contains(tab)) {
           var current = root.__omegaV2MinistryDetailOptions || {};
@@ -807,6 +877,44 @@
       root.__omegaV2MinistryDetailBound = true;
     }
     root.__omegaV2MinistryDetailOptions = options;
+    var centralBankMounted = false;
+    if (id === 'central_bank') {
+      var banking = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
+      var bankHost = typeof root.querySelector === 'function'
+        ? root.querySelector(centralBankTab === 'international' ? '[data-omega-v2-international-bank-host]' : '[data-omega-v2-central-bank-summary]')
+        : null;
+      var bankRequestId = (Number(root.__omegaV2CentralBankRequestId) || 0) + 1;
+      root.__omegaV2CentralBankRequestId = bankRequestId;
+      if (bankHost && banking && typeof banking.init === 'function') {
+        Promise.resolve(banking.init()).then(function () {
+          if (root.__omegaV2CentralBankRequestId !== bankRequestId ||
+              (typeof root.contains === 'function' && !root.contains(bankHost))) return;
+          if (centralBankTab === 'international') {
+            if (typeof banking.renderInternationalBankingPanel !== 'function') {
+              bankHost.textContent = 'International Bank UI is unavailable. The existing banking runtime has not exposed its workspace renderer.';
+              return;
+            }
+            return banking.renderInternationalBankingPanel(bankHost).then(function (result) {
+              if (root.__omegaV2CentralBankRequestId !== bankRequestId) return;
+              if (!result || result.ok !== true) {
+                bankHost.textContent = 'International Bank could not be mounted: ' + String(result && (result.message || result.code) || 'RUNTIME_UNAVAILABLE');
+                return;
+              }
+              centralBankMounted = true;
+            });
+          }
+          bankHost.innerHTML = centralBankOverviewMarkup(country);
+          centralBankMounted = true;
+        }).catch(function (error) {
+          if (root.__omegaV2CentralBankRequestId === bankRequestId && bankHost) {
+            bankHost.textContent = (centralBankTab === 'international' ? 'International Bank' : 'Central Bank') +
+              ' could not load: ' + String(error && error.message || error || 'RUNTIME_UNAVAILABLE');
+          }
+        });
+      } else if (bankHost) {
+        bankHost.textContent = 'Government Banking Runtime is unavailable. No substitute banking data were created.';
+      }
+    }
     var marketMounted = false;
     if (id === 'trade' && section === 'market') {
       if (marketTab === 'black-market') {
@@ -834,7 +942,7 @@
       }
     }
     return { ok:true, ministryId:id, countryId:country || null, section:section,
-      domainRecordAvailable:!!(domain && domain.record), marketMounted:marketMounted };
+      domainRecordAvailable:!!(domain && domain.record), centralBankMounted:centralBankMounted, marketMounted:marketMounted };
   }
   g.OmegaUIV2MinistryDetail = Object.freeze({ version:'2.0.0', render:render, getMinistry:getMinistry, getDomainRecord:domainRecord, buildTradeSettlementModel:buildTradeSettlementModel });
 })(typeof window !== 'undefined' ? window : globalThis);
