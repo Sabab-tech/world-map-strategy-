@@ -43,7 +43,7 @@ const CORE_ASSETS = [
   "./omega_ui_photo_asset_system_v1.js",  "./omega_ui_photo_asset_catalog_v1.json",
   "./omega_shared_json_asset_loader_v1.js", "./omega_country_runtime_data_v1.js", "./omega_world_simulation_scheduler_v1.js", "./omega_daily_workload_scheduler_v1.js", "./omega_country_general_data_runtime_v1.js", "./omega_country_data_gateway_v1.js", "./omega_country_behavior_engine_v1.js", "./omega_country_overview_ministry_ui_v1.js", "./omega_country_sector_profile_ui_v1.js",   "./country_sector_profile_schema_v1.json",  "./resource_site_reserve_simulation_v1.json", 
   "./offline-hybrid-map.js", "./offline-hybrid-map.css",
-  "./omega_forex_monetary_engine_v1.js", "./omega_forex_monetary_engine_v1.css", "./omega_finance_ministry_v1.css", "./omega_international_banking_ui_v1.css", 
+  "./omega_forex_monetary_engine_v1.js", "./omega_forex_monetary_engine_v1.css", "./omega_finance_ministry_embedded_v2.css", "./omega_international_banking_ui_v1.css", 
   "./omega_government_banking_runtime_v1.js", "./omega_world_bank_lending_runtime_v1.js", "./omega_economic_transmission_runtime_v1.js",
   "./government_banking_rules_v1.json", "./financial_transmission_rules_v1.json",
   "./omega_finance_ministry_runtime_v1.js", "./omega_food_agriculture_runtime_v1.js", "./food_agriculture_rules_v1.json", 
