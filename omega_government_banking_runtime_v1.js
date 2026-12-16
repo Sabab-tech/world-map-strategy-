@@ -1938,7 +1938,7 @@
     if(!Number.isInteger(grace)||grace<0||grace>Math.min(5,term-1))return{ok:false,code:'BILATERAL_GRACE_OUT_OF_RANGE'};
     const ratePct=num(input.annualInterestRatePct)??bilateralRateQuote(borrower,lender,term);
     if(ratePct===null||ratePct<2||ratePct>18)return{ok:false,code:'BILATERAL_RATE_OUT_OF_RANGE',minimumPct:2,maximumPct:18};
-    request.status='OFFERED';request.offeredAmountUsd: amount;
+    request.status='OFFERED';
     request.offeredAmountUsd=Math.round(amount*100)/100;
     request.annualInterestRatePct=ratePct;request.termYears=term;request.graceYears=grace;
     request.offeredTurn=turn();request.offerExpiresTurn=turn()+30;request.lastUpdatedTurn=turn();
@@ -2128,6 +2128,7 @@
         num(contract.annualInterestRatePct)||0,remaining)*years;
       if(age>=term)due=principal+contract.accruedInterestUsd;
       due=Math.max(0,Math.min(principal+contract.accruedInterestUsd,due));
+      let contractPayment=0;
       if(contract.borrowerCountryCode!==playerCode&&due>0.01){
         const borrower=resolveProfile(contract.borrowerCountryCode);
         const snapshot=bilateralFinanceSnapshot(borrower);
@@ -2145,11 +2146,11 @@
             contract.accruedInterestUsd=Math.max(0,contract.accruedInterestUsd-interestPaid);
             contract.totalPrincipalPaidUsd=(num(contract.totalPrincipalPaidUsd)||0)+principalPaid;
             contract.totalInterestPaidUsd=(num(contract.totalInterestPaidUsd)||0)+interestPaid;
-            contract.lastServiceTurn=currentTurnValue;paidUsd+=payment;
+            contract.lastServiceTurn=currentTurnValue;paidUsd+=payment;contractPayment=payment;
           }else{contract.status='RECONCILIATION_REQUIRED';contract.lastError=posted&&posted.code||'REPAYMENT_POST_FAILED';failures++;continue;}
         }
       }
-      const unpaidDue=Math.max(0,due-(contract.lastServiceTurn===currentTurnValue?Math.min(due,paidUsd):0));
+      const unpaidDue=Math.max(0,due-contractPayment);
       if(unpaidDue>0.01){
         contract.arrearsUsd=(num(contract.arrearsUsd)||0)+unpaidDue;
         contract.daysPastDue=(num(contract.daysPastDue)||0)+elapsedMs/DAY_MS;
@@ -2255,7 +2256,7 @@
         for(const donor of donors){
           const lender=resolveProfile(donor.countryCode);
           if(!lender||profileId(lender)===identity.countryCode||profileId(lender)===playerCode)continue;
-          const bilateral=createBilateralCountryLoanRequest(identityProfile(identity.countryCode),lender,
+          const bilateral=createBilateralCountryLoanRequest(resolveProfile(identity.countryCode),lender,
             application.amountUsd,'autonomous-stabilisation','NPC_AUTONOMOUS_COUNTRY_LOAN',
             'NPC-CBL-'+identity.countryCode+'-'+profileId(lender)+'-'+currentTurnValue);
           if(bilateral&&bilateral.ok){network.lastBilateralRequestTurnByCountry[identity.countryCode]=currentTurnValue;break;}
