@@ -2728,6 +2728,17 @@
         '<td>'+esc(String(row.status||'').replace(/_/g,' '))+'</td><td>'+action+'</td></tr>';
     }).join('');
   }
+  function renderDomesticBankDirectoryRows(){
+    const rows=getDomesticBankingDirectory();
+    if(!rows.length)return '<tr><td colspan="7">Domestic bank directory unavailable until the canonical 197-country registry loads.</td></tr>';
+    return rows.map(row=>'<tr><td><span class="ib-country-identity"><span>'+esc(row.countryName)+'</span><small>'+esc(row.countryCode)+'</small></span></td>'+
+      '<td>'+esc(row.centralBank&&row.centralBank.centralBankName||'তথ্য অনুপস্থিত')+'</td>'+
+      '<td>'+esc(row.commercialBanks.map(bank=>bank.name).join(' · '))+'</td>'+
+      '<td>'+esc(row.currencyCode||'তথ্য অনুপস্থিত')+'</td>'+
+      '<td>'+esc(qty(row.modeledRates.policyRatePct,2)+'% / '+qty(row.modeledRates.depositRatePct,2)+'%')+'</td>'+
+      '<td>'+esc(qty(row.modeledRates.primeLendingRatePct,2)+'% / '+qty(row.modeledRates.smallBusinessRatePct,2)+'%')+'</td>'+
+      '<td>'+esc(row.balanceSheet.status.replace(/_/g,' '))+'</td></tr>').join('');
+  }
   function institutionWorkspaceUi() {
     const catalog=getInstitutionCatalog().filter(row=>row.id!=='EU_MFA');
     const rankings=getInternationalBankingRankings();
@@ -2782,6 +2793,9 @@
       '<h5>Offers received by this country · borrower acceptance required</h5><div data-gbank-bilateral-offer-rows>'+renderBilateralReceivedOffers()+'</div>'+
       '<h5>Country-to-country loan contracts · principal, interest and repayments</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Role</th><th>Counterparty</th><th>Principal outstanding</th><th>Accrued interest</th><th>Annual rate</th><th>Status</th><th>Action</th></tr></thead><tbody data-gbank-bilateral-contracts>'+renderBilateralLoanContracts()+'</tbody></table></div>'+
       '<p class="ofx-note">Bilateral interest is priced from borrower sovereign risk, debt/GDP, inflation and maturity, with a 2–18% game-policy range. Lenders retain a 10% Treasury liquidity floor or their higher national reserve balance, and cannot lend cash already reserved for payments. Reference observations are evidence only; missing or incomparable credit data rejects lending.</p></section>'+
+      '<details class="ib-country-register" data-gbank-domestic-bank-directory><summary>Domestic banking systems · central bank, commercial-bank networks and local lending policy · 197 countries</summary>'+
+      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Central bank</th><th>Domestic commercial / development banks</th><th>Currency</th><th>Policy / deposit rate</th><th>Prime / SME lending rate</th><th>Balance-sheet data</th></tr></thead><tbody data-gbank-domestic-bank-rows>'+renderDomesticBankDirectoryRows()+'</tbody></table></div>'+
+      '<p class="ofx-note">These are OMEGA country banking counterparts, not claims about the names or balance sheets of real-world banks. Each country has one linked monetary authority and modeled public-commercial, private-commercial and development-finance networks. Deposits, bank capital, non-performing loans and opening commercial-bank loan books remain unavailable until a game event creates them; no starting balances are invented. Rate quotes are game-policy spreads rather than live market quotes.</p></details>'+
       '<div class="ib-worldbank-embedded" data-gbank-worldbank-host hidden aria-label="World Bank loan desk"></div>' +
       '<p class="ofx-note">World Bank applications use the existing World Bank credit, liquidity and contract ledger. EU Financial Support represents a regional assistance instrument, not a commercial bank. All institution finance settles in USD through this one in-game clearing authority.</p></section>';
   }
@@ -3220,6 +3234,9 @@
     ).join('');
     const ledger = panel.querySelector('[data-gbank-ledger-rows]');
     if (ledger) ledger.innerHTML = renderLedgerRows(12);
+    const domesticBankRows=panel.querySelector('[data-gbank-domestic-bank-rows]');
+    const domesticBankDirectory=panel.querySelector('[data-gbank-domestic-bank-directory]');
+    if(domesticBankRows&&domesticBankDirectory&&domesticBankDirectory.open)domesticBankRows.innerHTML=renderDomesticBankDirectoryRows();
     const bilateralInbox=panel.querySelector('[data-gbank-bilateral-inbox]');
     if(bilateralInbox)bilateralInbox.innerHTML=renderBilateralIncomingRequests();
     const bilateralOffers=panel.querySelector('[data-gbank-bilateral-offer-rows]');
