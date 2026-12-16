@@ -214,7 +214,7 @@ button[aria-label="Close dialog"], button[aria-label="Close panel"] {
   padding: 0 !important;
 }
 
-/* One five-destination dock for map-to-ministry navigation. */
+/* Six-destination dock: direct access to the canonical International Banking workspace. */
 #omega-atlas-command-dock {
   position: fixed !important;
   z-index: 2147482000 !important;
@@ -223,7 +223,7 @@ button[aria-label="Close dialog"], button[aria-label="Close panel"] {
   bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
   transform: translateX(-50%) !important;
   display: grid !important;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
   align-items: stretch;
   gap: 4px !important;
   width: calc(100vw - 20px) !important;
