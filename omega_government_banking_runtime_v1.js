@@ -2619,7 +2619,7 @@
     g.document.addEventListener('input', function (event) {
       const el=event.target;
       if(el&&el.matches&&el.matches('[data-gbank-economic-search]')){
-        const panel=g.document.getElementById('ministry-dashboard-content')?.querySelector('[data-gbank-panel]');
+        const panel=(el&&el.closest&&el.closest('[data-gbank-panel]'))||g.document.querySelector('[data-gbank-international-host]')||g.document.getElementById('ministry-dashboard-content')?.querySelector('[data-gbank-panel]');
         const rows=panel&&panel.querySelector('[data-gbank-economic-rows]');
         if(rows)rows.innerHTML=renderEconomicCountryRows(el.value);
       }
@@ -2691,9 +2691,10 @@
     });
   }
   function refreshPanel() {
-    if (g.Game && g.Game.Map && g.Game.Map.__omegaMapUiActive === true) return;
+    const embeddedPanel = g.document && g.document.querySelector && g.document.querySelector('[data-gbank-international-host]');
+    if (g.Game && g.Game.Map && g.Game.Map.__omegaMapUiActive === true && !embeddedPanel) return;
     const content = g.document && g.document.getElementById('ministry-dashboard-content');
-    const panel = (g.document && g.document.querySelector && g.document.querySelector('[data-gbank-international-host]')) ||
+    const panel = embeddedPanel ||
       (content && content.querySelector('[data-gbank-panel]'));
     if (!panel) return;
     const summary = accountSummary(playerProfile());
