@@ -783,7 +783,15 @@
     var portraitSlot = row && g.OmegaUIV2Government && typeof g.OmegaUIV2Government.renderMinisterPortrait === 'function' ? g.OmegaUIV2Government.renderMinisterPortrait(row) : '';
     var visibleSections = allowedSections;
     if (id === 'treasury_finance') {
-      root.innerHTML = '<section class="omega-v2-shell omega-v2-finance-ministry-page" data-omega-v2-finance-ministry-page="true">' +
+      root.innerHTML = '<section class="omega-v2-shell omega-v2-ministry-detail omega-v2-finance-ministry-page" data-omega-v2-finance-ministry-page="true">' +
+        '<header class="omega-v2-heading"><div class="omega-v2-ministry-detail-mark">' + emblem +
+          '<div><div class="omega-v2-eyebrow">ALL MINISTRIES · PUBLIC FINANCE</div><h1 class="omega-v2-title">Treasury &amp; Finance</h1>' +
+          '<p class="omega-v2-subtitle">Country ' + esc(country || 'Not recorded') + ' · national Treasury, fiscal policy, public debt and international financing</p></div></div>' +
+          '<span class="omega-v2-status" data-state="operational">FINANCE RUNTIME</span></header>' +
+        '<div class="omega-v2-card omega-v2-ministry-appointed-minister"><h2 class="omega-v2-card-title">Minister</h2><div class="omega-v2-minister-table-person">' +
+          (portraitSlot || '<div class="omega-v2-minister-portrait" data-omega-v2-minister-portrait-slot><span class="omega-v2-minister-portrait-placeholder">MINISTER PORTRAIT</span><small>Image pending</small></div>') +
+          '<strong>' + esc(activeMinisterName) + '</strong></div></div>' +
+        ministryVisualMarkup(id, row) +
         '<div class="omega-v2-finance-host-shell"><div data-omega-v2-finance-host role="region" aria-label="Finance Ministry">Loading the authoritative Finance Ministry dashboard…</div></div>' +
         '<p class="omega-v2-source">Finance Ministry owns the national Treasury, fiscal policy and public debt. International Banking is mounted from its Banking tab and uses the shared Government Banking ledger.</p></section>';
     } else if (id === 'central_bank') {
