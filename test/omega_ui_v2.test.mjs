@@ -739,7 +739,7 @@ test('industry factory cards show owned factory counts without a separate source
     assert.match(steelCardMarkup, /fp-card-face--front/);
     assert.match(steelCardMarkup, /fp-card-front-focus/);
     assert.match(steelCardMarkup, /data-omega-v2-factory-details/);
-    assert.match(steelCardMarkup, />Manage</);
+    assert.match(steelCardMarkup, />Build</);
     assert.doesNotMatch(steelCardMarkup, /data-product-role=/,
       'recipe products must stay off the narrow front face and move to the flipped detail view');
     assert.doesNotMatch(steelCardMarkup, /data-factory-detail-panel/,
@@ -858,24 +858,14 @@ test('industry treats starting and newly built factories as one live asset regis
     });
     assert.equal(pagedTypeResult.ok,true);
     const renderedTypeCardCount = () => (pagedTypeRoot.innerHTML.match(/data-omega-v2-factory-type-card/g)||[]).length;
-    assert.equal(renderedTypeCardCount(),3,
-      'the initial Android-friendly Industry route must mount exactly three factory-type cards');
-    assert.match(pagedTypeRoot.innerHTML,/Show next 3 factory types · 6 remaining/);
-    assert.match(pagedTypeRoot.innerHTML,/data-factory-type-show-more/,
-      'the remaining canonical factory types must remain accessible');
-    const showMoreTypesButton = {};
-    const clickShowMoreTypes = () => {
-      pagedTypeRoot.listeners.click({target:{closest(selector){
-        return selector === '[data-factory-type-show-more]' ? showMoreTypesButton : null;
-      }}});
-    };
-    for (const expectedCount of [6,9]) {
-      clickShowMoreTypes();
-      assert.equal(renderedTypeCardCount(),expectedCount,
-        'each continuation action must expose the next three canonical factory types');
+    assert.equal(renderedTypeCardCount(),9,
+      'the complete factory catalogue must render all nine factory-type cards in one pass');
+    for (let index = 1; index <= 7; index += 1) {
+      assert.ok(pagedTypeRoot.innerHTML.includes('data-factory-type="TEST_FACTORY_TYPE_' + index + '"'),
+        'factory type ' + index + ' must be visible on the initial catalogue render');
     }
-    assert.doesNotMatch(pagedTypeRoot.innerHTML,/data-factory-type-show-more/,
-      'the continuation control must disappear when the entire catalog is visible');
+    assert.doesNotMatch(pagedTypeRoot.innerHTML,/data-factory-type-show-more|Show next .*factory types/,
+      'the complete factory catalogue must not require progressive continuation clicks');
 
     const economyAssets = globalThis.Game.state.economy.BGD.productionAssets;
     const newlyBuiltFactory = {
@@ -3580,7 +3570,7 @@ test('factory cards flip in place and show Input, Output and Byproduct tabs with
     const steelMarkup = root.innerHTML.slice(root.innerHTML.lastIndexOf('<article',steelStart),root.innerHTML.indexOf('</article>',steelStart));
     assert.match(steelMarkup,/data-omega-v2-factory-build-details/);
     assert.match(steelMarkup,/data-omega-v2-factory-details/);
-    assert.match(steelMarkup,/>Manage</);
+    assert.match(steelMarkup,/>Build</);
     assert.match(steelMarkup,/Details <span aria-hidden="true">i<\/span>/);
     assert.doesNotMatch(steelMarkup,/data-product-role=/,
       'collapsed front face must not render compressed ingredient/output rows');
