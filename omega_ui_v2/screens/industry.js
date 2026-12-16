@@ -4674,7 +4674,6 @@
       root.__omegaV2IndustryCountryId = countryKey;
       root.__omegaV2IndustryFactoryViewExplicit = false;
       root.__omegaV2IndustryFactoryView = 'types';
-      root.__omegaV2FactoryTypeVisibleCount = 3;
       root.__omegaV2FactoryInputVisibleCount = 4;
       root.__omegaV2FactoryCardUiState = { expandedKey:'', buildKey:'', detailsTab:'input', sections:Object.create(null), buildMaterialsExpanded:false };
     }
@@ -4688,8 +4687,6 @@
       root.__omegaV2FactoryCardUiState.buildMaterialsExpanded = false;
     }
     model.factoryCardUiState = root.__omegaV2FactoryCardUiState;
-    if (!Number.isFinite(Number(root.__omegaV2FactoryTypeVisibleCount)) || Number(root.__omegaV2FactoryTypeVisibleCount) < 3) root.__omegaV2FactoryTypeVisibleCount = 3;
-    model.factoryTypeVisibleCount = root.__omegaV2FactoryTypeVisibleCount;
     if (options.factoryView === 'assets' || options.factoryView === 'types') {
       root.__omegaV2IndustryFactoryView = options.factoryView;
       root.__omegaV2IndustryFactoryViewExplicit = true;
@@ -5430,19 +5427,6 @@
           return;
         }
 
-        var showMoreFactoryTypes = target.closest('[data-factory-type-show-more]');
-        if (showMoreFactoryTypes && root.contains(showMoreFactoryTypes)) {
-          var typePagingModel = root.__omegaV2IndustryModel || model;
-          var totalFactoryTypes = Array.isArray(typePagingModel.factoryTypeCatalog) ? typePagingModel.factoryTypeCatalog.length : 0;
-          var currentVisibleTypes = Math.max(3, Math.floor(num(root.__omegaV2FactoryTypeVisibleCount) || 3));
-          var nextVisibleTypes = Math.min(totalFactoryTypes, currentVisibleTypes + 3);
-          if (nextVisibleTypes > currentVisibleTypes) {
-            root.__omegaV2FactoryTypeVisibleCount = nextVisibleTypes;
-            scheduleRender(root, Object.assign({}, root.__omegaV2IndustryOptions || options || {}, { tab:'factories', factoryView:'types' }),
-              'Loading more factory type details');
-          }
-          return;
-        }
         var showMoreFactoryInputs = target.closest('[data-factory-input-show-more]');
         if (showMoreFactoryInputs && root.contains(showMoreFactoryInputs)) {
           var inputPagingModel = root.__omegaV2IndustryModel || model;
