@@ -1329,3 +1329,34 @@ test('Finance Ministry International Banking tab mounts the shared 197-country w
   assert.equal(host.attributes['data-mount-status'],'ready');
   assert.equal(mountCount,1,'the Finance Banking route mounts the shared renderer exactly once');
 });
+
+
+test('Finance renderToHost embeds the Finance dashboard and keeps Banking tabs on the embedded host',async()=>{
+  const {context}=createRuntime();
+  await context.OmegaFinanceMinistry.init();
+  const bankingHost={innerHTML:'',attributes:{},dataset:{},isConnected:true,
+    setAttribute(name,value){this.attributes[name]=String(value);}};
+  const financeHost={innerHTML:'',listeners:{},isConnected:true,
+    querySelector(selector){return selector==='[data-gbank-finance-host]'?bankingHost:null;},
+    addEventListener(type,handler){this.listeners[type]=handler;}
+  };
+  let bankingMounts=0;
+  context.OmegaGovernmentBanking={
+    renderInternationalBankingPanel(host){
+      bankingMounts+=1;
+      host.innerHTML='<section>International Banking · 197 country records · applications and repayments</section>';
+      return Promise.resolve({ok:true,countryRosterCount:197});
+    }
+  };
+  const mounted=await context.OmegaFinanceMinistry.renderToHost(financeHost,'BGD');
+  assert.equal(mounted.ok,true);
+  assert.equal(mounted.countryCode,'BGD');
+  assert.match(financeHost.innerHTML,/data-ofm-tab="banking"/);
+  assert.equal(typeof financeHost.listeners.click,'function');
+  const selected=context.OmegaFinanceMinistry.selectTab('banking');
+  assert.equal(selected.ok,true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(financeHost.innerHTML,/data-gbank-finance-host/);
+  assert.match(bankingHost.innerHTML,/International Banking/);
+  assert.equal(bankingMounts,1);
+});

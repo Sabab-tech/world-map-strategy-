@@ -1825,14 +1825,19 @@
   }
   function renderDashboard(ministryId,notice){
     const p=viewedCountryProfile();if(!p)return false;
-    const modal=global.document?.getElementById?.('ministry-dashboard-view'),content=global.document?.getElementById?.('ministry-dashboard-content');
+    const embeddedHost=uiContainer&&uiContainer.__omegaFinanceEmbeddedHost===true&&uiContainer.isConnected!==false?uiContainer:null;
+    if(uiContainer&&uiContainer.__omegaFinanceEmbeddedHost===true&&!embeddedHost)uiContainer=null;
+    const modal=global.document?.getElementById?.('ministry-dashboard-view');
+    const content=embeddedHost||(global.document?.getElementById?.('ministry-dashboard-content'));
     if(!content)return false;
     const root=rootState(),fm=ensureFinanceState(p,root),snap=worldSnapshot(),m=snap.byCode.get(p.countryCode)||currentMetrics(p,root);
-    if(modal){modal.className='omega-modal theme-finance';modal.style.display='flex';}
-    const crumb=global.document.getElementById('dash-crumb-title'),status=global.document.getElementById('dash-layer-status');
-    if(crumb)crumb.textContent='WORLD / '+p.name+' / FINANCE MINISTRY';
-    if(status)status.textContent='FINANCE & TREASURY CONTROL ROOM';
-    if(global.OmegaCabinetUI)global.OmegaCabinetUI.currentDashboardMinistryId='treasury_finance';
+    if(!embeddedHost&&modal){modal.className='omega-modal theme-finance';modal.style.display='flex';}
+    if(!embeddedHost){
+      const crumb=global.document?.getElementById?.('dash-crumb-title'),status=global.document?.getElementById?.('dash-layer-status');
+      if(crumb)crumb.textContent='WORLD / '+p.name+' / FINANCE MINISTRY';
+      if(status)status.textContent='FINANCE & TREASURY CONTROL ROOM';
+      if(global.OmegaCabinetUI)global.OmegaCabinetUI.currentDashboardMinistryId='treasury_finance';
+    }
     content.innerHTML=dashboardHTML(p,m,fm,snap.rows,notice,root);uiContainer=content;
     if(activeTab==='banking'){
       const banking=global.OmegaGovernmentBanking||(global.Omega&&global.Omega.GovernmentBanking);
@@ -2045,6 +2050,21 @@
       return{ok:false,code:'SIMULATION_EXPENSE_AUTHORITY_NOT_ALLOWED'};
     return applyAction(Object.assign({},action,{__omegaSimulationPipelineAuthority:true}));
   }
+  async function renderToHost(host,countryValue){
+    if(!host||typeof host.innerHTML==='undefined')return{ok:false,code:'FINANCE_HOST_REQUIRED'};
+    try{if(!initialized)await init();}
+    catch(error){return{ok:false,code:'FINANCE_INIT_FAILED',message:String(error&&error.message||error)};}
+    if(host.isConnected===false)return{ok:false,code:'FINANCE_HOST_DETACHED'};
+    const profile=resolveProfile(countryValue)||viewedCountryProfile();
+    if(!profile)return{ok:false,code:'FINANCE_COUNTRY_NOT_FOUND'};
+    selectedCountryCode=profile.countryCode;
+    global.OmegaMinistryViewCountry=profile.countryCode;
+    host.__omegaFinanceEmbeddedHost=true;
+    uiContainer=host;
+    const rendered=renderDashboard('finance');
+    if(!rendered)return{ok:false,code:'FINANCE_DASHBOARD_RENDER_FAILED'};
+    return{ok:true,countryCode:profile.countryCode,activeTab};
+  }
   function getSectorJournal(countryValue){
     const profile=resolveProfile(countryValue)||playerCountryProfile();
     if(!profile)return null;
@@ -2065,7 +2085,7 @@
       journalTransactionCount:transactions.filter(row=>row.journal.status==='POSTED').length,
       transactions,excludedFlowClasses:clone(contract.excludedFlowClasses||[])};
   }
-  const api={VERSION,init,diagnostics,resolveCountry:resolveProfile,getProfiles:()=>profiles.slice(),getProfileMetadata:()=>clone(profileDatasetMetadata),getPlayerCountry:playerCountryProfile,
+  const api={VERSION,init,diagnostics,renderToHost,resolveCountry:resolveProfile,getProfiles:()=>profiles.slice(),getProfileMetadata:()=>clone(profileDatasetMetadata),getPlayerCountry:playerCountryProfile,
      applySimulationAction,
     getIndicators:function(v){const p=resolveProfile(v)||playerCountryProfile();return p?worldSnapshot().byCode.get(p.countryCode)||null:null;},
     getFinanceState:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const root=rootState(),fm=ensureFinanceState(p,root);if(reconcileExternalTreasury(p,fm,root)){

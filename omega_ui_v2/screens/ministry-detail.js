@@ -743,6 +743,8 @@
     var content;
     if (!row) {
       content = '<div class="omega-v2-empty">The selected ID is not present in the current ministry directory. No substitute ministry was created.</div>';
+    } else if (id === 'treasury_finance') {
+      content = '<div class="omega-v2-finance-host" data-omega-v2-finance-host role="region" aria-label="Finance Ministry">Loading the authoritative Finance Ministry dashboard…</div>';
     } else if (id === 'central_bank') {
       content = centralBankTab === 'international'
         ? '<div class="omega-v2-central-bank-host" data-omega-v2-international-bank-host role="region" aria-label="International Bank">Loading International Banking workspace…</div>'
@@ -780,7 +782,11 @@
     var activeMinisterName = row && row.ministerName || 'Minister not recorded';
     var portraitSlot = row && g.OmegaUIV2Government && typeof g.OmegaUIV2Government.renderMinisterPortrait === 'function' ? g.OmegaUIV2Government.renderMinisterPortrait(row) : '';
     var visibleSections = allowedSections;
-    if (id === 'central_bank') {
+    if (id === 'treasury_finance') {
+      root.innerHTML = '<section class="omega-v2-shell omega-v2-finance-ministry-page" data-omega-v2-finance-ministry-page="true">' +
+        '<div class="omega-v2-finance-host-shell"><div data-omega-v2-finance-host role="region" aria-label="Finance Ministry">Loading the authoritative Finance Ministry dashboard…</div></div>' +
+        '<p class="omega-v2-source">Finance Ministry owns the national Treasury, fiscal policy and public debt. International Banking is mounted from its Banking tab and uses the shared Government Banking ledger.</p></section>';
+    } else if (id === 'central_bank') {
       var centralBankLabel = centralBankTab === 'international' ? 'International Bank' : 'Central Bank';
       var centralBankNav = '<nav class="omega-v2-filterbar omega-v2-central-bank-nav" role="tablist" aria-label="Central Bank sections">' +
         '<button type="button" class="omega-v2-button ' + (centralBankTab === 'central' ? 'omega-v2-button--accent' : 'omega-v2-button--quiet') +
@@ -878,6 +884,31 @@
       root.__omegaV2MinistryDetailBound = true;
     }
     root.__omegaV2MinistryDetailOptions = options;
+    var financeMountScheduled = false;
+    if (id === 'treasury_finance') {
+      var financeApi = g.OmegaFinanceMinistry || (g.Omega && g.Omega.FinanceMinistry);
+      var financeHost = typeof root.querySelector === 'function' ? root.querySelector('[data-omega-v2-finance-host]') : null;
+      var financeRequestId = (Number(root.__omegaV2FinanceRequestId) || 0) + 1;
+      root.__omegaV2FinanceRequestId = financeRequestId;
+      if (financeHost && financeApi && typeof financeApi.renderToHost === 'function') {
+        financeMountScheduled = true;
+        Promise.resolve(financeApi.renderToHost(financeHost, country)).then(function (result) {
+          if (root.__omegaV2FinanceRequestId !== financeRequestId ||
+              (typeof root.contains === 'function' && !root.contains(financeHost))) return;
+          if (!result || result.ok !== true) {
+            financeHost.textContent = 'Finance Ministry could not be opened: ' + String(result && (result.message || result.code) || 'RUNTIME_UNAVAILABLE');
+            return;
+          }
+          financeHost.setAttribute && financeHost.setAttribute('data-finance-mount-status', 'ready');
+        }).catch(function (error) {
+          if (root.__omegaV2FinanceRequestId === financeRequestId && financeHost) {
+            financeHost.textContent = 'Finance Ministry could not be opened: ' + String(error && error.message || error || 'RUNTIME_UNAVAILABLE');
+          }
+        });
+      } else if (financeHost) {
+        financeHost.textContent = 'The authoritative Finance Ministry runtime is unavailable. No substitute dashboard was created.';
+      }
+    }
     var centralBankMounted = false;
     var centralBankMountScheduled = false;
     if (id === 'central_bank') {

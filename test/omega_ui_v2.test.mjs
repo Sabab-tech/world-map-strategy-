@@ -371,6 +371,49 @@ test('Central Bank ministry exposes separate Central Bank and International Bank
   }
 });
 
+test('Treasury & Finance ministry mounts the authoritative Finance dashboard inside UI v2', async () => {
+  const previous = {
+    OmegaCabinetUI:globalThis.OmegaCabinetUI,
+    OmegaFinanceMinistry:globalThis.OmegaFinanceMinistry
+  };
+  const financeHost={innerHTML:'',attributes:{},setAttribute(name,value){this.attributes[name]=String(value);}};
+  let renderCalls=0;
+  globalThis.OmegaCabinetUI={
+    activeCountry:'BGD',
+    ministriesDatabase:{
+      treasury_finance:{id:'treasury_finance',title:'Treasury & Finance',category:'finance',ministerName:'Finance Minister'}
+    }
+  };
+  globalThis.OmegaFinanceMinistry={
+    renderToHost(host,country){
+      renderCalls+=1;
+      host.innerHTML='<section>Finance Ministry · International Banking · Treasury</section>';
+      return Promise.resolve({ok:true,countryCode:country});
+    }
+  };
+  const root={
+    classList:{add(){}},
+    addEventListener(){},
+    contains(){return true;},
+    querySelector(selector){return selector==='[data-omega-v2-finance-host]'?financeHost:null;},
+    innerHTML:''
+  };
+  try {
+    globalThis.OmegaUIV2MinistryDetail.render(root,{ministryId:'treasury_finance',countryId:'BGD'});
+    assert.match(root.innerHTML,/data-omega-v2-finance-ministry-page/);
+    assert.match(root.innerHTML,/data-omega-v2-finance-host/);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.match(financeHost.innerHTML,/International Banking/);
+    assert.equal(financeHost.attributes['data-finance-mount-status'],'ready');
+    assert.equal(renderCalls,1);
+  } finally {
+    if(previous.OmegaCabinetUI===undefined)delete globalThis.OmegaCabinetUI;
+    else globalThis.OmegaCabinetUI=previous.OmegaCabinetUI;
+    if(previous.OmegaFinanceMinistry===undefined)delete globalThis.OmegaFinanceMinistry;
+    else globalThis.OmegaFinanceMinistry=previous.OmegaFinanceMinistry;
+  }
+});
+
 test('International and World Bank workspaces expose embedded render entry points', () => {
   const banking = readFileSync(new URL('../omega_government_banking_runtime_v1.js', import.meta.url), 'utf8');
   const worldBank = readFileSync(new URL('../omega_world_bank_lending_runtime_v1.js', import.meta.url), 'utf8');
