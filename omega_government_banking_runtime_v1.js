@@ -2129,10 +2129,11 @@
       const term=Math.max(1/365,num(contract.termYears)||1);
       const grace=Math.max(0,num(contract.graceYears)||0);
       const remaining=Math.max(1/365,term-age);
-      let due=age<=grace?0:annualInstallment(principal+contract.accruedInterestUsd,
+      const arrearsBefore=Math.max(0,num(contract.arrearsUsd)||0);
+      let scheduledDue=age<=grace?0:annualInstallment(principal+contract.accruedInterestUsd,
         num(contract.annualInterestRatePct)||0,remaining)*years;
-      if(age>=term)due=principal+contract.accruedInterestUsd;
-      due=Math.max(0,Math.min(principal+contract.accruedInterestUsd,due));
+      if(age>=term)scheduledDue=principal+contract.accruedInterestUsd;
+      const due=Math.max(0,Math.min(principal+contract.accruedInterestUsd+arrearsBefore,scheduledDue+arrearsBefore));
       let contractPayment=0;
       if(contract.borrowerCountryCode!==playerCode&&due>0.01){
         const borrower=resolveProfile(contract.borrowerCountryCode);
@@ -2157,7 +2158,7 @@
       }
       const unpaidDue=Math.max(0,due-contractPayment);
       if(unpaidDue>0.01){
-        contract.arrearsUsd=(num(contract.arrearsUsd)||0)+unpaidDue;
+        contract.arrearsUsd=unpaidDue;
         contract.daysPastDue=(num(contract.daysPastDue)||0)+elapsedMs/DAY_MS;
         contract.status=contract.daysPastDue>=180?'DEFAULTED':'ARREARS';
         if(contract.status==='DEFAULTED')contract.defaultedTurn=currentTurnValue;
@@ -2165,6 +2166,7 @@
         contract.outstandingPrincipalUsd=0;contract.accruedInterestUsd=0;
         contract.arrearsUsd=0;contract.status='REPAID';contract.repaidTurn=currentTurnValue;
       }else{
+        contract.arrearsUsd=0;
         contract.status=age<=grace?'ACTIVE':'PAYMENT_DUE';
         contract.daysPastDue=0;
       }
