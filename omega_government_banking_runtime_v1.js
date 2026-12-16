@@ -2744,10 +2744,10 @@
   function renderBilateralIncomingRequests(){
     const player=playerProfile(),network=bilateralNetwork(false);
     const rows=(network&&network.bilateralRequests||[]).filter(row=>row&&row.lenderCountryCode===profileId(player)&&row.status==='REQUESTED').slice(-20).reverse();
-    if(!rows.length)return '<p class="ofx-note">No country-to-country sovereign loan requests are waiting for this country's decision.</p>';
+    if(!rows.length)return '<p class="ofx-note">No country-to-country sovereign loan requests are waiting for this country&#39;s decision.</p>';
     return rows.map(row=>'<article class="ib-institution-card"><div class="ib-institution-top"><strong>'+esc(row.borrowerCountryName)+'</strong><span>'+esc(row.borrowerCountryCode)+'</span></div>'+
       '<div class="ib-institution-meta">Requested '+esc(money(row.requestedAmountUsd))+' · '+esc(row.purpose)+' · Turn '+esc(row.createdTurn)+'</div>'+
-      '<div class="ib-institution-meta">A loan offer checks the borrower's comparable GDP/debt, inflation and credit risk, then checks this country's available Treasury after protected reserves and pending commitments.</div>'+
+      '<div class="ib-institution-meta">A loan offer checks the borrower&#39;s comparable GDP/debt, inflation and credit risk, then checks this country&#39;s available Treasury after protected reserves and pending commitments.</div>'+
       '<form class="ofx-form" data-gbank-action="bilateral-offer"><input type="hidden" name="requestId" value="'+esc(row.requestId)+'">'+
       '<label>Offer amount · USD<input name="amountUsd" type="number" min="0.01" step="0.01" max="'+esc(row.requestedAmountUsd)+'" value="'+esc(row.requestedAmountUsd)+'" required></label>'+
       '<label>Annual interest · %<input name="annualInterestRatePct" type="number" min="2" max="18" step="0.01" placeholder="Risk-based quote"></label>'+
@@ -2759,7 +2759,7 @@
   function renderBilateralReceivedOffers(){
     const player=playerProfile(),network=bilateralNetwork(false);
     const rows=(network&&network.bilateralRequests||[]).filter(row=>row&&row.borrowerCountryCode===profileId(player)&&row.status==='OFFERED').slice(-20).reverse();
-    if(!rows.length)return '<p class="ofx-note">No bilateral sovereign loan offers are waiting for this country's acceptance.</p>';
+    if(!rows.length)return '<p class="ofx-note">No bilateral sovereign loan offers are waiting for this country&#39;s acceptance.</p>';
     return rows.map(row=>'<article class="ib-institution-card"><div class="ib-institution-top"><strong>'+esc(row.lenderCountryName)+'</strong><span>'+esc(row.lenderCountryCode)+'</span></div>'+
       '<div class="ib-institution-amount">'+esc(money(row.offeredAmountUsd))+'</div>'+
       '<div class="ib-institution-meta">'+esc(qty(row.annualInterestRatePct,2))+'% annual interest · '+esc(row.termYears)+' years · '+esc(row.graceYears)+' grace years</div>'+
@@ -3122,7 +3122,7 @@
         if(output){output.textContent=result&&result.ok?'The country loan request was rejected. No Treasury balance changed.':'Decision failed: '+String(result&&result.code||'UNKNOWN');output.classList.toggle('is-error',!result||result.ok!==true);}
       } else if(action==='bilateral-accept'){
         const result=acceptCountryLoanOffer(data),output=panel&&panel.querySelector('[data-gbank-bilateral-result]');
-        if(output){output.textContent=result&&result.ok?'Loan accepted. '+money(result.contract?.originalPrincipalUsd)+' was debited from the lender Treasury and credited to this country's Treasury; both Finance ledgers and sovereign debt were updated.':'Acceptance failed: '+String(result&&result.code||'UNKNOWN');output.classList.toggle('is-error',!result||result.ok!==true);output.classList.toggle('is-ok',!!result&&result.ok===true);}
+        if(output){output.textContent=result&&result.ok?'Loan accepted. '+money(result.contract?.originalPrincipalUsd)+' was debited from the lender Treasury and credited to this country&#39;s Treasury; both Finance ledgers and sovereign debt were updated.':'Acceptance failed: '+String(result&&result.code||'UNKNOWN');output.classList.toggle('is-error',!result||result.ok!==true);output.classList.toggle('is-ok',!!result&&result.ok===true);}
       } else if(action==='bilateral-repay'){
         data.amountUsd=num(data.amountUsd);
         const result=repayCountryLoan(data),output=panel&&panel.querySelector('[data-gbank-bilateral-result]');
