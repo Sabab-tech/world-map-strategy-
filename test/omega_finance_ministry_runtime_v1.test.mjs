@@ -1303,3 +1303,28 @@ test('Finance opens a combined International Banking route with the live World B
   assert.ok(html.includes('data-ofx-container'),'the Government Banking action panel must mount in the same route');
   assert.equal(context.OmegaFinanceMinistry.selectTab('not-a-tab').ok,false);
 });
+
+
+test('Finance Ministry International Banking tab mounts the shared 197-country workspace in its Finance route',async()=>{
+  const {context,elements}=createRuntime();
+  await context.OmegaFinanceMinistry.init();
+  const host={innerHTML:'',dataset:{},attributes:{},isConnected:true,
+    setAttribute(name,value){this.attributes[name]=String(value);}};
+  const content=elements.get('ministry-dashboard-content');
+  content.querySelector=function(selector){return selector==='[data-gbank-finance-host]'?host:null;};
+  let mountCount=0;
+  context.OmegaGovernmentBanking={renderInternationalBankingPanel(target){
+    mountCount+=1;
+    target.innerHTML='<section>International Banking · 197 country records · loan application · offers · repayment</section>';
+    return Promise.resolve({ok:true,countryRosterCount:197});
+  }};
+  const selected=context.OmegaFinanceMinistry.selectTab('banking');
+  assert.equal(selected.ok,true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(content.innerHTML,/data-gbank-finance-host/);
+  assert.doesNotMatch(content.innerHTML,/data-owb-container[\\s\\S]*data-ofx-container/,
+    'Finance Banking must mount one shared workspace instead of two disconnected legacy hosts');
+  assert.match(host.innerHTML,/International Banking/);
+  assert.equal(host.attributes['data-mount-status'],'ready');
+  assert.equal(mountCount,1,'the Finance Banking route mounts the shared renderer exactly once');
+});

@@ -88,3 +88,23 @@
 @media (prefers-reduced-motion:reduce) {
   .ib-route *, .ib-route *::before, .ib-route *::after { animation:none !important; transition:none !important; }
 }
+
+/* Finance Ministry's canonical International Banking mount. */
+.ib-finance-banking-host { min-width:0; width:100%; }
+.ib-route .ib-workspace { color:#dce8f1; background:rgba(6,17,30,.82); border:1px solid rgba(100,145,175,.24); border-radius:9px; }
+.ib-route .ib-workspace h4 { font-size:14px; line-height:1.3; }
+.ib-route .ib-workspace h5 { margin:12px 0 7px; font-size:11px; line-height:1.35; }
+.ib-route .ib-workspace p, .ib-route .ib-workspace .ofx-note { font-size:10px; line-height:1.45; }
+.ib-route .ib-workspace label { display:flex; flex-direction:column; gap:4px; color:#b8cbd8; font-size:10px; }
+.ib-route .ib-workspace input, .ib-route .ib-workspace select { min-width:0; min-height:34px; padding:7px 9px; border:1px solid rgba(130,165,190,.35); border-radius:6px; background:#0b1724; color:#edf5fa; font-size:11px; }
+.ib-route .ib-workspace button { min-height:32px; padding:7px 10px; border:1px solid rgba(105,160,195,.42); border-radius:6px; background:#18364d; color:#edf5fa; font-size:10px; font-weight:600; cursor:pointer; }
+.ib-route .ib-workspace button:disabled { opacity:.55; cursor:wait; }
+.ib-route .ib-workspace .ofx-table-scroll { max-width:100%; overflow:auto; }
+.ib-route .ib-workspace .ofx-table { width:100%; font-size:10px; line-height:1.35; }
+.ib-route .ib-workspace .ofx-table th, .ib-route .ib-workspace .ofx-table td { padding:6px 7px; }
+.ib-route .ib-workspace svg { display:none !important; }
+@media (max-width:600px) {
+  .ib-route .ib-workspace { padding:7px; }
+  .ib-route .ib-workspace .ib-rank-grid { grid-template-columns:minmax(0,1fr); }
+  .ib-route .ib-workspace .ib-application-form { grid-template-columns:minmax(0,1fr) !important; }
+}
