@@ -2083,10 +2083,9 @@
   }
   function renderPanel(force) {
     const doc = global.document;
-    const embedded = uiRoot && uiRoot.getAttribute && uiRoot.getAttribute('data-omega-world-bank-embedded') === 'true';
-    if (global.Game && global.Game.Map && global.Game.Map.__omegaMapUiActive === true && !embedded) return false;
+    if (global.Game && global.Game.Map && global.Game.Map.__omegaMapUiActive === true) return false;
     if (!doc || typeof doc.querySelector !== 'function') return false;
-    const host = uiRoot && uiRoot.isConnected !== false ? uiRoot : doc.querySelector('[data-owb-container]');
+    const host = doc.querySelector('[data-owb-container]');
     if (!host) { uiRoot = null; return false; }
     if (!force && host.dataset && host.dataset.owbMounted === 'true') return true;
     ensureStyles();
