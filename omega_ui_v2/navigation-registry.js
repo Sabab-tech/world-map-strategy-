@@ -7,6 +7,7 @@
     { id: 'overview', label: 'Overview', icon: 'layout-dashboard', group: 'global' },
     { id: 'government', label: 'Government', icon: 'landmark', group: 'global' },
     { id: 'economy', label: 'Economy', icon: 'wallet', group: 'global' },
+    { id: 'banking', label: 'Banking', icon: 'landmark', group: 'global' },
     { id: 'more', label: 'More', icon: 'grid-2x2', group: 'global' }
   ];
 
