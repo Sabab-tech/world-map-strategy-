@@ -1,0 +1,98 @@
+/* OMEGA Finance Ministry: embedded UI v2 presentation.
+   Deliberately separate from the retired Finance modal stylesheet. */
+.omega-v2-finance-ministry-page .ofm-dashboard,
+.omega-v2-finance-ministry-page .ofm-dashboard *{box-sizing:border-box}
+.omega-v2-finance-ministry-page .ofm-dashboard{display:flex;flex-direction:column;gap:10px;max-width:1400px;margin:0 auto;font-family:Inter,Arial,sans-serif;color:#e7f0f4}
+.omega-v2-finance-ministry-page .ofm-hero{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px;border:1px solid rgba(83,205,175,.3);border-radius:12px;background:linear-gradient(120deg,rgba(12,37,43,.97),rgba(9,19,30,.98))}
+.omega-v2-finance-ministry-page .ofm-eyebrow{font:600 10px 'Share Tech Mono',monospace;letter-spacing:1.5px;color:#66d9b9}
+.omega-v2-finance-ministry-page .ofm-hero h2{font-size:21px;line-height:1.2;margin:7px 0;color:#f6fbff}
+.omega-v2-finance-ministry-page .ofm-hero p{font-size:12px;line-height:1.5;color:#a7bdc7;margin:0;max-width:620px}
+.omega-v2-finance-ministry-page .ofm-status{font:700 10px 'Share Tech Mono',monospace;letter-spacing:.6px;color:#9be7c7;border:1px solid rgba(105,226,173,.35);background:rgba(17,88,63,.2);padding:8px 10px;border-radius:6px;text-align:center;white-space:nowrap}
+.omega-v2-finance-ministry-page .ofm-toolbar{display:grid;grid-template-columns:auto minmax(190px,1fr) auto;gap:10px;align-items:center;padding:11px 13px;background:rgba(15,29,40,.9);border:1px solid rgba(125,155,170,.25);border-radius:9px}
+.omega-v2-finance-ministry-page .ofm-toolbar label,
+.omega-v2-finance-ministry-page .ofm-form label{font-size:11px;font-weight:700;color:#a9c0cc;display:flex;flex-direction:column;gap:6px;min-width:0}
+.omega-v2-finance-ministry-page .ofm-toolbar select,
+.omega-v2-finance-ministry-page .ofm-form input,
+.omega-v2-finance-ministry-page .ofm-form select{width:100%;box-sizing:border-box;min-width:0;background:#09151e;color:#e8f4f8;border:1px solid #345160;border-radius:6px;padding:10px;font-size:12px;outline:none}
+.omega-v2-finance-ministry-page .ofm-toolbar select:focus,
+.omega-v2-finance-ministry-page .ofm-form input:focus,
+.omega-v2-finance-ministry-page .ofm-form select:focus{border-color:#66d9b9;box-shadow:0 0 0 2px rgba(102,217,185,.1)}
+.omega-v2-finance-ministry-page .ofm-baseline{font:10px 'Share Tech Mono',monospace;color:#9aaeb9;text-align:right}
+.omega-v2-finance-ministry-page .ofm-icon-nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
+.omega-v2-finance-ministry-page .ofm-icon-tab{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;min-height:82px;padding:9px;border:1px solid rgba(121,155,171,.25);border-radius:9px;background:linear-gradient(160deg,rgba(18,34,47,.96),rgba(7,17,26,.98));color:#dce9ef;text-align:left;cursor:pointer}
+.omega-v2-finance-ministry-page .ofm-icon-tab:hover{border-color:rgba(106,221,190,.52);background:linear-gradient(160deg,rgba(20,53,59,.97),rgba(7,20,28,.99))}
+.omega-v2-finance-ministry-page .ofm-icon-tab.is-active{border-color:rgba(103,225,189,.75);box-shadow:inset 0 -2px 0 rgba(103,225,189,.65);background:linear-gradient(160deg,rgba(15,66,62,.95),rgba(8,25,34,.99))}
+.omega-v2-finance-ministry-page .ofm-icon-tab:focus-visible{outline:2px solid #78e5c4;outline-offset:2px}
+.omega-v2-finance-ministry-page .ofm-icon-glyph{display:grid;place-items:center;width:28px;height:28px;border:1px solid rgba(111,222,191,.35);border-radius:7px;background:rgba(68,175,148,.1);font:700 17px 'Share Tech Mono',monospace;color:#88e6c7}
+.omega-v2-finance-ministry-page .ofm-icon-tab strong{font-size:10px;line-height:1.35;color:#e9f5f8}
+.omega-v2-finance-ministry-page .ofm-icon-tab small{font-size:8px;line-height:1.35;color:#8ea8b5}
+.omega-v2-finance-ministry-page .ofm-tab-content{display:flex;flex-direction:column;gap:10px;min-width:0}
+.omega-v2-finance-ministry-page .ofm-section{display:flex;flex-direction:column;gap:12px;min-width:0;padding:14px;border:1px solid rgba(112,146,161,.22);border-radius:10px;background:rgba(10,22,32,.94)}
+.omega-v2-finance-ministry-page .ofm-section-heading{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.omega-v2-finance-ministry-page .ofm-section-heading h3,
+.omega-v2-finance-ministry-page .ofm-section h3{font-size:14px;margin:0;color:#eaf5f8}
+.omega-v2-finance-ministry-page .ofm-section-heading span{font-size:10px;color:#8eabb8}
+.omega-v2-finance-ministry-page .ofm-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.omega-v2-finance-ministry-page .ofm-kpi-grid-three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.omega-v2-finance-ministry-page .ofm-kpi-grid-four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.omega-v2-finance-ministry-page .ofm-kpi{min-width:0;padding:12px;border-radius:9px;border:1px solid rgba(112,146,161,.22);background:linear-gradient(160deg,rgba(17,34,46,.95),rgba(8,18,28,.96))}
+.omega-v2-finance-ministry-page .ofm-kpi-label{font-size:10px;color:#9fb6c2;line-height:1.4;text-transform:uppercase;letter-spacing:.5px}
+.omega-v2-finance-ministry-page .ofm-kpi-value{font:700 18px 'Share Tech Mono',monospace;margin:7px 0 4px;color:#edf8fb;overflow-wrap:anywhere}
+.omega-v2-finance-ministry-page .ofm-kpi-sub{font-size:10px;line-height:1.45;color:#839ba7}
+.omega-v2-finance-ministry-page .ofm-indicator-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.omega-v2-finance-ministry-page .ofm-indicator{display:flex;flex-direction:column;gap:7px;min-width:0;padding:10px;border:1px solid rgba(122,156,171,.17);border-radius:7px;background:rgba(17,34,44,.7)}
+.omega-v2-finance-ministry-page .ofm-indicator span{font-size:10px;color:#9ab1bc;line-height:1.35}
+.omega-v2-finance-ministry-page .ofm-indicator strong{font-size:12px;color:#e9f4f7;overflow-wrap:anywhere}
+.omega-v2-finance-ministry-page .ofm-data-note{font-size:10px;line-height:1.55;color:#8fa6b0;margin:0}
+.omega-v2-finance-ministry-page .ofm-warning,
+.omega-v2-finance-ministry-page .ofm-readonly{padding:11px 13px;border:1px solid rgba(231,179,77,.3);border-radius:8px;background:rgba(99,65,19,.12);color:#eacb91;font-size:11px;line-height:1.5}
+.omega-v2-finance-ministry-page .ofm-readonly{border-color:rgba(104,170,224,.3);background:rgba(27,66,99,.17);color:#b9d6ef}
+.omega-v2-finance-ministry-page .ofm-action-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.omega-v2-finance-ministry-page .ofm-form{display:flex;flex-direction:column;gap:10px;min-width:0;padding:12px;border:1px solid rgba(112,146,161,.24);border-radius:8px;background:rgba(13,29,40,.86)}
+.omega-v2-finance-ministry-page .ofm-form h4{font-size:12px;margin:0;color:#e9f5f8}
+.omega-v2-finance-ministry-page .ofm-form p{font-size:10px;line-height:1.5;color:#8fa8b4;margin:0}
+.omega-v2-finance-ministry-page .ofm-form-wide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:10px}
+.omega-v2-finance-ministry-page .ofm-form button{border:1px solid rgba(103,222,188,.5);border-radius:6px;background:linear-gradient(135deg,#145d53,#123b46);color:#ecfffb;font-size:11px;font-weight:800;padding:11px 12px;cursor:pointer;min-height:38px}
+.omega-v2-finance-ministry-page .ofm-form button:disabled,
+.omega-v2-finance-ministry-page .ofm-form input:disabled,
+.omega-v2-finance-ministry-page .ofm-form select:disabled{opacity:.45;cursor:not-allowed}
+.omega-v2-finance-ministry-page .ofm-form-wide button{grid-column:1/-1}
+.omega-v2-finance-ministry-page .ofm-table-scroll{max-width:100%;overflow:auto;overscroll-behavior-x:contain;border:1px solid rgba(112,146,161,.18);border-radius:7px}
+.omega-v2-finance-ministry-page .ofm-table{width:100%;border-collapse:collapse;font-size:10px;min-width:540px}
+.omega-v2-finance-ministry-page .ofm-table th{position:sticky;top:0;background:#122b35;color:#9fe3d2;text-align:left;font-size:9px;letter-spacing:.4px;text-transform:uppercase;white-space:nowrap}
+.omega-v2-finance-ministry-page .ofm-table td,
+.omega-v2-finance-ministry-page .ofm-table th{padding:9px 10px;border-bottom:1px solid rgba(123,156,170,.15);white-space:nowrap}
+.omega-v2-finance-ministry-page .ofm-table td{color:#d2e1e7}
+.omega-v2-finance-ministry-page .ofm-table tbody tr:nth-child(even){background:rgba(55,83,97,.1)}
+.omega-v2-finance-ministry-page .ofm-table small{display:block;max-width:280px;margin-top:3px;color:#809aa7;font-size:9px;line-height:1.4;white-space:normal}
+.omega-v2-finance-ministry-page .ofm-empty{color:#8da6b2!important;text-align:center;padding:15px!important}
+.omega-v2-finance-ministry-page .ofm-notice{font-size:11px;line-height:1.5;padding:10px 12px;border-radius:7px}
+.omega-v2-finance-ministry-page .ofm-notice.is-ok{color:#a9f0cf;background:rgba(26,104,76,.17);border:1px solid rgba(89,210,153,.35)}
+.omega-v2-finance-ministry-page .ofm-notice.is-error{color:#ffd0c6;background:rgba(125,42,34,.18);border:1px solid rgba(236,115,93,.35)}
+.omega-v2-finance-ministry-page .ofm-world-register summary{font-size:12px;font-weight:800;color:#c7f4e6;cursor:pointer;list-style-position:inside}
+.omega-v2-finance-ministry-page .ofm-world-register[open] summary{margin-bottom:2px}
+.omega-v2-finance-ministry-page .ofm-sector-bars{display:flex;flex-direction:column;gap:11px}
+.omega-v2-finance-ministry-page .ofm-sector-bar-row{display:grid;grid-template-columns:minmax(180px,1.4fr) minmax(100px,2fr) minmax(100px,.75fr);align-items:center;gap:5px 12px}
+.omega-v2-finance-ministry-page .ofm-sector-bar-meta{display:flex;align-items:center;gap:8px;min-width:0}
+.omega-v2-finance-ministry-page .ofm-sector-glyph{display:inline-grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border:1px solid rgba(107,211,184,.28);border-radius:7px;background:rgba(44,118,106,.13);color:#a3ead7;font:700 9px 'Share Tech Mono',monospace}
+.omega-v2-finance-ministry-page .ofm-sector-bar-name{font-size:11px;line-height:1.35;color:#cfdee4}
+.omega-v2-finance-ministry-page .ofm-sector-bar-meta strong{margin-left:auto;font:700 11px 'Share Tech Mono',monospace;color:#b8f4df;white-space:nowrap}
+.omega-v2-finance-ministry-page .ofm-bar-track{height:8px;overflow:hidden;border-radius:10px;border:1px solid rgba(125,156,172,.16);background:rgba(1,9,15,.75)}
+.omega-v2-finance-ministry-page .ofm-bar-track span{display:block;height:100%;border-radius:10px;background:linear-gradient(90deg,#23695d,#77e0bf)}
+.omega-v2-finance-ministry-page .ofm-sector-bar-money{font:600 10px 'Share Tech Mono',monospace;color:#9ab5c1;text-align:right;white-space:nowrap}
+.omega-v2-finance-ministry-page .ofm-sector-cell{display:flex;align-items:center;gap:8px;min-width:180px;max-width:330px}
+.omega-v2-finance-ministry-page .ofm-sector-cell strong{font-size:10px;line-height:1.4;white-space:normal;color:#dcebf1}
+.omega-v2-finance-ministry-page .ofm-share-form{display:flex;align-items:center;gap:5px;min-width:145px}
+.omega-v2-finance-ministry-page .ofm-share-form input{box-sizing:border-box;width:72px;min-width:72px;padding:7px 6px;font:600 11px 'Share Tech Mono',monospace}
+.omega-v2-finance-ministry-page .ofm-share-form button,
+.omega-v2-finance-ministry-page .ofm-nav-shortcuts button{border:1px solid rgba(103,222,188,.44);border-radius:6px;background:rgba(19,73,67,.48);color:#d9fff2;padding:8px 10px;font-size:10px;font-weight:800;cursor:pointer}
+.omega-v2-finance-ministry-page .ofm-amount-form{min-width:210px}
+.omega-v2-finance-ministry-page .ofm-amount-form input{width:120px;min-width:120px}
+.omega-v2-finance-ministry-page .ofm-data-status{display:inline-block;padding:4px 6px;border-radius:4px;font:700 8px 'Share Tech Mono',monospace;letter-spacing:.4px;white-space:nowrap}
+.omega-v2-finance-ministry-page .ofm-data-status.is-modeled{color:#b6d4ff;border:1px solid rgba(119,163,230,.3);background:rgba(56,87,130,.14)}
+.omega-v2-finance-ministry-page .ofm-data-status.is-recorded{color:#a9f0cf;border:1px solid rgba(89,210,153,.3);background:rgba(26,104,76,.15)}
+.omega-v2-finance-ministry-page .ofm-data-status.is-unavailable{color:#b1bdc4;border:1px solid rgba(126,146,157,.22);background:rgba(61,76,85,.12)}
+.omega-v2-finance-ministry-page .ofm-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:7px 2px;color:#718995;font:9px 'Share Tech Mono',monospace}
+@media(max-width:1000px){.omega-v2-finance-ministry-page .ofm-icon-nav{grid-template-columns:repeat(4,minmax(0,1fr))}.omega-v2-finance-ministry-page .ofm-kpi-grid-four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.omega-v2-finance-ministry-page .ofm-indicator-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.omega-v2-finance-ministry-page .ofm-toolbar{grid-template-columns:1fr}.omega-v2-finance-ministry-page .ofm-baseline{text-align:left}.omega-v2-finance-ministry-page .ofm-status{white-space:normal}.omega-v2-finance-ministry-page .ofm-hero{align-items:flex-start;flex-direction:column}}
+@media(max-width:520px){.omega-v2-finance-ministry-page .ofm-dashboard{gap:8px}.omega-v2-finance-ministry-page .ofm-icon-nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.omega-v2-finance-ministry-page .ofm-icon-tab{min-height:76px;padding:8px}.omega-v2-finance-ministry-page .ofm-icon-tab strong{font-size:9px}.omega-v2-finance-ministry-page .ofm-icon-tab small{font-size:8px}.omega-v2-finance-ministry-page .ofm-kpi-grid-three{grid-template-columns:repeat(2,minmax(0,1fr))}.omega-v2-finance-ministry-page .ofm-kpi-grid-four{grid-template-columns:repeat(2,minmax(0,1fr))}.omega-v2-finance-ministry-page .ofm-sector-bar-row{grid-template-columns:1fr;gap:5px}.omega-v2-finance-ministry-page .ofm-sector-bar-money{grid-column:auto;text-align:left}.omega-v2-finance-ministry-page .ofm-indicator-grid{grid-template-columns:1fr}.omega-v2-finance-ministry-page .ofm-action-grid{grid-template-columns:1fr}.omega-v2-finance-ministry-page .ofm-form-wide{grid-template-columns:1fr}.omega-v2-finance-ministry-page .ofm-section{padding:11px}.omega-v2-finance-ministry-page .ofm-footer{flex-direction:column;align-items:flex-start}}
