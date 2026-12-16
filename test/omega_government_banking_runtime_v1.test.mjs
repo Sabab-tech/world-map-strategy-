@@ -663,6 +663,10 @@ test('player borrower can counter an NPC offer and receives a deterministic coun
   assert.ok(returned);
   assert.equal(returned.status,'OFFERED');
   assert.ok(returned.annualInterestRatePct>=3&&returned.annualInterestRatePct<=7);
+  assert.ok(returned.annualInterestRatePct<offered.annualInterestRatePct,
+    'NPC should counter a below-minimum player rate with a compromise rate');
+  assert.ok(returned.termYears<=6,
+    'NPC may shorten maturity to compensate for the lower negotiated rate');
   assert.equal(r.state.finance.BGD.available,openingBorrowerCash);
   assert.equal(r.state.finance.NGA.available,openingLenderCash);
   const accepted=r.bank.acceptCountryLoanOffer({requestId:'PLAYER-COUNTER-BGD-NGA'});
