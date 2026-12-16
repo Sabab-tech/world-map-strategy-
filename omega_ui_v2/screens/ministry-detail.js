@@ -701,6 +701,7 @@
         ? 'তথ্য অনুপস্থিত' : 'USD ' + Number(value).toLocaleString('en-US', { maximumFractionDigits:0 });
     }
     var diagnostics = banking && typeof banking.diagnostics === 'function' ? banking.diagnostics() : {};
+    var rosterCount = banking && typeof banking.getCentralBanks === 'function' ? banking.getCentralBanks().length : Number(diagnostics.centralBankRosterCount) || 0;
     var fields = [
       ['National Central Bank', record.centralBankName || 'তথ্য অনুপস্থিত'],
       ['Currency', record.currencyCode || 'তথ্য অনুপস্থিত'],
@@ -721,7 +722,7 @@
         return '<article class="omega-v2-card"><div class="omega-v2-card-title">' + esc(item[0]) +
           '</div><div class="omega-v2-card-meta">' + esc(item[1]) + '</div></article>';
       }).join('') + '</div>' +
-      '<p class="omega-v2-source">Central-bank roster: ' + esc(diagnostics.centralBankRosterCount || 0) +
+      '<p class="omega-v2-source">Central-bank roster: ' + esc(rosterCount) +
       ' / 197 country identities. Values use the live game record or labelled reference baseline; unavailable fields remain “তথ্য অনুপস্থিত”.</p>' +
       '</section>';
   }
@@ -878,6 +879,7 @@
     }
     root.__omegaV2MinistryDetailOptions = options;
     var centralBankMounted = false;
+    var centralBankMountScheduled = false;
     if (id === 'central_bank') {
       var banking = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
       var bankHost = typeof root.querySelector === 'function'
@@ -886,6 +888,7 @@
       var bankRequestId = (Number(root.__omegaV2CentralBankRequestId) || 0) + 1;
       root.__omegaV2CentralBankRequestId = bankRequestId;
       if (bankHost && banking && typeof banking.init === 'function') {
+        centralBankMountScheduled = true;
         Promise.resolve(banking.init()).then(function () {
           if (root.__omegaV2CentralBankRequestId !== bankRequestId ||
               (typeof root.contains === 'function' && !root.contains(bankHost))) return;
@@ -942,7 +945,7 @@
       }
     }
     return { ok:true, ministryId:id, countryId:country || null, section:section,
-      domainRecordAvailable:!!(domain && domain.record), centralBankMounted:centralBankMounted, marketMounted:marketMounted };
+      domainRecordAvailable:!!(domain && domain.record), centralBankMountScheduled:centralBankMountScheduled, centralBankMounted:centralBankMounted, marketMounted:marketMounted };
   }
   g.OmegaUIV2MinistryDetail = Object.freeze({ version:'2.0.0', render:render, getMinistry:getMinistry, getDomainRecord:domainRecord, buildTradeSettlementModel:buildTradeSettlementModel });
 })(typeof window !== 'undefined' ? window : globalThis);
