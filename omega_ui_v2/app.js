@@ -95,7 +95,7 @@
     var ids = Array.isArray(nav.ministryIds) ? nav.ministryIds : (registry && Array.isArray(registry.ids) ? registry.ids : []);
     var globalRoutes = [
       ['map','World map'],['overview','Country overview'],['government','Government'],
-      ['economy','Economy & finance'],['industry','Factories & industry'],['reports','Reports'],
+      ['economy','Economy & finance'],['banking','International Banking'],['industry','Factories & industry'],['reports','Reports'],
       ['more','More modules'],['religion','Religion & ideology'],['autonomous-development','Autonomous Trade Command']
     ];
     return '<details class="omega-v2-route-switcher"><summary aria-label="Jump to any screen or ministry">Jump anywhere ▾</summary>' +
@@ -188,6 +188,7 @@
     route = String(route || '').trim();
     if (!route) return false;
     if (route === 'world') route = 'map';
+    if (route === 'banking') return openMinistry(root, 'treasury_finance', deferRender);
     if (route === 'map' && state.options && typeof state.options.onBackToMap === 'function') {
       return exitToMap(root, deferRender);
     }
