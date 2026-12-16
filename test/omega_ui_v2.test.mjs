@@ -245,7 +245,7 @@ test('Government directory includes every canonical cabinet record', () => {
 });
 
 
-test('executive government overview reuses its ministry rows without loading unused minister state', () => {
+test('Government opens on the source-aware Economy Overview', () => {
   const keys = ['OmegaCabinetUI','OmegaMinisterRecruitment','OmegaMinisterStateRegistry',
     'OmegaLiveMinisterSelectorV9','OmegaCountryDataGateway'];
   const previous = Object.fromEntries(keys.map((key) => [key, globalThis[key]]));
@@ -288,17 +288,12 @@ test('executive government overview reuses its ministry rows without loading unu
     assert.equal(result.ok, true);
     assert.equal(result.view, 'executive-ministry');
     assert.equal(activeMinisterReads, 0,
-      'the executive overview only uses ministry labels and must not read every minister record');
-    assert.match(root.innerHTML, /Energy &amp; Mining|Energy & Mining/);
-    assert.match(root.innerHTML, /Interior &amp; Security|Interior & Security/);
-    assert.match(root.innerHTML, /Trade &amp; Commerce|Trade & Commerce/,
-      'Trade & Commerce must be visible as a direct Executive Overview shortcut');
+      'the Economic Overview must not load minister state for unrelated ministries');
+    assert.match(root.innerHTML, /data-omega-v2-finance-panel="overview"/);
+    assert.match(root.innerHTML, /SOVEREIGN FINANCIAL POSITION/);
+    assert.match(root.innerHTML, /AVAILABLE GOVERNMENT TREASURY/);
     assert.match(root.innerHTML, /data-omega-v2-open-ministry="trade"/,
-      'the Trade & Commerce shortcut must open the canonical trade ministry');
-    assert.match(root.innerHTML, /Open Trade &amp; Commerce/,
-      'the Trade & Commerce card must have a clearly named action button');
-    assert.match(root.innerHTML, /omega-v2-ministry-icon--3d/,
-      'executive shortcut cards must render their 3D SVG emblem');
+      'the existing Trade ministry shortcut must remain connected to the canonical ministry route');
     const moreSource = readFileSync(new URL('../omega_ui_v2/app.js', import.meta.url), 'utf8');
     assert.match(moreSource, /title:'Trade & Commerce'.{0,180}ministry:'trade'/,
       'the More menu must use the same Trade & Commerce name and destination');
@@ -308,6 +303,81 @@ test('executive government overview reuses its ministry rows without loading unu
       else globalThis[key] = previous[key];
     }
   }
+});
+
+
+test('factory catalogue renders all types at once with a consistent Build action', () => {
+  const source = readFileSync(new URL('../omega_ui_v2/screens/industry.js', import.meta.url), 'utf8');
+  assert.match(source, /var cards = rows\.map\(function \(item\) \{ return factoryTypeCard\(item, model\); \}\)\.join\(''\)/);
+  assert.doesNotMatch(source, /var visibleLimit = Math\.max\(3/);
+  assert.doesNotMatch(source, /Show next .*factory types/);
+  assert.match(source, /data-omega-v2-factory-build-details[\s\S]{0,500}>Build<\/button>/);
+});
+
+test('Central Bank ministry exposes separate Central Bank and International Bank tabs', async () => {
+  const previous = {
+    OmegaCabinetUI:globalThis.OmegaCabinetUI,
+    OmegaGovernmentBanking:globalThis.OmegaGovernmentBanking
+  };
+  const centralHost = { innerHTML:'' };
+  const internationalHost = { innerHTML:'' };
+  globalThis.OmegaCabinetUI = {
+    activeCountry:'BGD',
+    ministriesDatabase: {
+      central_bank:{ id:'central_bank', title:'Central Bank', category:'finance', ministerName:'Governor Test' }
+    }
+  };
+  globalThis.OmegaGovernmentBanking = {
+    init:() => Promise.resolve({ initialized:true }),
+    diagnostics:() => ({ centralBankRosterCount:197 }),
+    getCentralBank:() => ({
+      countryCode:'BGD',countryName:'Bangladesh',centralBankName:'Bangladesh Bank',
+      currencyCode:'BDT',exchangeRateLocalPerUsd:120,inflationPct:6.2,
+      reservesUsd:25000000000,debtToGdpPct:38,monetaryPolicyAuthority:'Bangladesh Bank',
+      profileAvailable:true,dataStatus:'LIVE_GAME_STATE',sharedCurrencyPolicy:false
+    }),
+    renderInternationalBankingPanel(host) {
+      host.innerHTML='<section>International Banking · loan applications · global ranking</section>';
+      return Promise.resolve({ok:true});
+    }
+  };
+  const root = {
+    classList:{add(){}},
+    addEventListener(){},
+    contains(){return true;},
+    querySelector(selector) {
+      if (selector === '[data-omega-v2-central-bank-summary]') return centralHost;
+      if (selector === '[data-omega-v2-international-bank-host]') return internationalHost;
+      return null;
+    },
+    innerHTML:''
+  };
+  try {
+    globalThis.OmegaUIV2MinistryDetail.render(root,{ministryId:'central_bank',countryId:'BGD',centralBankTab:'central'});
+    assert.match(root.innerHTML,/Central Bank/);
+    assert.match(root.innerHTML,/International Bank/);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(centralHost.innerHTML,/Bangladesh Bank/);
+    assert.match(centralHost.innerHTML,/Bangladesh/);
+
+    globalThis.OmegaUIV2MinistryDetail.render(root,{ministryId:'central_bank',countryId:'BGD',centralBankTab:'international'});
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(internationalHost.innerHTML,/International Banking/);
+  } finally {
+    if (previous.OmegaCabinetUI === undefined) delete globalThis.OmegaCabinetUI;
+    else globalThis.OmegaCabinetUI = previous.OmegaCabinetUI;
+    if (previous.OmegaGovernmentBanking === undefined) delete globalThis.OmegaGovernmentBanking;
+    else globalThis.OmegaGovernmentBanking = previous.OmegaGovernmentBanking;
+  }
+});
+
+test('International and World Bank workspaces expose embedded render entry points', () => {
+  const banking = readFileSync(new URL('../omega_government_banking_runtime_v1.js', import.meta.url), 'utf8');
+  const worldBank = readFileSync(new URL('../omega_world_bank_lending_runtime_v1.js', import.meta.url), 'utf8');
+  assert.match(banking,/renderInternationalBankingPanel\(host\)/);
+  assert.match(banking,/data-gbank-international-host/);
+  assert.match(worldBank,/async function renderToHost\(host, tab\)/);
+  assert.match(worldBank,/data-omega-world-bank-embedded/);
 });
 
 test('all 18 canonical Government ministries expose a 3D SVG emblem', () => {
