@@ -89,7 +89,7 @@ test('route manifests request only the presentation modules used by that screen'
   const cases = [
     [{ route:'map' }, []],
     [{ route:'overview' }, []],
-    [{ route:'government' }, ['omega_ui_v2/screens/government.js']],
+    [{ route:'government' }, ['omega_ui_v2/screens/economy.js','omega_ui_v2/screens/government.js']],
     [{ route:'economy' }, ['omega_ui_v2/screens/economy.js']],
     [{ route:'industry' }, ['omega_ui_v2/screens/industry.js']],
     [{ route:'resources' }, ['omega_ui_v2/screens/resource-ministry.js']],
