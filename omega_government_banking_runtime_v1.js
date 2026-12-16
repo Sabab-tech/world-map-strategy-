@@ -1852,6 +1852,9 @@
     const riskPremium=borrowerRisk*0.055+lenderRisk*0.012;
     return Math.round(clamp(2.5+debtPremium+inflationPremium+durationPremium+riskPremium,2.0,18.0)*100)/100;
   }
+  function npcBilateralRateQuote(borrower,lender,termYears){
+    return Math.round(clamp(bilateralRateQuote(borrower,lender,termYears),3,7)*100)/100;
+  }
   function updateBilateralInboxStatus(request,status,extra){
     const network=bilateralNetwork(true);
     const rows=network.inboxByCountry&&network.inboxByCountry[request.lenderCountryCode];
@@ -1924,12 +1927,14 @@
     if(!player||profileId(player)!==request.lenderCountryCode)
       return{ok:false,code:'PLAYER_LENDER_COUNTRY_SCOPE_VIOLATION'};
     if(request.status!=='REQUESTED')return{ok:false,code:'BILATERAL_LOAN_REQUEST_NOT_PENDING'};
-    if(turn()>request.expiresTurn){request.status='EXPIRED';return{ok:false,code:'BILATERAL_LOAN_REQUEST_EXPIRED'};}
+    if(turn()>request.expiresTurn){request.status='EXPIRED';request.lastUpdatedTurn=turn();return{ok:false,code:'BILATERAL_LOAN_REQUEST_EXPIRED'};}
     const decision=String(input.decision||'OFFER').trim().toUpperCase();
     if(decision==='REJECT'){
-      request.status='REJECTED';request.lastUpdatedTurn=turn();request.decisionReason=String(input.reason||'Lender declined the request.').slice(0,240);
+      request.status='REJECTED';request.lastUpdatedTurn=turn();
+      request.decisionReason=String(input.reason||'Lender declined the request.').slice(0,240);
       updateBilateralInboxStatus(request,'REJECTED',{decisionReason:request.decisionReason});
-      emitLedgerEvent('OMEGA_BILATERAL_SOVEREIGN_LOAN_REJECTED',{requestId,borrowerCountryCode:request.borrowerCountryCode,lenderCountryCode:request.lenderCountryCode});
+      emitLedgerEvent('OMEGA_BILATERAL_SOVEREIGN_LOAN_REJECTED',{requestId,
+        borrowerCountryCode:request.borrowerCountryCode,lenderCountryCode:request.lenderCountryCode});
       return{ok:true,code:'BILATERAL_LOAN_REQUEST_REJECTED',request:clone(request)};
     }
     if(!['OFFER','COUNTER'].includes(decision))return{ok:false,code:'BILATERAL_LENDER_DECISION_INVALID'};
@@ -1937,21 +1942,34 @@
     const amount=num(input.amountUsd)??request.requestedAmountUsd;
     const assessment=assessBilateralCountryLoan(borrower,lender,amount);
     if(!assessment.eligible)return{ok:false,code:'BILATERAL_LOAN_CREDIT_REJECTED',assessment:clone(assessment)};
+    if(amount>assessment.maximumLoanUsd+0.01||amount>request.requestedAmountUsd+0.01)
+      return{ok:false,code:'BILATERAL_OFFER_EXCEEDS_APPROVED_AMOUNT',
+        maximumLoanUsd:Math.min(assessment.maximumLoanUsd,request.requestedAmountUsd)};
     const term=num(input.termYears)??(num(assessment.borrowerRiskScore)>=55?3:num(assessment.borrowerRiskScore)>=35?5:8);
     const grace=num(input.graceYears)??(term>=7?1:0);
-    if(!Number.isInteger(term)||term<1||term>20)return{ok:false,code:'BILATERAL_TERM_OUT_OF_RANGE'};
-    if(!Number.isInteger(grace)||grace<0||grace>Math.min(5,term-1))return{ok:false,code:'BILATERAL_GRACE_OUT_OF_RANGE'};
-    const ratePct=num(input.annualInterestRatePct)??bilateralRateQuote(borrower,lender,term);
-    if(ratePct===null||ratePct<2||ratePct>18)return{ok:false,code:'BILATERAL_RATE_OUT_OF_RANGE',minimumPct:2,maximumPct:18};
-    request.status='OFFERED';
-    request.offeredAmountUsd=Math.round(amount*100)/100;
-    request.annualInterestRatePct=ratePct;request.termYears=term;request.graceYears=grace;
+    if(!Number.isInteger(term)||term<3||term>8)
+      return{ok:false,code:'NPC_BORROWER_TERM_OUT_OF_RANGE',minimumYears:3,maximumYears:8};
+    if(!Number.isInteger(grace)||grace<0||grace>Math.min(1,term-1))
+      return{ok:false,code:'NPC_BORROWER_GRACE_OUT_OF_RANGE',maximumGraceYears:1};
+    const ratePct=num(input.annualInterestRatePct)??npcBilateralRateQuote(borrower,lender,term);
+    if(ratePct===null||ratePct<3||ratePct>7)
+      return{ok:false,code:'NPC_RATE_OUT_OF_RANGE',minimumPct:3,maximumPct:7,
+        message:'NPC counterparties use a stable 3–7% policy band.'};
+    request.status='OFFERED';request.offeredAmountUsd=Math.round(amount*100)/100;
+    request.annualInterestRatePct=Math.round(ratePct*100)/100;
+    request.termYears=term;request.graceYears=grace;
     request.offeredTurn=turn();request.offerExpiresTurn=turn()+30;request.lastUpdatedTurn=turn();
-    request.assessment=clone(assessment);request.decisionReason='Lender approved the offer within available liquidity and borrower credit limits. Borrower acceptance is still required.';
-    updateBilateralInboxStatus(request,'OFFERED',{offeredAmountUsd:request.offeredAmountUsd,annualInterestRatePct:ratePct,
-      termYears:term,graceYears:grace,offerExpiresTurn:request.offerExpiresTurn});
-    emitLedgerEvent('OMEGA_BILATERAL_SOVEREIGN_LOAN_OFFERED',{requestId,lenderCountryCode:request.lenderCountryCode,
-      borrowerCountryCode:request.borrowerCountryCode,amountUsd:request.offeredAmountUsd,annualInterestRatePct:ratePct});
+    request.offerSource='PLAYER_LENDER_OFFER';request.assessment=clone(assessment);
+    request.decisionReason='Player lender issued terms within its liquidity and credit limits. NPC borrower decision is pending.';
+    if(!Array.isArray(request.negotiationHistory))request.negotiationHistory=[];
+    request.negotiationHistory.push({turn:turn(),party:'PLAYER_LENDER',action:'OFFER',
+      amountUsd:request.offeredAmountUsd,annualInterestRatePct:request.annualInterestRatePct,
+      termYears:term,graceYears:grace});
+    updateBilateralInboxStatus(request,'OFFERED',{offeredAmountUsd:request.offeredAmountUsd,
+      annualInterestRatePct:ratePct,termYears:term,graceYears:grace,offerExpiresTurn:request.offerExpiresTurn});
+    emitLedgerEvent('OMEGA_BILATERAL_SOVEREIGN_LOAN_OFFERED',{requestId,
+      lenderCountryCode:request.lenderCountryCode,borrowerCountryCode:request.borrowerCountryCode,
+      amountUsd:request.offeredAmountUsd,annualInterestRatePct:ratePct});
     return{ok:true,code:'BILATERAL_LOAN_OFFER_READY',request:clone(request),assessment:clone(assessment)};
   }
   function acceptBilateralOfferInternal(request,automatic){
@@ -2000,6 +2018,53 @@
       return{ok:false,code:'PLAYER_BORROWER_COUNTRY_SCOPE_VIOLATION'};
     return acceptBilateralOfferInternal(request,false);
   }
+  function counterCountryLoanOffer(input){
+    input=obj(input)?input:{};
+    const player=playerProfile(),requestId=String(input.requestId||'').trim();
+    const network=bilateralNetwork(true);
+    const request=network.bilateralRequests.find(row=>row&&row.requestId===requestId);
+    if(!request)return{ok:false,code:'BILATERAL_LOAN_REQUEST_NOT_FOUND'};
+    if(!player||profileId(player)!==request.borrowerCountryCode)
+      return{ok:false,code:'PLAYER_BORROWER_COUNTRY_SCOPE_VIOLATION'};
+    if(request.status!=='OFFERED')return{ok:false,code:'BILATERAL_LOAN_OFFER_NOT_COUNTERABLE'};
+    if(turn()>(num(request.offerExpiresTurn)??request.expiresTurn??-1))
+      return{ok:false,code:'BILATERAL_LOAN_OFFER_EXPIRED'};
+    const rounds=Math.max(0,Math.floor(num(request.negotiationRounds)||0));
+    if(rounds>=4)return{ok:false,code:'BILATERAL_NEGOTIATION_LIMIT_REACHED',maximumRounds:4};
+    const amount=num(input.amountUsd)??num(request.offeredAmountUsd);
+    const ratePct=num(input.annualInterestRatePct);
+    const term=num(input.termYears)??num(request.termYears);
+    const grace=num(input.graceYears)??num(request.graceYears)??0;
+    if(amount===null||amount<=0)return{ok:false,code:'BILATERAL_COUNTER_AMOUNT_INVALID'};
+    if(amount>request.requestedAmountUsd+0.01)
+      return{ok:false,code:'BILATERAL_COUNTER_EXCEEDS_REQUEST',maximumAmountUsd:request.requestedAmountUsd};
+    if(ratePct===null||ratePct<2||ratePct>18)
+      return{ok:false,code:'BILATERAL_COUNTER_RATE_OUT_OF_RANGE',minimumPct:2,maximumPct:18};
+    if(!Number.isInteger(term)||term<1||term>20)return{ok:false,code:'BILATERAL_COUNTER_TERM_OUT_OF_RANGE'};
+    if(!Number.isInteger(grace)||grace<0||grace>Math.min(5,term-1))
+      return{ok:false,code:'BILATERAL_COUNTER_GRACE_OUT_OF_RANGE'};
+    const borrower=resolveProfile(request.borrowerCountryCode),lender=resolveProfile(request.lenderCountryCode);
+    const assessment=assessBilateralCountryLoan(borrower,lender,amount);
+    if(!assessment.eligible)return{ok:false,code:'BILATERAL_COUNTER_CREDIT_REJECTED',assessment:clone(assessment)};
+    if(amount>assessment.maximumLoanUsd+0.01)
+      return{ok:false,code:'BILATERAL_COUNTER_EXCEEDS_CREDIT_LIMIT',maximumAmountUsd:assessment.maximumLoanUsd};
+    request.negotiationRounds=rounds+1;request.status='COUNTERED';
+    request.counterTerms={amountUsd:Math.round(amount*100)/100,
+      annualInterestRatePct:Math.round(ratePct*100)/100,termYears:term,graceYears:grace};
+    request.counteredTurn=turn();request.counteredByCountryCode=request.borrowerCountryCode;
+    request.lastUpdatedTurn=turn();request.offerExpiresTurn=turn()+30;
+    request.decisionReason='Player borrower countered; NPC lender will evaluate its offer under its 3–7% policy. No cash or debt has moved.';
+    if(!Array.isArray(request.negotiationHistory))request.negotiationHistory=[];
+    request.negotiationHistory.push({turn:turn(),party:'PLAYER_BORROWER',action:'COUNTER',
+      amountUsd:request.counterTerms.amountUsd,annualInterestRatePct:request.counterTerms.annualInterestRatePct,
+      termYears:term,graceYears:grace,round:request.negotiationRounds});
+    updateBilateralInboxStatus(request,'COUNTERED',{counterTerms:clone(request.counterTerms),
+      negotiationRounds:request.negotiationRounds,offerExpiresTurn:request.offerExpiresTurn});
+    emitLedgerEvent('OMEGA_BILATERAL_SOVEREIGN_LOAN_COUNTERED',{requestId,
+      borrowerCountryCode:request.borrowerCountryCode,lenderCountryCode:request.lenderCountryCode,
+      counterTerms:clone(request.counterTerms),negotiationRounds:request.negotiationRounds});
+    return{ok:true,code:'BILATERAL_LOAN_COUNTER_SENT',request:clone(request),assessment:clone(assessment)};
+  }
   function repayCountryLoan(input){
     input=obj(input)?input:{};
     const contractId=String(input.contractId||'').trim(),network=bilateralNetwork(true);
@@ -2045,44 +2110,113 @@
     const rows=network.bilateralRequests||[],contracts=network.bilateralContracts||[];
     return clone({countryCode:identity.countryCode,
       requests:rows.filter(row=>row.borrowerCountryCode===identity.countryCode||row.lenderCountryCode===identity.countryCode),
-      incomingRequests:rows.filter(row=>row.lenderCountryCode===identity.countryCode&&row.status==='REQUESTED'),
-      offersReceived:rows.filter(row=>row.borrowerCountryCode===identity.countryCode&&row.status==='OFFERED'),
+      incomingRequests:rows.filter(row=>row.lenderCountryCode===identity.countryCode&&['REQUESTED','COUNTERED'].includes(row.status)),
+      offersReceived:rows.filter(row=>row.borrowerCountryCode===identity.countryCode&&['OFFERED','COUNTERED'].includes(row.status)),
       contracts:contracts.filter(row=>row.borrowerCountryCode===identity.countryCode||row.lenderCountryCode===identity.countryCode)});
   }
   function processAutonomousBilateralLoanDecisions(event){
     const network=bilateralNetwork(true),detail=event&&event.detail||{};
     const currentTurnValue=num(detail.simulationTurn)??num(detail.turn)??turn();
     if(currentTurnValue%5!==0||currentTurnValue===network.lastBilateralDecisionTurn)
-      return{ok:true,skipped:true,processed:0,offered:0,accepted:0};
+      return{ok:true,skipped:true,processed:0,offered:0,accepted:0,rejected:0};
     network.lastBilateralDecisionTurn=currentTurnValue;
     const rows=network.bilateralRequests||[],playerCode=profileId(playerProfile());
-    let processed=0,offered=0,accepted=0;
+    let processed=0,offered=0,accepted=0,rejected=0;
     const batch=Math.min(12,rows.length);
     for(let count=0;count<batch;count++){
       if(!rows.length)break;
       const index=network.bilateralDecisionCursor%rows.length;
       network.bilateralDecisionCursor=(index+1)%rows.length;
       const request=rows[index];
-      if(!request||request.status!=='REQUESTED'||request.lenderCountryCode===playerCode)continue;
-      if(currentTurnValue>request.expiresTurn){request.status='EXPIRED';request.lastUpdatedTurn=currentTurnValue;continue;}
+      if(!request)continue;
+      if(currentTurnValue>(num(request.offerExpiresTurn)??num(request.expiresTurn)??-1)
+        &&['REQUESTED','OFFERED','COUNTERED'].includes(request.status)){
+        request.status='EXPIRED';request.lastUpdatedTurn=currentTurnValue;
+        updateBilateralInboxStatus(request,'EXPIRED',{decisionReason:'Loan offer/request expired before acceptance.'});
+        continue;
+      }
       const borrower=resolveProfile(request.borrowerCountryCode),lender=resolveProfile(request.lenderCountryCode);
-      const assessment=assessBilateralCountryLoan(borrower,lender,request.requestedAmountUsd);
-      processed++;
+      if(!borrower||!lender)continue;
+      if(request.status==='COUNTERED'&&request.borrowerCountryCode===playerCode&&request.lenderCountryCode!==playerCode){
+        const counter=request.counterTerms||{},amount=Math.min(num(counter.amountUsd)||0,request.requestedAmountUsd);
+        const assessment=assessBilateralCountryLoan(borrower,lender,amount);processed++;
+        if(!assessment.eligible){
+          request.status='REJECTED';request.lastUpdatedTurn=currentTurnValue;
+          request.decisionReason=(assessment.reasons||[]).join(' ')||'NPC lender declined after credit review.';
+          updateBilateralInboxStatus(request,'REJECTED',{decisionReason:request.decisionReason});rejected++;continue;
+        }
+        const quote=npcBilateralRateQuote(borrower,lender,num(counter.termYears)||5);
+        const offeredRate=num(counter.annualInterestRatePct),offeredTerm=num(counter.termYears),offeredGrace=num(counter.graceYears)||0;
+        const acceptedCounter=amount>0&&amount<=assessment.maximumLoanUsd+0.01&&
+          Number.isInteger(offeredTerm)&&offeredTerm>=3&&offeredTerm<=8&&
+          Number.isInteger(offeredGrace)&&offeredGrace>=0&&offeredGrace<=1&&
+          offeredRate!==null&&offeredRate>=quote&&offeredRate<=7;
+        if(acceptedCounter){
+          request.status='OFFERED';request.offeredAmountUsd=Math.round(amount*100)/100;
+          request.annualInterestRatePct=Math.round(offeredRate*100)/100;
+          request.termYears=offeredTerm;request.graceYears=offeredGrace;
+          request.offerSource='NPC_LENDER_ACCEPTED_PLAYER_COUNTER';
+          request.decisionReason='NPC lender accepted the player counter within its deterministic 3–7% rate policy. Final borrower acceptance is still required.';
+        }else{
+          const rounds=Math.max(0,Math.floor(num(request.negotiationRounds)||0));
+          if(rounds>=4){
+            request.status='REJECTED';request.decisionReason='NPC lender declined after the negotiation limit.';
+            updateBilateralInboxStatus(request,'REJECTED',{decisionReason:request.decisionReason});rejected++;continue;
+          }
+          const term=num(assessment.borrowerRiskScore)>=55?3:num(assessment.borrowerRiskScore)>=35?5:8;
+          request.status='OFFERED';request.offeredAmountUsd=Math.round(Math.min(amount,assessment.maximumLoanUsd,request.requestedAmountUsd)*100)/100;
+          request.annualInterestRatePct=quote;request.termYears=term;request.graceYears=term>=7?1:0;
+          request.offerSource='NPC_LENDER_COUNTER';
+          request.decisionReason='NPC lender countered within its deterministic 3–7% rate band and approved credit ceiling.';
+        }
+        request.offeredTurn=currentTurnValue;request.offerExpiresTurn=currentTurnValue+30;request.lastUpdatedTurn=currentTurnValue;
+        if(!Array.isArray(request.negotiationHistory))request.negotiationHistory=[];
+        request.negotiationHistory.push({turn:currentTurnValue,party:'NPC_LENDER',
+          action:request.offerSource==='NPC_LENDER_ACCEPTED_PLAYER_COUNTER'?'ACCEPT_COUNTER':'COUNTER',
+          amountUsd:request.offeredAmountUsd,annualInterestRatePct:request.annualInterestRatePct,
+          termYears:request.termYears,graceYears:request.graceYears});
+        updateBilateralInboxStatus(request,'OFFERED',{offeredAmountUsd:request.offeredAmountUsd,
+          annualInterestRatePct:request.annualInterestRatePct,termYears:request.termYears,
+          graceYears:request.graceYears,offerExpiresTurn:request.offerExpiresTurn,decisionReason:request.decisionReason});
+        offered++;continue;
+      }
+      if(request.status==='OFFERED'&&request.lenderCountryCode===playerCode&&request.borrowerCountryCode!==playerCode){
+        processed++;
+        const assessment=assessBilateralCountryLoan(borrower,lender,request.offeredAmountUsd);
+        const rate=num(request.annualInterestRatePct),term=num(request.termYears),grace=num(request.graceYears)||0;
+        const termsOk=rate!==null&&rate>=3&&rate<=7&&Number.isInteger(term)&&term>=3&&term<=8&&
+          Number.isInteger(grace)&&grace>=0&&grace<=1;
+        if(assessment.eligible&&termsOk&&num(request.offeredAmountUsd)<=assessment.maximumLoanUsd+0.01){
+          const result=acceptBilateralOfferInternal(request,true);
+          if(result.ok)accepted++;
+          else{request.status='RECONCILIATION_REQUIRED';request.lastError=result.code;request.lastUpdatedTurn=currentTurnValue;}
+        }else{
+          request.status='REJECTED';request.lastUpdatedTurn=currentTurnValue;rejected++;
+          request.decisionReason='NPC borrower rejected this offer because its amount, maturity, interest or credit ceiling falls outside the 3–7% policy.';
+          updateBilateralInboxStatus(request,'REJECTED',{decisionReason:request.decisionReason});
+        }
+        continue;
+      }
+      if(request.status!=='REQUESTED'||request.lenderCountryCode===playerCode)continue;
+      const assessment=assessBilateralCountryLoan(borrower,lender,request.requestedAmountUsd);processed++;
       if(!assessment.eligible){
         request.status='REJECTED';request.lastUpdatedTurn=currentTurnValue;
         request.decisionReason=assessment.reasons.join(' ');
-        updateBilateralInboxStatus(request,'REJECTED',{decisionReason:request.decisionReason});
-        continue;
+        updateBilateralInboxStatus(request,'REJECTED',{decisionReason:request.decisionReason});rejected++;continue;
       }
       const term=num(assessment.borrowerRiskScore)>=55?3:num(assessment.borrowerRiskScore)>=35?5:8;
-      const ratePct=bilateralRateQuote(borrower,lender,term);
+      const rate=npcBilateralRateQuote(borrower,lender,term);
       request.status='OFFERED';request.offeredAmountUsd=Math.round(assessment.maximumLoanUsd*100)/100;
-      request.annualInterestRatePct=ratePct;request.termYears=term;request.graceYears=term>=7?1:0;
+      request.annualInterestRatePct=rate;request.termYears=term;request.graceYears=term>=7?1:0;
       request.offeredTurn=currentTurnValue;request.offerExpiresTurn=currentTurnValue+30;
       request.lastUpdatedTurn=currentTurnValue;request.assessment=clone(assessment);
-      request.decisionReason='NPC lender approved using borrower credit evidence and its own protected Treasury liquidity.';
+      request.offerSource='NPC_LENDER_OFFER';
+      request.decisionReason='NPC lender approved using comparable credit evidence and protected Treasury liquidity. Rate is deterministic and within 3–7%.';
+      if(!Array.isArray(request.negotiationHistory))request.negotiationHistory=[];
+      request.negotiationHistory.push({turn:currentTurnValue,party:'NPC_LENDER',action:'OFFER',
+        amountUsd:request.offeredAmountUsd,annualInterestRatePct:rate,termYears:term,graceYears:request.graceYears});
       updateBilateralInboxStatus(request,'OFFERED',{offeredAmountUsd:request.offeredAmountUsd,
-        annualInterestRatePct:ratePct,termYears:term,graceYears:request.graceYears,offerExpiresTurn:request.offerExpiresTurn});
+        annualInterestRatePct:rate,termYears:term,graceYears:request.graceYears,offerExpiresTurn:request.offerExpiresTurn});
       offered++;
       if(request.borrowerCountryCode!==playerCode){
         const result=acceptBilateralOfferInternal(request,true);
@@ -2090,8 +2224,9 @@
         else{request.status='RECONCILIATION_REQUIRED';request.lastError=result.code;request.lastUpdatedTurn=currentTurnValue;}
       }
     }
-    if(processed||offered)emitLedgerEvent('OMEGA_BILATERAL_SOVEREIGN_NPC_DECISIONS',{turn:currentTurnValue,processed,offered,accepted});
-    return{ok:true,turn:currentTurnValue,processed,offered,accepted};
+    if(processed||offered||rejected)emitLedgerEvent('OMEGA_BILATERAL_SOVEREIGN_NPC_DECISIONS',{
+      turn:currentTurnValue,processed,offered,accepted,rejected});
+    return{ok:true,turn:currentTurnValue,processed,offered,accepted,rejected};
   }
   function processBilateralCountryLoanContracts(event){
     const network=bilateralNetwork(true),detail=event&&event.detail||{};
@@ -2183,11 +2318,16 @@
     const identity=centralBankByCode.get(norm(countryValue));
     if(!identity)return null;
     const profile=resolveProfile(identity.countryCode),centralBank=getCentralBank(identity.countryCode);
-    const macro=profile?currentMacro(profile):{};
     const policy=centralBank&&centralBank.policy||{};
     const policyRate=num(policy.annualPolicyRatePct)??num(policy.policyRatePct)??num(policy.interestRatePct)??5;
     const borrowerRisk=profile?riskScore(profile):{score:null};
     const riskPremium=clamp((num(borrowerRisk.score)??45)*0.025,0.5,3);
+    const depositRatePct=Math.max(0,policyRate-1.5);
+    const primeLendingRatePct=policyRate+2.5;
+    const smallBusinessRatePct=policyRate+2.5+riskPremium;
+    const householdCreditRatePct=policyRate+3.5+riskPremium;
+    const netInterestSpreadPct=Math.round((primeLendingRatePct-depositRatePct)*100)/100;
+    const spreadStatus=netInterestSpreadPct<3?'THIN':netInterestSpreadPct>5?'WIDE':'HEALTHY';
     return{countryCode:identity.countryCode,countryName:identity.countryName,currencyCode:centralBank&&centralBank.currencyCode||null,
       centralBank:centralBank,commercialBanks:[
         {bankId:identity.countryCode+'-PUBLIC-COMMERCIAL',name:identity.countryName+' Public Commercial Banking Network',
@@ -2197,9 +2337,15 @@
         {bankId:identity.countryCode+'-DEVELOPMENT',name:identity.countryName+' Development Finance Network',
           ownership:'DEVELOPMENT_FINANCE',status:'SIMULATION_COUNTERPART',products:['INFRASTRUCTURE','INDUSTRY','EXPORT_FINANCE']}
       ],
-      modeledRates:{policyRatePct:policyRate,depositRatePct:Math.max(0,policyRate-1.5),
-        primeLendingRatePct:policyRate+2.5,smallBusinessRatePct:policyRate+2.5+riskPremium,
-        householdCreditRatePct:policyRate+3.5+riskPremium,sovereignRiskPremiumPct:riskPremium},
+      modeledRates:{policyRatePct:policyRate,depositRatePct,primeLendingRatePct,smallBusinessRatePct,
+        householdCreditRatePct,sovereignRiskPremiumPct:riskPremium},
+      rateGuidance:{targetNetInterestSpreadMinPct:3,targetNetInterestSpreadMaxPct:5,
+        netInterestSpreadPct,spreadStatus,
+        depositRateAdvice:'Keep deposit returns competitive without consuming the full lending margin.',
+        lendingRateAdvice:spreadStatus==='THIN'?'The modeled lending margin is thin; reduce funding costs or improve efficiency before expanding credit.':
+          spreadStatus==='WIDE'?'The modeled margin is wide; excessive pricing can reduce demand and increase defaults.':
+          'The modeled policy-to-prime spread is within the 3–5 percentage-point game target.',
+        guidanceSource:'OMEGA_GAME_POLICY_GUIDANCE_NOT_A_REAL_MARKET_QUOTE'},
       balanceSheet:{depositsUsd:null,loansUsd:null,capitalUsd:null,nplPct:null,
         status:'NO_VERIFIED_OPENING_COMMERCIAL_BANK_BALANCE_SHEET'},
       rateSource:'GAME_POLICY_PLUS_MODELED_SPREAD_NOT_A_REAL_BANK_QUOTE',
@@ -2207,6 +2353,80 @@
   }
   function getDomesticBankingDirectory(){
     return centralBankRoster.map(row=>getDomesticBankingSystem(row.countryCode)).filter(Boolean);
+  }
+  function getCountryLoanPolicy(countryValue){
+    const profile=resolveProfile(countryValue);
+    if(!profile)return null;
+    const macro=creditMacro(profile),risk=riskScore(profile),bank=getDomesticBankingSystem(profileId(profile));
+    const debtToGdp=num(macro&&macro.debtToGdpPct),inflation=num(macro&&macro.inflationPct);
+    const gdp=num(macro&&macro.gdpUsd),debt=num(macro&&macro.creditDebtUsd);
+    const confidence=num(risk&&risk.dataConfidencePct)??0,evidence=num(risk&&risk.evidenceCount)??0,score=num(risk&&risk.score);
+    const borrowerReasons=[];
+    if(gdp===null||gdp<=0)borrowerReasons.push('GDP evidence is unavailable.');
+    if(macro.creditDataComparable!==true||debt===null||debt<0)borrowerReasons.push('Comparable live or same-source, same-year public debt and GDP are unavailable.');
+    if(confidence<45||evidence<2)borrowerReasons.push('Credit evidence is too incomplete for a safe sovereign borrowing limit.');
+    if(debtToGdp!==null&&debtToGdp>=220)borrowerReasons.push('Debt-to-GDP is at or above the bilateral credit guardrail.');
+    if(inflation!==null&&inflation>=55)borrowerReasons.push('Inflation stress is above the borrowing guardrail.');
+    if(score!==null&&score>=82)borrowerReasons.push('Sovereign risk is above the lending network guardrail.');
+    const borrowerEligible=borrowerReasons.length===0;
+    const debtHeadroom=gdp!==null&&debt!==null?Math.max(0,gdp*2-debt):0;
+    const borrowerMaximumUsd=borrowerEligible?Math.max(0,Math.min(gdp*0.015,debtHeadroom)):0;
+    const termYears=score===null?5:(score<35?8:score<55?5:3);
+    const rateRisk=score??50;
+    const rateFloor=score===null?3:(rateRisk<35?3:rateRisk<50?4:rateRisk<65?5:6);
+    const rateCeiling=score===null?7:(rateRisk<35?5:rateRisk<50?6:7);
+    const indicativeRate=bilateralRateQuote(profile,profile,termYears);
+    const liquidity=bilateralFinanceSnapshot(profile),lenderReasons=[];
+    if(!liquidity.ok)lenderReasons.push('Treasury liquidity is unavailable.');
+    else if(liquidity.availableToLendUsd<=0)lenderReasons.push('All Treasury cash is protected by reserves or pending payments.');
+    if(score!==null&&score>=82)lenderReasons.push('The country risk score is too high to extend new credit.');
+    if(debtToGdp!==null&&debtToGdp>=260)lenderReasons.push('The lender debt-to-GDP guardrail has been reached.');
+    if(inflation!==null&&inflation>=60)lenderReasons.push('Inflation stress is too high for a new lending commitment.');
+    const lenderEligible=lenderReasons.length===0&&liquidity.ok&&liquidity.availableToLendUsd>0;
+    const maximumLendingUsd=lenderEligible?Math.max(0,liquidity.availableToLendUsd*0.35):0;
+    const avoidBorrowing=!borrowerEligible||(debtToGdp!==null&&debtToGdp>=150)||
+      (inflation!==null&&inflation>=20)||(score!==null&&score>=70);
+    const avoidReasons=borrowerReasons.slice();
+    if(debtToGdp!==null&&debtToGdp>=150)avoidReasons.push('Debt is high relative to GDP; prioritise revenue and refinancing before adding new liabilities.');
+    if(inflation!==null&&inflation>=20)avoidReasons.push('High inflation may weaken the currency and raise the domestic cost of foreign-currency debt.');
+    if(score!==null&&score>=70)avoidReasons.push('Elevated sovereign risk may make new borrowing expensive or difficult to refinance.');
+    if(!avoidReasons.length)avoidReasons.push('Avoid borrowing for recurring operating losses or projects without a credible repayment source.');
+    return{
+      countryCode:profileId(profile),countryName:profile.name,
+      characteristics:{gdpUsd:gdp,publicDebtUsd:num(macro&&macro.debtUsd),creditComparableDebtUsd:debt,
+        debtToGdpPct:debtToGdp,inflationPct:inflation,gdpGrowthPct:num(macro&&macro.gdpGrowthPct),
+        reservesUsd:num(macro&&macro.reservesUsd),reservesToGdpPct:num(macro&&macro.reservesToGdpPct),
+        fiscalBalanceUsd:num(macro&&macro.fiscalBalanceUsd),fiscalBalanceToGdpPct:num(macro&&macro.fiscalBalanceToGdpPct),
+        tradeBalanceUsd:num(macro&&macro.tradeBalanceUsd),population:num(macro&&macro.population),
+        gdpPerCapitaUsd:num(macro&&macro.gdpPerCapitaUsd),currencyCode:currencyCode(profile)||null,
+        dataConfidencePct:confidence,evidenceCount:evidence,creditDataComparable:macro.creditDataComparable===true,
+        referenceStatus:macro.referenceStatus||'GAME_STATE_OR_PROFILE'},
+      risk:{score,band:score===null?'UNKNOWN':score<35?'LOW':score<55?'MODERATE':score<70?'HIGH':'VERY_HIGH',
+        confidence:risk&&risk.confidence||'LOW'},
+      borrower:{eligible:borrowerEligible,maximumLoanUsd:borrowerMaximumUsd,recommendedTermYears:termYears,
+        recommendedRateMinPct:rateFloor,recommendedRateMaxPct:rateCeiling,indicativeRatePct:indicativeRate,
+        avoidNewBorrowing:avoidBorrowing,reasons:borrowerReasons,
+        whenToBorrow:'Borrow for productive infrastructure, power, transport, exports, food security or a temporary balance-of-payments shock only when the project or fiscal plan can repay principal and interest.',
+        whenToAvoid:avoidReasons},
+      lender:{eligible:lenderEligible,treasuryUsd:liquidity.cashUsd??null,
+        protectedReserveUsd:liquidity.protectedReserveUsd??null,reservedPaymentsUsd:liquidity.reservedUsd??null,
+        availableToLendUsd:liquidity.availableToLendUsd??null,maximumLendingUsd,
+        reasons:lenderReasons,
+        whenToLend:lenderEligible?'Lend only the cash remaining after reserves and payment holds. Protect domestic payroll, essential imports and debt service.':
+          'Avoid new lending until Treasury liquidity, debt burden, inflation or credit evidence improves.',
+        whenToAvoid:'Do not lend funds needed for domestic payroll, essential imports, debt service or statutory reserves; decline weak or sanctioned counterparties.'},
+      bank:bank?{policyRatePct:bank.modeledRates.policyRatePct,depositRatePct:bank.modeledRates.depositRatePct,
+        primeLendingRatePct:bank.modeledRates.primeLendingRatePct,smallBusinessRatePct:bank.modeledRates.smallBusinessRatePct,
+        householdCreditRatePct:bank.modeledRates.householdCreditRatePct,
+        targetNetInterestSpreadMinPct:bank.rateGuidance.targetNetInterestSpreadMinPct,
+        targetNetInterestSpreadMaxPct:bank.rateGuidance.targetNetInterestSpreadMaxPct,
+        netInterestSpreadPct:bank.rateGuidance.netInterestSpreadPct,spreadStatus:bank.rateGuidance.spreadStatus,
+        depositRateAdvice:bank.rateGuidance.depositRateAdvice,lendingRateAdvice:bank.rateGuidance.lendingRateAdvice,
+        balanceSheetStatus:bank.balanceSheet.status}:null,
+      negotiation:{npcRateMinPct:3,npcRateMaxPct:7,playerNegotiationMinPct:2,
+        playerNegotiationMaxPct:18,playerOnly:true,npcTermsAreDeterministic:true},
+      policyBasis:'OMEGA_GAMEPLAY_RISK_AND_LIQUIDITY_RULES_NOT_OFFICIAL_SOVEREIGN_CREDIT_RATINGS'
+    };
   }
   function npcLoanNeedScore(facts) {
     if(!facts||!facts.economicDataAvailable||num(facts.dataConfidencePct)===null||facts.dataConfidencePct<45)return null;
@@ -3571,9 +3791,9 @@
     getCountryEconomicBoard:countryEconomicBoard,
     getInternationalBankingRankings,
     getCountryInbox,
-    requestCountryLoan,respondToCountryLoanRequest,acceptCountryLoanOffer,repayCountryLoan,
+    requestCountryLoan,respondToCountryLoanRequest,acceptCountryLoanOffer,counterCountryLoanOffer,repayCountryLoan,
     getCountryBilateralLoans,processAutonomousBilateralLoanDecisions,processBilateralCountryLoanContracts,
-    getDomesticBankingSystem,getDomesticBankingDirectory,
+    getCountryLoanPolicy,getDomesticBankingSystem,getDomesticBankingDirectory,
     routeFinancingRequest,
     processAutonomousLoanNeeds,
     getInstitutionOutstandingBalance,
