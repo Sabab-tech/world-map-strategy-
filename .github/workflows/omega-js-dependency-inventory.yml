@@ -71,7 +71,7 @@ jobs:
         if: github.event_name == 'pull_request'
         uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
         with:
-          github-token: ${{ secrets.OMEGA_PR_AUTOMATION_TOKEN || github.token }}
+          github-token: ${{ secrets.bigbash }}
           script: |
             const fs = require('fs');
             const content = fs.readFileSync('.dependency-artifact/JS_DEPENDENCY_INVENTORY_V1.json', 'utf8');
