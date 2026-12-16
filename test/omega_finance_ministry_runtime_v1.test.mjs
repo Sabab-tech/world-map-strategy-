@@ -1341,6 +1341,9 @@ test('Finance renderToHost embeds the Finance dashboard and keeps Banking tabs o
     addEventListener(type,handler){this.listeners[type]=handler;}
   };
   let bankingMounts=0;
+  const staged=context.OmegaFinanceMinistry.selectTab('banking',{render:false});
+  assert.equal(staged.ok,true);
+  assert.equal(staged.tab,'banking');
   context.OmegaGovernmentBanking={
     renderInternationalBankingPanel(host){
       bankingMounts+=1;
@@ -1351,10 +1354,9 @@ test('Finance renderToHost embeds the Finance dashboard and keeps Banking tabs o
   const mounted=await context.OmegaFinanceMinistry.renderToHost(financeHost,'BGD');
   assert.equal(mounted.ok,true);
   assert.equal(mounted.countryCode,'BGD');
+  assert.equal(mounted.activeTab,'banking');
   assert.match(financeHost.innerHTML,/data-ofm-tab="banking"/);
   assert.equal(typeof financeHost.listeners.click,'function');
-  const selected=context.OmegaFinanceMinistry.selectTab('banking');
-  assert.equal(selected.ok,true);
   await new Promise(resolve=>setImmediate(resolve));
   assert.match(financeHost.innerHTML,/data-gbank-finance-host/);
   assert.match(bankingHost.innerHTML,/International Banking/);
