@@ -346,7 +346,7 @@
       if(g.Game&&g.Game.Map&&typeof g.Game.Map.setUiActive==='function')g.Game.Map.setUiActive(true);
       return true;
     }
-    var mappings={resources:'energy_mining',security:'interior_security','public-safety':'interior_security',logistics:'trade',foreign:'foreign_affairs',defense:'defense',research:'science_research',society:'infrastructure',projects:'mega_projects',agriculture:'agriculture_food',health:'health_welfare',laws:'laws',education:'education',taxes:'taxes',treasury:'treasury_finance','central-bank':'central_bank',cabinet_council:'cabinet_council'};
+    var mappings={resources:'energy_mining',security:'interior_security','public-safety':'interior_security',logistics:'trade',foreign:'foreign_affairs',defense:'defense',research:'science_research',society:'infrastructure',projects:'mega_projects',agriculture:'agriculture_food',health:'health_welfare',laws:'laws',education:'education',taxes:'taxes',treasury:'treasury_finance',banking:'treasury_finance','central-bank':'central_bank',cabinet_council:'cabinet_council'};
     var ministryId=mappings[route]||null,destinations=g.OmegaUIV2App.destinations||[];
     if(destinations.indexOf(route)<0&&!ministryId)return false;
     var root=cabinetRoot();
