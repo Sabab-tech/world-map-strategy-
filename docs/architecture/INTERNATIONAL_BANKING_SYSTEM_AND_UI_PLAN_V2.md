@@ -10,10 +10,10 @@
 The previous implementation contains substantial pieces, but they were not assembled into one coherent player workflow:
 
 - The International Banking tab in the Finance dashboard rendered separate World Bank and FX hosts. It did not mount the full Government Banking institutional workspace.
-- The full institution/ranking/loan workspace was mounted from a separate Central Bank ministry tab, splitting the intended entry point and making Finance navigation confusing.
+- The full institution/ranking/loan workspace was mounted from a separate Central Bank ministry tab, splitting the intended entry point and making Finance navigation confusing. This duplicate mount has been removed in the current correction; Central Bank now remains monetary-only and routes players to Finance.
 - UI v2 rendered Treasury & Finance as a generic ministry record, while the real Finance dashboard still depended on a legacy modal host.
 - The banking runtime routes private financing-request notices to country inbox data, but the receiving-country inbox has no complete player decision interface or country-to-country offer/accept/disburse lifecycle.
-- The last factory-catalogue CI failure was a malformed over-escaped regular expression in a test. It was a test syntax failure, not evidence that factory construction itself had failed.
+- The full 21-type factory catalogue rendered correctly after its UI refactor, but an obsolete delegated “Show more” handler and paging state remained. Resource Gameplay caught the stale path; that dead handler and state have now been removed without changing factory construction or production logic.
 
 ## 2. Non-negotiable architecture
 
@@ -113,6 +113,6 @@ A player-country inbox must expose actionable incoming requests and offers. NPC 
 
 **Already present:** canonical 197-country banking register; central-bank identity records; sourced economic indicators and ranking board; institution catalogue and programme forms; institution applications/offer acceptance/repayment; Finance debt/Treasury posting and idempotency; existing World Bank facility engine; private country inbox storage and batch routing.
 
-**Being corrected in the current PR:** canonical Finance Ministry entry point in UI v2; embedded Finance dashboard host; one shared International Banking renderer mounted from the Finance Banking tab; compact workspace styles; factory test regex; integration tests for Finance mount and ministry navigation.
+**Implemented in the current PR (merge remains gated on required CI):** canonical Finance Ministry entry point in UI v2; embedded Finance dashboard host; one shared International Banking renderer mounted from the Finance Banking tab; Central Bank restricted to monetary operations with a shortcut to Finance; compact workspace styles; removal of the stale factory pagination handler; regression tests for single-workspace mounting and navigation.
 
 **Still incomplete and must not be represented as finished:** an actionable bilateral country-loan decision/offer workflow. Existing private inbox routing is data delivery only. The lender's approve/reject/counter interface, borrower-offer acceptance, bilateral contract/settlement/repayment lifecycle and associated tests must be implemented before bilateral country lending is release-ready.
