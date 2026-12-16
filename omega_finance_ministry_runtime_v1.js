@@ -2195,6 +2195,8 @@
     if(host.isConnected===false)return{ok:false,code:'FINANCE_HOST_DETACHED'};
     const profile=resolveProfile(countryValue)||viewedCountryProfile();
     if(!profile)return{ok:false,code:'FINANCE_COUNTRY_NOT_FOUND'};
+    // UI v2 enters Treasury & Finance through its canonical International Banking workspace.
+    activeTab='banking';
     selectedCountryCode=profile.countryCode;
     global.OmegaMinistryViewCountry=profile.iso3||profile.countryCode;
     host.__omegaFinanceEmbeddedHost=true;
