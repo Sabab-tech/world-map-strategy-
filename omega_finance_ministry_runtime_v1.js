@@ -2102,7 +2102,7 @@
       if(global.OmegaCabinetUI)global.OmegaCabinetUI.activeCountry=p.countryCode;
       renderDashboard('finance');return {ok:true,countryCode:p.countryCode};
     },
-    selectTab:function(v){const tab=String(v||'overview');if(!['overview','budget','income','treasury','reports','banking','fx','macro','analytics','worldbank','investment'].includes(tab))return {ok:false,code:'FINANCE_TAB_INVALID'};activeTab=tab;renderDashboard('finance');return {ok:true,tab};},
+    selectTab:function(v,options){const tab=String(v||'overview');if(!['overview','budget','income','treasury','reports','banking','fx','macro','analytics','worldbank','investment'].includes(tab))return {ok:false,code:'FINANCE_TAB_INVALID'};activeTab=tab;if(!(options&&options.render===false))renderDashboard('finance');return {ok:true,tab};},
     getBudgetSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState());return {countryCode:p.countryCode,...budgetTotals(fm)};},
     getRevenueSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState()),m=worldSnapshot().byCode.get(p.countryCode)||currentMetrics(p);return revenueState(p,fm,m,rootState());},
     applyAction,advanceCountry,advanceTurn,renderDashboard,isFinanceMinistryId};
