@@ -67,7 +67,7 @@
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
   function money(v) {
-    const n=finite(v);
+    const n=num(v);
     if(n===null)return 'N/A';
     const format=g.OmegaNumberFormat;
     if(format&&typeof format.money==='function')return format.money(n,{unavailable:'N/A'});
