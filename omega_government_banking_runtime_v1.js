@@ -2145,29 +2145,42 @@
           request.decisionReason=(assessment.reasons||[]).join(' ')||'NPC lender declined after credit review.';
           updateBilateralInboxStatus(request,'REJECTED',{decisionReason:request.decisionReason});rejected++;continue;
         }
-        const quote=npcBilateralRateQuote(borrower,lender,num(counter.termYears)||5);
-        const offeredRate=num(counter.annualInterestRatePct),offeredTerm=num(counter.termYears),offeredGrace=num(counter.graceYears)||0;
-        const acceptedCounter=amount>0&&amount<=assessment.maximumLoanUsd+0.01&&
-          Number.isInteger(offeredTerm)&&offeredTerm>=3&&offeredTerm<=8&&
-          Number.isInteger(offeredGrace)&&offeredGrace>=0&&offeredGrace<=1&&
-          offeredRate!==null&&offeredRate>=quote&&offeredRate<=7;
-        if(acceptedCounter){
+        const requestedTerm=num(counter.termYears)||5;
+        const referenceRate=npcBilateralRateQuote(borrower,lender,requestedTerm);
+        const playerRate=num(counter.annualInterestRatePct);
+        const askedGrace=num(counter.graceYears)||0;
+        const amountWithinLimit=amount>0&&amount<=assessment.maximumLoanUsd+0.01;
+        const termWithinPolicy=Number.isInteger(requestedTerm)&&requestedTerm>=3&&requestedTerm<=8;
+        const graceWithinPolicy=Number.isInteger(askedGrace)&&askedGrace>=0&&askedGrace<=1;
+        const acceptCounter=amountWithinLimit&&termWithinPolicy&&graceWithinPolicy&&
+          playerRate!==null&&playerRate>=referenceRate&&playerRate<=7;
+        request.lastUpdatedTurn=currentTurnValue;
+        if(acceptCounter){
           request.status='OFFERED';request.offeredAmountUsd=Math.round(amount*100)/100;
-          request.annualInterestRatePct=Math.round(offeredRate*100)/100;
-          request.termYears=offeredTerm;request.graceYears=offeredGrace;
+          request.annualInterestRatePct=Math.round(playerRate*100)/100;
+          request.termYears=requestedTerm;request.graceYears=askedGrace;
           request.offerSource='NPC_LENDER_ACCEPTED_PLAYER_COUNTER';
-          request.decisionReason='NPC lender accepted the player counter within its deterministic 3–7% rate policy. Final borrower acceptance is still required.';
+          request.decisionReason='NPC lender accepted the player terms because the proposed rate covers its risk-based minimum and the amount and maturity fit its policy.';
         }else{
           const rounds=Math.max(0,Math.floor(num(request.negotiationRounds)||0));
           if(rounds>=4){
-            request.status='REJECTED';request.decisionReason='NPC lender declined after the negotiation limit.';
+            request.status='REJECTED';request.decisionReason='NPC lender declined after the negotiation limit; the requested rate, amount or maturity remained outside its policy.';
             updateBilateralInboxStatus(request,'REJECTED',{decisionReason:request.decisionReason});rejected++;continue;
           }
-          const term=num(assessment.borrowerRiskScore)>=55?3:num(assessment.borrowerRiskScore)>=35?5:8;
-          request.status='OFFERED';request.offeredAmountUsd=Math.round(Math.min(amount,assessment.maximumLoanUsd,request.requestedAmountUsd)*100)/100;
-          request.annualInterestRatePct=quote;request.termYears=term;request.graceYears=term>=7?1:0;
+          const minimumRate=3;
+          const proposedRate=playerRate===null?minimumRate:Math.max(minimumRate,Math.min(7,playerRate));
+          // Split the rate difference. In exchange for the lower rate the NPC may shorten maturity
+          // and reduce the requested grace period, while keeping the amount within credit headroom.
+          const compromiseRate=Math.round(Math.max(minimumRate,Math.min(referenceRate,(referenceRate+proposedRate)/2))*100)/100;
+          const preferredTerm=num(assessment.borrowerRiskScore)>=55?3:num(assessment.borrowerRiskScore)>=35?5:8;
+          const compromiseTerm=Math.max(3,Math.min(requestedTerm,preferredTerm));
+          const compromiseGrace=Math.min(askedGrace,compromiseTerm>=7?1:0);
+          const compromiseAmount=Math.round(Math.min(amount,assessment.maximumLoanUsd,request.requestedAmountUsd)*100)/100;
+          request.status='OFFERED';request.offeredAmountUsd=compromiseAmount;
+          request.annualInterestRatePct=compromiseRate;
+          request.termYears=compromiseTerm;request.graceYears=compromiseGrace;
           request.offerSource='NPC_LENDER_COUNTER';
-          request.decisionReason='NPC lender countered within its deterministic 3–7% rate band and approved credit ceiling.';
+          request.decisionReason='NPC lender countered with a compromise rate and a shorter maturity/grace period to keep the loan inside its 3–7% credit policy.';
         }
         request.offeredTurn=currentTurnValue;request.offerExpiresTurn=currentTurnValue+30;request.lastUpdatedTurn=currentTurnValue;
         if(!Array.isArray(request.negotiationHistory))request.negotiationHistory=[];
@@ -2177,7 +2190,8 @@
           termYears:request.termYears,graceYears:request.graceYears});
         updateBilateralInboxStatus(request,'OFFERED',{offeredAmountUsd:request.offeredAmountUsd,
           annualInterestRatePct:request.annualInterestRatePct,termYears:request.termYears,
-          graceYears:request.graceYears,offerExpiresTurn:request.offerExpiresTurn,decisionReason:request.decisionReason});
+          graceYears:request.graceYears,offerExpiresTurn:request.offerExpiresTurn,
+          decisionReason:request.decisionReason});
         offered++;continue;
       }
       if(request.status==='OFFERED'&&request.lenderCountryCode===playerCode&&request.borrowerCountryCode!==playerCode){
