@@ -2126,6 +2126,9 @@
       contract.accruedInterestUsd=priorInterest+interest;
       const age=Math.max(0,num(contract.ageYears)||0)+years;
       contract.ageYears=age;
+      // Once Finance confirms interest accrual, advance this checkpoint before attempting
+      // payment. A failed repayment must not re-accrue the same elapsed period on retry.
+      contract.lastAccruedTurn=currentTurnValue;
       const term=Math.max(1/365,num(contract.termYears)||1);
       const grace=Math.max(0,num(contract.graceYears)||0);
       const remaining=Math.max(1/365,term-age);
