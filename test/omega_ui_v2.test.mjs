@@ -349,21 +349,18 @@ test('Central Bank remains monetary-only and links to the canonical Finance Inte
   try {
     globalThis.OmegaUIV2MinistryDetail.render(root,{
       ministryId:'central_bank',countryId:'BGD',
-      onNavigate(destination){ navigatedTo=destination; }
+      onOpenInternationalBanking(){ navigatedTo='treasury_finance'; }
     });
     assert.match(root.innerHTML,/Central Bank/);
     assert.match(root.innerHTML,/data-omega-v2-central-bank-summary/);
-    assert.match(root.innerHTML,/data-omega-v2-detail-navigate="treasury_finance"/);
+    assert.match(root.innerHTML,/data-omega-v2-open-international-banking="true"/);
     assert.doesNotMatch(root.innerHTML,/data-omega-v2-international-bank-host|data-omega-v2-central-bank-tab/);
     await new Promise(resolve => setImmediate(resolve));
     assert.match(centralHost.innerHTML,/Bangladesh Bank/);
     assert.match(centralHost.innerHTML,/Bangladesh/);
-    const button = {
-      disabled:false,
-      getAttribute(name){ return name === 'data-omega-v2-detail-navigate' ? 'treasury_finance' : null; }
-    };
+    const button = { disabled:false };
     root.clickHandler({
-      target:{ closest(selector){ return selector === '[data-omega-v2-detail-navigate]' ? button : null; } }
+      target:{ closest(selector){ return selector === '[data-omega-v2-open-international-banking]' ? button : null; } }
     });
     assert.equal(navigatedTo,'treasury_finance');
     assert.equal(internationalMounts,0,'Central Bank must not mount a duplicate International Banking workspace');
