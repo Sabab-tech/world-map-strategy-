@@ -1,11 +1,12 @@
 /* OMEGA Atlas Command dock: routes through the existing shared app and layer manager. */
 (function(g){'use strict';
-var ROUTES=[{id:'map',label:'World',icon:'globe',aria:'Return to the live world map'},{id:'overview',label:'Overview',icon:'layout-dashboard',aria:'Open the country overview'},{id:'government',label:'Government',icon:'landmark',aria:'Open government and ministries'},{id:'economy',label:'Economy',icon:'wallet',aria:'Open economy and treasury'},{id:'more',label:'More',icon:'grid',aria:'Open all strategic domains'}],state={root:null,observer:null};
+var ROUTES=[{id:'map',label:'World',icon:'globe',aria:'Return to the live world map'},{id:'overview',label:'Overview',icon:'layout-dashboard',aria:'Open the country overview'},{id:'government',label:'Government',icon:'landmark',aria:'Open government and ministries'},{id:'economy',label:'Economy',icon:'wallet',aria:'Open economy and treasury'},{id:'banking',label:'Banking',icon:'bank',aria:'Open International Banking'},{id:'more',label:'More',icon:'grid',aria:'Open all strategic domains'}],state={root:null,observer:null};
 var ICON_PATHS={
   globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>',
   'layout-dashboard':'<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.2"/><rect x="13" y="10" width="8" height="11" rx="1.2"/><rect x="3" y="13" width="8" height="8" rx="1.2"/>',
   landmark:'<path d="M3 9h18L12 4 3 9Z"/><path d="M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18M2 22h20"/>',
   wallet:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 9V6a2 2 0 0 1 2-2h13M16 13h5M17 13h.01"/>',
+  bank:'<path d="M3 9h18L12 4 3 9Z"/><path d="M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18M2 22h20"/>',
   grid:'<rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><rect x="14" y="14" width="7" height="7" rx="1.2"/>'
 };
 function iconSvg(name){return '<svg class="omega-atlas-command-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON_PATHS[name]||ICON_PATHS.grid)+'</svg>';}
