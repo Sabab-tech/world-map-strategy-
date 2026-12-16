@@ -22,11 +22,14 @@ test('one canonical 21-type factory catalog supplies cards for every selected co
   const source = readText('omega_ui_v2/screens/industry.js');
   assert.match(source, /Object\.keys\(profiles\)\.map\(function \(rawType\)/);
   assert.match(source, /function factoryTypeCatalogMarkup\(model\)/);
-  assert.match(source, /visibleRows = rows\.slice\(0, visibleLimit\)/,
-    'the canonical catalog must remain complete while rich cards are paged');
-  assert.match(source, /visibleRows\.map\(function \(item\) \{ return factoryTypeCard\(item, model\); \}\)/);
-  assert.match(source, /data-factory-type-show-more/,
-    'every canonical factory type must remain reachable through progressive disclosure');
+  assert.match(source, /var cards = rows\.map\(function \(item\) \{ return factoryTypeCard\(item, model\); \}\)\.join\(''\)/,
+    'all canonical factory cards must render in the first catalogue view');
+  assert.doesNotMatch(source, /visibleRows = rows\.slice\(0, visibleLimit\)/,
+    'the factory catalogue must not hide cards behind a three-card pagination limit');
+  assert.doesNotMatch(source, /data-factory-type-show-more|Show next .*factory types/,
+    'all 21 factory types must be visible without progressive disclosure');
+  assert.match(source, /data-omega-v2-factory-build-details[\\s\\S]{0,500}>Build<\\/button>/,
+    'every factory type card must expose the consistent Build action');
   for (const country of ['BGD', 'USA', 'CHN', 'BRA', 'ZAF']) {
     const api = makeScreen('BGD');
     const model = api.buildViewModel({ countryId: country });

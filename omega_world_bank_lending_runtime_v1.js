@@ -2094,6 +2094,28 @@
     uiRoot = host;
     return true;
   }
+  async function renderToHost(host, tab) {
+    if (!host || typeof host.innerHTML === 'undefined') {
+      return { ok:false, code:'WORLD_BANK_HOST_REQUIRED' };
+    }
+    const allowed=['overview','lend','contracts','countries','partners','reference','rules'];
+    const requested=String(tab||'lend');
+    if(!allowed.includes(requested))return {ok:false,code:'WORLD_BANK_TAB_INVALID'};
+    host.setAttribute && host.setAttribute('data-owb-container','');
+    host.setAttribute && host.setAttribute('data-omega-world-bank-embedded','true');
+    uiRoot=host;
+    uiState.tab=requested;
+    uiState.notice=null;
+    try { await init(); }
+    catch(error) { return {ok:false,code:'WORLD_BANK_INIT_FAILED',message:String(error&&error.message||error)}; }
+    if(host.isConnected===false)return {ok:false,code:'WORLD_BANK_HOST_DETACHED'};
+    ensureStyles();
+    host.innerHTML=renderPanelHTML();
+    if(host.dataset)host.dataset.owbMounted='true';
+    installUiEvents();
+    return {ok:true,tab:uiState.tab};
+  }
+
   function queueRender(force) {
     if (global.Game && global.Game.Map && global.Game.Map.__omegaMapUiActive === true) return;
     renderForcePending = renderForcePending || !!force;
@@ -2132,7 +2154,7 @@
     }, 0);
   }
   function installUiEvents() {
-    const content = global.document && global.document.getElementById && global.document.getElementById('ministry-dashboard-content');
+    const content = global.document;
     if (!content || content.__omegaWorldBankLendingBound) return;
     content.__omegaWorldBankLendingBound = true;
     content.addEventListener('click', event => {
@@ -2197,7 +2219,7 @@
       const search = event.target && event.target.closest && event.target.closest('[data-owb-country-filter]');
       if (!search) return;
       uiState.search = String(search.value || '').slice(0, 80);
-      const host = global.document.querySelector('[data-owb-container]');
+      const host = uiRoot && uiRoot.isConnected !== false ? uiRoot : global.document.querySelector('[data-owb-container]');
       if (!host) return;
       const rowsHost = host.querySelector('[data-owb-country-rows]');
       const countHost = host.querySelector('[data-owb-register-count]');
@@ -2346,6 +2368,7 @@
       const bank=store(true);
       return clone(bank.reference);
     },
+    renderToHost:renderToHost,
     selectTab:function(tab){
       const allowed=['overview','lend','contracts','countries','partners','reference','rules'];
       if(!allowed.includes(String(tab||'')))return{ok:false,code:'WORLD_BANK_TAB_INVALID'};

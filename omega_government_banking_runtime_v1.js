@@ -2285,6 +2285,7 @@
       '<div class="ofx-result" data-gbank-institution-result role="status">Application and credit review are separate from disbursement. Accept an approved offer to post proceeds to the active country Treasury. Requests are routed internally to other countries; their loan requests are not shown as player alerts.</div>'+
       '<h5>My applications and offers</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Institution</th><th>Borrower</th><th>Programme</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead><tbody data-gbank-institution-applications>'+renderInstitutionApplicationRows()+'</tbody></table></div>'+
       '<h5>My institutional loan contracts</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Lender</th><th>Country</th><th>Principal</th><th>Accrued interest</th><th>Rate</th><th>Status</th><th>Repayment action</th></tr></thead><tbody data-gbank-institution-contracts>'+renderInstitutionContractRows()+'</tbody></table></div>'+
+      '<div class="ib-worldbank-embedded" data-gbank-worldbank-host hidden aria-label="World Bank loan desk"></div>' +
       '<p class="ofx-note">World Bank applications use the existing World Bank credit, liquidity and contract ledger. EU Financial Support represents a regional assistance instrument, not a commercial bank. All institution finance settles in USD through this one in-game clearing authority.</p></section>';
   }
     function renderCentralBankRows(filter) {
@@ -2464,6 +2465,23 @@
         '<td>' + esc(money(row.feeUsd ?? row.tariffUsd)) + '</td><td>' + esc(row.status || 'POSTED') + '</td></tr>';
     }).join('') || '<tr><td colspan="7">No Government Banking transactions.</td></tr>';
   }
+  async function renderInternationalBankingPanel(host) {
+    if (!host || typeof host.innerHTML === 'undefined') {
+      return { ok:false, code:'INTERNATIONAL_BANKING_HOST_REQUIRED' };
+    }
+    try {
+      if (!initialized) await init();
+    } catch (error) {
+      return { ok:false, code:'INTERNATIONAL_BANKING_INIT_FAILED', message:String(error && error.message || error) };
+    }
+    if (!initialized) return { ok:false, code:'INTERNATIONAL_BANKING_NOT_READY' };
+    host.setAttribute('data-gbank-panel', '');
+    host.setAttribute('data-gbank-international-host', 'true');
+    host.innerHTML = institutionWorkspaceUi();
+    bindPanelEvents();
+    return { ok:true, countryRosterCount:centralBankRoster.length, institutionCount:getInstitutionCatalog().length };
+  }
+
   function renderPanel() {
     if (!g.document || !initialized) return false;
     const content = g.document.getElementById('ministry-dashboard-content');
@@ -2490,7 +2508,8 @@
       const action = form && form.getAttribute && form.getAttribute('data-gbank-action');
       if (!action) return;
       event.preventDefault();
-      const panel = g.document.getElementById('ministry-dashboard-content')?.querySelector('[data-gbank-panel]');
+      const panel = (form && typeof form.closest === 'function' && form.closest('[data-gbank-panel]')) ||
+        g.document.getElementById('ministry-dashboard-content')?.querySelector('[data-gbank-panel]');
       const data = {};
       Array.from(form.elements || []).forEach(el => { if (el && el.name) data[el.name] = el.value; });
       const institutionOutput = panel && panel.querySelector('[data-gbank-institution-result]');
@@ -2600,7 +2619,7 @@
     g.document.addEventListener('input', function (event) {
       const el=event.target;
       if(el&&el.matches&&el.matches('[data-gbank-economic-search]')){
-        const panel=g.document.getElementById('ministry-dashboard-content')?.querySelector('[data-gbank-panel]');
+        const panel=(el&&el.closest&&el.closest('[data-gbank-panel]'))||g.document.querySelector('[data-gbank-international-host]')||g.document.getElementById('ministry-dashboard-content')?.querySelector('[data-gbank-panel]');
         const rows=panel&&panel.querySelector('[data-gbank-economic-rows]');
         if(rows)rows.innerHTML=renderEconomicCountryRows(el.value);
       }
@@ -2627,10 +2646,23 @@
       const button=event.target&&event.target.closest&&event.target.closest('[data-gbank-open-worldbank]');
       if(!button)return;
       event.preventDefault();
+      const panel=button.closest&&button.closest('[data-gbank-panel]');
+      const host=panel&&panel.querySelector('[data-gbank-worldbank-host]');
       const wb=worldBankApi();
-      if(wb&&typeof wb.selectTab==='function')wb.selectTab('lend');
-      const fm=g.OmegaFinanceMinistry||g.Omega&&g.Omega.FinanceMinistry;
-      if(fm&&typeof fm.selectTab==='function')fm.selectTab('banking');
+      if(!host||!wb||typeof wb.renderToHost!=='function'){
+        if(host)host.textContent='World Bank loan desk is unavailable in this session. The International Bank application ledger remains available above.';
+        return;
+      }
+      host.hidden=false;
+      button.disabled=true;
+      Promise.resolve(wb.renderToHost(host,'lend')).then(function(result){
+        button.disabled=false;
+        if(!result||result.ok!==true)host.textContent='World Bank loan desk could not be opened: '+String(result&&result.message||result&&result.code||'RUNTIME_UNAVAILABLE');
+        else if(host.scrollIntoView)host.scrollIntoView({behavior:'smooth',block:'start'});
+      }).catch(function(error){
+        button.disabled=false;
+        host.textContent='World Bank loan desk could not be opened: '+String(error&&error.message||error||'UNKNOWN_ERROR');
+      });
     });
     g.document.addEventListener('change', function (event) {
       const el = event.target;
@@ -2661,7 +2693,8 @@
   function refreshPanel() {
     if (g.Game && g.Game.Map && g.Game.Map.__omegaMapUiActive === true) return;
     const content = g.document && g.document.getElementById('ministry-dashboard-content');
-    const panel = content && content.querySelector('[data-gbank-panel]');
+    const panel = (g.document && g.document.querySelector && g.document.querySelector('[data-gbank-international-host]')) ||
+      (content && content.querySelector('[data-gbank-panel]'));
     if (!panel) return;
     const summary = accountSummary(playerProfile());
     const rows = panel.querySelector('[data-gbank-account-rows]');
@@ -2821,7 +2854,7 @@
     try { return await initPromise; } finally { if (!initialized) initPromise = null; }
   }
   const api = {
-    VERSION, init, diagnostics, accountSummary, resolveCountry: resolveProfile,
+    VERSION, init, diagnostics, renderInternationalBankingPanel, accountSummary, resolveCountry: resolveProfile,
     getTransaction: transactionId => existingTransaction(transactionId),
     quoteTransfer, transfer: (input) => settleTransfer(input, false), convert,
     updateTradePolicy, setRiskProfile, riskScore,

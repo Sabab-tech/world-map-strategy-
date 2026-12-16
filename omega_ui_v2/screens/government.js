@@ -187,6 +187,10 @@
     return '<div class="omega-v2-kpi"><span>' + esc(title) + '</span><strong>' + fmt(metric.value, metric.unit) + '</strong><small>' + esc(detail) + '</small></div>';
   }
   function overviewHtml(countryId, options, ministryRowCache) {
+    var economyScreen = g.OmegaUIV2Economy;
+    if (economyScreen && typeof economyScreen.renderOverviewMarkup === 'function') {
+      return economyScreen.renderOverviewMarkup({ countryId:countryId });
+    }
     var data = snapshot(countryId);
     if (!data || !data.identity) {
       return '<section class="omega-v2-overview"><div class="omega-v2-empty">Country overview data is not available for ' + esc(countryId || 'the selected country') + '. The source gateway did not return a resolved identity; no country statistics were invented.</div></section>';

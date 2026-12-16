@@ -717,6 +717,17 @@
       '<footer class="omega-economy-v3-footer">Read-only economic overview · selected-country data only · no chart engine, online refresh, world scan or new ledger is started when this screen opens.</footer>' +
     '</section>';
   }
+  function renderOverviewMarkup(options) {
+    options = options || {};
+    var model = buildViewModel(options);
+    var html = renderEconomyDashboard(model, 'assets/omega-global-market/market-header.svg');
+    html = html.replace('data-omega-v2-open-economic-ministry="trade"', 'data-omega-v2-open-ministry="trade"');
+    return html.replace(
+      '<section class="omega-v2-shell omega-economy-overview omega-economy-v3" data-omega-economy-v3="true">',
+      '<section class="omega-v2-shell omega-economy-overview omega-economy-v3" data-omega-economy-v3="true" data-omega-v2-finance-panel="overview">'
+    );
+  }
+
   function render(root, options) {
     options = options || {};
     if (!root) return { ok:false, code:'ECONOMY_ROOT_REQUIRED' };
@@ -770,6 +781,7 @@
       {id:'monetary',label:'Monetary & FX'}, {id:'trade',label:'Trade & Revenue'}
     ],
     buildViewModel:buildViewModel,
+    renderOverviewMarkup:renderOverviewMarkup,
     render:render,
     trendFor:trendFor,
     localSettlements:localSettlements
