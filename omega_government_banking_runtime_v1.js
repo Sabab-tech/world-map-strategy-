@@ -1372,7 +1372,8 @@
         {id:'STAND_BY',label:'Stand-By Arrangement',purpose:'balance-of-payments'},
         {id:'EXTENDED_FUND',label:'Extended Fund Facility',purpose:'structural-reform'},
         {id:'RAPID_FINANCING',label:'Rapid Financing Instrument',purpose:'emergency'},
-        {id:'RESILIENCE',label:'Resilience & Sustainability Facility',purpose:'climate-resilience'}
+        {id:'RESILIENCE',label:'Resilience & Sustainability Facility',purpose:'climate-resilience'},
+        {id:'PRGT_CONCESSIONAL',label:'Poverty Reduction and Growth Trust (eligible low-income members)',purpose:'concessional-development'}
       ] },
     { id:'WORLD_BANK', name:'World Bank Group', kind:'EXISTING_DEVELOPMENT_LENDING_ENGINE', region:'Global',
       description:'Development lending, country credit assessments and debt service are handled by the existing World Bank runtime.',
@@ -2304,6 +2305,46 @@
       maximumLoanUsd:Math.round(maximumLoanUsd*100)/100, reasons
     };
   }
+  function institutionRateQuote(profile,definition,program,termYears){
+    const id=String(definition&&definition.id||'').toUpperCase();
+    const programId=String(program&&program.id||'').toUpperCase();
+    const macro=creditMacro(profile),risk=riskScore(profile);
+    const debtPct=num(macro&&macro.debtToGdpPct),inflation=num(macro&&macro.inflationPct);
+    const riskScoreValue=clamp(num(risk&&risk.score)??50,0,100);
+    const durationPremium=Math.max(0,(num(termYears)||5)-5)*0.06;
+    const riskPremium=riskScoreValue*0.035+
+      (debtPct===null?0.5:Math.max(0,debtPct-50)*0.008)+
+      (inflation===null?0.5:Math.max(0,inflation-5)*0.025);
+    if(id==='IMF'&&programId==='PRGT_CONCESSIONAL'){
+      const population=num(macro&&macro.population);
+      const gdp=num(macro&&macro.gdpUsd);
+      const perCapita=num(macro&&macro.gdpPerCapitaUsd)??(gdp!==null&&population>0?gdp/population:null);
+      if(perCapita===null)return{ratePct:null,basis:'IMF_PRGT_INCOME_TIER_UNAVAILABLE',eligible:false};
+      const sdrRatePct=3.292;
+      const tier=perCapita<=1500?'TIER_1_ZERO_RATE':
+        ((riskScoreValue>=55||(debtPct!==null&&debtPct>=80))?'TIER_2B_40_PERCENT_SDR':'TIER_2A_70_PERCENT_SDR');
+      const ratePct=tier==='TIER_1_ZERO_RATE'?0:tier==='TIER_2B_40_PERCENT_SDR'
+        ?sdrRatePct*0.40:sdrRatePct*0.70;
+      return{ratePct:Math.round(ratePct*1000)/1000,basis:'SIMULATED_IMF_PRGT_TIERED_SDR_RATE',
+        sdrReferenceRatePct:sdrRatePct,concessionalTier:tier,eligible:true};
+    }
+    let base=4.75,basis='OMEGA_INSTITUTIONAL_FUNDING_COST_MODEL';
+    if(id==='IMF'){base=3.892;basis='IMF_GRA_SDR_REFERENCE_PLUS_60_BPS_MARGIN_2026-12-16';}
+    else if(id==='ADB'){base=6.40;basis='ADB_USD_POOL_BASED_OCR_REFERENCE_2026_H2';}
+    else if(id==='EU'){base=4.60;basis='EU_MACRO_FINANCIAL_COST_OF_FUNDS_MODEL';}
+    else if(id==='EIB'){base=4.90;basis='EIB_DEVELOPMENT_FUNDING_COST_MODEL';}
+    else if(id==='AFDB'){base=5.10;basis='AFDB_DEVELOPMENT_FUNDING_COST_MODEL';}
+    else if(id==='IDB'){base=5.00;basis='IDB_DEVELOPMENT_FUNDING_COST_MODEL';}
+    else if(id==='EBRD'){base=5.60;basis='EBRD_TRANSITION_FUNDING_COST_MODEL';}
+    else if(id==='ISDB'){base=4.80;basis='ISDB_DEVELOPMENT_FINANCE_MODEL';}
+    else if(id==='AIIB'){base=5.15;basis='AIIB_INFRASTRUCTURE_FUNDING_COST_MODEL';}
+    else if(id==='NDB'){base=5.40;basis='NDB_DEVELOPMENT_FUNDING_COST_MODEL';}
+    else if(id==='CDB_CARIBBEAN'){base=5.10;basis='CDB_REGIONAL_FUNDING_COST_MODEL';}
+    const ratePct=clamp(base+riskPremium+durationPremium,base,18);
+    return{ratePct:Math.round(ratePct*100)/100,basis,baseRatePct:base,
+      sovereignRiskPremiumPct:Math.round(riskPremium*100)/100,durationPremiumPct:Math.round(durationPremium*100)/100,
+      serviceFeePct:id==='IMF'?0.5:0};
+  }
   function requestInstitutionFinance(input) {
     input = obj(input)?input:{};
     if (!initialized) return {ok:false,code:'GOVERNMENT_BANKING_NOT_READY'};
@@ -2330,7 +2371,10 @@
     const sequence=Number(network.nextSequence||1);
     const requestId=String(input.requestId||('IFN-'+profileId(profile)+'-'+turn()+'-'+sequence)).trim().slice(0,120);
     const termYears=num(input.termYears)??definition.defaultTermYears;
-    const annualRatePct=num(input.annualInterestRatePct)??definition.defaultRatePct;
+    const rateQuote=institutionRateQuote(profile,definition,program,termYears);
+    if(!rateQuote||rateQuote.ratePct===null||rateQuote.eligible===false)return{ok:false,code:'INSTITUTION_PROGRAM_CREDIT_TIER_UNAVAILABLE',rateQuote:clone(rateQuote)};
+    const minimumRatePct=num(rateQuote.ratePct);
+    const annualRatePct=num(input.annualInterestRatePct)??minimumRatePct;
     const graceYears=num(input.graceYears)??definition.defaultGraceYears;
     const fingerprint=JSON.stringify({countryCode:profileId(profile),institutionId,programId,amountUsd:Math.round(amount*100)/100,
       termYears,annualRatePct,graceYears});
@@ -2342,8 +2386,11 @@
     }
     if (!Number.isInteger(termYears)||termYears<1||termYears>definition.maximumTermYears)
       return {ok:false,code:'INSTITUTION_TERM_OUT_OF_RANGE',maximumTermYears:definition.maximumTermYears};
-    if (annualRatePct===null||annualRatePct<0.1||annualRatePct>15)
+    if (annualRatePct===null||annualRatePct<0||annualRatePct>18)
       return {ok:false,code:'INSTITUTION_RATE_OUT_OF_RANGE'};
+    if (annualRatePct+0.001<minimumRatePct)
+      return {ok:false,code:'INSTITUTION_RATE_BELOW_FUNDING_AND_RISK_FLOOR',minimumRatePct,
+        rateQuote:clone(rateQuote),message:'The requested rate is below this institution programme cost and borrower risk floor.'};
     if (!Number.isInteger(graceYears)||graceYears<0||graceYears>Math.min(5,termYears-1))
       return {ok:false,code:'INSTITUTION_GRACE_PERIOD_OUT_OF_RANGE'};
     const assessment=institutionAssessment(profile,definition);
@@ -2352,7 +2399,7 @@
     const application={
       requestId,institutionId,institutionName:definition.name,programId,programLabel:program.label,
       countryCode:profileId(profile),countryName:profile.name,amountUsd:Math.round(amount*100)/100,
-      annualInterestRatePct:annualRatePct,termYears,graceYears,status,assessment:clone(assessment),
+      annualInterestRatePct:annualRatePct,rateQuote:clone(rateQuote),termYears,graceYears,status,assessment:clone(assessment),
       decisionReason:status==='REJECTED'
         ? (assessment.reasons.length?assessment.reasons.join('; '):'Requested amount exceeds the approved simulation facility limit.')
         : 'The in-game credit review approved an offer. The player must accept before funds enter Treasury.',
@@ -2775,7 +2822,7 @@
       '<h5>Apply for international financing</h5><form class="ofx-form ib-application-form" data-gbank-action="institution-request">'+
       '<label>Institution and programme<select name="programKey">'+options+'</select></label>'+
       '<label>Requested amount (USD)<input name="amountUsd" type="number" min="0.01" step="0.01" placeholder="Enter requested principal" required></label>'+
-      '<label>Annual interest rate (%)<input name="annualInterestRatePct" type="number" min="0.1" max="15" step="0.1" placeholder="Use programme default"></label>'+
+      '<label>Annual interest rate (%)<input name="annualInterestRatePct" type="number" min="0" max="18" step="0.1" placeholder="Use programme default"></label>'+
       '<label>Term (years)<input name="termYears" type="number" min="1" max="25" step="1" placeholder="Use programme default"></label>'+
       '<label>Grace period (years)<input name="graceYears" type="number" min="0" max="5" step="1" placeholder="Use programme default"></label>'+
       '<button type="submit">Submit loan application</button></form>'+
