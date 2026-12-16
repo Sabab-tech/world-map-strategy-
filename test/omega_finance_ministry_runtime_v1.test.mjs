@@ -1291,7 +1291,7 @@ test('NPC reserve coverage tiers use exact boundaries and UNKNOWN fiscal risk ne
 });
 
 
-test('Finance opens a combined International Banking route with the live World Bank loan desk and clearing host',async()=>{
+test('Finance opens the canonical single-workspace International Banking route',async()=>{
   const {context,elements}=createRuntime();
   await context.OmegaFinanceMinistry.init();
   const opened=context.OmegaFinanceMinistry.selectTab('banking');
@@ -1299,7 +1299,66 @@ test('Finance opens a combined International Banking route with the live World B
   assert.equal(opened.tab,'banking');
   const html=elements.get('ministry-dashboard-content').innerHTML;
   assert.ok(html.includes('International Banking'));
-  assert.ok(html.includes('data-owb-container'),'the World Bank loan application desk must mount in the same route');
-  assert.ok(html.includes('data-ofx-container'),'the Government Banking action panel must mount in the same route');
+  assert.ok(html.includes('data-gbank-finance-host'),'the shared Government Banking renderer must mount inside Finance Ministry');
+  assert.equal(html.includes('data-owb-container'),false,'World Bank must be embedded by the shared workspace, not a second legacy host');
+  assert.equal(html.includes('data-ofx-container'),false,'FX controls remain in their separate Finance tab, not a duplicate Banking renderer');
   assert.equal(context.OmegaFinanceMinistry.selectTab('not-a-tab').ok,false);
+});
+
+
+test('Finance Ministry International Banking tab mounts the shared 197-country workspace in its Finance route',async()=>{
+  const {context,elements}=createRuntime();
+  await context.OmegaFinanceMinistry.init();
+  const host={innerHTML:'',dataset:{},attributes:{},isConnected:true,
+    setAttribute(name,value){this.attributes[name]=String(value);}};
+  const content=elements.get('ministry-dashboard-content');
+  content.querySelector=function(selector){return selector==='[data-gbank-finance-host]'?host:null;};
+  let mountCount=0;
+  context.OmegaGovernmentBanking={renderInternationalBankingPanel(target){
+    mountCount+=1;
+    target.innerHTML='<section>International Banking · 197 country records · loan application · offers · repayment</section>';
+    return Promise.resolve({ok:true,countryRosterCount:197});
+  }};
+  const selected=context.OmegaFinanceMinistry.selectTab('banking');
+  assert.equal(selected.ok,true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(content.innerHTML,/data-gbank-finance-host/);
+  assert.doesNotMatch(content.innerHTML,/data-owb-container[\s\S]*data-ofx-container/,
+    'Finance Banking must mount one shared workspace instead of two disconnected legacy hosts');
+  assert.match(host.innerHTML,/International Banking/);
+  assert.equal(host.attributes['data-mount-status'],'ready');
+  assert.equal(mountCount,1,'the Finance Banking route mounts the shared renderer exactly once');
+});
+
+
+test('Finance renderToHost embeds the Finance dashboard and keeps Banking tabs on the embedded host',async()=>{
+  const {context}=createRuntime();
+  await context.OmegaFinanceMinistry.init();
+  const bankingHost={innerHTML:'',attributes:{},dataset:{},isConnected:true,
+    setAttribute(name,value){this.attributes[name]=String(value);}};
+  const financeHost={innerHTML:'',listeners:{},isConnected:true,
+    querySelector(selector){return selector==='[data-gbank-finance-host]'?bankingHost:null;},
+    addEventListener(type,handler){this.listeners[type]=handler;}
+  };
+  let bankingMounts=0;
+  const staged=context.OmegaFinanceMinistry.selectTab('banking',{render:false});
+  assert.equal(staged.ok,true);
+  assert.equal(staged.tab,'banking');
+  context.OmegaGovernmentBanking={
+    renderInternationalBankingPanel(host){
+      bankingMounts+=1;
+      host.innerHTML='<section>International Banking · 197 country records · applications and repayments</section>';
+      return Promise.resolve({ok:true,countryRosterCount:197});
+    }
+  };
+  const mounted=await context.OmegaFinanceMinistry.renderToHost(financeHost,'BGD');
+  assert.equal(mounted.ok,true);
+  assert.equal(mounted.countryCode,'BGD');
+  assert.equal(mounted.activeTab,'banking');
+  assert.match(financeHost.innerHTML,/data-ofm-tab="banking"/);
+  assert.equal(typeof financeHost.listeners.click,'function');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(financeHost.innerHTML,/data-gbank-finance-host/);
+  assert.match(bankingHost.innerHTML,/International Banking/);
+  assert.equal(bankingMounts,1);
 });

@@ -314,16 +314,17 @@ test('factory catalogue renders all types at once with a consistent Build action
   assert.match(source, /data-omega-v2-factory-build-details[\s\S]{0,500}>Build<\/button>/);
 });
 
-test('Central Bank ministry exposes separate Central Bank and International Bank tabs', async () => {
+test('Central Bank remains monetary-only and links to the canonical Finance International Banking workspace', async () => {
   const previous = {
     OmegaCabinetUI:globalThis.OmegaCabinetUI,
     OmegaGovernmentBanking:globalThis.OmegaGovernmentBanking
   };
   const centralHost = { innerHTML:'' };
-  const internationalHost = { innerHTML:'' };
+  let internationalMounts = 0;
+  let navigatedTo = null;
   globalThis.OmegaCabinetUI = {
     activeCountry:'BGD',
-    ministriesDatabase: {
+    ministriesDatabase:{
       central_bank:{ id:'central_bank', title:'Central Bank', category:'finance', ministerName:'Governor Test' }
     }
   };
@@ -336,38 +337,81 @@ test('Central Bank ministry exposes separate Central Bank and International Bank
       reservesUsd:25000000000,debtToGdpPct:38,monetaryPolicyAuthority:'Bangladesh Bank',
       profileAvailable:true,dataStatus:'LIVE_GAME_STATE',sharedCurrencyPolicy:false
     }),
-    renderInternationalBankingPanel(host) {
-      host.innerHTML='<section>International Banking · loan applications · global ranking</section>';
-      return Promise.resolve({ok:true});
-    }
+    renderInternationalBankingPanel() { internationalMounts += 1; return Promise.resolve({ok:true}); }
   };
   const root = {
     classList:{add(){}},
-    addEventListener(){},
+    addEventListener(type,handler){ if(type==='click') this.clickHandler=handler; },
     contains(){return true;},
-    querySelector(selector) {
-      if (selector === '[data-omega-v2-central-bank-summary]') return centralHost;
-      if (selector === '[data-omega-v2-international-bank-host]') return internationalHost;
-      return null;
-    },
+    querySelector(selector) { return selector === '[data-omega-v2-central-bank-summary]' ? centralHost : null; },
     innerHTML:''
   };
   try {
-    globalThis.OmegaUIV2MinistryDetail.render(root,{ministryId:'central_bank',countryId:'BGD',centralBankTab:'central'});
+    globalThis.OmegaUIV2MinistryDetail.render(root,{
+      ministryId:'central_bank',countryId:'BGD',
+      onOpenInternationalBanking(){ navigatedTo='treasury_finance'; }
+    });
     assert.match(root.innerHTML,/Central Bank/);
-    assert.match(root.innerHTML,/International Bank/);
-    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(root.innerHTML,/data-omega-v2-central-bank-summary/);
+    assert.match(root.innerHTML,/data-omega-v2-open-international-banking="true"/);
+    assert.doesNotMatch(root.innerHTML,/data-omega-v2-international-bank-host|data-omega-v2-central-bank-tab/);
+    await new Promise(resolve => setImmediate(resolve));
     assert.match(centralHost.innerHTML,/Bangladesh Bank/);
     assert.match(centralHost.innerHTML,/Bangladesh/);
-
-    globalThis.OmegaUIV2MinistryDetail.render(root,{ministryId:'central_bank',countryId:'BGD',centralBankTab:'international'});
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.match(internationalHost.innerHTML,/International Banking/);
+    const button = { disabled:false };
+    root.clickHandler({
+      target:{ closest(selector){ return selector === '[data-omega-v2-open-international-banking]' ? button : null; } }
+    });
+    assert.equal(navigatedTo,'treasury_finance');
+    assert.equal(internationalMounts,0,'Central Bank must not mount a duplicate International Banking workspace');
   } finally {
     if (previous.OmegaCabinetUI === undefined) delete globalThis.OmegaCabinetUI;
     else globalThis.OmegaCabinetUI = previous.OmegaCabinetUI;
     if (previous.OmegaGovernmentBanking === undefined) delete globalThis.OmegaGovernmentBanking;
     else globalThis.OmegaGovernmentBanking = previous.OmegaGovernmentBanking;
+  }
+});
+
+test('Treasury & Finance ministry mounts the authoritative Finance dashboard inside UI v2', async () => {
+  const previous = {
+    OmegaCabinetUI:globalThis.OmegaCabinetUI,
+    OmegaFinanceMinistry:globalThis.OmegaFinanceMinistry
+  };
+  const financeHost={innerHTML:'',attributes:{},setAttribute(name,value){this.attributes[name]=String(value);}};
+  let renderCalls=0;
+  globalThis.OmegaCabinetUI={
+    activeCountry:'BGD',
+    ministriesDatabase:{
+      treasury_finance:{id:'treasury_finance',title:'Treasury & Finance',category:'finance',ministerName:'Finance Minister'}
+    }
+  };
+  globalThis.OmegaFinanceMinistry={
+    renderToHost(host,country){
+      renderCalls+=1;
+      host.innerHTML='<section>Finance Ministry · International Banking · Treasury</section>';
+      return Promise.resolve({ok:true,countryCode:country});
+    }
+  };
+  const root={
+    classList:{add(){}},
+    addEventListener(){},
+    contains(){return true;},
+    querySelector(selector){return selector==='[data-omega-v2-finance-host]'?financeHost:null;},
+    innerHTML:''
+  };
+  try {
+    globalThis.OmegaUIV2MinistryDetail.render(root,{ministryId:'treasury_finance',countryId:'BGD'});
+    assert.match(root.innerHTML,/data-omega-v2-finance-ministry-page/);
+    assert.match(root.innerHTML,/data-omega-v2-finance-host/);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.match(financeHost.innerHTML,/International Banking/);
+    assert.equal(financeHost.attributes['data-finance-mount-status'],'ready');
+    assert.equal(renderCalls,1);
+  } finally {
+    if(previous.OmegaCabinetUI===undefined)delete globalThis.OmegaCabinetUI;
+    else globalThis.OmegaCabinetUI=previous.OmegaCabinetUI;
+    if(previous.OmegaFinanceMinistry===undefined)delete globalThis.OmegaFinanceMinistry;
+    else globalThis.OmegaFinanceMinistry=previous.OmegaFinanceMinistry;
   }
 });
 

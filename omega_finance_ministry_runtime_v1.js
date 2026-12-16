@@ -1813,7 +1813,7 @@
     else if(activeTab==='income')out+=renderIncomeTab(p,m,fm,editable,root);
     else if(activeTab==='treasury')out+=renderTreasuryTab(p,m,fm,editable,root);
     else if(activeTab==='reports')out+=renderReportsTab(p,m,fm,rows,editable,root);
-    else if(activeTab==='banking')out+='<section class="ofm-section ib-route"><div class="ofm-section-heading"><h3>International Banking</h3><span>World Bank lending · IMF · EU · ADB · national central banks · global economic board</span></div><div class="ib-unified-host"><div data-owb-container></div><div data-ofx-container></div></div></section>';
+    else if(activeTab==='banking')out+='<section class="ofm-section ib-route" data-ofm-international-banking><div class="ofm-section-heading"><h3>International Banking</h3><span>One shared clearing network · 197 countries · institutional lending and sovereign finance</span></div><div class="ib-unified-host"><div class="ib-finance-banking-host" data-gbank-finance-host role="region" aria-label="International Banking workspace"><p class="ofx-empty">Loading the shared International Banking workspace…</p></div></div><p class="ofm-data-note">Finance Ministry is the single Treasury and national-debt authority. International Banking, country central banks and institutional desks use one shared clearing and loan ledger; opening this panel does not create additional bank actors.</p></section>';
     else if(activeTab==='fx')out+='<section class="ofm-section"><div class="ofm-section-heading"><h3>Foreign Exchange & Government Banking</h3><span>Reference quotes, simulation rates and central-bank actions</span></div><p class="ofm-data-note">Currency conversion is an in-game clearing calculation, not a real bank transfer. Policy and reserve interventions apply only to the active player country. Reference rates may be unavailable offline; cached reference and simulation rates are labelled separately.</p><div data-ofx-container></div></section>';
     else if(activeTab==='macro')out+='<section class="ofm-section"><div class="ofm-section-heading"><h3>Macroeconomic Stability</h3><span>Policy stance, stability indicators and automatic stabilizers</span></div><p class="ofm-data-note">This panel combines the available baseline with modeled policies for growth, spending, inflation, debt and employment. It is a game model, not a credit rating or a real-world forecast. Missing baseline observations remain unavailable.</p><div data-omss-container></div></section>';
     else if(activeTab==='analytics')out+='<section class="ofm-section"><div data-ofa-container></div></section>';
@@ -1825,26 +1825,54 @@
   }
   function renderDashboard(ministryId,notice){
     const p=viewedCountryProfile();if(!p)return false;
-    const modal=global.document?.getElementById?.('ministry-dashboard-view'),content=global.document?.getElementById?.('ministry-dashboard-content');
+    const embeddedHost=uiContainer&&uiContainer.__omegaFinanceEmbeddedHost===true&&uiContainer.isConnected!==false?uiContainer:null;
+    if(uiContainer&&uiContainer.__omegaFinanceEmbeddedHost===true&&!embeddedHost)uiContainer=null;
+    const modal=global.document?.getElementById?.('ministry-dashboard-view');
+    const content=embeddedHost||(global.document?.getElementById?.('ministry-dashboard-content'));
     if(!content)return false;
     const root=rootState(),fm=ensureFinanceState(p,root),snap=worldSnapshot(),m=snap.byCode.get(p.countryCode)||currentMetrics(p,root);
-    if(modal){modal.className='omega-modal theme-finance';modal.style.display='flex';}
-    const crumb=global.document.getElementById('dash-crumb-title'),status=global.document.getElementById('dash-layer-status');
-    if(crumb)crumb.textContent='WORLD / '+p.name+' / FINANCE MINISTRY';
-    if(status)status.textContent='FINANCE & TREASURY CONTROL ROOM';
-    if(global.OmegaCabinetUI)global.OmegaCabinetUI.currentDashboardMinistryId='treasury_finance';
+    if(!embeddedHost&&modal){modal.className='omega-modal theme-finance';modal.style.display='flex';}
+    if(!embeddedHost){
+      const crumb=global.document?.getElementById?.('dash-crumb-title'),status=global.document?.getElementById?.('dash-layer-status');
+      if(crumb)crumb.textContent='WORLD / '+p.name+' / FINANCE MINISTRY';
+      if(status)status.textContent='FINANCE & TREASURY CONTROL ROOM';
+      if(global.OmegaCabinetUI)global.OmegaCabinetUI.currentDashboardMinistryId='treasury_finance';
+    }
     content.innerHTML=dashboardHTML(p,m,fm,snap.rows,notice,root);uiContainer=content;
-    if(activeTab==='banking'||activeTab==='worldbank'){
-      const wb=global.OmegaWorldBankLending||(global.Omega&&global.Omega.WorldBankLending);
-      const fx=global.OmegaForexMonetaryEngine;
+    if(activeTab==='banking'){
       const banking=global.OmegaGovernmentBanking||(global.Omega&&global.Omega.GovernmentBanking);
+      const bankHost=content.querySelector?.('[data-gbank-finance-host]');
+      if(bankHost&&banking&&typeof banking.renderInternationalBankingPanel==='function'){
+        Promise.resolve(banking.renderInternationalBankingPanel(bankHost)).then(result=>{
+          if(bankHost.isConnected===false)return;
+          if(!result||result.ok!==true){
+            const reason=String(result&&(result.message||result.code)||'RUNTIME_UNAVAILABLE');
+            bankHost.innerHTML='<div class="ofm-warning" role="status">International Banking could not be opened: '+escapeHTML(reason)+'</div>';
+            bankHost.setAttribute?.('data-mount-status','error');
+            return;
+          }
+          bankHost.setAttribute?.('data-mount-status','ready');
+        }).catch(error=>{
+          if(bankHost.isConnected===false)return;
+          bankHost.innerHTML='<div class="ofm-warning" role="status">International Banking could not be opened: '+escapeHTML(error&&error.message||error||'UNKNOWN_ERROR')+'</div>';
+          bankHost.setAttribute?.('data-mount-status','error');
+        });
+      }else if(bankHost){
+        bankHost.innerHTML='<div class="ofm-warning" role="status">The shared Government Banking renderer is unavailable. No substitute or duplicate ledger was started.</div>';
+        bankHost.setAttribute?.('data-mount-status','unavailable');
+      }
+    }else if(activeTab==='worldbank'){
+      const wb=global.OmegaWorldBankLending||(global.Omega&&global.Omega.WorldBankLending);
       if(wb&&typeof wb.init==='function'){
         Promise.resolve(wb.init()).then(()=>{
           if(typeof wb.selectTab==='function')wb.selectTab('lend');
         }).catch(error=>console.warn('[OMEGA WORLD BANK INIT]',error));
       }
+    }else if(activeTab==='fx'){
+      const fx=global.OmegaForexMonetaryEngine;
+      const banking=global.OmegaGovernmentBanking||(global.Omega&&global.Omega.GovernmentBanking);
       [fx,banking].forEach(api=>{
-        if(api&&typeof api.init==='function')Promise.resolve(api.init()).catch(error=>console.warn('[OMEGA INTERNATIONAL BANKING]',error));
+        if(api&&typeof api.init==='function')Promise.resolve(api.init()).catch(error=>console.warn('[OMEGA FOREIGN EXCHANGE INIT]',error));
       });
     }
     const investmentForm=content.querySelector?.('[data-gov-invest-form]');
@@ -2022,6 +2050,21 @@
       return{ok:false,code:'SIMULATION_EXPENSE_AUTHORITY_NOT_ALLOWED'};
     return applyAction(Object.assign({},action,{__omegaSimulationPipelineAuthority:true}));
   }
+  async function renderToHost(host,countryValue){
+    if(!host||typeof host.innerHTML==='undefined')return{ok:false,code:'FINANCE_HOST_REQUIRED'};
+    try{if(!initialized)await init();}
+    catch(error){return{ok:false,code:'FINANCE_INIT_FAILED',message:String(error&&error.message||error)};}
+    if(host.isConnected===false)return{ok:false,code:'FINANCE_HOST_DETACHED'};
+    const profile=resolveProfile(countryValue)||viewedCountryProfile();
+    if(!profile)return{ok:false,code:'FINANCE_COUNTRY_NOT_FOUND'};
+    selectedCountryCode=profile.countryCode;
+    global.OmegaMinistryViewCountry=profile.iso3||profile.countryCode;
+    host.__omegaFinanceEmbeddedHost=true;
+    uiContainer=host;
+    const rendered=renderDashboard('finance');
+    if(!rendered)return{ok:false,code:'FINANCE_DASHBOARD_RENDER_FAILED'};
+    return{ok:true,countryCode:profile.iso3||profile.countryCode,activeTab};
+  }
   function getSectorJournal(countryValue){
     const profile=resolveProfile(countryValue)||playerCountryProfile();
     if(!profile)return null;
@@ -2042,7 +2085,7 @@
       journalTransactionCount:transactions.filter(row=>row.journal.status==='POSTED').length,
       transactions,excludedFlowClasses:clone(contract.excludedFlowClasses||[])};
   }
-  const api={VERSION,init,diagnostics,resolveCountry:resolveProfile,getProfiles:()=>profiles.slice(),getProfileMetadata:()=>clone(profileDatasetMetadata),getPlayerCountry:playerCountryProfile,
+  const api={VERSION,init,diagnostics,renderToHost,resolveCountry:resolveProfile,getProfiles:()=>profiles.slice(),getProfileMetadata:()=>clone(profileDatasetMetadata),getPlayerCountry:playerCountryProfile,
      applySimulationAction,
     getIndicators:function(v){const p=resolveProfile(v)||playerCountryProfile();return p?worldSnapshot().byCode.get(p.countryCode)||null:null;},
     getFinanceState:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const root=rootState(),fm=ensureFinanceState(p,root);if(reconcileExternalTreasury(p,fm,root)){
@@ -2059,7 +2102,7 @@
       if(global.OmegaCabinetUI)global.OmegaCabinetUI.activeCountry=p.countryCode;
       renderDashboard('finance');return {ok:true,countryCode:p.countryCode};
     },
-    selectTab:function(v){const tab=String(v||'overview');if(!['overview','budget','income','treasury','reports','banking','fx','macro','analytics','worldbank','investment'].includes(tab))return {ok:false,code:'FINANCE_TAB_INVALID'};activeTab=tab;renderDashboard('finance');return {ok:true,tab};},
+    selectTab:function(v,options){const tab=String(v||'overview');if(!['overview','budget','income','treasury','reports','banking','fx','macro','analytics','worldbank','investment'].includes(tab))return {ok:false,code:'FINANCE_TAB_INVALID'};activeTab=tab;if(!(options&&options.render===false))renderDashboard('finance');return {ok:true,tab};},
     getBudgetSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState());return {countryCode:p.countryCode,...budgetTotals(fm)};},
     getRevenueSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState()),m=worldSnapshot().byCode.get(p.countryCode)||currentMetrics(p);return revenueState(p,fm,m,rootState());},
     applyAction,advanceCountry,advanceTurn,renderDashboard,isFinanceMinistryId};

@@ -28,7 +28,7 @@ test('one canonical 21-type factory catalog supplies cards for every selected co
     'the factory catalogue must not hide cards behind a three-card pagination limit');
   assert.doesNotMatch(source, /data-factory-type-show-more|Show next .*factory types/,
     'all 21 factory types must be visible without progressive disclosure');
-  assert.match(source, /data-omega-v2-factory-build-details[\\s\\S]{0,500}>Build<\\/button>/,
+  assert.match(source, /data-omega-v2-factory-build-details[\s\S]{0,500}>Build<\/button>/,
     'every factory type card must expose the consistent Build action');
   for (const country of ['BGD', 'USA', 'CHN', 'BRA', 'ZAF']) {
     const api = makeScreen('BGD');
