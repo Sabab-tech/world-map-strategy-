@@ -1331,6 +1331,46 @@ test('Finance Ministry International Banking tab mounts the shared 197-country w
 });
 
 
+
+test('UI v2 Finance entry opens International Banking by default without staging a hidden tab',async()=>{
+  const {context}=createRuntime();
+  await context.OmegaFinanceMinistry.init();
+  const bankingHost={innerHTML:'',attributes:{},dataset:{},isConnected:true,
+    setAttribute(name,value){this.attributes[name]=String(value);}};
+  const financeHost={innerHTML:'',listeners:{},isConnected:true,
+    querySelector(selector){return selector==='[data-gbank-finance-host]'?bankingHost:null;},
+    addEventListener(type,handler){this.listeners[type]=handler;}
+  };
+  let bankingMounts=0;
+  context.OmegaGovernmentBanking={
+    renderInternationalBankingPanel(host){
+      bankingMounts+=1;
+      host.innerHTML='<section>International Banking · 197 country records · loan requests and repayments</section>';
+      return Promise.resolve({ok:true,countryRosterCount:197});
+    }
+  };
+
+  const mounted=await context.OmegaFinanceMinistry.renderToHost(financeHost,'BGD');
+  assert.equal(mounted.ok,true);
+  assert.equal(mounted.countryCode,'BGD');
+  assert.equal(mounted.activeTab,'banking');
+  assert.match(financeHost.innerHTML,/data-ofm-tab="banking"/);
+  assert.match(financeHost.innerHTML,/data-ofm-international-banking/);
+  assert.equal(typeof financeHost.listeners.click,'function');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(bankingHost.innerHTML,/International Banking/);
+  assert.equal(bankingHost.attributes['data-mount-status'],'ready');
+  assert.equal(bankingMounts,1,'the canonical Finance entry mounts the shared Banking renderer once');
+});
+
+test('Finance dashboard stylesheet is loaded in online and offline app shells',()=>{
+  const index=readFileSync('index.html','utf8');
+  const serviceWorker=readFileSync('omega-offline-map-sw.js','utf8');
+  assert.match(index,/href="omega_finance_ministry_v1\\.css"/);
+  assert.match(serviceWorker,/"\\.\\/omega_finance_ministry_v1\\.css"/);
+  assert.match(serviceWorker,/omega-offline-atlas-shell-v181/);
+});
+
 test('Finance renderToHost embeds the Finance dashboard and keeps Banking tabs on the embedded host',async()=>{
   const {context}=createRuntime();
   await context.OmegaFinanceMinistry.init();
