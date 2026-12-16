@@ -44,7 +44,7 @@ test('world time HUD is a slim map-edge rail with a 2px clock progress line', ()
 
 test('world command navigation renders vector SVG icons and retains delegated route actions', () => {
   const dock = read('omega_ui_v2/world-command-dock.js');
-  for (const icon of ['globe', 'layout-dashboard', 'landmark', 'wallet', 'grid']) {
+  for (const icon of ['globe', 'layout-dashboard', 'landmark', 'wallet', 'bank', 'grid']) {
     assert.ok(dock.includes(icon), 'missing vector destination icon: ' + icon);
   }
   assert.match(dock, /function iconSvg\(name\)/);
@@ -54,6 +54,30 @@ test('world command navigation renders vector SVG icons and retains delegated ro
   assert.match(dock, /launch\(b\.getAttribute\('data-omega-atlas-route'\)\)/);
   assert.doesNotMatch(dock, /icon:'[◎⌂▦₳☷]'/);
 });
+
+
+test('International Banking is a direct global destination and reuses the canonical Finance route', () => {
+  const dock = read('omega_ui_v2/world-command-dock.js');
+  const navigation = read('omega_ui_v2/navigation-registry.js');
+  const app = read('omega_ui_v2/app.js');
+  const integration = read('omega_ui_v2/integration.js');
+  const baseCss = read('omega_ui_v2/omega-ui-v2.css');
+  const unifiedCss = read('omega_ui_unified_visual_system_v1.css');
+  const compactCss = read('omega_world_map_compact_controls_v1.css');
+  const serviceWorker = read('omega-offline-map-sw.js');
+
+  assert.ok(dock.includes("id:'banking',label:'Banking',icon:'bank',aria:'Open International Banking'"));
+  assert.ok(dock.includes("bank:'<path d=\"M3 9h18L12 4 3 9Z\""));
+  assert.ok(navigation.includes("id: 'banking', label: 'Banking', icon: 'landmark'"));
+  assert.ok(integration.includes("banking:'treasury_finance'"));
+  assert.ok(app.includes("['banking','International Banking']"));
+  assert.ok(app.includes("route === 'banking') return openMinistry(root, 'treasury_finance', deferRender)"));
+  assert.ok(baseCss.includes("grid-template-columns:repeat(6,minmax(0,1fr))"));
+  assert.ok(unifiedCss.includes("grid-template-columns: repeat(6, minmax(0, 1fr)) !important"));
+  assert.ok(compactCss.includes("grid-template-columns: repeat(6, minmax(0, 1fr)) !important"));
+  assert.ok(serviceWorker.includes('CACHE_NAME = "omega-offline-atlas-shell-v182"'));
+});
+
 
 test('compact map presentation loads last and is included in the versioned offline app shell', () => {
   const html = read('index.html');
