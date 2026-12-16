@@ -2691,10 +2691,9 @@
     });
   }
   function refreshPanel() {
-    const embeddedPanel = g.document && g.document.querySelector && g.document.querySelector('[data-gbank-international-host]');
-    if (g.Game && g.Game.Map && g.Game.Map.__omegaMapUiActive === true && !embeddedPanel) return;
+    if (g.Game && g.Game.Map && g.Game.Map.__omegaMapUiActive === true) return;
     const content = g.document && g.document.getElementById('ministry-dashboard-content');
-    const panel = embeddedPanel ||
+    const panel = (g.document && g.document.querySelector && g.document.querySelector('[data-gbank-international-host]')) ||
       (content && content.querySelector('[data-gbank-panel]'));
     if (!panel) return;
     const summary = accountSummary(playerProfile());
