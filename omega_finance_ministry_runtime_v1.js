@@ -2058,12 +2058,12 @@
     const profile=resolveProfile(countryValue)||viewedCountryProfile();
     if(!profile)return{ok:false,code:'FINANCE_COUNTRY_NOT_FOUND'};
     selectedCountryCode=profile.countryCode;
-    global.OmegaMinistryViewCountry=profile.countryCode;
+    global.OmegaMinistryViewCountry=profile.iso3||profile.countryCode;
     host.__omegaFinanceEmbeddedHost=true;
     uiContainer=host;
     const rendered=renderDashboard('finance');
     if(!rendered)return{ok:false,code:'FINANCE_DASHBOARD_RENDER_FAILED'};
-    return{ok:true,countryCode:profile.countryCode,activeTab};
+    return{ok:true,countryCode:profile.iso3||profile.countryCode,activeTab};
   }
   function getSectorJournal(countryValue){
     const profile=resolveProfile(countryValue)||playerCountryProfile();
