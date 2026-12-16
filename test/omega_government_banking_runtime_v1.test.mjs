@@ -68,6 +68,27 @@ function makeRuntime() {
         policy: { interestRateAnnualPct: 5 }, fiscalModel: { annualSpendingUsd: 0 },
         nationalReserve: { balanceUsd: 0 } } : null;
     },
+    postBilateralLoanTransaction(input) {
+      if(input.authorization!=='OMEGA_GOVERNMENT_BANKING')return{ok:false,code:'BILATERAL_FINANCE_AUTHORIZATION_REQUIRED'};
+      const lender=finance.resolveCountry(input.lenderCountryId),borrower=finance.resolveCountry(input.borrowerCountryId);
+      if(!lender||!borrower)return{ok:false,code:'COUNTRY_NOT_FOUND'};
+      const lb=state.finance[lender.iso3],bb=state.finance[borrower.iso3];
+      const le=state.economy[lender.economyKey],be=state.economy[borrower.economyKey];
+      const operation=String(input.operation||'').toUpperCase(),principal=Number(input.principalUsd)||0,interest=Number(input.interestUsd)||0;
+      const amount=Number(input.amountUsd)||0;
+      if(operation==='DISBURSE'){
+        if(!(principal>0)||lb.available-principal<Math.max(0,lb.available*0.1)-0.01)return{ok:false,code:'BILATERAL_LENDER_LIQUIDITY_BELOW_RESERVE'};
+        lb.available-=principal;bb.available+=principal;be.debt+=principal;
+      }else if(operation==='INTEREST_ACCRUAL'){
+        if(!(interest>0))return{ok:false,code:'BILATERAL_FINANCE_AMOUNT_INVALID'};
+        be.debt+=interest;
+      }else if(operation==='REPAYMENT'){
+        if(!(amount>0)||bb.available-amount<Math.max(0,bb.available*0.1)-0.01||amount>be.debt+0.01)
+          return{ok:false,code:'BILATERAL_REPAYMENT_BALANCE_INVALID'};
+        bb.available-=amount;lb.available+=amount;be.debt=Math.max(0,be.debt-amount);
+      }else return{ok:false,code:'BILATERAL_FINANCE_OPERATION_INVALID'};
+      return{ok:true,code:'BILATERAL_FINANCE_POSTED',transactionId:input.transactionId,amountUsd:amount};
+    },
     applyAction(action) {
       const p = finance.resolveCountry(action.countryId);
       if (!p) return { ok: false, code: 'COUNTRY_NOT_FOUND' };
@@ -546,4 +567,31 @@ test('autonomous NPC loan requests enter only other countries private inboxes an
     'the active player must not see another country’s loan-seeking alert');
   assert.equal(r.bank.getInstitutionNetwork().applications.some(row => row.source === 'NPC_AUTONOMOUS_LOAN_NEED'), false,
     'NPC applications must not leak into the player-only application queue');
+});
+
+test('country-to-country sovereign loan requires lender offer and borrower acceptance, then settles both treasuries',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  const request=r.bank.requestCountryLoan({lenderCountryCode:'NGA',amountUsd:100,purpose:'infrastructure',requestId:'TEST-CBL-BGD-NGA'});
+  assert.equal(request.ok,true);
+  assert.equal(request.request.status,'REQUESTED');
+  assert.equal(r.bank.getCountryInbox('NGA').some(row=>row.requestId==='TEST-CBL-BGD-NGA'),true);
+
+  r.state.simulation.playerCountryId='NGA';
+  const offer=r.bank.respondToCountryLoanRequest({requestId:'TEST-CBL-BGD-NGA',decision:'OFFER',
+    amountUsd:100,annualInterestRatePct:5,termYears:5,graceYears:0});
+  assert.equal(offer.ok,true,JSON.stringify(offer));
+  assert.equal(offer.request.status,'OFFERED');
+  assert.equal(r.state.finance.NGA.available,500,'an offer must not move lender cash');
+  assert.equal(r.state.finance.BGD.available,1000,'an offer must not credit the borrower');
+
+  r.state.simulation.playerCountryId='BGD';
+  const accepted=r.bank.acceptCountryLoanOffer({requestId:'TEST-CBL-BGD-NGA'});
+  assert.equal(accepted.ok,true,JSON.stringify(accepted));
+  assert.equal(accepted.contract.status,'ACTIVE');
+  assert.equal(r.state.finance.NGA.available,400);
+  assert.equal(r.state.finance.BGD.available,1100);
+  assert.equal(r.state.economy.BANGLADESH.debt,400000100);
+  const duplicate=r.bank.acceptCountryLoanOffer({requestId:'TEST-CBL-BGD-NGA'});
+  assert.equal(duplicate.ok,false,'disbursed requests cannot be accepted twice');
 });
