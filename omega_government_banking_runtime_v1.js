@@ -381,6 +381,10 @@
       creditDebtUsd: liveDebtComparable ? liveDebt : null,
       creditDataComparable: liveDebtComparable,
       inflationPct: inflation, tradeBalanceUsd: trade,
+      population:num(economy.population)??num(indicators.population)??num(indicators.population2015),
+      gdpPerCapitaUsd:gdp>0&&((num(economy.population)??num(indicators.population)??num(indicators.population2015))>0)
+        ?gdp/(num(economy.population)??num(indicators.population)??num(indicators.population2015))
+        :num(indicators.gdpPerCapitaUsd),
       economy: economy
     };
   }
@@ -390,7 +394,7 @@
     const facts=wb&&typeof wb.getCountryFacts==='function'?wb.getCountryFacts(profileId(profile)):null;
     if(!facts)return macro;
     const merged=Object.assign({},macro);
-    ['gdpUsd','debtUsd','debtToGdpPct','reservesUsd','reservesToGdpPct','inflationPct','tradeBalanceUsd','fiscalBalanceUsd','fiscalBalanceToGdpPct'].forEach(key=>{
+    ['gdpUsd','debtUsd','debtToGdpPct','reservesUsd','reservesToGdpPct','inflationPct','tradeBalanceUsd','fiscalBalanceUsd','fiscalBalanceToGdpPct','population','gdpPerCapitaUsd'].forEach(key=>{
       if(num(facts[key])!==null)merged[key]=facts[key];
     });
     merged.creditDebtUsd=num(facts.creditDebtUsd);
