@@ -25,7 +25,7 @@
   ];
   let sectorRegistry={schemaVersion:'0.0.0',budgetSectors:[],economicSectors:[],revenueStreams:[]};
   let profiles=[],byCountryId=new Map(),profileDatasetMetadata=null,rules=JSON.parse(JSON.stringify(BASE_RULES)),initialized=false,initPromise=null;
-  let selectedCountryCode=null,uiHooksAttached=false,uiContainer=null,activeTab='overview';
+  let selectedCountryCode=null,uiHooksAttached=false,uiContainer=null,activeTab='menu';
   let unregisterSchedulerHandler=null;
   let simulationEventUnsubscribe=null,pendingGameSessionCreatedEvent=null,trustedNewGameSession=null;
   const pristineFinanceModels=new WeakSet();
@@ -1817,6 +1817,17 @@
     const rows=r.rows.map(x=>'<tr><td><strong>'+escapeHTML(x.name)+'</strong><small>'+escapeHTML(x.basis||'')+'</small></td><td><span class="ofm-data-status '+(x.type==='MODELED'?'is-modeled':(x.available?'is-recorded':'is-unavailable'))+'">'+escapeHTML(x.type==='MODELED'?'MODELLED':(x.available?'RECORDED':'NOT AVAILABLE'))+'</span></td><td>'+fmtMoney(x.amountUsd)+'</td></tr>').join('');
     return {snapshot:r,html:'<div class="ofm-table-scroll"><table class="ofm-table"><thead><tr><th>Revenue stream</th><th>Evidence type</th><th>Amount / projection</th></tr></thead><tbody>'+rows+'</tbody></table></div>'};
   }
+  function renderOverviewRevenueSummary(p,m,fm,root){
+    const data=revenueState(p,fm,m,root),rows=Array.isArray(data.industries)?data.industries:[];
+    const body=rows.map(row=>'<tr><td><strong>'+escapeHTML(row.name)+'</strong></td>'+
+      '<td>'+fmtMoney(row.projectedTaxReceiptUsd)+'</td><td>'+fmtMoney(row.collectedTaxReceiptsUsd)+'</td></tr>').join('')||
+      '<tr><td colspan="3" class="ofm-empty">No sector revenue evidence is available.</td></tr>';
+    return '<section class="ofm-section"><div class="ofm-section-heading"><h3>Public revenue by sector</h3>'+
+      '<span>Current fiscal-year receipts and annual game-model projection</span></div>'+
+      '<div class="ofm-table-scroll"><table class="ofm-table"><thead><tr><th>Economic sector</th>'+
+      '<th>Projected annual public receipts</th><th>Collected this fiscal year</th></tr></thead><tbody>'+body+'</tbody></table></div>'+
+      '<p class="ofm-data-note">Receipts are game-model allocations based on the configured sector mix. Missing inputs remain N/A; these figures are not claimed as observed real-world tax records.</p></section>';
+  }
   function renderEconomicSectorTable(p,m,fm,root){
     const data=revenueState(p,fm,m,root),rows=data.industries;
     return '<div class="ofm-table-scroll"><table class="ofm-table ofm-budget-table ofm-industry-ledger"><thead><tr><th>Industry / sector</th><th>GDP mix</th><th>Estimated output</th><th>Receipt mix</th><th>Projected public receipts / year</th><th>Collected this FY</th><th>Budget sector</th><th>Annual budget</th><th>Spent</th><th>Remaining</th></tr></thead><tbody>'+
@@ -1843,13 +1854,14 @@
     out+='<section class="ofm-section"><div class="ofm-section-heading"><h3>Budget distribution at a glance</h3><span>'+fmtPct(totals.totalSharePct)+' of plan distributed</span></div>'+
       renderBudgetBarRows(fm,8,false)+
       '</section>';
-    out+='<section class="ofm-section"><div class="ofm-section-heading"><h3>Fiscal control checks</h3><span>Operational overview, no transaction amounts</span></div>'+
+    out+=renderOverviewRevenueSummary(p,m,fm,root);
+    out+='<section class="ofm-section"><div class="ofm-section-heading"><h3>Fiscal control checks</h3><span>Budget control and source coverage</span></div>'+
       '<div class="ofm-indicator-grid">'+
       '<div class="ofm-indicator"><span>Annual fiscal model</span><strong>'+(finite(fm.fiscalModel?.annualSpendingUsd)!==null&&finite(fm.fiscalModel?.annualRevenueUsd)!==null?'ACTIVE':'UNAVAILABLE')+'</strong></div>'+
       '<div class="ofm-indicator"><span>Minimum reserve rule</span><strong>'+fmtPct(reservePct)+' of annual spending plan</strong></div>'+
       '<div class="ofm-indicator"><span>Financial action scope</span><strong>'+(editable?'PLAYER COUNTRY CONTROL':'READ ONLY')+'</strong></div>'+
       '<div class="ofm-indicator"><span>Recorded receipt coverage</span><strong>'+(finite(financeBucketFor(root,p,false)?.taxRevenue)!==null?'TAX RECEIPTS RECORDED':'WAITING FOR RECORDED RECEIPTS')+'</strong></div>'+
-      '</div><p class="ofm-data-note">Cash, income, expenses, borrowing and sector-specific monetary values are kept inside their dedicated tabs so this overview remains light and readable.</p></section>';
+      '</div><p class="ofm-data-note">Cash balances, debt service and detailed spending transactions remain in their dedicated Finance sections.</p></section>';
     if(!editable)out+='<div class="ofm-readonly">READ-ONLY country profile. Finance actions can only be executed for the country selected as the active player in the game.</div>';
     if(p.profileStatus==='UNAVAILABLE')out+='<div class="ofm-warning">GDP baseline unavailable for this country. Financial controls remain disabled.</div>';
     return out;
@@ -1860,10 +1872,7 @@
       renderEconomicSectorTable(p,m,fm,root)+'</section>'+
       '<section class="ofm-section"><div class="ofm-section-heading"><h3>Revenue sources</h3><span>Source-aware accounting</span></div>'+
       renderRevenueTable(p,m,fm,root).html+
-      '<p class="ofm-data-note">“NOT AVAILABLE” means no matching live game field exists. No default figure is fabricated for customs, state-owned enterprise dividends, fees or foreign transfers.</p></section>'+
-      (editable?'<section class="ofm-section"><div class="ofm-section-heading"><h3>Tax policy</h3><span>Effects occur through simulation-time revenue collection</span></div>'+
-      '<form class="ofm-form ofm-form-wide" data-ofm-action="set-tax-rate"><label>Tax take as % of GDP<input type="number" name="value" min="'+Number(rules.minimumTaxRatePct??0)+'" max="'+Number(rules.maximumTaxRatePct??60)+'" step="0.1" value="'+escapeHTML(String(fm.policy.taxRatePct))+'" required></label>'+
-      '<div class="ofm-data-note">This is the game’s aggregate public-revenue take relative to GDP, not a personal income-tax bracket.</div><button type="submit">Apply tax policy</button></form></section>':'');
+      '<p class="ofm-data-note">“NOT AVAILABLE” means no matching live game field exists. No default figure is fabricated for customs, state-owned enterprise dividends, fees or foreign transfers. Tax-rate policy is managed by the separate Tax &amp; Revenue Ministry.</p></section>';
   }
   function renderTreasuryTab(p,m,fm,editable,root){
     const fb=financeBucketFor(root,p,false)||{},cash=Math.max(0,finite(fm.treasuryBalanceUsd)||0);
@@ -1933,29 +1942,29 @@
       {id:'income',glyph:'↗',label:'Income & industry',sub:'Output and receipts'},
       {id:'treasury',glyph:'◇',label:'Treasury & debt',sub:'Cash and borrowing'},
       {id:'reports',glyph:'≡',label:'Reports',sub:'Indicators & ledger'},
-      {id:'banking',glyph:'IB',label:'International Banking',sub:'Loans, institutions & rankings'},
-      {id:'fx',glyph:'FX',label:'FX & Banking',sub:'Currency & central bank'},
       {id:'macro',glyph:'MS',label:'Macro Stability',sub:'Growth, inflation & jobs'},
       {id:'analytics',glyph:'∿',label:'Analytics & graphs',sub:'30-day model & raw data'},
-      {id:'worldbank',glyph:'WB',label:'World Bank',sub:'Loans & reference data'},
-      {id:'investment',glyph:'↔',label:'Government investment',sub:'Domestic & international capital'}
+      {id:'investment',glyph:'↔',label:'Government investment',sub:'Domestic capital & public projects'}
     ];
     let out='<div class="ofm-dashboard" data-ofm-root><div class="ofm-hero"><div><div class="ofm-eyebrow">OMEGA / SOVEREIGN FISCAL CONTROL</div><h2>Finance Ministry</h2><p>Budget distribution, state income, recorded Treasury flows and controlled public spending.</p></div><div class="ofm-status">'+escapeHTML(isPlayable(p)?'RUNTIME MODEL ACTIVE':'BASELINE UNAVAILABLE')+'</div></div>';
     out+='<div class="ofm-toolbar"><label for="ofm-country-select">Country profile</label><select id="ofm-country-select">'+renderCountryOptions()+'</select><span class="ofm-baseline">Game baseline '+Number(rules.baselineYear||2015)+' · USD reference</span></div>';
     if(notice)out+='<div class="ofm-notice '+(notice.ok?'is-ok':'is-error')+'" role="status">'+escapeHTML(notice.message||'')+'</div>';
     if(!isPlayer)out+='<div class="ofm-readonly">READ-ONLY PROFILE. Finance actions are restricted to the active player country ('+escapeHTML(player?.name||'not selected')+').</div>';
     if(p.profileStatus==='UNAVAILABLE')out+='<div class="ofm-warning">No GDP baseline is available for this country/area. Missing financial data remain N/A and fiscal commands are disabled.</div>';
-    out+='<nav class="ofm-icon-nav" aria-label="Finance Ministry sections">'+tabs.map(t=>'<button type="button" class="ofm-icon-tab'+(activeTab===t.id?' is-active':'')+'" data-ofm-tab="'+escapeHTML(t.id)+'" aria-selected="'+(activeTab===t.id?'true':'false')+'"><span class="ofm-icon-glyph">'+escapeHTML(t.glyph)+'</span><strong>'+escapeHTML(t.label)+'</strong><small>'+escapeHTML(t.sub)+'</small></button>').join('')+'</nav>';
+    if(activeTab==='menu'){
+      out+='<nav class="ofm-icon-nav" aria-label="Finance Ministry sections">'+tabs.map(t=>'<button type="button" class="ofm-icon-tab" data-ofm-tab="'+escapeHTML(t.id)+'"><span class="ofm-icon-glyph">'+escapeHTML(t.glyph)+'</span><strong>'+escapeHTML(t.label)+'</strong><small>'+escapeHTML(t.sub)+'</small></button>').join('')+'</nav>';
+      out+='<p class="ofm-data-note">Select a Finance section. The section menu closes when a page opens.</p>';
+    }else{
+      out+='<div class="ofm-page-toolbar"><button type="button" class="ofm-back-to-sections" data-ofm-back-to-sections>← All Finance sections</button><span>'+escapeHTML(tabs.find(t=>t.id===activeTab)?.label||'Finance')+'</span></div>';
+    }
     out+='<div class="ofm-tab-content" data-ofm-active-tab="'+escapeHTML(activeTab)+'">';
-    if(activeTab==='budget')out+=renderBudgetTab(p,m,fm,editable);
+    if(activeTab==='menu')out+='<section class="ofm-section ofm-menu-empty"><h3>Finance &amp; Treasury</h3><p>Choose Overview, Budget, Income, Treasury, Reports or a Finance analysis section above.</p></section>';
+    else if(activeTab==='budget')out+=renderBudgetTab(p,m,fm,editable);
     else if(activeTab==='income')out+=renderIncomeTab(p,m,fm,editable,root);
     else if(activeTab==='treasury')out+=renderTreasuryTab(p,m,fm,editable,root);
     else if(activeTab==='reports')out+=renderReportsTab(p,m,fm,rows,editable,root);
-    else if(activeTab==='banking')out+='<section class="ofm-section ib-route" data-ofm-international-banking><div class="ofm-section-heading"><h3>International Banking</h3><span>One shared clearing network · 197 countries · institutional lending and sovereign finance</span></div><div class="ib-unified-host"><div class="ib-finance-banking-host" data-gbank-finance-host role="region" aria-label="International Banking workspace"><p class="ofx-empty">Loading the shared International Banking workspace…</p></div></div><p class="ofm-data-note">Finance Ministry is the single Treasury and national-debt authority. International Banking, country central banks and institutional desks use one shared clearing and loan ledger; opening this panel does not create additional bank actors.</p></section>';
-    else if(activeTab==='fx')out+='<section class="ofm-section"><div class="ofm-section-heading"><h3>Foreign Exchange & Government Banking</h3><span>Reference quotes, simulation rates and central-bank actions</span></div><p class="ofm-data-note">Currency conversion is an in-game clearing calculation, not a real bank transfer. Policy and reserve interventions apply only to the active player country. Reference rates may be unavailable offline; cached reference and simulation rates are labelled separately.</p><div data-ofx-container></div></section>';
     else if(activeTab==='macro')out+='<section class="ofm-section"><div class="ofm-section-heading"><h3>Macroeconomic Stability</h3><span>Policy stance, stability indicators and automatic stabilizers</span></div><p class="ofm-data-note">This panel combines the available baseline with modeled policies for growth, spending, inflation, debt and employment. It is a game model, not a credit rating or a real-world forecast. Missing baseline observations remain unavailable.</p><div data-omss-container></div></section>';
     else if(activeTab==='analytics')out+='<section class="ofm-section"><div data-ofa-container></div></section>';
-    else if(activeTab==='worldbank')out+='<section class="ofm-section"><div class="ofm-section-heading"><h3>World Bank lending</h3><span>WDI observations support preliminary credit assessment when live game fields are missing; loan contracts remain simulated.</span></div><div data-owb-container></div></section>';
     else if(activeTab==='investment')out+=global.OmegaGovernmentInvestmentUIV1&&typeof global.OmegaGovernmentInvestmentUIV1.render==='function'?global.OmegaGovernmentInvestmentUIV1.render(p.iso3||p.countryCode,editable,notice):'<section class="ofm-section"><p class="ofm-warning">Government Investment interface is unavailable.</p></section>';
     else out+=renderOverviewTab(p,m,fm,rows,editable,root);
     out+='</div><footer class="ofm-footer"><span>Country state: '+escapeHTML(p.countryCode)+' / '+escapeHTML(p.iso3)+'</span><span>Turn '+escapeHTML(String(currentTurn()))+'</span><span>Budget plan is not cash already spent.</span></footer></div>';
@@ -1977,41 +1986,9 @@
       if(global.OmegaCabinetUI)global.OmegaCabinetUI.currentDashboardMinistryId='treasury_finance';
     }
     content.innerHTML=dashboardHTML(p,m,fm,snap.rows,notice,root);uiContainer=content;
-    if(activeTab==='banking'){
-      const banking=global.OmegaGovernmentBanking||(global.Omega&&global.Omega.GovernmentBanking);
-      const bankHost=content.querySelector?.('[data-gbank-finance-host]');
-      if(bankHost&&banking&&typeof banking.renderInternationalBankingPanel==='function'){
-        Promise.resolve(banking.renderInternationalBankingPanel(bankHost)).then(result=>{
-          if(bankHost.isConnected===false)return;
-          if(!result||result.ok!==true){
-            const reason=String(result&&(result.message||result.code)||'RUNTIME_UNAVAILABLE');
-            bankHost.innerHTML='<div class="ofm-warning" role="status">International Banking could not be opened: '+escapeHTML(reason)+'</div>';
-            bankHost.setAttribute?.('data-mount-status','error');
-            return;
-          }
-          bankHost.setAttribute?.('data-mount-status','ready');
-        }).catch(error=>{
-          if(bankHost.isConnected===false)return;
-          bankHost.innerHTML='<div class="ofm-warning" role="status">International Banking could not be opened: '+escapeHTML(error&&error.message||error||'UNKNOWN_ERROR')+'</div>';
-          bankHost.setAttribute?.('data-mount-status','error');
-        });
-      }else if(bankHost){
-        bankHost.innerHTML='<div class="ofm-warning" role="status">The shared Government Banking renderer is unavailable. No substitute or duplicate ledger was started.</div>';
-        bankHost.setAttribute?.('data-mount-status','unavailable');
-      }
-    }else if(activeTab==='worldbank'){
-      const wb=global.OmegaWorldBankLending||(global.Omega&&global.Omega.WorldBankLending);
-      if(wb&&typeof wb.init==='function'){
-        Promise.resolve(wb.init()).then(()=>{
-          if(typeof wb.selectTab==='function')wb.selectTab('lend');
-        }).catch(error=>console.warn('[OMEGA WORLD BANK INIT]',error));
-      }
-    }else if(activeTab==='fx'){
-      const fx=global.OmegaForexMonetaryEngine;
-      const banking=global.OmegaGovernmentBanking||(global.Omega&&global.Omega.GovernmentBanking);
-      [fx,banking].forEach(api=>{
-        if(api&&typeof api.init==='function')Promise.resolve(api.init()).catch(error=>console.warn('[OMEGA FOREIGN EXCHANGE INIT]',error));
-      });
+    if(activeTab==='macro'){
+      const macro=global.OmegaMacroStabilityEngine||(global.Omega&&global.Omega.MacroStability);
+      if(macro&&typeof macro.init==='function')Promise.resolve(macro.init()).catch(error=>console.warn('[OMEGA MACRO INIT]',error));
     }
     const investmentForm=content.querySelector?.('[data-gov-invest-form]');
     if(investmentForm&&global.OmegaGovernmentInvestmentUIV1&&typeof global.OmegaGovernmentInvestmentUIV1.refreshForm==='function')
@@ -2021,10 +1998,12 @@
   function bindDashboardEvents(content){
     if(!content||content.__omegaFinanceBound)return;content.__omegaFinanceBound=true;
     content.addEventListener('click',async function(event){
+      const back=event.target?.closest?.('[data-ofm-back-to-sections]');
+      if(back){activeTab='menu';renderDashboard('finance');return;}
       const tab=event.target?.closest?.('[data-ofm-tab]');
       if(tab){
         const id=String(tab.getAttribute('data-ofm-tab')||'overview');
-        if(['overview','budget','income','treasury','reports','banking','fx','macro','analytics','worldbank','investment'].includes(id)){
+        if(['overview','budget','income','treasury','reports','macro','analytics','investment'].includes(id)){
           activeTab=id;renderDashboard('finance');return;
         }
       }
@@ -2117,7 +2096,7 @@
       fiscalRiskIndex:fmtNumber(m.fiscalRiskIndex,1),treasuryBalanceUsd:fmtMoney(m.treasuryBalanceUsd),availableTreasuryUsd:fmtMoney(m.availableTreasuryUsd)};
     for(const n of content.querySelectorAll('[data-ofm-live]')){const k=n.getAttribute('data-ofm-live');if(own(vals,k))n.textContent=vals[k];}
   }
-  function isFinanceMinistryId(id){return ['finance','treasury_finance','central_bank','taxes','finance_ministry','ministry_of_finance','international_banking','banking'].includes(String(id||'').toLowerCase().replace(/[\s-]+/g,'_'));}
+  function isFinanceMinistryId(id){return ['finance','treasury_finance','finance_ministry','ministry_of_finance'].includes(String(id||'').toLowerCase().replace(/[\s-]+/g,'_'));}
   function attachUiBridge(){
     if(uiHooksAttached)return;uiHooksAttached=true;
     global.addEventListener?.('OMEGA_READY',function(){if(!initialized)init().catch(error=>console.error('[OMEGA FINANCE INIT]',error));});
@@ -2195,8 +2174,8 @@
     if(host.isConnected===false)return{ok:false,code:'FINANCE_HOST_DETACHED'};
     const profile=resolveProfile(countryValue)||viewedCountryProfile();
     if(!profile)return{ok:false,code:'FINANCE_COUNTRY_NOT_FOUND'};
-    // UI v2 enters Treasury & Finance through its canonical International Banking workspace.
-    activeTab='banking';
+    // Treasury & Finance opens its own section menu. Banking is owned by Central Bank.
+    activeTab='menu';
     selectedCountryCode=profile.countryCode;
     global.OmegaMinistryViewCountry=profile.iso3||profile.countryCode;
     host.__omegaFinanceEmbeddedHost=true;
@@ -2243,7 +2222,7 @@
       if(global.OmegaCabinetUI)global.OmegaCabinetUI.activeCountry=p.countryCode;
       renderDashboard('finance');return {ok:true,countryCode:p.countryCode};
     },
-    selectTab:function(v,options){const tab=String(v||'overview');if(!['overview','budget','income','treasury','reports','banking','fx','macro','analytics','worldbank','investment'].includes(tab))return {ok:false,code:'FINANCE_TAB_INVALID'};activeTab=tab;if(!(options&&options.render===false))renderDashboard('finance');return {ok:true,tab};},
+    selectTab:function(v,options){const tab=String(v||'menu');if(!['menu','overview','budget','income','treasury','reports','macro','analytics','investment'].includes(tab))return {ok:false,code:'FINANCE_TAB_INVALID'};activeTab=tab;if(!(options&&options.render===false))renderDashboard('finance');return {ok:true,tab};},
     getBudgetSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState());return {countryCode:p.countryCode,...budgetTotals(fm)};},
     getRevenueSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState()),m=worldSnapshot().byCode.get(p.countryCode)||currentMetrics(p);return revenueState(p,fm,m,rootState());},
     applyAction,advanceCountry,advanceTurn,renderDashboard,isFinanceMinistryId};
