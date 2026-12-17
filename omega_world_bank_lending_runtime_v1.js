@@ -581,10 +581,10 @@
     const insolvency = (context && context.bank ? context.bank : store(true)).insolvencyByCountry
       && (context && context.bank ? context.bank : store(true)).insolvencyByCountry[facts.countryCode];
     const insolventHold = !!insolvency && ['DEFAULTED', 'INSOLVENCY_REVIEW', 'BANKRUPTCY_PROCEEDING'].includes(String(insolvency.status || '').toUpperCase());
-    if (insolventHold) reasons.push('New lending is frozen by the simulated sovereign default/workout status: ' + String(insolvency.status) + '.');
+    if (insolventHold) reasons.push('New lending is frozen by the current sovereign default/workout status: ' + String(insolvency.status) + '.');
     if (!facts.simulationDataAvailable && facts.referenceDataAvailable)
       reasons.push('Current country indicators are not yet available. The latest World Bank WDI observations are used as an initial credit reference until updated country indicators are recorded.');
-    if (!facts.economicDataAvailable) reasons.push('GDP or public-debt ratio is unavailable from both live game state and published reference data; no safe loan ceiling can be calculated.');
+    if (!facts.economicDataAvailable) reasons.push('GDP or public-debt ratio is unavailable from current country indicators and published reference data; no safe loan ceiling can be calculated.');
     if (facts.debtToGdpPct === null) reasons.push('Public debt / GDP is unavailable.');
     if (confidence < 60) reasons.push('Too few credit indicators are available for a reliable lending decision.');
     if (facts.debtToGdpPct !== null && facts.debtToGdpPct >= 250) reasons.push('Debt / GDP is at or above the 250% credit ceiling.');
@@ -688,7 +688,7 @@
       maximumTermYears: Math.min(40, Math.ceil(base.termYears + termFlex)),
       minimumGraceYears: Math.max(0, Math.floor(base.graceYears - graceFlex)),
       maximumGraceYears: Math.min(6, Math.ceil(base.graceYears + graceFlex)),
-      reason: score >= 80 ? 'Strong current game credit permits modest concessions.'
+      reason: score >= 80 ? 'Strong credit standing permits modest concessions.'
         : score >= 70 ? 'Moderate credit permits limited rate and maturity negotiation.'
           : score >= 55 ? 'Conditional credit permits small changes; concessions are restricted.'
             : 'Credit score does not support a negotiable facility.'
@@ -1011,11 +1011,11 @@
     const insolvency = bank.insolvencyByCountry && bank.insolvencyByCountry[codeOf(profile)];
     if (insolvency && ['DEFAULTED', 'INSOLVENCY_REVIEW', 'BANKRUPTCY_PROCEEDING'].includes(String(insolvency.status || '').toUpperCase()))
       return { ok: false, code: 'SOVEREIGN_INSOLVENCY_HOLD', insolvency: clone(insolvency),
-        message: 'New lending is blocked during simulated default/insolvency review. Submit a bounded restructuring proposal first.' };
+        message: 'New lending is blocked during default or insolvency review. Submit a restructuring proposal first.' };
     const institutionStatus = String(bank.liquidity && bank.liquidity.institutionStatus || 'ACTIVE').toUpperCase();
     if (['DEFAULTED', 'BANKRUPTCY_PROCEEDING', 'RECONCILIATION_REQUIRED'].includes(institutionStatus))
       return { ok: false, code: 'INSTITUTION_LIQUIDITY_HOLD', institutionStatus: institutionStatus,
-        message: 'The simulated institution has suspended new lending while funding arrears or a ledger reconciliation issue is resolved.' };
+        message: 'The institution has suspended new lending while funding arrears or a ledger reconciliation issue is resolved.' };
     if (bank.idempotency[requestId]) {
       const previousLoanId = bank.idempotency[requestId];
       const existing = getLoanList(profile).find(loan => loan.loanId === previousLoanId);
@@ -1065,7 +1065,7 @@
     if (!finance || typeof finance.applyAction !== 'function') return { ok: false, code: 'FINANCE_RUNTIME_UNAVAILABLE' };
     const liquidity = ensureInstitutionLiquidity(amount, profile);
     if (!liquidity.ok) return { ok: false, code: liquidity.code, liquidity: liquidity,
-      message: 'The simulated institution does not currently have sufficient cash or approved partner funding.' };
+      message: 'The institution does not currently have sufficient cash or approved partner funding.' };
     const terms = negotiated.terms;
     const routed=ibRouter.routeFinancingRequest({requestId,countryCode:codeOf(profile),amountUsd:amount,
       institutionId:'WORLD_BANK',institutionName:'World Bank Group',purpose,
@@ -1216,7 +1216,7 @@
                 ? '270 days in arrears; a restructuring review is required.'
                 : insolvencyStatus === 'DEFAULTED'
                   ? '180 days in arrears; a default hold is active.'
-                  : 'A payment is overdue; the simulated notice and mediation sequence has started.'
+                  : 'A payment is overdue; the notice and mediation sequence has started.'
           };
           bankLedger({ type: 'SOVEREIGN_PAYMENT_STATUS_CHANGED', loanId: loan.loanId,
             countryCode: codeOf(profile), countryName: profile.name, status: insolvencyStatus,
@@ -1253,7 +1253,7 @@
         && loans.every(loan => loan.status === 'REPAID' || (loan.status === 'RESTRUCTURED' && (finite(loan.arrearsUsd) || 0) <= 0.01))) {
       insolvencyState.status = 'CLEARED';
       insolvencyState.resolvedTurn = turn;
-      insolvencyState.reason = 'All overdue amounts were cured or moved to an approved simulated restructuring; the new-credit hold was lifted.';
+      insolvencyState.reason = 'All overdue amounts were cured or moved to an approved restructuring; the new-credit hold was lifted.';
       bankLedger({ type: 'SOVEREIGN_WORKOUT_HOLD_CLEARED', countryCode: codeOf(profile), countryName: profile.name, turn: turn }, true);
     }
     return {
@@ -1302,7 +1302,7 @@
     const overdue = Math.max(0, finite(loan.daysPastDue) || 0);
     if (overdue < 90 && !['DEFAULTED', 'INSOLVENT'].includes(String(loan.status || '').toUpperCase()))
       return { ok: false, code: 'RESTRUCTURING_NOT_YET_ELIGIBLE', minimumDaysPastDue: 90,
-        message: 'The simulated mediation window starts after 90 overdue days unless the contract has already defaulted.' };
+        message: 'The mediation window starts after 90 overdue days unless the contract has already defaulted.' };
     const currentRate = Math.max(0.5, finite(loan.annualInterestRatePct) || 0.5);
     const rate = finite(input.annualInterestRatePct) ?? currentRate;
     const term = finite(input.termYears) ?? finite(loan.termYears);
@@ -1316,7 +1316,7 @@
     const facts = countryFacts(profile);
     const assessment = scoreCountry(profile);
     if (!facts || !facts.simulationDataAvailable || facts.gdpUsd === null || facts.debtToGdpPct === null || facts.debtToGdpPct >= 300)
-      return { ok: false, code: 'RESTRUCTURING_FISCAL_REVIEW_REQUIRED', message: 'Core game-economic data must be available and debt/GDP must remain below the 300% hard stop.' };
+      return { ok: false, code: 'RESTRUCTURING_FISCAL_REVIEW_REQUIRED', message: 'Core economic data must be available and debt/GDP must remain below the 300% hard stop.' };
     if (!Array.isArray(bank.restructuringProposals)) bank.restructuringProposals = [];
     const proposalId = 'WBR-' + codeOf(profile) + '-' + currentTurn() + '-' + String(bank.nextSequence++);
     const proposed = {
@@ -1345,7 +1345,7 @@
     bank.insolvencyByCountry[codeOf(profile)] = {
       countryCode: codeOf(profile), countryName: profile.name, status: 'RESTRUCTURED',
       loanId: loanId, proposalId: proposalId, updatedTurn: currentTurn(),
-      reason: 'A bounded OMEGA simulation workout reset the repayment schedule. Capital and accrued obligations remain recorded.'
+      reason: 'A sovereign workout reset the repayment schedule. Capital and accrued obligations remain recorded.'
     };
     bank.restructuringProposals.push(proposed);
     bank.restructuringProposals = bank.restructuringProposals.slice(-MAX_HISTORY);
@@ -1534,7 +1534,7 @@
         bank.liquidity.institutionStatus = 'BANKRUPTCY_PROCEEDING';
         bank.liquidity.institutionInsolvency = { status: 'BANKRUPTCY_PROCEEDING', contractId: loan.contractId,
           lenderCountryCode: loan.lenderCountryCode, overdueDays: Math.floor(loan.daysPastDue), turn: turn,
-          reason: 'OMEGA failed to service simulated sovereign partner funding for 360 days.' };
+          reason: 'OMEGA failed to service sovereign partner funding for 360 days.' };
       } else if (loan.daysPastDue >= 180 && bank.liquidity.institutionStatus !== 'BANKRUPTCY_PROCEEDING') {
         bank.liquidity.institutionStatus = 'DEFAULTED';
       } else if (!['DEFAULTED', 'BANKRUPTCY_PROCEEDING', 'RECONCILIATION_REQUIRED'].includes(bank.liquidity.institutionStatus)) {
