@@ -153,8 +153,8 @@ const runtime=globalThis.OmegaResourceEndowmentRuntime;
 
 {
 const endowmentRuntimeSource=fs.readFileSync(new URL('../omega_resource_endowment_runtime.js',import.meta.url),'utf8');
-assert.match(endowmentRuntimeSource,/const sliceSize=constrained\?4:8/,
-  'constrained mobile extraction should use a slightly larger transaction batch while yielding between batches');
+assert.match(endowmentRuntimeSource,/const sliceSize=constrained\?2:8/,
+  'constrained mobile extraction should keep transaction slices small to limit main-thread task time');
 const extractionHandlerStart=endowmentRuntimeSource.indexOf('function extractHandler(cmd,ctx){');
 const extractionHandlerEnd=endowmentRuntimeSource.indexOf('function publishCommittedExtractionEvents',extractionHandlerStart);
 assert.ok(extractionHandlerStart>=0&&extractionHandlerEnd>extractionHandlerStart,
@@ -1135,9 +1135,9 @@ assert.doesNotMatch(countryProductionSource,/for\(const row of currentLedger\)|c
 assert.match(countryProductionSource,/for\(let stageIndex=stages\.length-1;stageIndex>=0;stageIndex--\)/);
 assert.match(countryProductionSource,/const mineAssetStatusBySite=new Map\(\)/);
 assert.match(countryProductionSource,/const sliceSize=constrained\?2:8,sliceRecords=\[\]/,
-  'constrained browsers should process four occurrence records per transaction to reduce dispatch overhead');
+  'constrained browsers should keep extraction transactions bounded to two occurrences');
 assert.match(countryProductionSource,/if\(offset\+sliceSize<candidates\.length\)await yieldResourceExtractionToUi\(\)/,
-  'larger slices must still yield between transactions so browser input and rendering remain responsive');
+  'each bounded slice must yield between transactions so browser input and rendering remain responsive');
 assert.doesNotMatch(countryProductionSource,/sliceResults\.flatMap/,
   'country-day extraction should not retain and flatten one result wrapper per small transaction');
 assert.match(endowmentRuntimeSource,/rememberCommittedExtractionHistory\(payload\.extractionIndexCacheId/);
