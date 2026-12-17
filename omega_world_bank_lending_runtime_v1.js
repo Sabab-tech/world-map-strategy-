@@ -2274,7 +2274,8 @@
           ? 'Loan issued: ' + result.loanId + ' for ' + money(result.loan.originalPrincipalUsd) + '. Treasury and sovereign debt were updated; financing notice routed to ' + String(result.routedToCountryCount||0) + ' other country banking inboxes.'
           : 'Loan not issued (' + (result.code || 'REJECTED') + '): ' + (result.message || 'The Finance runtime did not authorize this action.');
       }
-      renderPanel(true);
+      // Ledger events already queue a refresh; coalesce this form update too.
+      queueRender(true);
     });
   }
   function installObserver() {
