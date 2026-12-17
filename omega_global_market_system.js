@@ -1427,7 +1427,7 @@
     // Stock/factory events can still refresh prices, but do not mutate NPC order ledgers.
     const orderRowsChanged=MARKET_REFRESH_GLOBAL_EVENTS.has(name);
     const affectedCountries=marketEventCountries(event);
-    if(name==='OMEGA_SIMULATION_TURN_COMMITTED'||name==='OMEGA_GAME_SESSION_STARTED')
+    if(name==='OMEGA_GAME_SESSION_STARTED')
       invalidateCountryTradeOrderRows([]);
     else if(orderRowsChanged){
       if(affectedCountries.length)invalidateCountryTradeOrderRows(affectedCountries);

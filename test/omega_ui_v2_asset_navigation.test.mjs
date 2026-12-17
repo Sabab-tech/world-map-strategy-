@@ -31,7 +31,7 @@ test("photo assets remain available after their route-scoped module is loaded", 
 
   const api = window.OmegaUIPhotoAssets;
   assert.ok(api, "photo registry must be available after its script loads");
-  assert.equal(fetchCalls, 1, "the catalog should begin loading automatically at app boot");
+  assert.equal(fetchCalls, 1, "the catalog should begin loading when this route-scoped module is evaluated");
   await api.ready();
   assert.equal(api.list().length, catalog.items.length);
   assert.equal(api.get("bangladesh-parliament").path, "assets/ui-photos/bangladesh-parliament.webp");
