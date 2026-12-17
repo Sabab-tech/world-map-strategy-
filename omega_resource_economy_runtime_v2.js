@@ -4668,12 +4668,48 @@
       var industrialResult=null;
       var industrial=g.Omega&&g.Omega.ResourceIndustrialNetwork;
       var workloadPlan=null,extractionResult=null,industrialCheckpointed=false;
-      try{
-        workloadPlan=await measure('universal-daily-workload-plan',function(){
-          return runDailyWorkloadPlan(cid,endowment,industrial);
+      var catchUpWindows=0,totalCatchUpElapsedMs=0,totalCatchUpPasses=0,totalCatchUpYields=0;
+      var previousCatchUpPendingKey=null,noProgressWindows=0;
+      // A single window has a strict overall budget across every scheduler.runPlan pass.
+      // When its budget is consumed, yield to the browser and resume the same persisted
+      // domain checkpoints in a fresh window. The turn participant stays pending: no
+      // Treasury, Market, publication or next-day commit can run until all domains finish.
+      while(true){
+        try{
+          workloadPlan=await measure('universal-daily-workload-plan',function(){
+            return runDailyWorkloadPlan(cid,endowment,industrial);
+          });
+        }catch(error){
+          workloadPlan={status:'FAILED',reason:String(error&&error.message||error)};
+        }
+        if(workloadPlan?.status!=='CATCHING_UP')break;
+        catchUpWindows++;
+        totalCatchUpElapsedMs+=Math.max(0,Number(workloadPlan.catchUpElapsedMs)||0);
+        totalCatchUpPasses+=Math.max(0,Number(workloadPlan.catchUpPasses)||0);
+        totalCatchUpYields+=Math.max(0,Number(workloadPlan.catchUpYields)||0);
+        var pendingRows=Array.isArray(workloadPlan.pending)?workloadPlan.pending:[];
+        var pendingWindowKey=pendingRows.map(function(row){
+          return String(row.id||'')+':'+String(row.lastProcessedTurn||0)+':'+String(row.pendingDays||0);
+        }).sort().join('|');
+        if(!Number(workloadPlan.processedSlices||0)||pendingWindowKey===previousCatchUpPendingKey)
+          noProgressWindows++;
+        else noProgressWindows=0;
+        previousCatchUpPendingKey=pendingWindowKey;
+        if(noProgressWindows>=1){
+          workloadPlan=Object.assign({},workloadPlan,{status:'FAILED',
+            reason:'DAILY_WORKLOAD_CATCH_UP_NO_PROGRESS'});
+          break;
+        }
+        publishDailyPipelineStatus(cid,'overall','RUNNING',{
+          reason:null,summary:'Daily workload continuation · bounded catch-up window '+catchUpWindows,
+          pending:pendingRows,catchUpElapsedMs:totalCatchUpElapsedMs
         });
-      }catch(error){
-        workloadPlan={status:'FAILED',reason:String(error&&error.message||error)};
+        await yieldFactoryRuntimeToUi();
+      }
+      if(workloadPlan&&typeof workloadPlan==='object'){
+        workloadPlan=Object.assign({},workloadPlan,{catchUpWindows:catchUpWindows,
+          totalCatchUpElapsedMs:Number(totalCatchUpElapsedMs.toFixed(2)),
+          totalCatchUpPasses:totalCatchUpPasses,totalCatchUpYields:totalCatchUpYields});
       }
       if(workloadPlan){
         var resultRows=Array.isArray(workloadPlan.results)?workloadPlan.results:[],
