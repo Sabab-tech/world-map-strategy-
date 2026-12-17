@@ -10,9 +10,9 @@ test('World Bank form submissions coalesce event and form refreshes', () => {
   const end=runtime.indexOf("\n    });",start);
   assert.ok(start>=0&&end>start,'World Bank form submit handler must remain present');
   const handler=runtime.slice(start,end);
-  assert.match(handler,/queueRender\\(true\\)/,
+  assert.match(handler,/queueRender\(true\)/,
     'submitting a loan should schedule the same coalesced render used by ledger events');
-  assert.doesNotMatch(handler,/renderPanel\\(true\\)/,
+  assert.doesNotMatch(handler,/renderPanel\(true\)/,
     'the form must not synchronously render a second full panel after the ledger event');
 });
 
