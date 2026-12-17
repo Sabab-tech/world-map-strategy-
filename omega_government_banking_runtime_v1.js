@@ -3014,7 +3014,7 @@
       item('Net interest spread',pct(bank.netInterestSpreadPct)+' · target 3–5 percentage points · '+String(bank.spreadStatus||'UNKNOWN'))+
       '<p class="ofx-note">'+esc(bank.depositRateAdvice||'')+'</p><p class="ofx-note">'+esc(bank.lendingRateAdvice||'')+'</p>'+
       '<p class="ofx-note">NPC country counterparties use a deterministic 3–7% loan-rate band. The active player can propose and counter terms within 2–18%; an NPC may reject or counter outside its own 3–7% policy.</p>'+
-      '<p class="ofx-note"></p></section></div>';
+      '</section></div>';
   }
   function renderBilateralIncomingRequests(){
     const player=playerProfile(),network=bilateralNetwork(false);
@@ -3159,7 +3159,7 @@
       '<p class="ofx-note">NPC-country bilateral rates stay within 3–7% and are calculated deterministically from borrower risk, debt, inflation and maturity. The active player may propose or counter within 2–18%; an NPC lender can accept, counter or reject outside its own 3–7% policy. Lenders retain at least 10% Treasury liquidity or the higher recorded reserve and cannot lend cash already reserved for payments. Missing or incomparable credit data rejects lending.</p></section>'+
       '<details class="ib-country-register" data-gbank-domestic-bank-directory><summary>Domestic banking systems · central bank, commercial-bank networks and local lending policy · 197 countries</summary>'+
       '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Central bank</th><th>Domestic commercial / development banks</th><th>Currency</th><th>Policy / deposit rate</th><th>Prime / SME lending rate</th><th>Net interest spread</th><th>Balance-sheet / guidance</th></tr></thead><tbody data-gbank-domestic-bank-rows><tr><td colspan="7">Expand this directory to load country banking profiles.</td></tr></tbody></table></div>'+
-      '<p class="ofx-note"></p></details>'+
+      '</details>'+
       '<div class="ib-worldbank-embedded" data-gbank-worldbank-host hidden aria-label="World Bank loan desk"></div>' +
       '<p class="ofx-note">World Bank applications use the existing World Bank credit, liquidity and contract ledger. EU Financial Support provides regional macro-financial assistance. All institutional financing settles in USD through the central clearing authority.</p></section>';
   }
