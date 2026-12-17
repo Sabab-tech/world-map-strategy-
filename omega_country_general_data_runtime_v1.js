@@ -224,6 +224,7 @@ if(root.navigator?.serviceWorker?.addEventListener){
   const message=event?.data;if(!['OMEGA_CACHE_DATA_UPDATED','OMEGA_CACHE_DATA_REMOVED'].includes(message?.type))return;
   const marker='/api/omega/country-general-data/',url=String(message.url||''),at=url.indexOf(marker);
   if(at<0)return;
+  try{root.OmegaSharedJsonAssetLoader?.clear?.(url);}catch(_){}
   let country='';try{country=decodeURIComponent(url.slice(at+marker.length).split('?')[0]);}catch(_){return;}
   if(!country)return;
   releaseCountry(country);
