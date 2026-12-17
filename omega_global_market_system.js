@@ -559,19 +559,21 @@
         normalizedOrders=cachedRows.normalizedOrders;
         counters.orderRowCacheHits++;
       }else{
-        normalizedOrders=[];
-        const normalizedCounts=new Map();
+        const normalizedGroups=new Map();
         const retainOrder=(rid,side,order)=>{
-          const key=side+':'+rid,count=(normalizedCounts.get(key)||0)+1;
-          normalizedCounts.set(key,count);
-          normalizedOrders.push({resourceId:rid,side,order});
-          // Each country retains only the last MAX_ORDERS per product/side. This is
-          // lossless relative to the global final slice, which also retains only
-          // the last MAX_ORDERS after countries are concatenated in roster order.
-          if(count>MAX_ORDERS){
-            const removeAt=normalizedOrders.findIndex(row=>row.resourceId===rid&&row.side===side);
-            if(removeAt>=0)normalizedOrders.splice(removeAt,1);
-            normalizedCounts.set(key,MAX_ORDERS);
+          const key=side+':'+rid;
+          let group=normalizedGroups.get(key);
+          if(!group){
+            group={resourceId:rid,side,rows:[],count:0,next:0};
+            normalizedGroups.set(key,group);
+          }
+          if(group.count<MAX_ORDERS){
+            group.rows.push(order);group.count++;
+          }else{
+            // Ring buffer retains only the newest per-country rows without repeated
+            // array searches/shifts or unbounded normalized cache growth.
+            group.rows[group.next]=order;
+            group.next=(group.next+1)%MAX_ORDERS;
           }
         };
         const pushForResource=(resourceId,side,orderFactory)=>{
@@ -636,6 +638,13 @@
             }else if(value&&typeof value==='object'){
               indexOffer(value,key);yield* maybeYield();
             }
+          }
+        }
+        normalizedOrders=[];
+        for(const group of normalizedGroups.values()){
+          for(let index=0;index<group.count;index++){
+            const rowIndex=group.count<MAX_ORDERS?index:(group.next+index)%MAX_ORDERS;
+            normalizedOrders.push({resourceId:group.resourceId,side:group.side,order:group.rows[rowIndex]});
           }
         }
         const currentVersion=String(countryTradeOrderRowsGlobalVersion)+':'+
@@ -804,6 +813,8 @@
         countriesScanned:orderIndex.counters.countriesScanned,
         importRequestsScanned:orderIndex.counters.importRequestsScanned,
         offerRowsScanned:orderIndex.counters.offerRowsScanned,
+        orderRowCacheHits:orderIndex.counters.orderRowCacheHits,
+        orderRowCacheBuilds:orderIndex.counters.orderRowCacheBuilds,
         stockResourceRowsScanned:orderIndex.counters.stockResourceRowsScanned,
         indexedOrders:orderIndex.counters.ordersIndexed,
         durationMs:Number(Math.max(0,completedAt-startedAt).toFixed(2)),

@@ -445,8 +445,12 @@ assert.equal(secondDayRefresh.refresh?.stockCountriesScanned,1);
 assert.equal(secondDayRefresh.refresh?.nonPlayerStockCountriesSkipped,secondDayRefresh.refresh?.countryCount-1);
 assert.equal(secondDayRefresh.refresh?.countriesScanned,secondDayRefresh.refresh?.countryCount,
   'the cooperative index scans each country once for the whole global market');
-assert.equal(secondDayRefresh.refresh?.offerRowsScanned,expectedMarketOfferRows,
-  'every stored seller offer is indexed once, not once for every resource product');
+assert.ok(secondDayRefresh.refresh?.orderRowCacheHits>0,
+  'unchanged country order books reuse normalized bid/offer objects');
+assert.ok(secondDayRefresh.refresh?.orderRowCacheBuilds>0,
+  'changed country order-book references rebuild their normalized index');
+assert.ok(secondDayRefresh.refresh?.offerRowsScanned<expectedMarketOfferRows,
+  'unchanged seller offers are not rescanned or reconverted on every daily refresh');
 assert.ok(secondDayRefresh.refresh?.indexedOrders>=syntheticProductIds.length,
   'offers for every discovered resource are retained in the one-pass index');
 for(const productId of syntheticProductIds){
