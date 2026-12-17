@@ -1040,11 +1040,11 @@
     const assessment = scoreCountry(profile, { root: root, bank: bank, facility: facility });
     if (!assessment || (assessment.decision !== 'ELIGIBLE' && assessment.decision !== 'CONDITIONAL') || assessment.maxLoanUsd <= 0)
       return { ok: false, code: 'WORLD_BANK_CREDIT_REJECTED', assessment: assessment,
-        message: 'The current simulated-country assessment does not support a new facility.' };
+        message: 'The current country credit assessment does not support a new facility.' };
     const amount = finite(input.amountUsd) ?? assessment.maxLoanUsd;
     if (amount <= 0 || amount > assessment.maxLoanUsd + 0.01)
       return { ok: false, code: 'WORLD_BANK_AMOUNT_OUT_OF_RANGE', maxLoanUsd: assessment.maxLoanUsd,
-        message: 'Requested principal must be positive and not exceed the current game-credit ceiling.' };
+        message: 'Requested principal must be positive and not exceed the current credit ceiling.' };
     // The multilateral World Bank facility is the USD clearing institution.
     // A borrower cannot silently switch its loan denomination by passing a
     // local currency code; non-USD bilateral lending requires a separate,
@@ -1076,7 +1076,7 @@
     const financeResult = finance.applyAction({
       type: 'borrow', countryId: codeOf(profile), amountUsd: amount,
       transactionId: 'WB-LOAN-' + requestId,
-      description: 'Simulated institutional ' + terms.program + ' facility / ' + purpose
+      description: 'Institutional ' + terms.program + ' facility / ' + purpose
     });
     if (!financeResult || financeResult.ok !== true)
       return { ok: false, code: financeResult && financeResult.code || 'FINANCE_BORROW_REJECTED',
