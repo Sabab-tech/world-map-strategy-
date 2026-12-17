@@ -2995,32 +2995,38 @@ function batchFromExtraction(x,record){
     }
     const nav=g.navigator||{},ua=String(nav.userAgent||'');
     const constrained=/Android|Mobile|iPhone|iPad/i.test(ua)||Number(nav.deviceMemory||8)<=4||Number(nav.hardwareConcurrency||8)<=4;
-    const sliceSize=constrained?2:8,sliceResults=[];
+    // Four occurrences per constrained-browser transaction halves the old
+    // two-occurrence dispatch/commit overhead without removing the UI yield
+    // between small slices. Keep larger desktop batches unchanged.
+    const sliceSize=constrained?4:8,sliceRecords=[];
+    let blockedOccurrenceCount=0,extractionSliceCount=0,failedSlice=null;
     // Index the growing fiscal/extraction/batch histories once for this complete
     // country-day operation, not once for every mobile-sized slice.
     const extractionIndexCacheId=createExtractionHistoryIndexCache(c,productionPeriodId,t,bucket);
     try{
       for(let offset=0;offset<candidates.length;offset+=sliceSize){
+        extractionSliceCount++;
         const slice=candidates.slice(offset,offset+sliceSize);
         const finalExtractionSlice=offset+sliceSize>=candidates.length;
         const result=await extractCountry(c,slice,{productionPeriodTurn:t,productionPeriodId,extractionIndexCacheId,finalExtractionSlice});
         const payload=result?.result||result||{};
-        sliceResults.push({result,payload,records:Array.isArray(payload.records)?payload.records:[],
-          blocked:Array.isArray(payload.blocked)?payload.blocked.length:Math.max(0,n(payload.blocked)||0)});
+        if(Array.isArray(payload.records))for(const record of payload.records)sliceRecords.push(record);
+        blockedOccurrenceCount+=Array.isArray(payload.blocked)?payload.blocked.length:Math.max(0,n(payload.blocked)||0);
+        if(!failedSlice&&(result?.status!=='APPLIED'||payload?.status==='FAILED'))failedSlice={result,payload};
         if(offset+sliceSize<candidates.length)await yieldResourceExtractionToUi();
       }
     }finally{
       extractionHistoryIndexCaches.delete(extractionIndexCacheId);
     }
-    const records=sliceResults.flatMap(row=>row.records);
+    const records=sliceRecords;
     const produced=records.filter(row=>(n(row?.approvedQuantity??row?.quantity)||0)>0);
     const producingSites=new Set(produced.map(row=>String(row.siteReferenceKey||row.siteId||row.occurrenceKey||'')).filter(Boolean));
-    const blocked=sliceResults.reduce((sum,row)=>sum+row.blocked,0);
-    const failed=sliceResults.find(row=>row.result?.status!=='APPLIED'||row.payload?.status==='FAILED');
+    const blocked=blockedOccurrenceCount;
+    const failed=failedSlice;
     const status=produced.length?(blocked?'PARTIALLY_STARTED':'STARTED'):'BLOCKED';
     return{status,countryId:c,turn:t,productionPeriodId,requestedSiteCount:requestedSites?.size||null,
       attemptedOccurrenceCount:candidates.length,processedOccurrenceCount:records.length,
-      extractionSliceCount:sliceResults.length,startedSiteCount:producingSites.size,
+      extractionSliceCount,startedSiteCount:producingSites.size,
       extractedRecordCount:produced.length,blockedOccurrenceCount:blocked,
       reason:produced.length?null:(failed?.payload?.reason||failed?.result?.reason||'NO_SITE_PRODUCTION_APPROVED'),
       records:clone(records),dispatchStatus:failed?'PARTIALLY_APPLIED':'APPLIED'};
