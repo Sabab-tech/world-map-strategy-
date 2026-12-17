@@ -404,66 +404,67 @@ test('Emergency and debt-service categories are restricted to matching budget se
   assert.equal(r.ok,false);assert.equal(r.code,'DEBT_SERVICE_SECTOR_REQUIRED');
 });
 
-test('Finance tabs place cash and macro details behind separate icons while overview stays compact',async()=>{
+test('Finance keeps banking outside Treasury & Finance and shows sector revenue in Overview',async()=>{
   const {context,elements}=createRuntime();await context.OmegaFinanceMinistry.init();
   assert.equal(context.OmegaCabinetUI.renderMinistryDashboard('finance'),true);
+  const menu=elements.get('ministry-dashboard-content').innerHTML;
+  assert.match(menu,/data-ofm-active-tab="menu"/);
+  assert.ok(menu.includes('data-ofm-tab="overview"'));
+  assert.ok(menu.includes('data-ofm-tab="budget"'));
+  assert.ok(menu.includes('data-ofm-tab="treasury"'));
+  assert.ok(menu.includes('data-ofm-tab="macro"'));
+  assert.doesNotMatch(menu,/data-ofm-tab="banking"|data-ofm-tab="fx"|data-ofm-tab="worldbank"/);
+  assert.doesNotMatch(menu,/data-gbank|data-ofx-container|data-owb-container/);
+  assert.equal(context.OmegaFinanceMinistry.selectTab('overview').ok,true);
   const overview=elements.get('ministry-dashboard-content').innerHTML;
-  assert.ok(overview.includes('data-ofm-tab="budget"'));
-  assert.ok(overview.includes('data-ofm-tab="treasury"'));
-  assert.ok(overview.includes('data-ofm-tab="fx"'));
-  assert.ok(overview.includes('data-ofm-tab="macro"'));
-  assert.ok(!overview.includes('data-ofx-container'),'FX panel should not mount in the default overview tab');
-  assert.ok(!overview.includes('data-omss-container'),'macro panel should not mount in the default overview tab');
-  assert.ok(overview.includes('Budget plan status'));
-  assert.ok(!overview.includes('Available Treasury'),'cash values should live in the Treasury tab');
-  assert.ok(!overview.includes('Current-year cashflow'),'cashflow amount should live in the Treasury tab');
-  assert.ok(!overview.includes('$'),'the overview should not scatter currency amounts across the page');
-  assert.ok(!overview.includes('GDP (current baseline)'));
+  assert.ok(overview.includes('Public revenue by sector'));
+  assert.ok(overview.includes('Collected this fiscal year'));
+  assert.ok(overview.includes('Projected annual public receipts'));
+  assert.ok(overview.includes('data-ofm-back-to-sections'));
+  assert.doesNotMatch(overview,/data-ofm-tab=/);
+  assert.ok(!overview.includes('Available Treasury'));
   assert.equal(context.OmegaFinanceMinistry.selectTab('budget').ok,true);
   const budget=elements.get('ministry-dashboard-content').innerHTML;
   assert.ok(budget.includes('Chemical Industry &amp; Advanced Materials')||budget.includes('Chemical Industry & Advanced Materials'));
   assert.ok(budget.includes('data-ofm-action="set-sector-share"'));
   assert.ok(budget.includes('data-ofm-action="spend-budget"'));
+  assert.ok(budget.includes('data-ofm-back-to-sections'));
+  assert.doesNotMatch(budget,/data-ofm-tab=/);
   assert.equal(context.OmegaFinanceMinistry.selectTab('treasury').ok,true);
   const treasury=elements.get('ministry-dashboard-content').innerHTML;
   assert.ok(treasury.includes('Treasury cash'));
   assert.ok(treasury.includes('data-ofm-action="borrow"'));
   assert.ok(treasury.includes('data-ofm-action="repay-debt"'));
+  assert.doesNotMatch(treasury,/data-ofm-tab=/);
   assert.equal(context.OmegaFinanceMinistry.selectTab('income').ok,true);
   const income=elements.get('ministry-dashboard-content').innerHTML;
   assert.ok(income.includes('Estimated output'));
-  assert.ok(income.includes('Collected this FY'),'industry rows should show the accrued sector receipts for this fiscal year');
-  assert.ok(income.includes('NOT AVAILABLE'),'missing live receipts must not be fabricated');
-  assert.ok(income.includes('Annual budget'));
-  assert.ok(income.includes('Spent'));
-  assert.ok(income.includes('Remaining'));
-  assert.ok(income.includes('Budget sector'));
-  assert.equal(context.OmegaFinanceMinistry.selectTab('fx').ok,true);
-  const fx=elements.get('ministry-dashboard-content').innerHTML;
-  assert.ok(fx.includes('data-ofx-container'),'FX engine must have a dedicated mount target');
-  assert.ok(fx.includes('Foreign Exchange & Government Banking'));
-  assert.ok(!fx.includes('data-ofx-panel'),'FX runtime owns rendering into the tab host');
+  assert.ok(income.includes('Collected this FY'));
+  assert.ok(income.includes('NOT AVAILABLE'));
+  assert.doesNotMatch(income,/data-ofm-action="set-tax-rate"/);
+  assert.equal(context.OmegaFinanceMinistry.selectTab('fx').ok,false);
+  assert.equal(context.OmegaFinanceMinistry.selectTab('banking').ok,false);
   assert.equal(context.OmegaFinanceMinistry.selectTab('macro').ok,true);
   const macro=elements.get('ministry-dashboard-content').innerHTML;
-  assert.ok(macro.includes('data-omss-container'),'macro engine must have a dedicated mount target');
+  assert.ok(macro.includes('data-omss-container'));
   assert.ok(macro.includes('Macroeconomic Stability'));
-  assert.ok(!macro.includes('data-ofx-container'),'only the active integration panel should be mounted');
+  assert.doesNotMatch(macro,/data-ofm-tab=/);
 });
 
-
-test('all nine Finance section buttons respond to click delegation',async()=>{
-  const {context,elements}=createRuntime();
-  await context.OmegaFinanceMinistry.init();
+test('Finance section selection replaces the menu and the Back action restores it',async()=>{
+  const {context,elements}=createRuntime();await context.OmegaFinanceMinistry.init();
   assert.equal(context.OmegaCabinetUI.renderMinistryDashboard('finance'),true);
-  const content=elements.get('ministry-dashboard-content');
-  const click=content.listeners.click;
+  const content=elements.get('ministry-dashboard-content'),click=content.listeners.click;
   assert.equal(typeof click,'function');
-  const markers={fx:'data-ofx-container',macro:'data-omss-container',analytics:'data-ofa-container',worldbank:'data-owb-container'};
-  for(const [tab,marker] of Object.entries(markers)){
-    const button={getAttribute(name){return name==='data-ofm-tab'?tab:null;}};
-    click({target:{closest(selector){return selector==='[data-ofm-tab]'?button:null;}}});
-    assert.ok(content.innerHTML.includes(marker),tab+' should mount its own content');
-  }
+  const budgetButton={getAttribute(name){return name==='data-ofm-tab'?'budget':null;}};
+  click({target:{closest(selector){return selector==='[data-ofm-tab]'?budgetButton:null;}}});
+  assert.ok(content.innerHTML.includes('Annual distribution plan'));
+  assert.ok(content.innerHTML.includes('data-ofm-back-to-sections'));
+  assert.doesNotMatch(content.innerHTML,/data-ofm-tab=/);
+  const backButton={};
+  click({target:{closest(selector){return selector==='[data-ofm-back-to-sections]'?backButton:null;}}});
+  assert.match(content.innerHTML,/data-ofm-active-tab="menu"/);
+  assert.match(content.innerHTML,/data-ofm-tab="budget"/);
 });
 
 test('ministry viewport layout confines scrolling and keeps Finance navigation compact',()=>{
@@ -476,16 +477,14 @@ test('ministry viewport layout confines scrolling and keeps Finance navigation c
   assert.match(layoutRepairCss,/grid-template-columns: repeat\(9, minmax\(0, 1fr\)\)/);
 });
 
-test('World Bank tab is part of the Finance API and its host is mounted only when selected',async()=>{
-  const {context,elements}=createRuntime();
-  await context.OmegaFinanceMinistry.init();
-  assert.equal(context.OmegaFinanceMinistry.selectTab('worldbank').ok,true);
-  const html=elements.get('ministry-dashboard-content').innerHTML;
-  assert.ok(html.includes('data-owb-container'),'World Bank runtime must receive a dedicated tab mount point');
-  assert.ok(html.includes('World Bank lending'));
-  assert.ok(!html.includes('data-ofx-container'),'the FX mount must not leak into the World Bank tab');
+test('Banking, FX and World Bank are not Treasury & Finance tabs',async()=>{
+  const {context,elements}=createRuntime();await context.OmegaFinanceMinistry.init();
+  assert.equal(context.OmegaFinanceMinistry.selectTab('banking').ok,false);
+  assert.equal(context.OmegaFinanceMinistry.selectTab('worldbank').ok,false);
+  assert.equal(context.OmegaFinanceMinistry.selectTab('fx').ok,false);
+  assert.equal(context.OmegaCabinetUI.renderMinistryDashboard('finance'),true);
+  assert.doesNotMatch(elements.get('ministry-dashboard-content').innerHTML,/data-gbank-finance-host|data-owb-container|data-ofx-container/);
 });
-
 
 test('Finance exposes source baseline metadata through a read-only profile metadata API',async()=>{
   const {context}=createRuntime();
@@ -1291,76 +1290,23 @@ test('NPC reserve coverage tiers use exact boundaries and UNKNOWN fiscal risk ne
 });
 
 
-test('Finance opens the canonical single-workspace International Banking route',async()=>{
-  const {context,elements}=createRuntime();
-  await context.OmegaFinanceMinistry.init();
-  const opened=context.OmegaFinanceMinistry.selectTab('banking');
-  assert.equal(opened.ok,true);
-  assert.equal(opened.tab,'banking');
-  const html=elements.get('ministry-dashboard-content').innerHTML;
-  assert.ok(html.includes('International Banking'));
-  assert.ok(html.includes('data-gbank-finance-host'),'the shared Government Banking renderer must mount inside Finance Ministry');
-  assert.equal(html.includes('data-owb-container'),false,'World Bank must be embedded by the shared workspace, not a second legacy host');
-  assert.equal(html.includes('data-ofx-container'),false,'FX controls remain in their separate Finance tab, not a duplicate Banking renderer');
+test('Finance API rejects Banking workspace tabs',async()=>{
+  const {context,elements}=createRuntime();await context.OmegaFinanceMinistry.init();
+  for(const tab of ['banking','fx','worldbank']) assert.equal(context.OmegaFinanceMinistry.selectTab(tab).ok,false);
   assert.equal(context.OmegaFinanceMinistry.selectTab('not-a-tab').ok,false);
+  assert.equal(context.OmegaCabinetUI.renderMinistryDashboard('finance'),true);
+  assert.doesNotMatch(elements.get('ministry-dashboard-content').innerHTML,/International Banking|data-gbank-finance-host|data-ofx-container|data-owb-container/);
 });
 
-
-test('Finance Ministry International Banking tab mounts the shared 197-country workspace in its Finance route',async()=>{
-  const {context,elements}=createRuntime();
-  await context.OmegaFinanceMinistry.init();
-  const host={innerHTML:'',dataset:{},attributes:{},isConnected:true,
-    setAttribute(name,value){this.attributes[name]=String(value);}};
-  const content=elements.get('ministry-dashboard-content');
-  content.querySelector=function(selector){return selector==='[data-gbank-finance-host]'?host:null;};
-  let mountCount=0;
-  context.OmegaGovernmentBanking={renderInternationalBankingPanel(target){
-    mountCount+=1;
-    target.innerHTML='<section>International Banking · 197 country records · loan application · offers · repayment</section>';
-    return Promise.resolve({ok:true,countryRosterCount:197});
-  }};
-  const selected=context.OmegaFinanceMinistry.selectTab('banking');
-  assert.equal(selected.ok,true);
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.match(content.innerHTML,/data-gbank-finance-host/);
-  assert.doesNotMatch(content.innerHTML,/data-owb-container[\s\S]*data-ofx-container/,
-    'Finance Banking must mount one shared workspace instead of two disconnected legacy hosts');
-  assert.match(host.innerHTML,/International Banking/);
-  assert.equal(host.attributes['data-mount-status'],'ready');
-  assert.equal(mountCount,1,'the Finance Banking route mounts the shared renderer exactly once');
-});
-
-
-
-test('UI v2 Finance entry opens International Banking by default without staging a hidden tab',async()=>{
-  const {context}=createRuntime();
-  await context.OmegaFinanceMinistry.init();
-  const bankingHost={innerHTML:'',attributes:{},dataset:{},isConnected:true,
-    setAttribute(name,value){this.attributes[name]=String(value);}};
-  const financeHost={innerHTML:'',listeners:{},isConnected:true,
-    querySelector(selector){return selector==='[data-gbank-finance-host]'?bankingHost:null;},
-    addEventListener(type,handler){this.listeners[type]=handler;}
-  };
-  let bankingMounts=0;
-  context.OmegaGovernmentBanking={
-    renderInternationalBankingPanel(host){
-      bankingMounts+=1;
-      host.innerHTML='<section>International Banking · 197 country records · loan requests and repayments</section>';
-      return Promise.resolve({ok:true,countryRosterCount:197});
-    }
-  };
-
+test('UI v2 Finance entry opens the Finance section menu by default',async()=>{
+  const {context}=createRuntime();await context.OmegaFinanceMinistry.init();
+  const financeHost={innerHTML:'',listeners:{},isConnected:true,addEventListener(type,handler){this.listeners[type]=handler;}};
   const mounted=await context.OmegaFinanceMinistry.renderToHost(financeHost,'BGD');
-  assert.equal(mounted.ok,true);
-  assert.equal(mounted.countryCode,'BGD');
-  assert.equal(mounted.activeTab,'banking');
-  assert.match(financeHost.innerHTML,/data-ofm-tab="banking"/);
-  assert.match(financeHost.innerHTML,/data-ofm-international-banking/);
+  assert.equal(mounted.ok,true);assert.equal(mounted.countryCode,'BGD');assert.equal(mounted.activeTab,'menu');
+  assert.match(financeHost.innerHTML,/data-ofm-active-tab="menu"/);
+  assert.match(financeHost.innerHTML,/data-ofm-tab="budget"/);
+  assert.doesNotMatch(financeHost.innerHTML,/International Banking|data-gbank-finance-host|data-ofx-container/);
   assert.equal(typeof financeHost.listeners.click,'function');
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.match(bankingHost.innerHTML,/International Banking/);
-  assert.equal(bankingHost.attributes['data-mount-status'],'ready');
-  assert.equal(bankingMounts,1,'the canonical Finance entry mounts the shared Banking renderer once');
 });
 
 test('Finance dashboard stylesheet is loaded in online and offline app shells',()=>{
@@ -1371,39 +1317,18 @@ test('Finance dashboard stylesheet is loaded in online and offline app shells',(
   assert.ok(serviceWorker.includes('"./omega_finance_ministry_embedded_v2.css"'));
   assert.ok(financeCss.includes('.omega-v2-finance-ministry-page .ofm-dashboard'));
   assert.ok(!serviceWorker.includes('"./omega_finance_ministry_v1.css"'));
-  assert.match(serviceWorker,/omega-offline-atlas-shell-v182/);
+  assert.match(serviceWorker,/omega-offline-atlas-shell-v183/);
 });
 
-test('Finance renderToHost embeds the Finance dashboard and keeps Banking tabs on the embedded host',async()=>{
-  const {context}=createRuntime();
-  await context.OmegaFinanceMinistry.init();
-  const bankingHost={innerHTML:'',attributes:{},dataset:{},isConnected:true,
-    setAttribute(name,value){this.attributes[name]=String(value);}};
-  const financeHost={innerHTML:'',listeners:{},isConnected:true,
-    querySelector(selector){return selector==='[data-gbank-finance-host]'?bankingHost:null;},
-    addEventListener(type,handler){this.listeners[type]=handler;}
-  };
-  let bankingMounts=0;
-  const staged=context.OmegaFinanceMinistry.selectTab('banking',{render:false});
-  assert.equal(staged.ok,true);
-  assert.equal(staged.tab,'banking');
-  context.OmegaGovernmentBanking={
-    renderInternationalBankingPanel(host){
-      bankingMounts+=1;
-      host.innerHTML='<section>International Banking · 197 country records · applications and repayments</section>';
-      return Promise.resolve({ok:true,countryRosterCount:197});
-    }
-  };
+test('Finance renderToHost embeds Finance without displaying Banking',async()=>{
+  const {context}=createRuntime();await context.OmegaFinanceMinistry.init();
+  const financeHost={innerHTML:'',listeners:{},isConnected:true,addEventListener(type,handler){this.listeners[type]=handler;}};
   const mounted=await context.OmegaFinanceMinistry.renderToHost(financeHost,'BGD');
-  assert.equal(mounted.ok,true);
-  assert.equal(mounted.countryCode,'BGD');
-  assert.equal(mounted.activeTab,'banking');
-  assert.match(financeHost.innerHTML,/data-ofm-tab="banking"/);
+  assert.equal(mounted.ok,true);assert.equal(mounted.countryCode,'BGD');assert.equal(mounted.activeTab,'menu');
+  assert.match(financeHost.innerHTML,/data-ofm-active-tab="menu"/);
+  assert.match(financeHost.innerHTML,/data-ofm-tab="overview"/);
+  assert.doesNotMatch(financeHost.innerHTML,/International Banking|data-gbank|data-ofx-container/);
   assert.equal(typeof financeHost.listeners.click,'function');
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.match(financeHost.innerHTML,/data-gbank-finance-host/);
-  assert.match(bankingHost.innerHTML,/International Banking/);
-  assert.equal(bankingMounts,1);
 });
 
 test('bilateral Finance postings require banking authorization and reject self-lending',async()=>{
