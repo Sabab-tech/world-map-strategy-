@@ -473,9 +473,7 @@
         return g.OmegaUIV2MinistryDetail.render(content, withScheduledScreenRefresh(root, Object.assign({}, options, { countryId:state.countryId, ministryId:state.ministryId,
           onNavigate:function (destination) { return navigate(root, destination, true); },
           onOpenInternationalBanking:function () {
-            var finance = g.OmegaFinanceMinistry || (g.Omega && g.Omega.FinanceMinistry);
-            if (finance && typeof finance.selectTab === 'function') finance.selectTab('banking', { render:false });
-            return openMinistry(root, 'treasury_finance', true);
+            return openInternationalBanking(root, true);
           },
           section:state.section, marketTab:state.marketTab })));
       }
