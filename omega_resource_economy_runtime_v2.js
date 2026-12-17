@@ -4532,8 +4532,20 @@
       dailyWorkloadIndustrialReady=industrialReady;
       dailyWorkloadFoodReady=foodReady;
     }
+    var nav=g.navigator||{},ua=String(nav.userAgent||'');
+    var constrainedDevice=/Android|Mobile|iPhone|iPad/i.test(ua)||Number(nav.deviceMemory||8)<=4||Number(nav.hardwareConcurrency||8)<=4;
+    var catchUpBudgetMs=constrainedDevice?2400:4800;
+    var schedulerLimits=scheduler.diagnostics?.().limits||{};
+    var perPassBudgetMs=constrainedDevice?Number(schedulerLimits.MOBILE_BUDGET_MS)||1200:
+      Number(schedulerLimits.DESKTOP_BUDGET_MS)||2400;
+    var catchUpStartedAt=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
     var planInput={countryId:cid,sessionId,targetTurn};
-    var domainResults={resources:null,industrial:null,food:null},report=null,catchUpPasses=0;
+    var domainResults={resources:null,industrial:null,food:null},report=null,catchUpPasses=0,catchUpYields=0;
+    function catchUpNow(){return typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();}
+    function remainingCatchUpBudget(){return Math.max(0,catchUpBudgetMs-(catchUpNow()-catchUpStartedAt));}
+    function boundedPlanInput(){
+      return Object.assign({},planInput,{budgetMs:Math.max(100,Math.min(perPassBudgetMs,remainingCatchUpBudget()))});
+    }
     function rememberDomainResults(plan){
       var rows=Array.isArray(plan?.results)?plan.results:[];
       for(var i=0;i<rows.length;i++){
@@ -4546,12 +4558,24 @@
         return String(row.id||'')+':'+String(row.lastProcessedTurn||0)+':'+String(row.pendingDays||0);
       }).sort().join('|');
     }
-    report=await scheduler.runPlan(planInput);
+    report=await scheduler.runPlan(boundedPlanInput());
     catchUpPasses++;
     rememberDomainResults(report);
     while(report?.status==='CATCHING_UP'){
-      var before=pendingKey(report.pending);
-      var next=await scheduler.runPlan(planInput);
+      var before=pendingKey(report.pending),remaining=remainingCatchUpBudget();
+      if(remaining<=50){
+        report=Object.assign({},report,{status:'CATCHING_UP',catchUpBudgetExhausted:true,
+          catchUpBudgetMs:catchUpBudgetMs,catchUpElapsedMs:Number((catchUpNow()-catchUpStartedAt).toFixed(2))});
+        break;
+      }
+      await yieldFactoryRuntimeToUi();catchUpYields++;
+      remaining=remainingCatchUpBudget();
+      if(remaining<=50){
+        report=Object.assign({},report,{status:'CATCHING_UP',catchUpBudgetExhausted:true,
+          catchUpBudgetMs:catchUpBudgetMs,catchUpElapsedMs:Number((catchUpNow()-catchUpStartedAt).toFixed(2))});
+        break;
+      }
+      var next=await scheduler.runPlan(boundedPlanInput());
       catchUpPasses++;
       rememberDomainResults(next);
       if(next?.status==='CATCHING_UP'&&
@@ -4562,7 +4586,9 @@
       report=next;
     }
     if(report&&typeof report==='object'){
-      report=Object.assign({},report,{catchUpPasses:catchUpPasses,domainResults:domainResults,
+      report=Object.assign({},report,{catchUpPasses:catchUpPasses,catchUpYields:catchUpYields,
+        catchUpBudgetMs:catchUpBudgetMs,catchUpElapsedMs:Number((catchUpNow()-catchUpStartedAt).toFixed(2)),
+        catchUpBudgetExhausted:report.catchUpBudgetExhausted===true,domainResults:domainResults,
         industrialHandled:resourcesReady&&industrialReady,foodHandled:foodReady,
         rotation:{enabled:true,cadenceTurns:3,cycle:['MINING','INDUSTRY','FOOD'],
           activeSector:targetTurn%3===1?'MINING':targetTurn%3===2?'INDUSTRY':'FOOD'}});
@@ -4642,12 +4668,48 @@
       var industrialResult=null;
       var industrial=g.Omega&&g.Omega.ResourceIndustrialNetwork;
       var workloadPlan=null,extractionResult=null,industrialCheckpointed=false;
-      try{
-        workloadPlan=await measure('universal-daily-workload-plan',function(){
-          return runDailyWorkloadPlan(cid,endowment,industrial);
+      var catchUpWindows=0,totalCatchUpElapsedMs=0,totalCatchUpPasses=0,totalCatchUpYields=0;
+      var previousCatchUpPendingKey=null,noProgressWindows=0;
+      // A single window has a strict overall budget across every scheduler.runPlan pass.
+      // When its budget is consumed, yield to the browser and resume the same persisted
+      // domain checkpoints in a fresh window. The turn participant stays pending: no
+      // Treasury, Market, publication or next-day commit can run until all domains finish.
+      while(true){
+        try{
+          workloadPlan=await measure('universal-daily-workload-plan',function(){
+            return runDailyWorkloadPlan(cid,endowment,industrial);
+          });
+        }catch(error){
+          workloadPlan={status:'FAILED',reason:String(error&&error.message||error)};
+        }
+        if(workloadPlan?.status!=='CATCHING_UP')break;
+        catchUpWindows++;
+        totalCatchUpElapsedMs+=Math.max(0,Number(workloadPlan.catchUpElapsedMs)||0);
+        totalCatchUpPasses+=Math.max(0,Number(workloadPlan.catchUpPasses)||0);
+        totalCatchUpYields+=Math.max(0,Number(workloadPlan.catchUpYields)||0);
+        var pendingRows=Array.isArray(workloadPlan.pending)?workloadPlan.pending:[];
+        var pendingWindowKey=pendingRows.map(function(row){
+          return String(row.id||'')+':'+String(row.lastProcessedTurn||0)+':'+String(row.pendingDays||0);
+        }).sort().join('|');
+        if(!Number(workloadPlan.processedSlices||0)||pendingWindowKey===previousCatchUpPendingKey)
+          noProgressWindows++;
+        else noProgressWindows=0;
+        previousCatchUpPendingKey=pendingWindowKey;
+        if(noProgressWindows>=1){
+          workloadPlan=Object.assign({},workloadPlan,{status:'FAILED',
+            reason:'DAILY_WORKLOAD_CATCH_UP_NO_PROGRESS'});
+          break;
+        }
+        publishDailyPipelineStatus(cid,'overall','RUNNING',{
+          reason:null,summary:'Daily workload continuation · bounded catch-up window '+catchUpWindows,
+          pending:pendingRows,catchUpElapsedMs:totalCatchUpElapsedMs
         });
-      }catch(error){
-        workloadPlan={status:'FAILED',reason:String(error&&error.message||error)};
+        await yieldFactoryRuntimeToUi();
+      }
+      if(workloadPlan&&typeof workloadPlan==='object'){
+        workloadPlan=Object.assign({},workloadPlan,{catchUpWindows:catchUpWindows,
+          totalCatchUpElapsedMs:Number(totalCatchUpElapsedMs.toFixed(2)),
+          totalCatchUpPasses:totalCatchUpPasses,totalCatchUpYields:totalCatchUpYields});
       }
       if(workloadPlan){
         var resultRows=Array.isArray(workloadPlan.results)?workloadPlan.results:[],
@@ -4749,7 +4811,9 @@
           g.dispatchEvent(new g.CustomEvent('OMEGA_RESOURCE_ECONOMY_UPDATED',{detail:dashboardRow}));
         }
       }catch(_){}
-      return{status:'COMPLETED',turn:turn(),countryId:cid,extraction:extractionResult};
+      return{status:'COMPLETED',turn:turn(),countryId:cid,extraction:extractionResult,
+        catchUp:{windows:catchUpWindows,totalElapsedMs:Number(totalCatchUpElapsedMs.toFixed(2)),
+          schedulerPasses:totalCatchUpPasses,yields:totalCatchUpYields}};
       }finally{
         try{
           if(!publicationScope.failed&&(!publicationScope.economyPublished||!publicationScope.offersPublished||

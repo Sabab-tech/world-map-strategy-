@@ -82,11 +82,14 @@
   let rebuildCountryInFlight=null;
   let marketSnapshotIndexCache=null,marketSnapshotCacheHits=0,marketSnapshotCacheBuilds=0;
   let productIndexCache=null,productIndexCacheSources=null,productIndexCacheHits=0,productIndexCacheBuilds=0;
+  const countryTradeOrderRowsCache=new Map(),countryTradeOrderRowsVersions=new Map();
+  let countryTradeOrderRowsGlobalVersion=0;
   const MARKET_REFRESH_SLICE_MS=6;
   const MARKET_REFRESH_DEBOUNCE_MS=180,MARKET_REFRESH_PIPELINE_RETRY_MS=350;
   const MARKET_REFRESH_GLOBAL_EVENTS=new Set([
     'OMEGA_TRADE_REQUEST_CREATED','OMEGA_TRADE_REQUEST_ACCEPTED','OMEGA_TRADE_REQUEST_REJECTED',
     'OMEGA_TRADE_COUNTER_OFFERED','OMEGA_TRADE_REQUEST_RETRY_CREATED','OMEGA_TRADE_REQUEST_RETRY_SCHEDULED',
+    'OMEGA_FOREX_RATE_UPDATED','OMEGA_FOREX_MARKET_UPDATED','OMEGA_FX_RATE_UPDATED',
     'OMEGA_TRADE_SHIPMENT_CREATED','OMEGA_TRADE_SETTLEMENT_COMPLETED','OMEGA_TRADE_SETTLEMENT_FAILED',
     'OMEGA_RESOURCE_BUYER_ORDER_CREATED','OMEGA_RESOURCE_BUYER_ORDER_SETTLED'
   ]);
@@ -103,6 +106,25 @@
   let marketRefreshRequestedRevision=0,marketRefreshCompletedRevision=0;
   let marketRefreshReasons=Object.create(null),marketRefreshLastReasons=[];
   let marketRefreshLastError=null,marketRefreshLastAt=null;
+  function invalidateCountryTradeOrderRows(countryIds){
+    const ids=Array.isArray(countryIds)?countryIds:[countryIds];
+    if(!ids.length||ids.every(value=>!value)){
+      countryTradeOrderRowsGlobalVersion++;
+      countryTradeOrderRowsCache.clear();return;
+    }
+    for(const value of ids){
+      const cid=canonical(value);if(!cid)continue;
+      countryTradeOrderRowsVersions.set(cid,(countryTradeOrderRowsVersions.get(cid)||0)+1);
+      countryTradeOrderRowsCache.delete(cid);
+    }
+  }
+  function marketEventCountries(event){
+    const detail=event?.detail??{},payload=detail?.payload&&typeof detail.payload==='object'?detail.payload:{};
+    const values=[detail.countryId,detail.playerCountryId,detail.sourceCountryId,detail.buyerCountryId,
+      detail.sellerCountryId,payload.countryId,payload.playerCountryId,payload.sourceCountryId,
+      payload.buyerCountryId,payload.sellerCountryId];
+    return [...new Set(values.map(value=>value?canonical(value):'').filter(Boolean))];
+  }
   function sameDomainKeys(source,expected){
     if(!source||typeof source!=='object')return!expected||expected.length===0;
     if(!Array.isArray(expected))return false;
@@ -489,8 +511,10 @@
   function* indexCountryOrdersWork(countryRows,resourceRows,options={}){
     const books=Object.create(null),products=Object.create(null),idsByToken=new Map();
     const scopedPlayerCountryId=options.playerCountryId?canonical(options.playerCountryId):null;
+    const productIndex=currentProductIndex();
     const counters={countriesScanned:0,importRequestsScanned:0,offerRowsScanned:0,
-      stockResourceRowsScanned:0,stockCountriesScanned:0,nonPlayerStockCountriesSkipped:0,ordersIndexed:0};
+      stockResourceRowsScanned:0,stockCountriesScanned:0,nonPlayerStockCountriesSkipped:0,ordersIndexed:0,
+      orderRowCacheHits:0,orderRowCacheBuilds:0};
     for(const rid of resourceRows){
       books[rid]={bids:[],asks:[]};
       products[rid]=describeProduct(rid);
@@ -503,24 +527,18 @@
       workSinceYield++;
       if(workSinceYield>=workLimit){workSinceYield=0;yield null;}
     };
-    const pushForResource=(resourceId,side,orderFactory)=>{
-      const normalized=String(resourceId||'').trim(),key=token(normalized);
-      if(!key)return;
-      let targets=idsByToken.get(key);
-      // Trade orders can reference a legacy or newly introduced catalog identity.
-      // Discover it while indexing the order itself instead of scanning every
-      // country's order book a second time in resourceIdsWork.
-      if(!targets){
-        targets=[normalized];idsByToken.set(key,targets);
-        books[normalized]={bids:[],asks:[]};
-        products[normalized]=describeProduct(normalized);
-        resourceRows.push(normalized);
-      }
-      for(const rid of targets){
-        const order=orderFactory(rid,products[rid]);
-        if(!order||!order.resourceId||order.quantity<=0||order.price===null)continue;
-        books[rid][side].push(order);counters.ordersIndexed++;
-      }
+    const ensureProduct=rid=>{
+      if(!books[rid])books[rid]={bids:[],asks:[]};
+      if(!products[rid])products[rid]=describeProduct(rid);
+      return products[rid];
+    };
+    const addNormalizedOrder=(row)=>{
+      if(!row||!row.resourceId||!row.order)return;
+      const rid=row.resourceId,side=row.side;
+      ensureProduct(rid);
+      if(side!=='bids'&&side!=='asks')return;
+      books[rid][side].push(row.order);
+      counters.ordersIndexed++;
     };
     const stockIds=new Set();
     const addStockKeys=source=>{
@@ -530,59 +548,119 @@
     for(let countryIndex=0;countryIndex<countryRows.length;countryIndex++){
       const c=countryRows[countryIndex],countryId=canonical(c);
       counters.countriesScanned++;
-      const reqs=countryValue(c,'trade.importRequests');
-      if(Array.isArray(reqs)){
-        const requestStart=Math.max(0,reqs.length-256);
-        for(let requestIndex=requestStart;requestIndex<reqs.length;requestIndex++){
-          const q=reqs[requestIndex];
-          counters.importRequestsScanned++;
-          if(['SENT','COUNTER_OFFERED','ACCEPTED'].includes(id(q?.status))){
-            pushForResource(q?.resourceId,'bids',(rid,product)=>{
-              const usd=toUsd(c,q.unitPrice);if(usd===null)return null;
-              return{resourceId:rid,side:'bids',countryId,quantity:n(q.quantity)||0,price:n(q.unitPrice),
-                priceUsd:usd,currency:currency(c),source:'TRADE_IMPORT_REQUEST',referenceOnly:false,
-                requestId:q.requestId,productType:product.productType,productRole:product.productRole,
-                unit:q.unit||product.unit||null};
-            });
+      const tradeState=countryValue(c,'trade')||{};
+      const reqs=tradeState.importRequests,offers=tradeState.offerBook;
+      const cacheVersion=String(countryTradeOrderRowsGlobalVersion)+':'+
+        String(countryTradeOrderRowsVersions.get(countryId)||0);
+      const cachedRows=countryTradeOrderRowsCache.get(countryId);
+      let normalizedOrders=null;
+      if(cachedRows&&cachedRows.version===cacheVersion&&cachedRows.tradeState===tradeState&&
+         cachedRows.requests===reqs&&cachedRows.offers===offers&&cachedRows.productIndex===productIndex){
+        normalizedOrders=cachedRows.normalizedOrders;
+        counters.orderRowCacheHits++;
+      }else{
+        const normalizedGroups=new Map();
+        const retainOrder=(rid,side,order)=>{
+          const key=side+':'+rid;
+          let group=normalizedGroups.get(key);
+          if(!group){
+            group={resourceId:rid,side,rows:[],count:0,next:0};
+            normalizedGroups.set(key,group);
           }
-          yield* maybeYield();
-        }
-      }
-      const offers=countryValue(c,'trade.offerBook');
-      const indexOffer=(q,fallbackResourceId)=>{
-        counters.offerRowsScanned++;
-        const resourceId=q?.resourceId||q?.resource||fallbackResourceId;
-        pushForResource(resourceId,'asks',(rid,product)=>{
-          const usd=toUsd(c,q.unitPrice??q.price);if(usd===null)return null;
-          const rawAuthority=String(q.priceAuthority||q.priceAuthorityStatus||'').toUpperCase();
-          const rawProvenance=String(q.priceProvenance||'').toUpperCase();
-          const isIndicative=q.referenceOnly===true||q.indicativeOnly===true||q.executableOffer===false||
-            rawProvenance==='REFERENCE'||rawProvenance==='SIMULATED'||
-            (q.source==='OMEGA_RESOURCE_ECON_AUTO_OFFER'&&['RESOURCE_REFERENCE_PRICE','SIMULATED_FROM_SOURCE_COMMODITY','SIMULATED_FALLBACK'].includes(rawAuthority));
-          return{resourceId:rid,side:'asks',countryId:canonical(q?.countryId||c),quantity:n(q.quantity)||n(q.available)||0,
-            price:n(q.unitPrice??q.price),priceUsd:usd,currency:currency(c),source:q.source||'TRADE_OFFER_BOOK',
-            referenceOnly:isIndicative,indicativeOnly:isIndicative,
-            priceProvenance:rawProvenance||(isIndicative?'REFERENCE':'OBSERVED'),
-            offerId:q.offerId||q.id||null,productType:product.productType,productRole:product.productRole,
-            unit:q.unit||product.unit||null,priceAuthority:q.priceAuthority||null};
-        });
-      };
-      if(Array.isArray(offers)){
-        for(const q of offers){indexOffer(q,null);yield* maybeYield();}
-      }else if(offers&&typeof offers==='object'){
-        for(const key in offers){
-          if(!Object.prototype.hasOwnProperty.call(offers,key))continue;
-          const value=offers[key];
-          if(Array.isArray(value)){
-            for(const q of value){indexOffer(q,key);yield* maybeYield();}
-          }else if(value&&typeof value==='object'){
-            indexOffer(value,key);yield* maybeYield();
+          if(group.count<MAX_ORDERS){
+            group.rows.push(order);group.count++;
+          }else{
+            // Ring buffer retains only the newest per-country rows without repeated
+            // array searches/shifts or unbounded normalized cache growth.
+            group.rows[group.next]=order;
+            group.next=(group.next+1)%MAX_ORDERS;
+          }
+        };
+        const pushForResource=(resourceId,side,orderFactory)=>{
+          const normalized=String(resourceId||'').trim(),key=token(normalized);
+          if(!key)return;
+          let targets=idsByToken.get(key);
+          // Trade orders can reference legacy or newly introduced product identities.
+          if(!targets){
+            targets=[normalized];idsByToken.set(key,targets);
+            ensureProduct(normalized);
+            resourceRows.push(normalized);
+          }
+          for(const rid of targets){
+            const order=orderFactory(rid,ensureProduct(rid));
+            if(!order||!order.resourceId||order.quantity<=0||order.price===null)continue;
+            retainOrder(rid,side,order);
+          }
+        };
+        if(Array.isArray(reqs)){
+          const requestStart=Math.max(0,reqs.length-256);
+          for(let requestIndex=requestStart;requestIndex<reqs.length;requestIndex++){
+            const q=reqs[requestIndex];
+            counters.importRequestsScanned++;
+            if(['SENT','COUNTER_OFFERED','ACCEPTED'].includes(id(q?.status))){
+              pushForResource(q?.resourceId,'bids',(rid,product)=>{
+                const usd=toUsd(c,q.unitPrice);if(usd===null)return null;
+                return{resourceId:rid,side:'bids',countryId,quantity:n(q.quantity)||0,price:n(q.unitPrice),
+                  priceUsd:usd,currency:currency(c),source:'TRADE_IMPORT_REQUEST',referenceOnly:false,
+                  requestId:q.requestId,productType:product.productType,productRole:product.productRole,
+                  unit:q.unit||product.unit||null};
+              });
+            }
+            yield* maybeYield();
           }
         }
+        const indexOffer=(q,fallbackResourceId)=>{
+          counters.offerRowsScanned++;
+          const resourceId=q?.resourceId||q?.resource||fallbackResourceId;
+          pushForResource(resourceId,'asks',(rid,product)=>{
+            const usd=toUsd(c,q.unitPrice??q.price);if(usd===null)return null;
+            const rawAuthority=String(q.priceAuthority||q.priceAuthorityStatus||'').toUpperCase();
+            const rawProvenance=String(q.priceProvenance||'').toUpperCase();
+            const isIndicative=q.referenceOnly===true||q.indicativeOnly===true||q.executableOffer===false||
+              rawProvenance==='REFERENCE'||rawProvenance==='SIMULATED'||
+              (q.source==='OMEGA_RESOURCE_ECON_AUTO_OFFER'&&['RESOURCE_REFERENCE_PRICE','SIMULATED_FROM_SOURCE_COMMODITY','SIMULATED_FALLBACK'].includes(rawAuthority));
+            return{resourceId:rid,side:'asks',countryId:canonical(q?.countryId||c),quantity:n(q.quantity)||n(q.available)||0,
+              price:n(q.unitPrice??q.price),priceUsd:usd,currency:currency(c),source:q.source||'TRADE_OFFER_BOOK',
+              referenceOnly:isIndicative,indicativeOnly:isIndicative,
+              priceProvenance:rawProvenance||(isIndicative?'REFERENCE':'OBSERVED'),
+              offerId:q.offerId||q.id||null,productType:product.productType,productRole:product.productRole,
+              unit:q.unit||product.unit||null,priceAuthority:q.priceAuthority||null};
+          });
+        };
+        if(Array.isArray(offers)){
+          for(const q of offers){indexOffer(q,null);yield* maybeYield();}
+        }else if(offers&&typeof offers==='object'){
+          for(const key in offers){
+            if(!Object.prototype.hasOwnProperty.call(offers,key))continue;
+            const value=offers[key];
+            if(Array.isArray(value)){
+              for(const q of value){indexOffer(q,key);yield* maybeYield();}
+            }else if(value&&typeof value==='object'){
+              indexOffer(value,key);yield* maybeYield();
+            }
+          }
+        }
+        normalizedOrders=[];
+        for(const group of normalizedGroups.values()){
+          for(let index=0;index<group.count;index++){
+            const rowIndex=group.count<MAX_ORDERS?index:(group.next+index)%MAX_ORDERS;
+            normalizedOrders.push({resourceId:group.resourceId,side:group.side,order:group.rows[rowIndex]});
+          }
+        }
+        const currentVersion=String(countryTradeOrderRowsGlobalVersion)+':'+
+          String(countryTradeOrderRowsVersions.get(countryId)||0);
+        if(currentVersion===cacheVersion){
+          countryTradeOrderRowsCache.set(countryId,{version:cacheVersion,tradeState,requests:reqs,
+            offers,productIndex,normalizedOrders});
+        }
+        counters.orderRowCacheBuilds++;
       }
-      // NPCs retain their real posted import requests and seller offers above.
-      // Their untouched baseline inventory is not re-read into daily reference-only
-      // market liquidity. Only the active player's live inventory contributes stock.
+      for(const row of normalizedOrders){
+        addNormalizedOrder(row);
+        yield* maybeYield();
+      }
+      // NPCs retain real posted import requests and seller offers above. Their untouched
+      // baseline inventories are not re-read into reference-only daily market liquidity.
       if(scopedPlayerCountryId&&countryId!==scopedPlayerCountryId){
         counters.nonPlayerStockCountriesSkipped++;
         if((countryIndex+1)%8===0)yield null;
@@ -596,8 +674,6 @@
       addStockKeys(inv);addStockKeys(prod);addStockKeys(tradeable);addStockKeys(availableStock);
       for(const rid of stockIds){
         counters.stockResourceRowsScanned++;
-        // The old resource-scoped scan reads stock by the exact product key, not by
-        // its normalized alias. Keep that boundary when several aliases coexist.
         if(!books[rid]){yield* maybeYield();continue;}
         const product=products[rid],protectedStock=n(availableStock[rid])||0;
         const available=n(tradeable[rid])??Math.max(0,(n(inv[rid])||0)-protectedStock)+(n(prod[rid])||0);
@@ -622,7 +698,7 @@
     }
     return{books,counters};
   }
-  function* clearResourceWork(rid,orders,history=[]){
+    function* clearResourceWork(rid,orders,history=[]){
     const bids=[...orders.bids].sort((a,b)=>b.priceUsd-a.priceUsd||a.countryId.localeCompare(b.countryId)||String(a.requestId||'').localeCompare(String(b.requestId||'')));
     const asks=[...orders.asks].sort((a,b)=>a.priceUsd-b.priceUsd||a.countryId.localeCompare(b.countryId)||String(a.offerId||'').localeCompare(String(b.offerId||'')));
     let matched=0,lastBid=null,lastAsk=null,matches=[],blockedPairs=[];
@@ -737,6 +813,8 @@
         countriesScanned:orderIndex.counters.countriesScanned,
         importRequestsScanned:orderIndex.counters.importRequestsScanned,
         offerRowsScanned:orderIndex.counters.offerRowsScanned,
+        orderRowCacheHits:orderIndex.counters.orderRowCacheHits,
+        orderRowCacheBuilds:orderIndex.counters.orderRowCacheBuilds,
         stockResourceRowsScanned:orderIndex.counters.stockResourceRowsScanned,
         indexedOrders:orderIndex.counters.ordersIndexed,
         durationMs:Number(Math.max(0,completedAt-startedAt).toFixed(2)),
@@ -1384,9 +1462,21 @@
     return value?canonical(value):'';
   }
   function scheduleMarketRefresh(reason,event){
-    const selected=playerSimulationCountryId();
-    if(!selected||g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__===true)return false;
     const name=String(reason||event?.type||'MARKET_INPUT_CHANGED');
+    // Only trade-request/offer/settlement and FX events invalidate order rows.
+    // Stock/factory events can still refresh prices, but do not mutate NPC order ledgers.
+    const orderRowsChanged=MARKET_REFRESH_GLOBAL_EVENTS.has(name);
+    const affectedCountries=marketEventCountries(event);
+    if(name==='OMEGA_GAME_SESSION_STARTED')
+      invalidateCountryTradeOrderRows([]);
+    else if(orderRowsChanged){
+      if(affectedCountries.length)invalidateCountryTradeOrderRows(affectedCountries);
+      else invalidateCountryTradeOrderRows([]);
+    }
+    const selected=playerSimulationCountryId();
+    // Invalidation must happen even during the daily pipeline; only the extra
+    // background rebuild is suppressed until the canonical daily market phase.
+    if(!selected||g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__===true)return false;
     if(name!=='OMEGA_SIMULATION_TURN_COMMITTED'&&name!=='OMEGA_GAME_SESSION_STARTED'&&
        !MARKET_REFRESH_GLOBAL_EVENTS.has(name)){
       const sourceCountry=marketEventCountry(event);

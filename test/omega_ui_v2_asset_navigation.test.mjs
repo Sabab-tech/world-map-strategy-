@@ -8,7 +8,7 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")
 const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
 const json = (name) => JSON.parse(read(name));
 
-test("local photo catalog starts loading at boot and exposes bundled images", async () => {
+test("photo assets remain available after their route-scoped module is loaded", async () => {
   const catalog = json("omega_ui_photo_asset_catalog_v1.json");
   const events = [];
   let fetchCalls = 0;
@@ -22,12 +22,16 @@ test("local photo catalog starts loading at boot and exposes bundled images", as
     CustomEvent: function (type, init) { this.type = type; this.detail = init && init.detail; },
     dispatchEvent: (event) => events.push(event.type)
   };
+  const html = read("index.html"), moduleLoader = read("omega_ui_v2/module-loader.js");
+  assert.doesNotMatch(html, /<script[^>]+omega_ui_photo_asset_system_v1\.js/i,
+    "the photo library script must not be fetched during initial boot");
+  assert.match(moduleLoader, /route !== 'map'[\s\S]*omega_ui_photo_asset_system_v1\.js/);
   const sandbox = { window };
   vm.runInNewContext(read("omega_ui_photo_asset_system_v1.js"), sandbox);
 
   const api = window.OmegaUIPhotoAssets;
   assert.ok(api, "photo registry must be available after its script loads");
-  assert.equal(fetchCalls, 1, "the catalog should begin loading automatically at app boot");
+  assert.equal(fetchCalls, 1, "the catalog should begin loading when this route-scoped module is evaluated");
   await api.ready();
   assert.equal(api.list().length, catalog.items.length);
   assert.equal(api.get("bangladesh-parliament").path, "assets/ui-photos/bangladesh-parliament.webp");

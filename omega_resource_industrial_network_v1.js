@@ -27,6 +27,7 @@ const id=v=>String(v??'').trim().toUpperCase();
 const tok=v=>String(v??'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
 const state=()=>g.Game?.state||g.gameState||{};
 let activeIndustrialProductionPeriod=null;
+const factoryAssetIndexes=new WeakMap();
 const turn=()=>activeIndustrialProductionPeriod
   ?activeIndustrialProductionPeriod.turn
   :(num(state()?.simulation?.turn??state()?.turn??state()?.simulationTurn)??0);
@@ -1864,22 +1865,34 @@ function planExtraction(input={}){
 }
 
 
-function factoryAssets(c){
-  const economy=econState(c);
-  // This is the single country-scoped factory asset registry. Starting-baseline assets
-  // and completed player construction persist in this same array; routing, production,
-  // scheduling and decommissioning must never create a parallel factory collection.
-  if(!Array.isArray(economy.productionAssets))economy.productionAssets=[];
-  // Migrate saved assets from retired material-processing IDs to the one canonical factory type.
-  // Commodity-specific inputs and outputs stay on the asset; only its factory type is canonicalized.
-  for(const asset of economy.productionAssets){
+function factoryAssetIndex(assets){
+  let index=factoryAssetIndexes.get(assets);
+  if(!index||index.indexedLength>assets.length){
+    index={indexedLength:0,byId:new Map(),positionById:new Map()};
+    factoryAssetIndexes.set(assets,index);
+  }
+  const profiles=cat()?.factoryProfiles||{};
+  for(let position=index.indexedLength;position<assets.length;position++){
+    const asset=assets[position];
     if(!asset||typeof asset!=='object')continue;
     const rawType=String(asset.factoryType||asset.type||asset.facilityType||'').trim().toUpperCase();
-    if(!rawType)continue;
-    const canonicalType=normalizeFactoryType(rawType);
-    if(canonicalType&&cat()?.factoryProfiles?.[canonicalType]&&String(asset.factoryType||'').trim().toUpperCase()!==canonicalType)
-      asset.factoryType=canonicalType;
+    if(rawType){
+      const canonicalType=normalizeFactoryType(rawType);
+      if(canonicalType&&profiles[canonicalType]&&String(asset.factoryType||'').trim().toUpperCase()!==canonicalType)
+        asset.factoryType=canonicalType;
+    }
+    const fid=String(asset.id||asset.assetId||asset.projectId||'').trim();
+    if(fid&&!index.byId.has(fid)){index.byId.set(fid,asset);index.positionById.set(fid,position);}
   }
+  index.indexedLength=assets.length;
+  return index;
+}
+function factoryAssets(c){
+  const economy=econState(c);
+  // One authoritative asset array remains the source of truth. The side index
+  // accelerates stable asset IDs without copying, replacing or reordering the assets.
+  if(!Array.isArray(economy.productionAssets))economy.productionAssets=[];
+  factoryAssetIndex(economy.productionAssets);
   return economy.productionAssets;
 }
 function compatibleSubstitutionRule(resourceId,factoryType){
@@ -3310,6 +3323,37 @@ function settleFactoryInputShipment(countryId,shipment){
   return{status:'DELIVERED',factory,resourceId:rid,sourceQuantity,targetQuantity,inputBatchId,unitBridge:bridge,sourceBatchIds:lineage};
 }
 
+const activeShipmentIndexByNetwork=new WeakMap();
+const ACTIVE_SHIPMENT_STATUSES=new Set(['IN_TRANSIT','BLOCKED_ROUTE_BLOCKADE',
+  'BLOCKED_LEDGER_MISMATCH','BLOCKED_BATCH_LEDGER_MISMATCH','BLOCKED_FACTORY_MISSING']);
+function activeShipmentRows(network){
+  const source=Array.isArray(network?.shipments)?network.shipments:[];
+  let index=activeShipmentIndexByNetwork.get(network);
+  if(!index||index.source!==source||index.seenLength>source.length){
+    index={source,seenLength:0,rows:[]};
+    activeShipmentIndexByNetwork.set(network,index);
+  }
+  for(let position=index.seenLength;position<source.length;position++){
+    const row=source[position];
+    if(row&&ACTIVE_SHIPMENT_STATUSES.has(String(row.status||'')))index.rows.push(row);
+  }
+  index.seenLength=source.length;
+  let write=0;
+  for(let read=0;read<index.rows.length;read++){
+    const row=index.rows[read];
+    if(row&&ACTIVE_SHIPMENT_STATUSES.has(String(row.status||'')))index.rows[write++]=row;
+  }
+  index.rows.length=write;
+  const mine=[],raw=[],other=[];
+  for(const row of index.rows){
+    if(!shipmentAvailableByPeriod(row))continue;
+    const type=String(row.shipmentType||'');
+    if(type==='MINE_TO_WAREHOUSE')mine.push(row);
+    else if(type==='RAW_TO_FACTORY')raw.push(row);
+    else other.push(row);
+  }
+  return mine.concat(raw,other);
+}
 function advanceShipments(c){
   const cid=canonicalCountry(c);
   if(!cid)return{status:'SKIPPED',reason:'LOGISTICS_COUNTRY_NOT_SELECTED',delivered:0,mineDelivered:0,shipments:[]};
@@ -3343,20 +3387,8 @@ function advanceShipments(c){
   dispatchResidualSiteBatches(cid);
   dispatchResidualMineHauls(cid);
   dispatchResidualFactoryOutputs(cid);
-  // Keep the persisted shipment ledger untouched while processing due mine receipts
-  // before factory-bound deliveries. This preserves insertion order and shipment identity.
-  const deliveryOrder=n.shipments.filter(shipment=>{
-    const status=String(shipment?.status||'');
-    return (status==='IN_TRANSIT'||status==='BLOCKED_ROUTE_BLOCKADE'||
-      status==='BLOCKED_LEDGER_MISMATCH'||status==='BLOCKED_BATCH_LEDGER_MISMATCH'||
-      status==='BLOCKED_FACTORY_MISSING')&&shipmentAvailableByPeriod(shipment);
-  }).sort((a,b)=>{
-    const priority=shipment=>{
-      const type=String(shipment?.shipmentType||'');
-      return type==='MINE_TO_WAREHOUSE'?0:type==='RAW_TO_FACTORY'?1:2;
-    };
-    return priority(a)-priority(b);
-  });
+  // Per-network active references preserve stable per-type order without rescanning delivered history.
+  const deliveryOrder=activeShipmentRows(n);
   for(const s of deliveryOrder){
     if(!shipmentAvailableByPeriod(s))continue;
     const shipmentStatus=String(s.status||'');
@@ -3733,6 +3765,7 @@ function advanceShipments(c){
   dispatchResidualSiteBatches(cid);
   dispatchResidualMineHauls(cid);
   n.deliveries=n.deliveries.slice(-MAX_SHIPMENTS);
+  activeShipmentRows(n);
   return{status:'ADVANCED',countryId:cid,turn:turn(),delivered:delivered.length,mineDelivered:mineDelivered.length,mineShipments:mineDelivered,shipments:delivered};
 }
 function mineConstructionProfile(site){
@@ -6120,12 +6153,19 @@ async function processPendingFactoryInputs(countryId){
       sliceStartedAt=Date.now();
     }
   }
-  const completedThisTurn=new Set();
-  // Finish due cycles first. Finished goods are committed only when game-calendar time is reached.
-  for(const asset of assets){
+  const completedThisTurn=new Set(),assetIndex=factoryAssetIndex(assets),dueCycles=[];
+  // Enumerate only active cycle records, then sort by the canonical asset position.
+  // This preserves the old productionAssets execution order without scanning idle factories.
+  for(const fid of Object.keys(n.factoryProductionCycles||{})){
+    const cycle=n.factoryProductionCycles[fid],asset=assetIndex.byId.get(fid);
+    if(!asset||!factoryCycleActive(cycle)||cycle.status==='PAUSED'||!factoryCycleDue(cycle))continue;
+    dueCycles.push({fid,asset,position:assetIndex.positionById.get(fid)??Number.MAX_SAFE_INTEGER});
+  }
+  dueCycles.sort((a,b)=>a.position-b.position);
+  for(const row of dueCycles){
     await yieldFactoryWork();
-    const fid=String(asset?.id||asset?.assetId||asset?.projectId||''),cycle=n.factoryProductionCycles[fid];
-    if(!fid||!asset||!factoryCycleActive(cycle)||cycle.status==='PAUSED'||!factoryCycleDue(cycle))continue;
+    const fid=row.fid,asset=row.asset,cycle=n.factoryProductionCycles[fid];
+    if(!factoryCycleActive(cycle)||cycle.status==='PAUSED'||!factoryCycleDue(cycle))continue;
     releaseFactoryCycleUtilityReservation(cid,cycle.cycleId);
     const result=executeFactoryCycle({countryId:cid,factoryId:fid,factoryCycleId:cycle.cycleId,
       resourceId:cycle.primaryInputResourceId,recipeId:cycle.recipeId||null,

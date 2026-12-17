@@ -64,15 +64,28 @@ test("new photo library is linked to the UI and cached on request, not eagerly d
   const helper = read("omega_ui_photo_asset_system_v1.js");
   const css = read("omega_ui_photo_asset_system_v1.css");
   const overview = read("omega_country_overview_ministry_ui_v1.js");
+  const moduleLoader = read("omega_ui_v2/module-loader.js");
   assert.doesNotMatch(html, /<link[^>]+omega_ui_photo_asset_system_v1\.css/i, "legacy photo CSS must stay on disk but not load");
-  assert.match(html, /omega_ui_photo_asset_system_v1\.js/);
-  assert.match(html, /omega_ui_photo_asset_system_v1\.js[\s\S]*?omega_country_overview_ministry_ui_v1\.js/);
+  assert.doesNotMatch(html, /<script[^>]+omega_ui_photo_asset_system_v1\.js/i,
+    "the photo runtime must not be requested during initial boot");
+  assert.match(moduleLoader, /SUPPORT_MODULES[\s\S]*omega_ui_photo_asset_system_v1\.js/);
+  assert.match(moduleLoader, /route !== 'map'[\s\S]*omega_ui_photo_asset_system_v1\.js[\s\S]*return unique\(files\)/);
   assert.match(serviceWorker, /CACHE_NAME\s*=\s*"omega-offline-atlas-shell-v\d+"/);
   assert.match(serviceWorker, /"\.\/omega_ui_photo_asset_catalog_v1\.json"/);
   assert.match(serviceWorker, /"\.\/omega_ui_photo_asset_system_v1\.js"/);
   const coreStart = serviceWorker.indexOf("const CORE_ASSETS");
   const coreEnd = serviceWorker.indexOf("];", coreStart);
   const core = serviceWorker.slice(coreStart, coreEnd);
+  const lazyStart = serviceWorker.indexOf("const LAZY_SCREEN_ASSETS");
+  const lazyEnd = serviceWorker.indexOf("];", lazyStart);
+  const lazy = serviceWorker.slice(lazyStart, lazyEnd);
+  assert.ok(!core.includes("omega_ui_photo_asset_system_v1.js"),
+    "photo runtime must not be precached with the initial core shell");
+  assert.ok(!core.includes("omega_ui_photo_asset_catalog_v1.json"),
+    "photo catalog must not be downloaded during initial shell installation");
+  assert.ok(lazy.includes("omega_ui_photo_asset_system_v1.js") &&
+    lazy.includes("omega_ui_photo_asset_catalog_v1.json"),
+    "photo runtime and manifest remain preserved for prior installs and are cached after the first route request");
   assert.ok(core.includes('"./omega_ui_v2/omega-ui-v2.css"'), "the new ministry UI stylesheet must remain cached");
   assert.ok(core.includes('"./omega_ui_v2/ministry-visual-registry.js"'), "ministry image mappings must be available offline");
   assert.ok(!core.includes('"./omega_ui_photo_asset_system_v1.css"'), "legacy photo CSS must not load in the background");

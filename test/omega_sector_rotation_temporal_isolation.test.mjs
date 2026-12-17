@@ -31,7 +31,7 @@ test('historical factory periods cannot consume resource batches minted in a fut
 
 test('historical factory periods cannot deliver shipments created in a future period',()=>{
   const shipmentProgress=section(industrial,'function advanceShipments(c){','function ');
-  assert.match(shipmentProgress,/shipmentAvailableByPeriod\(shipment\)/);
+  assert.match(shipmentProgress,/shipmentAvailableByPeriod\(s\)/);
   assert.match(shipmentProgress,/if\(!shipmentAvailableByPeriod\(s\)\)continue/);
 });
 

@@ -51,7 +51,7 @@ window.fetchResilient = async function(filename, options) {
     // Canonical session datasets must not be re-downloaded through this legacy
     // retry wrapper with a fresh ?v=Date.now() URL on every consumer call.
     const canonicalAssetName = cleanName.split(/[?#]/, 1)[0].replace(/^\.\//, '');
-    const sharedAssetPattern = /^(?:countries|cities|population|economy|resources|resources_2|resource_site_reserve_simulation_v1)\.json$/i;
+    const sharedAssetPattern = /^(?:countries|cities|population|economy|society|omega_home_ministry_country_police_baseline_v1|resources|resources_2|resource_site_reserve_simulation_v1|economy_global_profiles_v1|minister_country_roster_manifest_v1|country_general_data_registry_v1|country_sector_profiles_v1|country_factory_starting_baseline_v1|country_private_factory_starting_baseline_v1|resource_industrial_catalog_v1|resource_country_resource_context_index|country_sector_profile_schema_v1|omega_ui_photo_asset_catalog_v1)\.json$/i;
     const sharedJsonLoader = window.OmegaSharedJsonAssetLoader;
     if (sharedAssetPattern.test(canonicalAssetName) && sharedJsonLoader &&
         typeof sharedJsonLoader.load === 'function') {

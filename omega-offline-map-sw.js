@@ -3,7 +3,7 @@
  */
 "use strict";
 // Bump this shell namespace for every deployed app-shell release so installed clients refresh cached scripts and styles.
-const CACHE_NAME = "omega-offline-atlas-shell-v183";
+const CACHE_NAME = "omega-offline-atlas-shell-v184";
 const DATA_CACHE_NAME = "omega-country-data-v1";
 const DATA_CACHE_MAX_ENTRIES = 48;
 const DATA_CACHE_MAX_BYTES = 48 * 1024 * 1024;
@@ -40,7 +40,6 @@ const CORE_ASSETS = [
   "./omega_world_map_compact_controls_v1.css",
   "./omega_shared_number_format_v1.js",
   "./omega_boot_performance_monitor_v1.js", "./omega_enterprise_composition_root_v10.js",
-  "./omega_ui_photo_asset_system_v1.js",  "./omega_ui_photo_asset_catalog_v1.json",
   "./omega_shared_json_asset_loader_v1.js", "./omega_country_runtime_data_v1.js", "./omega_world_simulation_scheduler_v1.js", "./omega_daily_workload_scheduler_v1.js", "./omega_country_general_data_runtime_v1.js", "./omega_country_data_gateway_v1.js", "./omega_country_behavior_engine_v1.js", "./omega_country_overview_ministry_ui_v1.js", "./omega_country_sector_profile_ui_v1.js",   "./country_sector_profile_schema_v1.json",  "./resource_site_reserve_simulation_v1.json", 
   "./offline-hybrid-map.js", "./offline-hybrid-map.css",
   "./omega_forex_monetary_engine_v1.js", "./omega_forex_monetary_engine_v1.css", "./omega_finance_ministry_embedded_v2.css", "./omega_international_banking_ui_v1.css", 
@@ -176,7 +175,9 @@ const LAZY_SCREEN_ASSETS = [
   "./omega_ui_v2/screens/home-affairs.js",
   "./omega_ui_v2/screens/police-fleet.js",
   "./omega_ui_v2/screens/reports.js",
-  "./omega_ui_v2/screens/autonomous-development.js"
+  "./omega_ui_v2/screens/autonomous-development.js",
+  "./omega_ui_photo_asset_system_v1.js",
+  "./omega_ui_photo_asset_catalog_v1.json"
 ];
 
 function isShellAsset(value) {

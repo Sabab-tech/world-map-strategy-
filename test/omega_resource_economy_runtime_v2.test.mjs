@@ -2068,8 +2068,21 @@ test('daily resource workload registration reuses stable domains and runs the se
   assert.doesNotMatch(plan,/DAILY_WORKLOAD_CATCH_UP_PASS_LIMIT/);
   assert.match(plan,/while\(report\?\.status==='CATCHING_UP'/,
     'catch-up must continue until every registered domain is reconciled or a no-progress failure is proven');
+  assert.match(plan,/function remainingCatchUpBudget\(\)\{return Math\.max\(0,catchUpBudgetMs-\(catchUpNow\(\)-catchUpStartedAt\)\);\}/,
+    'one shared catch-up budget must cover every scheduler pass in the current work window');
+  assert.match(plan,/if\(remaining<=50\)\{\s*report=Object\.assign\(\{\},report,\{status:'CATCHING_UP',catchUpBudgetExhausted:true,[\s\S]*?\}\);\s*break;\s*\}/,
+    'budget expiry must return pending checkpoints to the turn participant instead of failing the game day');
+  assert.doesNotMatch(plan,/catchUpWindowStartedAt|catchUpBudgetWindows/,
+    'the inner planner must not reset its own budget; the outer turn continuation owns the next window');
   assert.match(source,/workloadPlan&&String\(workloadPlan\.status\|\|''\)\.toUpperCase\(\)!=='COMPLETED'/,
-    'incomplete checkpoints must fail the turn rather than advance the next day');
+    'incomplete checkpoint results must remain blocked from Treasury and Market finalization');
+  const turnCoreStart=source.indexOf('function runTurnCore(cid){');
+  const turnCoreEnd=source.indexOf('function resourceTurnParticipant',turnCoreStart);
+  const turnCore=source.slice(turnCoreStart,turnCoreEnd);
+  assert.match(turnCore,/while\(true\)[\s\S]*workloadPlan\?\.status!=='CATCHING_UP'[\s\S]*await yieldFactoryRuntimeToUi\(\)/,
+    'a budget-exhausted catch-up window must resume the same day after yielding instead of failing the turn');
+  assert.match(turnCore,/DAILY_WORKLOAD_CATCH_UP_NO_PROGRESS/,
+    'a continuation that stops advancing checkpoints must fail safely instead of looping forever');
   assert.match(source,/publicationScope\.failed=true/,
     'failed daily work must not publish a partial turn');
 });

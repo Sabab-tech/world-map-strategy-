@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 
 const metricFields = [
   'populationTotal','gdpCurrentUsd','exportsUsd','importsUsd','budgetBalancePctGdp',
@@ -129,4 +130,10 @@ test('a response released in flight cannot restore a cleared country registry',a
  }
  assert.equal(await runtime.init('AAA'),true,'a fresh request should rebuild the registry after invalidation');
  assert.equal(runtime.getCountryRecord('AAA').identity.name,'Alpha');
+});
+
+test('country-general service-worker refresh invalidates the shared parsed API response',()=>{
+  const source=readFileSync(new URL('../omega_country_general_data_runtime_v1.js',import.meta.url),'utf8');
+  assert.ok(source.includes('root.OmegaSharedJsonAssetLoader?.clear?.(url)'),
+    'a replaced country-general API response must not remain pinned in the browser-session JSON cache');
 });
