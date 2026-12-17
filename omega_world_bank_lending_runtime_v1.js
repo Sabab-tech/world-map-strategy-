@@ -47,9 +47,9 @@
     { key: 'history', weight: 0.10 }
   ]);
   const TERMS = Object.freeze({
-    CONCESSIONAL_SIM: { label: 'Concessional-style simulation facility', rate: 1.25, years: 35, grace: 5 },
-    BLEND_SIM: { label: 'Blended simulation facility', rate: 2.25, years: 30, grace: 4 },
-    STANDARD_SIM: { label: 'Standard development simulation facility', rate: 3.25, years: 20, grace: 3 }
+    CONCESSIONAL_SIM: { label: 'Concessional development facility', rate: 1.25, years: 35, grace: 5 },
+    BLEND_SIM: { label: 'Blended development facility', rate: 2.25, years: 30, grace: 4 },
+    STANDARD_SIM: { label: 'Standard development facility', rate: 3.25, years: 20, grace: 3 }
   });
 
   let finance = null;
@@ -581,17 +581,17 @@
     const insolvency = (context && context.bank ? context.bank : store(true)).insolvencyByCountry
       && (context && context.bank ? context.bank : store(true)).insolvencyByCountry[facts.countryCode];
     const insolventHold = !!insolvency && ['DEFAULTED', 'INSOLVENCY_REVIEW', 'BANKRUPTCY_PROCEEDING'].includes(String(insolvency.status || '').toUpperCase());
-    if (insolventHold) reasons.push('New lending is frozen by the simulated sovereign default/workout status: ' + String(insolvency.status) + '.');
+    if (insolventHold) reasons.push('New lending is frozen by the current sovereign default/workout status: ' + String(insolvency.status) + '.');
     if (!facts.simulationDataAvailable && facts.referenceDataAvailable)
-      reasons.push('Live game data are not yet available. Latest World Bank WDI observations are used as a clearly labelled initial credit reference; the game state overrides them when it becomes active.');
-    if (!facts.economicDataAvailable) reasons.push('GDP or public-debt ratio is unavailable from both live game state and published reference data; no safe loan ceiling can be calculated.');
+      reasons.push('Current country indicators are not yet available. The latest World Bank WDI observations are used as an initial credit reference until updated country indicators are recorded.');
+    if (!facts.economicDataAvailable) reasons.push('GDP or public-debt ratio is unavailable from current country indicators and published reference data; no safe loan ceiling can be calculated.');
     if (facts.debtToGdpPct === null) reasons.push('Public debt / GDP is unavailable.');
     if (confidence < 60) reasons.push('Too few credit indicators are available for a reliable lending decision.');
-    if (facts.debtToGdpPct !== null && facts.debtToGdpPct >= 250) reasons.push('Debt / GDP is at or above the game model’s 250% lending guardrail.');
+    if (facts.debtToGdpPct !== null && facts.debtToGdpPct >= 250) reasons.push('Debt / GDP is at or above the 250% credit ceiling.');
     if (facts.inflationPct !== null && facts.inflationPct >= 30) reasons.push('Inflation stress requires additional stabilization before standard lending.');
-    if (history.arrearsContracts > 0) reasons.push('Prior simulated loan record contains overdue payments; the history component lowers the next credit score.');
-    if (history.contracts === 0) reasons.push('No prior simulated World Bank loan contract exists; credit history is not penalized, but this component is unavailable.');
-    if (facts.gdpPerCapitaUsd === null) reasons.push('Population is missing from game state; the standard simulation facility tier is used.');
+    if (history.arrearsContracts > 0) reasons.push('Prior World Bank loan records contain overdue payments; this lowers the next credit assessment.');
+    if (history.contracts === 0) reasons.push('No prior World Bank loan contract is recorded; credit history is not penalized, but this component is unavailable.');
+    if (facts.gdpPerCapitaUsd === null) reasons.push('Population data are unavailable; the standard facility tier is used.');
     if(!facts.creditDataComparable) reasons.push('GDP and public-debt values do not share a comparable live-state or same-source, same-year observation basis.');
     const criticalDataMissing = !facts.economicDataAvailable || !facts.creditDataComparable
       || facts.gdpUsd === null || facts.gdpUsd <= 0 || facts.debtToGdpPct === null;
@@ -688,7 +688,7 @@
       maximumTermYears: Math.min(40, Math.ceil(base.termYears + termFlex)),
       minimumGraceYears: Math.max(0, Math.floor(base.graceYears - graceFlex)),
       maximumGraceYears: Math.min(6, Math.ceil(base.graceYears + graceFlex)),
-      reason: score >= 80 ? 'Strong current game credit permits modest concessions.'
+      reason: score >= 80 ? 'Strong credit standing permits modest concessions.'
         : score >= 70 ? 'Moderate credit permits limited rate and maturity negotiation.'
           : score >= 55 ? 'Conditional credit permits small changes; concessions are restricted.'
             : 'Credit score does not support a negotiable facility.'
@@ -1011,11 +1011,11 @@
     const insolvency = bank.insolvencyByCountry && bank.insolvencyByCountry[codeOf(profile)];
     if (insolvency && ['DEFAULTED', 'INSOLVENCY_REVIEW', 'BANKRUPTCY_PROCEEDING'].includes(String(insolvency.status || '').toUpperCase()))
       return { ok: false, code: 'SOVEREIGN_INSOLVENCY_HOLD', insolvency: clone(insolvency),
-        message: 'New lending is blocked during simulated default/insolvency review. Submit a bounded restructuring proposal first.' };
+        message: 'New lending is blocked during default or insolvency review. Submit a restructuring proposal first.' };
     const institutionStatus = String(bank.liquidity && bank.liquidity.institutionStatus || 'ACTIVE').toUpperCase();
     if (['DEFAULTED', 'BANKRUPTCY_PROCEEDING', 'RECONCILIATION_REQUIRED'].includes(institutionStatus))
       return { ok: false, code: 'INSTITUTION_LIQUIDITY_HOLD', institutionStatus: institutionStatus,
-        message: 'The simulated institution has suspended new lending while funding arrears or a ledger reconciliation issue is resolved.' };
+        message: 'The institution has suspended new lending while funding arrears or a ledger reconciliation issue is resolved.' };
     if (bank.idempotency[requestId]) {
       const previousLoanId = bank.idempotency[requestId];
       const existing = getLoanList(profile).find(loan => loan.loanId === previousLoanId);
@@ -1040,11 +1040,11 @@
     const assessment = scoreCountry(profile, { root: root, bank: bank, facility: facility });
     if (!assessment || (assessment.decision !== 'ELIGIBLE' && assessment.decision !== 'CONDITIONAL') || assessment.maxLoanUsd <= 0)
       return { ok: false, code: 'WORLD_BANK_CREDIT_REJECTED', assessment: assessment,
-        message: 'The current simulated-country assessment does not support a new facility.' };
+        message: 'The current country credit assessment does not support a new facility.' };
     const amount = finite(input.amountUsd) ?? assessment.maxLoanUsd;
     if (amount <= 0 || amount > assessment.maxLoanUsd + 0.01)
       return { ok: false, code: 'WORLD_BANK_AMOUNT_OUT_OF_RANGE', maxLoanUsd: assessment.maxLoanUsd,
-        message: 'Requested principal must be positive and not exceed the current game-credit ceiling.' };
+        message: 'Requested principal must be positive and not exceed the current credit ceiling.' };
     // The multilateral World Bank facility is the USD clearing institution.
     // A borrower cannot silently switch its loan denomination by passing a
     // local currency code; non-USD bilateral lending requires a separate,
@@ -1065,7 +1065,7 @@
     if (!finance || typeof finance.applyAction !== 'function') return { ok: false, code: 'FINANCE_RUNTIME_UNAVAILABLE' };
     const liquidity = ensureInstitutionLiquidity(amount, profile);
     if (!liquidity.ok) return { ok: false, code: liquidity.code, liquidity: liquidity,
-      message: 'The simulated institution does not currently have sufficient cash or approved partner funding.' };
+      message: 'The institution does not currently have sufficient cash or approved partner funding.' };
     const terms = negotiated.terms;
     const routed=ibRouter.routeFinancingRequest({requestId,countryCode:codeOf(profile),amountUsd:amount,
       institutionId:'WORLD_BANK',institutionName:'World Bank Group',purpose,
@@ -1076,7 +1076,7 @@
     const financeResult = finance.applyAction({
       type: 'borrow', countryId: codeOf(profile), amountUsd: amount,
       transactionId: 'WB-LOAN-' + requestId,
-      description: 'Simulated institutional ' + terms.program + ' facility / ' + purpose
+      description: 'Institutional ' + terms.program + ' facility / ' + purpose
     });
     if (!financeResult || financeResult.ok !== true)
       return { ok: false, code: financeResult && financeResult.code || 'FINANCE_BORROW_REJECTED',
@@ -1211,12 +1211,12 @@
             loanId: loan.loanId, overdueDays: Math.floor(loan.daysPastDue), overdueUsd: loan.arrearsUsd,
             updatedTurn: turn,
             reason: insolvencyStatus === 'BANKRUPTCY_PROCEEDING'
-              ? '360 simulated days in arrears; new credit is frozen while a sovereign workout is reviewed.'
+              ? '360 days in arrears; new credit is frozen while a sovereign workout is reviewed.'
               : insolvencyStatus === 'INSOLVENCY_REVIEW'
-                ? '270 simulated days in arrears; a restructuring review is required.'
+                ? '270 days in arrears; a restructuring review is required.'
                 : insolvencyStatus === 'DEFAULTED'
-                  ? '180 simulated days in arrears; a default hold is active.'
-                  : 'A payment is overdue; the simulated notice and mediation sequence has started.'
+                  ? '180 days in arrears; a default hold is active.'
+                  : 'A payment is overdue; the notice and mediation sequence has started.'
           };
           bankLedger({ type: 'SOVEREIGN_PAYMENT_STATUS_CHANGED', loanId: loan.loanId,
             countryCode: codeOf(profile), countryName: profile.name, status: insolvencyStatus,
@@ -1253,7 +1253,7 @@
         && loans.every(loan => loan.status === 'REPAID' || (loan.status === 'RESTRUCTURED' && (finite(loan.arrearsUsd) || 0) <= 0.01))) {
       insolvencyState.status = 'CLEARED';
       insolvencyState.resolvedTurn = turn;
-      insolvencyState.reason = 'All overdue amounts were cured or moved to an approved simulated restructuring; the new-credit hold was lifted.';
+      insolvencyState.reason = 'All overdue amounts were cured or moved to an approved restructuring; the new-credit hold was lifted.';
       bankLedger({ type: 'SOVEREIGN_WORKOUT_HOLD_CLEARED', countryCode: codeOf(profile), countryName: profile.name, turn: turn }, true);
     }
     return {
@@ -1302,7 +1302,7 @@
     const overdue = Math.max(0, finite(loan.daysPastDue) || 0);
     if (overdue < 90 && !['DEFAULTED', 'INSOLVENT'].includes(String(loan.status || '').toUpperCase()))
       return { ok: false, code: 'RESTRUCTURING_NOT_YET_ELIGIBLE', minimumDaysPastDue: 90,
-        message: 'The simulated mediation window starts after 90 overdue days unless the contract has already defaulted.' };
+        message: 'The mediation window starts after 90 overdue days unless the contract has already defaulted.' };
     const currentRate = Math.max(0.5, finite(loan.annualInterestRatePct) || 0.5);
     const rate = finite(input.annualInterestRatePct) ?? currentRate;
     const term = finite(input.termYears) ?? finite(loan.termYears);
@@ -1316,7 +1316,7 @@
     const facts = countryFacts(profile);
     const assessment = scoreCountry(profile);
     if (!facts || !facts.simulationDataAvailable || facts.gdpUsd === null || facts.debtToGdpPct === null || facts.debtToGdpPct >= 300)
-      return { ok: false, code: 'RESTRUCTURING_FISCAL_REVIEW_REQUIRED', message: 'Core game-economic data must be available and debt/GDP must remain below the 300% hard stop.' };
+      return { ok: false, code: 'RESTRUCTURING_FISCAL_REVIEW_REQUIRED', message: 'Core economic data must be available and debt/GDP must remain below the 300% hard stop.' };
     if (!Array.isArray(bank.restructuringProposals)) bank.restructuringProposals = [];
     const proposalId = 'WBR-' + codeOf(profile) + '-' + currentTurn() + '-' + String(bank.nextSequence++);
     const proposed = {
@@ -1345,7 +1345,7 @@
     bank.insolvencyByCountry[codeOf(profile)] = {
       countryCode: codeOf(profile), countryName: profile.name, status: 'RESTRUCTURED',
       loanId: loanId, proposalId: proposalId, updatedTurn: currentTurn(),
-      reason: 'A bounded OMEGA simulation workout reset the repayment schedule. Capital and accrued obligations remain recorded.'
+      reason: 'A sovereign workout reset the repayment schedule. Capital and accrued obligations remain recorded.'
     };
     bank.restructuringProposals.push(proposed);
     bank.restructuringProposals = bank.restructuringProposals.slice(-MAX_HISTORY);
@@ -1413,7 +1413,7 @@
         principalPaidUsd: payment.principalPaidUsd,
         interestPaidUsd: payment.interestPaidUsd,
         transactionId: 'WB-DEBT-SERVICE-' + countryCode + '-' + turn,
-        description: 'World Bank scheduled loan service on game turn ' + turn
+        description: 'World Bank scheduled loan service on Turn ' + turn
       });
       if (!posted || posted.ok !== true) {
         bank.loansByCountry[countryCode] = beforeLoans;
@@ -1534,7 +1534,7 @@
         bank.liquidity.institutionStatus = 'BANKRUPTCY_PROCEEDING';
         bank.liquidity.institutionInsolvency = { status: 'BANKRUPTCY_PROCEEDING', contractId: loan.contractId,
           lenderCountryCode: loan.lenderCountryCode, overdueDays: Math.floor(loan.daysPastDue), turn: turn,
-          reason: 'OMEGA failed to service simulated sovereign partner funding for 360 days.' };
+          reason: 'OMEGA failed to service sovereign partner funding for 360 days.' };
       } else if (loan.daysPastDue >= 180 && bank.liquidity.institutionStatus !== 'BANKRUPTCY_PROCEEDING') {
         bank.liquidity.institutionStatus = 'DEFAULTED';
       } else if (!['DEFAULTED', 'BANKRUPTCY_PROCEEDING', 'RECONCILIATION_REQUIRED'].includes(bank.liquidity.institutionStatus)) {
@@ -1830,7 +1830,7 @@
   }
   function activeLoansTable(profile) {
     const loans = getLoanList(profile).filter(loan => loan.status !== 'REPAID');
-    if (!loans.length) return '<p class="owb-empty">No active simulated World Bank facility for this country.</p>';
+    if (!loans.length) return '<p class="owb-empty">No active World Bank facility for this country.</p>';
     return '<div class="owb-table-wrap"><table class="owb-table"><thead><tr><th>Facility</th><th>Outstanding</th><th>Principal</th><th>Accrued interest</th><th>Rate</th><th>FX equivalent</th><th>Annual payment estimate</th><th>Term</th><th>Status</th></tr></thead><tbody>' +
       loans.map(loan => '<tr><td><strong>' + esc(loan.loanId) + '</strong><small>' + esc(loan.purpose) + '</small><small>Principal repaid: ' + esc(money(loan.totalPrincipalPaidUsd)) + '</small><small>Interest paid: ' + esc(money(loan.totalInterestPaidUsd)) + '</small></td><td>' +
         esc(money((finite(loan.outstandingPrincipalUsd) || 0) + (finite(loan.accruedInterestUsd) || 0))) + '</td><td>' +
@@ -1880,9 +1880,9 @@
     const history = assessment && assessment.creditHistory || {};
     const historyLabel = finite(history.score) !== null ? number(history.score, 1) + '/100 · '
       + number(history.repaidContracts, 0) + ' repaid / ' + number(history.contracts, 0) + ' contracts'
-      : (finite(history.contracts) > 0 ? 'No repayment performance yet' : 'No prior simulated record');
+      : (finite(history.contracts) > 0 ? 'No repayment performance yet' : 'No prior repayment record');
     const metrics = [
-      ['Simulated GDP', money(assessment && assessment.gdpUsd)],
+      ['GDP', money(assessment && assessment.gdpUsd)],
       ['Public debt / GDP', percent(assessment && assessment.debtToGdpPct)],
       ['GDP growth', percent(assessment && assessment.gdpGrowthPct)],
       ['Inflation', percent(assessment && assessment.inflationPct)],
@@ -1893,7 +1893,7 @@
     const cards = metrics.map(item => '<div class="owb-metric"><small>' + esc(item[0]) + '</small><strong>' + esc(item[1]) + '</strong></div>').join('');
     const reasons = assessment && assessment.reasons && assessment.reasons.length
       ? '<ul class="owb-reasons">' + assessment.reasons.map(reason => '<li>' + esc(reason) + '</li>').join('') + '</ul>'
-      : '<p class="owb-sub">No credit guardrail is currently triggered. The score is a game heuristic, not an official rating.</p>';
+      : '<p class="owb-sub">No credit guardrail is currently triggered. </p>';
     const institutionStatus = String(liquidity.institutionStatus || 'ACTIVE').toUpperCase();
     const institutionHold = ['DEFAULTED', 'BANKRUPTCY_PROCEEDING', 'RECONCILIATION_REQUIRED'].includes(institutionStatus)
       ? '<div class="owb-notice owb-risk-box"><strong>IMPORTANT · INSTITUTIONAL ' + esc(institutionStatus.replace(/_/g, ' ')) + '</strong><p>New loan disbursements are frozen. Resolve partner arrears or ledger reconciliation before issuing new credit.</p></div>'
@@ -1902,21 +1902,21 @@
       + '<div class="owb-kpis"><article class="owb-kpi"><small>Credit score</small><strong>' + esc(assessment && assessment.score !== null ? number(assessment.score, 1) + '/100' : 'N/A') + '</strong><small>' + esc(assessment && assessment.riskBand || 'Unrated') + '</small></article>'
       + '<article class="owb-kpi"><small>Maximum new facility</small><strong>' + esc(money(assessment && assessment.maxLoanUsd)) + '</strong><small>USD · confidence ' + esc(number(assessment && assessment.confidencePct, 0)) + '%</small></article>'
       + '<article class="owb-kpi"><small>Active borrower contracts</small><strong>' + esc(number(activeLoans.length, 0)) + '</strong><small>Exposure ' + esc(money(getOutstandingBalance(profile))) + '</small></article>'
-      + '<article class="owb-kpi"><small>Institution liquidity</small><strong>' + esc(money(liquidity.cashBalanceUsd)) + '</strong><small>Available simulated cash pool</small></article>'
-      + '<article class="owb-kpi"><small>Revolving capacity left</small><strong>' + esc(money(facility.availableCapacityUsd)) + '</strong><small>of ' + esc(money(facility.capacityUsd)) + ' game capacity</small></article></div>'
-      + '<div class="owb-data-grid">' + cards + '<div class="owb-metric"><small>Simulation currency</small><strong>' + esc(currency) + '</strong><small>Current simulated equivalent</small><strong>' + esc(localEquivalent) + '</strong></div>'
-      + '<div class="owb-metric"><small>Game funding sources</small><strong>' + esc(number(facility.activeFundingContracts, 0)) + ' partner contracts</strong><small>Outstanding ' + esc(money(facility.externalFundingPrincipalUsd)) + '</small></div></div>'
-      + (insolvency ? '<div class="owb-notice owb-risk-box"><strong>IMPORTANT · ' + esc(String(insolvency.status || 'INSOLVENCY REVIEW')) + '</strong><p>' + esc(insolvency.reason || 'New borrowing is frozen pending the simulated workout process.') + '</p></div>' : '')
-      + '<div class="owb-section"><div class="owb-section-head"><h4>Decision guardrails</h4><span class="owb-sub">Live game-state inputs only</span></div>' + reasons + '</div>'
-      + '<p class="owb-sub">Published World Bank observations are isolated in the Reference data tab and never substituted into the simulated credit calculation. Internal contract accounting is USD; the local-currency figure above is a display equivalent using the current simulated FX quote.</p>'
+      + '<article class="owb-kpi"><small>Institution liquidity</small><strong>' + esc(money(liquidity.cashBalanceUsd)) + '</strong><small>Available cash pool</small></article>'
+      + '<article class="owb-kpi"><small>Revolving capacity left</small><strong>' + esc(money(facility.availableCapacityUsd)) + '</strong><small>of ' + esc(money(facility.capacityUsd)) + ' total capacity</small></article></div>'
+      + '<div class="owb-data-grid">' + cards + '<div class="owb-metric"><small>Settlement currency</small><strong>' + esc(currency) + '</strong><small>Current exchange-rate equivalent</small><strong>' + esc(localEquivalent) + '</strong></div>'
+      + '<div class="owb-metric"><small>Funding sources</small><strong>' + esc(number(facility.activeFundingContracts, 0)) + ' partner contracts</strong><small>Outstanding ' + esc(money(facility.externalFundingPrincipalUsd)) + '</small></div></div>'
+      + (insolvency ? '<div class="owb-notice owb-risk-box"><strong>IMPORTANT · ' + esc(String(insolvency.status || 'INSOLVENCY REVIEW')) + '</strong><p>' + esc(insolvency.reason || 'New borrowing is frozen pending the sovereign workout process.') + '</p></div>' : '')
+      + '<div class="owb-section"><div class="owb-section-head"><h4>Decision guardrails</h4><span class="owb-sub">Current country indicators</span></div>' + reasons + '</div>'
+      + '<p class="owb-sub">Published World Bank observations appear in the Reference data tab. Credit assessment prioritizes current country indicators. Contracts are denominated in USD; local-currency values use the current exchange-rate quote.</p>'
       + '</section>';
   }
   function renderLoanPane(profile, assessment, canAct, bank) {
     const institutionStatus = String(bank && bank.liquidity && bank.liquidity.institutionStatus || 'ACTIVE').toUpperCase();
     if (['DEFAULTED', 'BANKRUPTCY_PROCEEDING', 'RECONCILIATION_REQUIRED'].includes(institutionStatus))
-      return '<section class="owb-section"><div class="owb-term-guard"><strong>IMPORTANT · NEW LENDING FROZEN</strong><p>The simulated institution is in ' + esc(institutionStatus.replace(/_/g, ' ')) + ' status. Clear overdue partner funding or reconciliation first.</p></div></section>';
+      return '<section class="owb-section"><div class="owb-term-guard"><strong>IMPORTANT · NEW LENDING FROZEN</strong><p>The institution is in ' + esc(institutionStatus.replace(/_/g, ' ')) + ' status. Clear overdue partner funding or reconciliation first.</p></div></section>';
     if (!assessment || assessment.maxLoanUsd <= 0 || !['ELIGIBLE', 'CONDITIONAL'].includes(assessment.decision)) {
-      return '<section class="owb-section"><h4>New facility unavailable</h4><p class="owb-sub">' + esc(assessment && assessment.reasons && assessment.reasons.join(' ') || 'The current simulation does not support a new facility.') + '</p></section>';
+      return '<section class="owb-section"><h4>New facility unavailable</h4><p class="owb-sub">' + esc(assessment && assessment.reasons && assessment.reasons.join(' ') || 'The current credit assessment does not support a new facility.') + '</p></section>';
     }
     if (!canAct) return '<section class="owb-section"><h4>Read-only country</h4><p class="owb-sub">You can inspect terms for this country. Issuance is restricted to the active player country.</p></section>';
     const base = termsFor(assessment, 'infrastructure');
@@ -1928,24 +1928,24 @@
       .filter((code, index, list) => list.indexOf(code) === index).map(code =>
         '<option value="' + esc(code) + '"' + (code === currencyCode ? ' selected' : '') + '>' + esc(code) + '</option>').join('');
     return '<form class="owb-section" data-owb-form="request-loan" data-owb-request-id="WB-UI-' + esc(codeOf(profile)) + '-' + esc(currentTurn()) + '-' + esc(bank.nextSequence) + '">'
-      + '<div class="owb-section-head"><h4>New simulated loan proposal</h4><span class="owb-state ' + decisionClass(assessment.decision) + '">' + esc(decisionLabel(assessment.decision)) + '</span></div>'
+      + '<div class="owb-section-head"><h4>New loan proposal</h4><span class="owb-state ' + decisionClass(assessment.decision) + '">' + esc(decisionLabel(assessment.decision)) + '</span></div>'
       + '<div class="owb-form-grid"><label class="owb-field">Purpose<select name="purpose" data-owb-purpose><option value="infrastructure">Infrastructure</option><option value="health">Health</option><option value="education">Education</option><option value="climate">Climate resilience</option><option value="emergency">Emergency stabilisation</option><option value="budget-support">Budget support</option></select></label>'
       + '<label class="owb-field">Principal requested · USD<input name="amountUsd" type="number" min="1" max="' + esc(String(Math.floor(assessment.maxLoanUsd))) + '" step="1" value="' + esc(String(Math.floor(assessment.maxLoanUsd))) + '" required></label>'
-      + '<label class="owb-field">Local-currency equivalent<select name="currencyCode">' + currencyOptions + '</select><small>USD remains the authoritative debt ledger. Equivalent uses simulation FX only.</small></label>'
+      + '<label class="owb-field">Local-currency equivalent<select name="currencyCode">' + currencyOptions + '</select><small>USD remains the authoritative debt ledger. The local equivalent uses the current exchange-rate quote.</small></label>'
       + '<label class="owb-field">Annual interest / financing return<input name="annualInterestRatePct" type="number" min="' + esc(String(bounds.minimumRatePct)) + '" max="' + esc(String(bounds.maximumRatePct)) + '" step="0.05" value="' + esc(String(base.annualInterestRatePct)) + '" required></label>'
       + '<label class="owb-field">Term · years<input name="termYears" type="number" min="' + esc(String(bounds.minimumTermYears)) + '" max="' + esc(String(bounds.maximumTermYears)) + '" step="1" value="' + esc(String(base.termYears)) + '" required></label>'
       + '<label class="owb-field">Grace period · years<input name="graceYears" type="number" min="' + esc(String(bounds.minimumGraceYears)) + '" max="' + esc(String(bounds.maximumGraceYears)) + '" step="1" value="' + esc(String(base.graceYears)) + '" required></label></div>'
       + '<div class="owb-term-guard"><strong>IMPORTANT · Negotiation limits</strong><p>Rate: ' + esc(percent(bounds.minimumRatePct)) + ' to ' + esc(percent(bounds.maximumRatePct)) + '. Term: ' + esc(bounds.minimumTermYears) + '–' + esc(bounds.maximumTermYears) + ' years. Grace: ' + esc(bounds.minimumGraceYears) + '–' + esc(bounds.maximumGraceYears) + ' years.</p>'
-      + '<p>Penalty spread is capped at 2 percentage points. Missed-payment notices start after 30 simulated days; a default hold is possible after 180 days, and insolvency review after 360 days in arrears.</p></div>'
-      + '<div class="owb-flex"><button class="owb-btn owb-primary" type="submit">' + svgIcon('loan') + ' Issue simulated loan</button><span class="owb-sub">Credit limit ' + esc(money(assessment.maxLoanUsd)) + '</span></div>'
-      + '<p class="owb-sub">Illustrative contract, not real World Bank approval. Interest, term and FX are bounded game rules. Missing live game inputs stop disbursement.</p></form>';
+      + '<p>Penalty spread is capped at 2 percentage points. Missed-payment notices start after 30 days; a default hold is possible after 180 days, and insolvency review after 360 days in arrears.</p></div>'
+      + '<div class="owb-flex"><button class="owb-btn owb-primary" type="submit">' + svgIcon('loan') + ' Issue loan</button><span class="owb-sub">Credit limit ' + esc(money(assessment.maxLoanUsd)) + '</span></div>'
+      + '<p class="owb-sub">Loan terms follow the negotiated rate, maturity and exchange-rate conditions above.</p></form>';
   }
   function renderContractsPane(profile, bank) {
     const loans = getLoanList(profile);
     const insolvency = bank.insolvencyByCountry && bank.insolvencyByCountry[codeOf(profile)];
     const active = loans.filter(loan => loan.status !== 'REPAID');
     const defaulted = active.filter(loan => ['DEFAULTED', 'INSOLVENT'].includes(String(loan.status || '').toUpperCase())).length;
-    const restructuring = insolvency && insolvency.status ? '<div class="owb-notice owb-risk-box"><strong>IMPORTANT · ' + esc(insolvency.status) + '</strong><p>' + esc(insolvency.reason || 'New credit is suspended during the simulated workout.') + '</p>'
+    const restructuring = insolvency && insolvency.status ? '<div class="owb-notice owb-risk-box"><strong>IMPORTANT · ' + esc(insolvency.status) + '</strong><p>' + esc(insolvency.reason || 'New credit is suspended during the sovereign workout.') + '</p>'
       + '<p><strong>Workout rules:</strong> existing payments continue where possible; automatic new borrowing stays frozen until the restructuring is accepted or overdues are cured.</p></div>' : '';
     const player = playerProfile();
     const canAct = !!player && codeOf(player) === codeOf(profile);
@@ -1968,14 +1968,14 @@
     }
     return '<section class="owb-section"><div class="owb-section-head"><h4>Loan contracts & repayment</h4><span class="owb-sub">' + esc(active.length) + ' active · ' + esc(defaulted) + ' in default</span></div>'
       + restructuring + activeLoansTable(profile) + workoutForm
-      + '<div class="owb-term-guard"><strong>IMPORTANT · Simulated sovereign workout protocol</strong><p>30 days overdue: formal notice. 90 days: mediation review. 180 days: default and new-credit hold. 270 days: restructuring review. 360 days: insolvency/bankruptcy review.</p>'
-      + '<p>These are OMEGA gameplay rules inspired by debt-workout processes, not a statement of binding real-world international law.</p></div></section>';
+      + '<div class="owb-term-guard"><strong>IMPORTANT · Sovereign workout protocol</strong><p>30 days overdue: formal notice. 90 days: mediation review. 180 days: default and new-credit hold. 270 days: restructuring review. 360 days: insolvency/bankruptcy review.</p>'
+      + '</div></section>';
   }
   function renderCountriesPane(table) {
     const registerSearch = '<input class="owb-search" type="search" data-owb-country-filter="true" placeholder="Search country name or ISO code" value="' + esc(uiState.search) + '" aria-label="Search country lending register">';
     return '<section class="owb-section"><div class="owb-section-head"><h4>Country lending register</h4><span class="owb-sub" data-owb-register-count>Showing ' + esc(table.shown) + ' of ' + esc(table.total) + ' matches (' + esc(table.totalCountries) + ' profiles)</span></div>'
-      + registerSearch + '<div class="owb-table-wrap"><table class="owb-table"><thead><tr><th>Country</th><th>Score</th><th>Decision</th><th>Modeled limit</th><th>Simulation tier</th><th>Confidence</th></tr></thead><tbody data-owb-country-rows>' + table.html + '</tbody></table></div>'
-      + '<p class="owb-sub">Country rows use their exact canonical identity. Live OMEGA game values take priority; the latest available World Bank WDI observation can fill a missing credit input for a preliminary assessment, with its year and a lower confidence score. Missing values remain unavailable when neither source has an observation.</p></section>';
+      + registerSearch + '<div class="owb-table-wrap"><table class="owb-table"><thead><tr><th>Country</th><th>Score</th><th>Decision</th><th>Credit limit</th><th>Facility tier</th><th>Confidence</th></tr></thead><tbody data-owb-country-rows>' + table.html + '</tbody></table></div>'
+      + '<p class="owb-sub">Country rows use their exact canonical identity. Current country indicators take priority; the latest available World Bank WDI observation can support a preliminary assessment when current GDP or debt data are missing. Its observation year and confidence impact remain visible. Missing values remain unavailable when neither source has an observation.</p></section>';
   }
   function renderPartnersPane(profile, assessment, bank, canAct, facility) {
     const liquidity = bank.liquidity || {};
@@ -1994,10 +1994,10 @@
     if (canAct && assessment && assessment.score >= 65 && maxCommit > 0) {
       form += '<form class="owb-section" data-owb-form="partner"><div class="owb-section-head"><h4>' + (currentPartner && currentPartner.role === 'LENDER' ? 'Update lender commitment' : 'Register as a sovereign funding partner') + '</h4></div>'
         + '<label class="owb-field">Maximum aggregate commitment · USD<input type="number" name="commitmentLimitUsd" min="' + esc(String(Math.max(1000000, alreadyDrawn))) + '" max="' + esc(String(Math.floor(maxCommit))) + '" step="1000000" value="' + esc(String(Math.floor(currentPartner && currentPartner.commitmentLimitUsd || Math.max(1000000, Math.min(maxCommit, facts.gdpUsd * 0.005)))) ) + '" required></label>'
-        + '<p class="owb-sub">Maximum ' + esc(money(maxCommit)) + '. Minimum cash reserve remains protected; per-draw cap is 0.5% of GDP. Funds move only when the simulated institution is short and records a repayable funding contract.</p>'
+        + '<p class="owb-sub">Maximum ' + esc(money(maxCommit)) + '. Minimum cash reserve remains protected; per-draw cap is 0.5% of GDP. Funds move only when the institution requires liquidity and records a repayable funding contract.</p>'
         + '<button class="owb-btn owb-primary" type="submit">' + svgIcon('partners') + ' Save partner consent</button></form>';
     } else if (canAct) {
-      form += '<p class="owb-sub">This country does not currently satisfy the simulated partner-credit, data or reserve threshold.</p>';
+      form += '<p class="owb-sub">This country does not currently meet the partner-credit, data or reserve requirements.</p>';
     } else {
       form += '<p class="owb-sub">Inspect partner status read-only. Only the active player country can register its own consent.</p>';
     }
@@ -2006,7 +2006,7 @@
       + '<article class="owb-kpi"><small>Registered funding partners</small><strong>' + esc(number(partners.filter(p => p.role === 'LENDER').length, 0)) + '</strong></article>'
       + '<article class="owb-kpi"><small>Current country commitment</small><strong>' + esc(money(currentPartner && currentPartner.commitmentLimitUsd)) + '</strong></article></div>'
       + form + '<section class="owb-section"><h4>Funding partner register</h4>' + rows + '</section>'
-      + '<p class="owb-sub">Partner finance is simulated, ledgered and repayable; it does not represent a real World Bank syndication or external bank account.</p>';
+      + '<p class="owb-sub">Partner commitments are recorded in the institution’s funding ledger and repaid under the agreed contract.</p>';
   }
   function renderReferencePane(profile, bank) {
     const reference = bank.reference || {};
@@ -2018,13 +2018,13 @@
     }).join('');
     const metadata = row.metadata || {};
     return '<section class="owb-section"><div class="owb-section-head"><h4>Published World Bank reference snapshot · ' + esc(profile.name) + '</h4><span class="owb-state ' + (reference.status === 'LIVE' ? 'owb-good' : 'owb-warn') + '">' + esc(reference.status || 'UNAVAILABLE') + '</span></div>'
-      + '<div class="owb-term-guard"><strong>Data governance</strong><p>Live OMEGA economic state takes priority. When a live field is unavailable, the latest published World Bank WDI observation is used as an initial reference with its observation year and a reduced confidence score. WDI values never overwrite the game save.</p></div>'
+      + '<div class="owb-term-guard"><strong>Data governance</strong><p>Current country indicators take priority. When a current value is unavailable, the latest published World Bank WDI observation is used with its observation year; the confidence score reflects this fallback.</p></div>'
       + '<p class="owb-sub">Provider refresh: ' + esc(formatDate(reference.refreshedAt)) + ' · last attempt: ' + esc(formatDate(reference.lastAttemptAt)) + '</p>'
       + '<div class="owb-table-wrap"><table class="owb-table"><thead><tr><th>Indicator</th><th>Value</th><th>Observation year</th><th>Source code</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
       + '<div class="owb-data-grid"><div class="owb-metric"><small>Provider region</small><strong>' + esc(metadata.region && metadata.region.value || 'N/A') + '</strong></div>'
       + '<div class="owb-metric"><small>Provider income class</small><strong>' + esc(metadata.incomeLevel && metadata.incomeLevel.value || 'N/A') + '</strong></div>'
       + '<div class="owb-metric"><small>Provider lending metadata</small><strong>' + esc(metadata.lendingType && metadata.lendingType.value || 'N/A') + '</strong></div></div>'
-      + '<p class="owb-sub">The official reference values may be delayed, revised or absent. They never overwrite a country’s runtime economy. A WDI observation is only a sourced fallback when the corresponding live game field is missing; every field retains its own observation year and confidence effect.</p></section>';
+      + '<p class="owb-sub">WDI observations may be delayed, revised or absent. Each available value retains its observation year and confidence contribution.</p></section>';
   }
   function renderRulesPane(assessment) {
     const terms = termsFor(assessment, 'infrastructure');
@@ -2039,9 +2039,9 @@
       + '<li><strong>Term:</strong> whole years only, bounded between 5 and 40; grace period must be shorter than maturity.</li>'
       + '<li><strong>Penalty:</strong> late-payment spread is capped at 2 percentage points above the agreed rate, with total effective rate capped at 10.5%.</li>'
       + '<li><strong>Default sequence:</strong> notice at 30 days, mediation review at 90 days, default/new-credit hold at 180 days, restructuring review at 270 days, insolvency review at 360 days overdue.</li>'
-      + '<li><strong>Institution liquidity:</strong> no new loan is posted unless simulation cash exists or an eligible partner has funded the cash pool.</li>'
-      + '<li><strong>Data integrity:</strong> live game values take priority. If a live GDP or debt/GDP field is absent, the latest World Bank WDI observation may be used as a separately labelled preliminary credit input; old profile baselines alone do not satisfy the confidence gate. WDI never overwrites the country simulation state.</li></ul></div>'
-      + '<p class="owb-sub">Rules are explicit game mechanics inspired by lending and sovereign workout concepts. They are not claims about actual World Bank term sheets or binding international law.</p></section>';
+      + '<li><strong>Institution liquidity:</strong> no new loan is posted unless sufficient cash is available or an eligible partner has funded the cash pool.</li>'
+      + '<li><strong>Data integrity:</strong> current country indicators take priority. A latest World Bank WDI observation may support a preliminary credit input when the corresponding current GDP or debt/GDP field is absent; older profile baselines alone do not satisfy the confidence requirement.</li></ul></div>'
+      + '</section>';
   }
   function renderPanelHTML() {
     const profile = currentCountryProfile();
@@ -2071,15 +2071,15 @@
     else if (activeTab === 'reference') body = renderReferencePane(profile, bank);
     else body = renderRulesPane(assessment);
     const liquidity = bank.liquidity || {};
-    const headerButtons = '<button type="button" class="owb-btn" data-owb-action="recalculate" title="Recalculate game-state scores">' + svgIcon('calculate') + '<span>Recalculate</span></button>'
-      + '<button type="button" class="owb-btn" data-owb-action="refresh-data" title="Refresh separate public reference cache">' + svgIcon('refresh') + '<span>Refresh reference</span></button>';
+    const headerButtons = '<button type="button" class="owb-btn" data-owb-action="recalculate" title="Recalculate country credit assessments">' + svgIcon('calculate') + '<span>Recalculate</span></button>'
+      + '<button type="button" class="owb-btn" data-owb-action="refresh-data" title="Refresh World Bank reference data">' + svgIcon('refresh') + '<span>Refresh WDI data</span></button>';
     const subtabs = tabs.map(row => subtabButton(row[0], row[1], row[2])).join('');
     const notice = uiState.notice ? '<div class="owb-notice" role="status">' + esc(uiState.notice) + '</div>' : '';
-    return '<div class="owb-panel" data-owb-panel><header class="owb-header"><div><div class="ofm-eyebrow">OMEGA / SIMULATED SOVEREIGN FINANCE</div><h3>International lending institution</h3>'
-      + '<p class="owb-sub">Current country: <strong>' + esc(profile.name) + '</strong> · game turn ' + esc(currentTurn()) + ' · pool cash ' + esc(money(liquidity.cashBalanceUsd)) + '</p></div><div class="owb-flex">' + headerButtons + '</div></header>'
-      + notice + '<nav class="owb-subtabs" aria-label="World Bank simulation sections">' + subtabs + '</nav>'
+    return '<div class="owb-panel" data-owb-panel><header class="owb-header"><div><div class="ofm-eyebrow">OMEGA / SOVEREIGN FINANCE</div><h3>International lending institution</h3>'
+      + '<p class="owb-sub">Current country: <strong>' + esc(profile.name) + '</strong> · Turn ' + esc(currentTurn()) + ' · pool cash ' + esc(money(liquidity.cashBalanceUsd)) + '</p></div><div class="owb-flex">' + headerButtons + '</div></header>'
+      + notice + '<nav class="owb-subtabs" aria-label="World Bank sections">' + subtabs + '</nav>'
       + '<div class="owb-inner-content" data-owb-current-tab="' + esc(activeTab) + '">' + body + '</div>'
-      + '<p class="owb-sub">This is a game-only institution. It does not connect to real World Bank systems. Live game data take priority; World Bank WDI observations are a separately labelled fallback for preliminary assessment when live fields are missing. WDI never overwrites the game save.</p></div>';
+      + '</div>';
   }
   function renderPanel(force) {
     const doc = global.document;
@@ -2173,7 +2173,7 @@
         const command = action.getAttribute('data-owb-action');
         if (command === 'recalculate') {
           const result = evaluateAll(true);
-          uiState.notice = 'Reassessed ' + result.countriesAssessed + ' country profiles for simulation turn ' + result.turn + '.';
+          uiState.notice = 'Reassessed ' + result.countriesAssessed + ' country profiles for turn ' + result.turn + '.';
           renderPanel(true);
         } else if (command === 'refresh-data') {
           action.disabled = true;
@@ -2246,7 +2246,7 @@
           reason: String(data.get('reason') || 'payment-difficulty')
         });
         uiState.notice = result.ok
-          ? 'Restructuring approved under the game’s bounded workout rules. Accrued obligations remain on the loan record.'
+          ? 'Restructuring approved within the permitted terms. Accrued obligations remain on the loan record.'
           : 'Restructuring rejected (' + (result.code || 'REJECTED') + '): ' + (result.message || 'The workout conditions were not met.');
       } else if (formType === 'partner') {
         result = registerFundingPartner({

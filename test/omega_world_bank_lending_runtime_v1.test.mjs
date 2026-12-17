@@ -503,3 +503,23 @@ test('live sovereign debt and fiscal balances are never overwritten by WDI-deriv
   assert.equal(facts.fiscalBalanceUsd,-900e6,'live fiscal balance remains authoritative');
   assert.equal(facts.dataSources.fiscalBalanceUsd.source,'OMEGA_LIVE_GAME_STATE');
 });
+
+
+test('World Bank lending screens use direct banking language without redundant game disclaimers', async () => {
+  const { context } = makeRuntime();
+  const api = context.OmegaWorldBankLending;
+  const host = {
+    innerHTML: '',
+    dataset: {},
+    isConnected: true,
+    setAttribute() {},
+    addEventListener() {}
+  };
+  for (const tab of ['overview', 'lend', 'contracts', 'countries', 'partners', 'reference', 'rules']) {
+    const rendered = await api.renderToHost(host, tab);
+    assert.equal(rendered.ok, true, tab + ' panel should render');
+    assert.doesNotMatch(host.innerHTML,
+      /\bgame\b|\bsimulation\b|\bsimulated\b|game-only|real-money|real-world|not real/i,
+      tab + ' panel must not label itself as a game or disclaim real-world status');
+  }
+});

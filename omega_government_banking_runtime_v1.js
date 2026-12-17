@@ -1383,7 +1383,7 @@
       description:'Development lending, country credit assessments and debt service are handled by the existing World Bank runtime.',
       usesExistingEngine:true, programs:[{id:'WORLD_BANK_DESK',label:'Open World Bank lending desk',purpose:'development'}] },
     { id:'EU', name:'European Union Financial Support', kind:'REGIONAL_MACRO_FINANCIAL_ASSISTANCE', region:'Europe and eligible partner countries',
-      description:'EU macro-financial assistance and regional support instruments. The EU is a political and economic union, not a commercial bank; programme eligibility is checked by the game.',
+      description:'EU macro-financial assistance and regional support instruments for eligible partner countries.',
       simulationCapacityUsd:300000000000, maxLoanPctGdp:1.5, defaultRatePct:2.0, defaultTermYears:7, defaultGraceYears:2,
       maximumTermYears:15, programs:[
         {id:'MFA',label:'Macro-Financial Assistance',purpose:'balance-of-payments'},
@@ -1525,7 +1525,7 @@
     return {
       countryCode:identity.countryCode, countryName:identity.countryName, iso2:identity.iso2,
       continent:identity.continent, subregion:identity.subregion,
-      centralBankName:identity.countryName + ' Central Bank (simulation counterpart)',
+      centralBankName:identity.countryName + ' Central Bank',
       monetaryPolicyAuthority:commonAuthority || identity.countryName + ' monetary authority',
       sharedCurrencyPolicy:!!commonAuthority, currencyCode:code || null,
       exchangeRateLocalPerUsd:rateValue, inflationPct:num(macro.inflationPct),
@@ -2358,7 +2358,7 @@
         depositRateAdvice:'Keep deposit returns competitive without consuming the full lending margin.',
         lendingRateAdvice:spreadStatus==='THIN'?'The modeled lending margin is thin; reduce funding costs or improve efficiency before expanding credit.':
           spreadStatus==='WIDE'?'The modeled margin is wide; excessive pricing can reduce demand and increase defaults.':
-          'The modeled policy-to-prime spread is within the 3–5 percentage-point game target.',
+          'The policy-to-prime spread is within the target range of 3–5 percentage points.',
         guidanceSource:'OMEGA_GAME_POLICY_GUIDANCE_NOT_A_REAL_MARKET_QUOTE'},
       balanceSheet:{depositsUsd:null,loansUsd:null,capitalUsd:null,nplPct:null,
         status:'NO_VERIFIED_OPENING_COMMERCIAL_BANK_BALANCE_SHEET'},
@@ -2483,7 +2483,7 @@
         programId:'AUTONOMOUS_STABILISATION',programLabel:'Autonomous sovereign financing need',
         countryCode:identity.countryCode,countryName:identity.countryName,
         amountUsd:Math.round(estimate*100)/100,status:'NPC_NEED_ROUTED',
-        needScore,assessment:clone(facts),decisionReason:'Autonomous country policy detected a financing gap from published/game economic indicators.',
+        needScore,assessment:clone(facts),decisionReason:'Autonomous country policy detected a financing gap from published and current economic indicators.',
         createdTurn:currentTurnValue,lastUpdatedTurn:currentTurnValue,source:'NPC_AUTONOMOUS_LOAN_NEED'
       };
       network.applications.push(application);
@@ -2524,11 +2524,11 @@
     const available = Math.max(0,capacity-exposure);
     const gdp = num(macro.gdpUsd), debt = num(macro.creditDebtUsd);
     const reasons = [];
-    if (gdp===null||gdp<=0) reasons.push('GDP data unavailable from live game state and published reference data');
+    if (gdp===null||gdp<=0) reasons.push('GDP data unavailable from current country indicators and published reference data');
     if (macro.creditDataComparable!==true||debt===null||debt<0)
       reasons.push('Public debt and GDP observations do not share a comparable live-state or same-source, same-year basis');
     if (risk.evidenceCount<2||risk.dataConfidencePct<45) reasons.push('Insufficient macroeconomic observations or low source confidence');
-    if (num(macro.debtToGdpPct)!==null&&macro.debtToGdpPct>=250) reasons.push('Debt-to-GDP exceeds the in-game lending guardrail');
+    if (num(macro.debtToGdpPct)!==null&&macro.debtToGdpPct>=250) reasons.push('Debt-to-GDP exceeds the lending guardrail');
     if (num(macro.inflationPct)!==null&&macro.inflationPct>=60) reasons.push('Inflation stress is above the facility guardrail');
     if (risk.score>=80) reasons.push('Country risk score is above the facility limit');
     const debtHeadroom = gdp!==null&&debt!==null?Math.max(0,gdp*2.5-debt):0;
@@ -2644,8 +2644,8 @@
       countryCode:profileId(profile),countryName:profile.name,amountUsd:Math.round(amount*100)/100,
       annualInterestRatePct:annualRatePct,rateQuote:clone(rateQuote),termYears,graceYears,status,assessment:clone(assessment),
       decisionReason:status==='REJECTED'
-        ? (assessment.reasons.length?assessment.reasons.join('; '):'Requested amount exceeds the approved simulation facility limit.')
-        : 'The in-game credit review approved an offer. The player must accept before funds enter Treasury.',
+        ? (assessment.reasons.length?assessment.reasons.join('; '):'Requested amount exceeds the approved facility limit.')
+        : 'The credit review approved an offer. The borrower must accept before funds enter Treasury.',
       createdTurn:turn(),expiresTurn:turn()+30,lastUpdatedTurn:turn(),
       source:'OMEGA_UNIFIED_INSTITUTION_NETWORK'
     };
@@ -2934,8 +2934,8 @@
   function indicatorProvenance(source,year) {
     if(source==='WORLD_BANK_WDI_V2')return 'WDI '+(year||'year n/a');
     if(source==='WORLD_BANK_WDI_DERIVED')return 'WDI-derived '+(year||'');
-    if(source==='OMEGA_LIVE_GAME_STATE')return 'LIVE GAME';
-    if(source==='OMEGA_LIVE_GAME_STATE_DERIVED')return 'LIVE GAME · derived';
+    if(source==='OMEGA_LIVE_GAME_STATE')return 'CURRENT';
+    if(source==='OMEGA_LIVE_GAME_STATE_DERIVED')return 'CURRENT · derived';
     if(source==='OMEGA_COUNTRY_PROFILE_BASELINE')return 'PROFILE BASELINE '+(year||'');
     if(source==='OMEGA_COUNTRY_PROFILE_BASELINE_DERIVED')return 'BASELINE · derived';
     if(source==='MIXED_SOURCE_DERIVED')return 'MIXED SOURCES · derived';
@@ -2998,23 +2998,23 @@
       item('Credit evidence',c.dataConfidencePct+'% confidence · '+c.evidenceCount+' indicators · '+(c.creditDataComparable?'comparable':'incomplete'))+
       item('Suggested term',b.recommendedTermYears+' years')+
       item('Indicative rate',pct(b.indicativeRatePct)+' · suggested range '+b.recommendedRateMinPct+'–'+b.recommendedRateMaxPct+'%')+
-      item('Modeled borrowing ceiling',fmt(b.maximumLoanUsd))+
+      item('Maximum borrowing capacity',fmt(b.maximumLoanUsd))+
       '<p class="ofx-note">'+esc(b.whenToBorrow)+'</p><p class="ofx-note"><strong>Avoid borrowing:</strong> '+esc(b.whenToAvoid.join(' '))+'</p>'+
       (b.reasons.length?'<p class="ofx-note"><strong>Credit restrictions:</strong> '+esc(b.reasons.join(' '))+'</p>':'')+'</section>'+
       '<section class="ib-rank-panel"><div class="ib-rank-heading"><h5>Lender policy</h5><small>'+esc(l.eligible?'LENDING CAPACITY AVAILABLE':'LENDING RESTRICTED')+'</small></div>'+
       item('Treasury cash',fmt(l.treasuryUsd))+item('Protected reserve',fmt(l.protectedReserveUsd))+
       item('Payment holds',fmt(l.reservedPaymentsUsd))+item('Available to lend',fmt(l.availableToLendUsd))+
-      item('Modeled lending ceiling',fmt(l.maximumLendingUsd))+
+      item('Maximum lending capacity',fmt(l.maximumLendingUsd))+
       '<p class="ofx-note">'+esc(l.whenToLend)+'</p><p class="ofx-note"><strong>Avoid lending:</strong> '+esc(l.whenToAvoid)+'</p>'+
       (l.reasons.length?'<p class="ofx-note"><strong>Restrictions:</strong> '+esc(l.reasons.join(' '))+'</p>':'')+'</section>'+
-      '<section class="ib-rank-panel"><div class="ib-rank-heading"><h5>Domestic bank rate guidance</h5><small>Modeled rates, not a real market quote</small></div>'+
+      '<section class="ib-rank-panel"><div class="ib-rank-heading"><h5>Domestic bank rate guidance</h5><small>Policy rate guidance</small></div>'+
       item('Central-bank policy rate',pct(bank.policyRatePct))+item('Deposit rate',pct(bank.depositRatePct))+
       item('Prime lending rate',pct(bank.primeLendingRatePct))+item('SME lending rate',pct(bank.smallBusinessRatePct))+
       item('Household credit rate',pct(bank.householdCreditRatePct))+
       item('Net interest spread',pct(bank.netInterestSpreadPct)+' · target 3–5 percentage points · '+String(bank.spreadStatus||'UNKNOWN'))+
       '<p class="ofx-note">'+esc(bank.depositRateAdvice||'')+'</p><p class="ofx-note">'+esc(bank.lendingRateAdvice||'')+'</p>'+
-      '<p class="ofx-note">NPC country counterparties use a deterministic 3–7% loan-rate band. The active player can propose and counter terms within 2–18%; an NPC may reject or counter outside its own 3–7% policy.</p>'+
-      '<p class="ofx-note">Commercial-bank opening deposits, capital, NPLs and loan books remain unavailable until evidenced by a game event; this panel does not invent bank balance sheets.</p></section></div>';
+      '<p class="ofx-note">Other country lenders follow a country-specific 3–7% loan-rate band. The active player can propose and counter terms within 2–18%; a lender may reject or counter outside its own policy.</p>'+
+      '</section></div>';
   }
   function renderBilateralIncomingRequests(){
     const player=playerProfile(),network=bilateralNetwork(false);
@@ -3121,9 +3121,9 @@
       '<button type="button" class="ofx-secondary" data-gbank-jump="gbank-bilateral-request">Request a country loan</button>'+
       '<button type="button" class="ofx-secondary" data-gbank-jump="gbank-institution-application">Apply to an institution</button>'+
       '<button type="button" class="ofx-secondary" data-gbank-jump="gbank-incoming-requests">Review incoming loan requests</button></nav>'+
-      '<div class="ib-rank-heading ib-global-ranking-title"><h5>OMEGA I.B. GLOBAL RANKING BOARD</h5><small>197 country identities · sourced economic observations · game-model scoring</small></div>'+
+      '<div class="ib-rank-heading ib-global-ranking-title"><h5>INTERNATIONAL BANKING · COUNTRY RANKING</h5><small>197 country identities · sourced economic indicators · credit and donor assessment</small></div>'+
       '<div class="ib-rank-grid">'+
-      '<section class="ib-rank-panel"><div class="ib-rank-heading"><h5>Top donor potential</h5><small>Game estimate · WDI GDP / reserves / stability</small></div>'+
+      '<section class="ib-rank-panel"><div class="ib-rank-heading"><h5>Top donor potential</h5><small>Estimated capacity · WDI GDP / reserves / stability</small></div>'+
       '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>#</th><th>Country</th><th>Estimated capacity</th><th>GDP · USD</th><th>Reserves · USD</th><th>Confidence</th></tr></thead><tbody>'+renderDonorRankingRows(rankings.topDonors)+'</tbody></table></div></section>'+
       '<section class="ib-rank-panel"><div class="ib-rank-heading"><h5>Most economically stable</h5><small>IB composite score · sourced indicators only</small></div>'+
       '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>#</th><th>Country</th><th>Stability</th><th>Inflation</th><th>Debt / GDP</th><th>Confidence</th></tr></thead><tbody>'+renderStabilityRankingRows(rankings.mostStable)+'</tbody></table></div></section></div>'+
@@ -3132,9 +3132,9 @@
       '<div data-gbank-loan-policy-preview>'+renderCountryLoanPolicy(playerCode)+'</div></section>'+
       '<details class="ib-country-register" data-gbank-economic-directory><summary>197-country economic data board · GDP, inflation, trade, debt and reserves</summary>'+
       '<label class="ofx-search">Search by country, ISO code or region<input type="search" data-gbank-economic-search placeholder="e.g. Bangladesh, USA, Asia"></label>'+
-      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Donor rank</th><th>Stability rank</th><th>GDP · USD</th><th>Inflation</th><th>GDP growth</th><th>Central govt debt · USD equivalent (est.)</th><th>Central govt debt / GDP</th><th>Central govt debt · local currency</th><th>Reserves · USD</th><th>Population</th><th>GDP per capita · USD</th><th>Fiscal balance · USD</th><th>Fiscal balance / GDP</th><th>Unemployment</th><th>Exports · USD</th><th>Imports · USD</th><th>Current account · USD</th><th>Investment · USD</th><th>FDI · USD</th><th>External debt · USD</th><th>Debt service · USD</th><th>Tax revenue / GDP</th><th>Manufacturing / GDP</th><th>Gross savings / GDP</th><th>Currency</th><th>Game FX / USD</th><th>Official FX / USD · WDI</th><th>Source / confidence</th></tr></thead>'+
+      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Donor rank</th><th>Stability rank</th><th>GDP · USD</th><th>Inflation</th><th>GDP growth</th><th>Central govt debt · USD equivalent (est.)</th><th>Central govt debt / GDP</th><th>Central govt debt · local currency</th><th>Reserves · USD</th><th>Population</th><th>GDP per capita · USD</th><th>Fiscal balance · USD</th><th>Fiscal balance / GDP</th><th>Unemployment</th><th>Exports · USD</th><th>Imports · USD</th><th>Current account · USD</th><th>Investment · USD</th><th>FDI · USD</th><th>External debt · USD</th><th>Debt service · USD</th><th>Tax revenue / GDP</th><th>Manufacturing / GDP</th><th>Gross savings / GDP</th><th>Currency</th><th>Current FX / USD</th><th>Official FX / USD · WDI</th><th>Source / confidence</th></tr></thead>'+
       '<tbody data-gbank-economic-rows><tr><td colspan="29">Open the country board to load sourced country rows.</td></tr></tbody></table></div>'+
-      '<p class="ofx-note">Source: World Bank World Development Indicators (WDI). Each indicator keeps its own observation year; missing values are not inferred. Where WDI central-government debt is reported in local currency, the USD-equivalent estimate uses the matching-year annual-average official exchange rate; it is not a directly reported USD debt stock. A same-year published central-government debt/GDP ratio takes precedence. Credit eligibility requires comparable live or same-year debt/GDP observations; otherwise the table marks credit data incomplete. Official WDI FX and simulated in-game FX are shown separately. Donor capacity is a game estimate, not an official commitment or credit limit.</p></details>'+
+      '<p class="ofx-note">Source: World Bank World Development Indicators (WDI). Each indicator keeps its own observation year; missing values are not inferred. Where WDI central-government debt is reported in local currency, the USD-equivalent estimate uses the matching-year annual-average official exchange rate; it is not a directly reported USD debt stock. A same-year published central-government debt/GDP ratio takes precedence. Credit eligibility requires comparable live or same-year debt/GDP observations; otherwise the table marks credit data incomplete. Official WDI exchange rates and current FX rates are shown separately. Donor capacity reflects the lending capacity available under current country indicators.</p></details>'+
       '<h5>Participating institutions and programmes</h5><div class="ib-institution-grid">'+cards+'</div>'+
       '<h5>Apply for international financing</h5><form class="ofx-form ib-application-form" id="gbank-institution-application" data-gbank-action="institution-request">'+
       '<label>Institution and programme<select name="programKey">'+options+'</select></label>'+
@@ -3146,7 +3146,7 @@
       '<div class="ofx-result" data-gbank-institution-result role="status">Application and credit review are separate from disbursement. Accept an approved offer to post proceeds to the active country Treasury. Requests are routed internally to other countries; their loan requests are not shown as player alerts.</div>'+
       '<h5>My applications and offers</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Institution</th><th>Borrower</th><th>Programme</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead><tbody data-gbank-institution-applications>'+renderInstitutionApplicationRows()+'</tbody></table></div>'+
       '<h5>My institutional loan contracts</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Lender</th><th>Country</th><th>Principal</th><th>Accrued interest</th><th>Rate</th><th>Status</th><th>Repayment action</th></tr></thead><tbody data-gbank-institution-contracts>'+renderInstitutionContractRows()+'</tbody></table></div>'+
-      '<section class="ofx-section ib-bilateral-loans" data-gbank-bilateral-workspace><header class="ib-section-head"><div><h4>Country-to-country sovereign banking</h4><p>Every country acts through its own Treasury, currency, central-bank identity and credit policy. Loan offers are not approved until the lender commits real in-game Treasury liquidity; the borrower must accept before disbursement.</p></div><span class="ib-status">197-country network</span></header>'+
+      '<section class="ofx-section ib-bilateral-loans" data-gbank-bilateral-workspace><header class="ib-section-head"><div><h4>Country-to-country sovereign banking</h4><p>Every country acts through its own Treasury, currency, central-bank identity and credit policy. Loan offers are not approved until the lender commits sufficient Treasury liquidity; the borrower must accept before disbursement.</p></div><span class="ib-status">197-country network</span></header>'+
       '<h5>Request a bilateral loan from another country</h5><form class="ofx-form" id="gbank-bilateral-request" data-gbank-action="bilateral-request">'+
       '<label>Lender country<select name="lenderCountryCode">'+profiles.filter(row=>profileId(row)!==profileId(playerProfile())).sort((a,b)=>a.name.localeCompare(b.name)).map(row=>'<option value="'+esc(profileId(row))+'">'+esc(row.name+' ('+profileId(row)+')')+'</option>').join('')+'</select></label>'+
       '<label>Requested amount · USD<input name="amountUsd" type="number" min="0.01" step="0.01" placeholder="Amount requested" required></label>'+
@@ -3156,12 +3156,12 @@
       '<h5 id="gbank-incoming-requests">Incoming requests to this country · lender decisions</h5><div data-gbank-bilateral-inbox>'+renderBilateralIncomingRequests()+'</div>'+
       '<h5>Offers received by this country · borrower acceptance required</h5><div data-gbank-bilateral-offer-rows>'+renderBilateralReceivedOffers()+'</div>'+
       '<h5>Country-to-country loan contracts · principal, interest and repayments</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Role</th><th>Counterparty</th><th>Principal outstanding</th><th>Accrued interest</th><th>Annual rate</th><th>Status</th><th>Action</th></tr></thead><tbody data-gbank-bilateral-contracts>'+renderBilateralLoanContracts()+'</tbody></table></div>'+
-      '<p class="ofx-note">NPC-country bilateral rates stay within 3–7% and are calculated deterministically from borrower risk, debt, inflation and maturity. The active player may propose or counter within 2–18%; an NPC lender can accept, counter or reject outside its own 3–7% policy. Lenders retain at least 10% Treasury liquidity or the higher recorded reserve and cannot lend cash already reserved for payments. Missing or incomparable credit data rejects lending.</p></section>'+
+      '<p class="ofx-note">Bilateral rates offered by other countries stay within 3–7% and reflect borrower risk, debt, inflation and maturity. The active player may propose or counter within 2–18%; a foreign lender can accept, counter or reject outside its own 3–7% policy. Lenders retain at least 10% Treasury liquidity or the higher recorded reserve and cannot lend cash already reserved for payments. Missing or incomparable credit data rejects lending.</p></section>'+
       '<details class="ib-country-register" data-gbank-domestic-bank-directory><summary>Domestic banking systems · central bank, commercial-bank networks and local lending policy · 197 countries</summary>'+
       '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Central bank</th><th>Domestic commercial / development banks</th><th>Currency</th><th>Policy / deposit rate</th><th>Prime / SME lending rate</th><th>Net interest spread</th><th>Balance-sheet / guidance</th></tr></thead><tbody data-gbank-domestic-bank-rows><tr><td colspan="7">Expand this directory to load country banking profiles.</td></tr></tbody></table></div>'+
-      '<p class="ofx-note">These are OMEGA country banking counterparts, not claims about the names or balance sheets of real-world banks. Each country has one linked monetary authority and modeled public-commercial, private-commercial and development-finance networks. Deposits, bank capital, non-performing loans and opening commercial-bank loan books remain unavailable until a game event creates them; no starting balances are invented. Rate quotes are game-policy spreads rather than live market quotes.</p></details>'+
+      '</details>'+
       '<div class="ib-worldbank-embedded" data-gbank-worldbank-host hidden aria-label="World Bank loan desk"></div>' +
-      '<p class="ofx-note">World Bank applications use the existing World Bank credit, liquidity and contract ledger. EU Financial Support represents a regional assistance instrument, not a commercial bank. All institution finance settles in USD through this one in-game clearing authority.</p></section>';
+      '<p class="ofx-note">World Bank applications use the existing World Bank credit, liquidity and contract ledger. EU Financial Support provides regional macro-financial assistance. All institutional financing settles in USD through the central clearing authority.</p></section>';
   }
     function renderCentralBankRows(filter) {
     const query=norm(filter||'');
@@ -3176,7 +3176,7 @@
   }
   function centralBankDirectoryUi() {
     return '<details class="ofx-section" data-gbank-central-directory><summary><strong>National central bank register · '+centralBankRoster.length+' / 197 countries</strong></summary>'+
-      '<p>Each country has its own national central-bank identity. Countries using a shared currency retain a national authority record while the FX policy/rate remains shared by currency issuer. Missing game-state values are shown as “তথ্য অনুপস্থিত”.</p>'+
+      '<p>Each country has its own national central-bank identity. Countries using a shared currency retain a national authority record while the FX policy/rate remains shared by currency issuer. Missing country indicators are shown as “তথ্য অনুপস্থিত”.</p>'+
       '<label>Search country, ISO3 or currency<input type="search" data-gbank-central-search placeholder="Search all 197 countries"></label>'+
       '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Central bank</th><th>Currency</th><th>FX rate / USD</th><th>Inflation</th><th>FX reserves</th><th>Data status</th></tr></thead><tbody data-gbank-central-rows><tr><td colspan="7">Expand to load the 197-country register.</td></tr></tbody></table></div>'+
       '<p class="ofx-note">Roster source: the canonical minister country roster manifest. This list does not include territories or unrecognised entities.</p></details>';
@@ -3296,7 +3296,7 @@
       '<div class="ofx-heading"><div><h4>Government Banking · Account &amp; Payment Rail</h4><p>Each country balance is a USD-valued portfolio of currency accounts. Treasury remains denominated in USD; cross-border payments settle through USD and use explicit rates, limits and audit entries.</p></div></div>' +
       '<div class="ofx-kpis">' +
       '<article><span>Player Treasury</span><strong>' + esc(money(accounts.treasuryBalanceUsd)) + '</strong><small>' + esc(accounts.integrity) + ' · holds ' + esc(money(accounts.heldTreasuryUsd)) + '</small></article>' +
-      '<article><span>Portfolio valuation</span><strong>' + esc(money(accounts.accountPortfolioUsd)) + '</strong><small>Valued using OMEGA simulation FX rates</small></article>' +
+      '<article><span>Portfolio valuation</span><strong>' + esc(money(accounts.accountPortfolioUsd)) + '</strong><small>Valued using current OMEGA exchange rates</small></article>' +
       '<article><span>Home currency</span><strong>' + esc(policy.homeCurrencyCode || accounts.homeCurrencyCode || 'N/A') + '</strong><small>Secondary accounts start unfunded</small></article>' +
       '<article><span>Clearing fees</span><strong>' + esc(money(bankingState(true).feeRevenueUsd)) + '</strong><small>Modeled revenue · USD</small></article></div>' +
       '<section class="ofx-section"><h4>Multi-currency settlement</h4>' +
@@ -3327,7 +3327,7 @@
       '</tbody></table></div></section>' +
       '<section class="ofx-section"><h4>Recent Government Banking ledger</h4><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Turn</th><th>Transaction</th><th>From → To</th><th>Amount</th><th>USD notional</th><th>Fee / tariff</th><th>Status</th></tr></thead><tbody data-gbank-ledger-rows>' +
       renderLedgerRows(12) + '</tbody></table></div></section>' +
-      '<p class="ofx-note">Source accounts are funded from the existing Finance Treasury USD mirror, not from guessed national income. FX conversions move value among sub-accounts and charge the configured clearing fee. Delayed payments hold funds and settle on a future simulation turn. This is game banking, not real-money transfer.</p></section>';
+      '<p class="ofx-note">Source accounts draw on the existing Finance Treasury USD balance. FX conversions move value among currency sub-accounts and apply the configured clearing fee. Delayed payments remain reserved until settlement.</p></section>';
   }
   function renderLedgerRows(maximum) {
     const bank = bankingState(true);
