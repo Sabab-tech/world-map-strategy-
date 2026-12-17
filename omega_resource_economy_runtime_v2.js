@@ -4534,7 +4534,7 @@
     }
     var nav=g.navigator||{},ua=String(nav.userAgent||'');
     var constrainedDevice=/Android|Mobile|iPhone|iPad/i.test(ua)||Number(nav.deviceMemory||8)<=4||Number(nav.hardwareConcurrency||8)<=4;
-    var catchUpBudgetMs=constrainedDevice?4800:9000;
+    var catchUpBudgetMs=constrainedDevice?2400:4800;
     var schedulerLimits=scheduler.diagnostics?.().limits||{};
     var perPassBudgetMs=constrainedDevice?Number(schedulerLimits.MOBILE_BUDGET_MS)||1200:
       Number(schedulerLimits.DESKTOP_BUDGET_MS)||2400;
@@ -4811,7 +4811,9 @@
           g.dispatchEvent(new g.CustomEvent('OMEGA_RESOURCE_ECONOMY_UPDATED',{detail:dashboardRow}));
         }
       }catch(_){}
-      return{status:'COMPLETED',turn:turn(),countryId:cid,extraction:extractionResult};
+      return{status:'COMPLETED',turn:turn(),countryId:cid,extraction:extractionResult,
+        catchUp:{windows:catchUpWindows,totalElapsedMs:Number(totalCatchUpElapsedMs.toFixed(2)),
+          schedulerPasses:totalCatchUpPasses,yields:totalCatchUpYields}};
       }finally{
         try{
           if(!publicationScope.failed&&(!publicationScope.economyPublished||!publicationScope.offersPublished||

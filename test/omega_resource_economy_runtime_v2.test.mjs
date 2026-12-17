@@ -2069,7 +2069,14 @@ test('daily resource workload registration reuses stable domains and runs the se
   assert.match(plan,/while\(report\?\.status==='CATCHING_UP'/,
     'catch-up must continue until every registered domain is reconciled or a no-progress failure is proven');
   assert.match(source,/workloadPlan&&String\(workloadPlan\.status\|\|''\)\.toUpperCase\(\)!=='COMPLETED'/,
-    'incomplete checkpoints must fail the turn rather than advance the next day');
+    'incomplete checkpoint results must remain blocked from Treasury and Market finalization');
+  const turnCoreStart=source.indexOf('function runTurnCore(cid){');
+  const turnCoreEnd=source.indexOf('function resourceTurnParticipant',turnCoreStart);
+  const turnCore=source.slice(turnCoreStart,turnCoreEnd);
+  assert.match(turnCore,/while\(true\)[\s\S]*workloadPlan\?\.status!=='CATCHING_UP'[\s\S]*await yieldFactoryRuntimeToUi\(\)/,
+    'a budget-exhausted catch-up window must resume the same day after yielding instead of failing the turn');
+  assert.match(turnCore,/DAILY_WORKLOAD_CATCH_UP_NO_PROGRESS/,
+    'a continuation that stops advancing checkpoints must fail safely instead of looping forever');
   assert.match(source,/publicationScope\.failed=true/,
     'failed daily work must not publish a partial turn');
 });
