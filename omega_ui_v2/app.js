@@ -184,6 +184,25 @@
     refreshAfterStateChange(root, deferRender);
     return true;
   }
+  function openCentralBankDashboard(root, deferRender) {
+    var state = stateFor(root);
+    if (!state) return false;
+    if (state.route !== 'ministry-detail' || state.ministryId !== 'central_bank') {
+      state.history.push(historySnapshot(state));
+      state.route = 'ministry-detail';
+      state.ministryId = 'central_bank';
+    }
+    var previous = state.history[state.history.length - 1];
+    if (previous && previous.route === 'ministry-detail' &&
+        previous.ministryId === 'central_bank' && (previous.section || 'dashboard') === 'dashboard') {
+      state.history.pop();
+    }
+    state.section = 'dashboard';
+    state.marketTab = 'commodities';
+    state.resourceSiteId = null;
+    refreshAfterStateChange(root, deferRender);
+    return true;
+  }
   function openDomain(root, domain, deferRender) {
     if (domain === 'country-overview' || domain === 'executive-ministry') return navigate(root, 'government', deferRender);
     if (domain === 'resources-mining' || domain === 'energy_mining') return openMinistry(root, 'energy_mining', deferRender);
@@ -474,6 +493,9 @@
           onNavigate:function (destination) { return navigate(root, destination, true); },
           onOpenInternationalBanking:function () {
             return openInternationalBanking(root, true);
+          },
+          onOpenCentralBank:function () {
+            return openCentralBankDashboard(root, true);
           },
           section:state.section, marketTab:state.marketTab })));
       }
@@ -1251,6 +1273,7 @@
 
   g.OmegaUIV2App = Object.freeze({
     version:'1.1.0', mount:mount, render:render, navigate:navigate, back:back, openMinistry:openMinistry,
+    openCentralBankDashboard:openCentralBankDashboard,
     getActiveContext:getActiveContext, unmount:unmount, destinations:ROUTES.slice(),
     liveRefreshEventNames:LIVE_REFRESH_EVENT_NAMES,
     renderCountryBehaviorPanel:countryBehaviorPanelMarkup
