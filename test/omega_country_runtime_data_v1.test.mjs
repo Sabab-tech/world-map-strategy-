@@ -214,3 +214,26 @@ test('modified runtime, ministry and map scripts are syntactically valid', () =>
     assert.doesNotThrow(() => new vm.Script(read(name), { filename: name }), name + ' must parse');
   }
 });
+
+
+test('live country record lookups reuse a bucket key while observing replaced live records', async () => {
+  const { api, context } = await createRuntime();
+  let bucketScans = 0;
+  const rows = { BANGLADESH: { gdp: 123456 } };
+  const bucket = new Proxy(rows, {
+    ownKeys(target) {
+      bucketScans += 1;
+      return Reflect.ownKeys(target);
+    }
+  });
+  context.Game = { state: { economy: bucket } };
+
+  assert.equal(api.getLiveRecord('economy', 'BD')?.gdp, 123456);
+  const firstLookupScans = bucketScans;
+  assert.equal(firstLookupScans, 1, 'the first country lookup should build one normalized bucket lookup');
+  bucket.BANGLADESH = { gdp: 987654 };
+  assert.equal(api.getLiveRecord('economy', 'BD')?.gdp, 987654,
+    'the cache must resolve the current row instead of retaining a stale data object');
+  assert.equal(bucketScans, firstLookupScans,
+    'repeated reads must use the remembered country key without enumerating every country again');
+});
