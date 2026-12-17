@@ -1134,6 +1134,12 @@ assert.doesNotMatch(countryProductionSource,/for\(const row of currentLedger\)|c
   'mine candidate selection must not rescan the complete retained production ledger');
 assert.match(countryProductionSource,/for\(let stageIndex=stages\.length-1;stageIndex>=0;stageIndex--\)/);
 assert.match(countryProductionSource,/const mineAssetStatusBySite=new Map\(\)/);
+assert.match(countryProductionSource,/const sliceSize=constrained\?4:8,sliceRecords=\[\]/,
+  'constrained browsers should process four occurrence records per transaction to reduce dispatch overhead');
+assert.match(countryProductionSource,/if\(offset\+sliceSize<candidates\.length\)await yieldResourceExtractionToUi\(\)/,
+  'larger slices must still yield between transactions so browser input and rendering remain responsive');
+assert.doesNotMatch(countryProductionSource,/sliceResults\.flatMap/,
+  'country-day extraction should not retain and flatten one result wrapper per small transaction');
 assert.match(endowmentRuntimeSource,/rememberCommittedExtractionHistory\(payload\.extractionIndexCacheId/);
 assert.match(endowmentRuntimeSource,/if\(!extractionHistoryIndex\)\{/,
   'standalone extraction must retain its one-pass authoritative history-index fallback');
