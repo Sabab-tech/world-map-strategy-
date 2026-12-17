@@ -195,6 +195,11 @@ test('loan requests require active player, respect the assessed cap and are idem
   const { context, state } = makeRuntime();
   const api = context.OmegaWorldBankLending;
   await api.init();
+  let assessmentEvents=0;
+  context.addEventListener('OMEGA_WORLD_BANK_ASSESSMENTS_UPDATED',()=>{assessmentEvents++;});
+  const assessmentsBefore=api.getState().assessmentsByCountry;
+  const unitedStatesAssessmentBefore=JSON.stringify(assessmentsBefore.USA);
+  const bangladeshDebtRatioBefore=assessmentsBefore.BGD.debtToGdpPct;
   const beforeDebt = state.economy.BANGLADESH.debt;
   const beforeCapacity = api.getFacilitySnapshot().availableCapacityUsd;
   let routedRequest=null;
@@ -213,6 +218,15 @@ test('loan requests require active player, respect the assessed cap and are idem
   assert.equal(first.loan.originalPrincipalCurrency, 500e6,
     'the multilateral World Bank facility records its authoritative USD settlement denomination');
   assert.equal(first.routedToCountryCount,196);
+  const assessmentsAfterIssue=api.getState().assessmentsByCountry;
+  assert.notEqual(assessmentsAfterIssue.BGD.debtToGdpPct,bangladeshDebtRatioBefore,
+    'the borrower credit assessment must immediately reflect the newly issued debt');
+  assert.equal(assessmentsAfterIssue.BGD.debtToGdpPct,api.assessCountry('BGD').debtToGdpPct,
+    'the stored borrower assessment must match current Finance and debt state');
+  assert.equal(JSON.stringify(assessmentsAfterIssue.USA),unitedStatesAssessmentBefore,
+    'a single-country loan must not force a full foreign-country reassessment');
+  assert.equal(assessmentEvents,0,
+    'a single-country loan must not emit the global 197-country assessment refresh event');
   assert.equal(routedRequest.requestId,'test-application-1');
   assert.equal(routedRequest.institutionId,'WORLD_BANK');
   assert.equal(routedRequest.countryCode,'BGD');
