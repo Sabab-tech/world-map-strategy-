@@ -511,8 +511,10 @@
   function* indexCountryOrdersWork(countryRows,resourceRows,options={}){
     const books=Object.create(null),products=Object.create(null),idsByToken=new Map();
     const scopedPlayerCountryId=options.playerCountryId?canonical(options.playerCountryId):null;
+    const productIndex=currentProductIndex();
     const counters={countriesScanned:0,importRequestsScanned:0,offerRowsScanned:0,
-      stockResourceRowsScanned:0,stockCountriesScanned:0,nonPlayerStockCountriesSkipped:0,ordersIndexed:0};
+      stockResourceRowsScanned:0,stockCountriesScanned:0,nonPlayerStockCountriesSkipped:0,ordersIndexed:0,
+      orderRowCacheHits:0,orderRowCacheBuilds:0};
     for(const rid of resourceRows){
       books[rid]={bids:[],asks:[]};
       products[rid]=describeProduct(rid);
@@ -525,24 +527,18 @@
       workSinceYield++;
       if(workSinceYield>=workLimit){workSinceYield=0;yield null;}
     };
-    const pushForResource=(resourceId,side,orderFactory)=>{
-      const normalized=String(resourceId||'').trim(),key=token(normalized);
-      if(!key)return;
-      let targets=idsByToken.get(key);
-      // Trade orders can reference a legacy or newly introduced catalog identity.
-      // Discover it while indexing the order itself instead of scanning every
-      // country's order book a second time in resourceIdsWork.
-      if(!targets){
-        targets=[normalized];idsByToken.set(key,targets);
-        books[normalized]={bids:[],asks:[]};
-        products[normalized]=describeProduct(normalized);
-        resourceRows.push(normalized);
-      }
-      for(const rid of targets){
-        const order=orderFactory(rid,products[rid]);
-        if(!order||!order.resourceId||order.quantity<=0||order.price===null)continue;
-        books[rid][side].push(order);counters.ordersIndexed++;
-      }
+    const ensureProduct=rid=>{
+      if(!books[rid])books[rid]={bids:[],asks:[]};
+      if(!products[rid])products[rid]=describeProduct(rid);
+      return products[rid];
+    };
+    const addNormalizedOrder=(row)=>{
+      if(!row||!row.resourceId||!row.order)return;
+      const rid=row.resourceId,side=row.side;
+      ensureProduct(rid);
+      if(side!=='bids'&&side!=='asks')return;
+      books[rid][side].push(row.order);
+      counters.ordersIndexed++;
     };
     const stockIds=new Set();
     const addStockKeys=source=>{
@@ -554,73 +550,108 @@
       counters.countriesScanned++;
       const tradeState=countryValue(c,'trade')||{};
       const reqs=tradeState.importRequests,offers=tradeState.offerBook;
-      const cacheVersion=String(countryTradeOrderRowsGlobalVersion)+':'+String(countryTradeOrderRowsVersions.get(countryId)||0);
-      let cachedRows=countryTradeOrderRowsCache.get(countryId),activeRequests,offerRows;
+      const cacheVersion=String(countryTradeOrderRowsGlobalVersion)+':'+
+        String(countryTradeOrderRowsVersions.get(countryId)||0);
+      const cachedRows=countryTradeOrderRowsCache.get(countryId);
+      let normalizedOrders=null;
       if(cachedRows&&cachedRows.version===cacheVersion&&cachedRows.tradeState===tradeState&&
-         cachedRows.requests===reqs&&cachedRows.offers===offers){
-        activeRequests=cachedRows.activeRequests;offerRows=cachedRows.offerRows;
-        counters.orderRowCacheHits=(counters.orderRowCacheHits||0)+1;
+         cachedRows.requests===reqs&&cachedRows.offers===offers&&cachedRows.productIndex===productIndex){
+        normalizedOrders=cachedRows.normalizedOrders;
+        counters.orderRowCacheHits++;
       }else{
-        activeRequests=[];
+        normalizedOrders=[];
+        const normalizedCounts=new Map();
+        const retainOrder=(rid,side,order)=>{
+          const key=side+':'+rid,count=(normalizedCounts.get(key)||0)+1;
+          normalizedCounts.set(key,count);
+          normalizedOrders.push({resourceId:rid,side,order});
+          // Each country retains only the last MAX_ORDERS per product/side. This is
+          // lossless relative to the global final slice, which also retains only
+          // the last MAX_ORDERS after countries are concatenated in roster order.
+          if(count>MAX_ORDERS){
+            const removeAt=normalizedOrders.findIndex(row=>row.resourceId===rid&&row.side===side);
+            if(removeAt>=0)normalizedOrders.splice(removeAt,1);
+            normalizedCounts.set(key,MAX_ORDERS);
+          }
+        };
+        const pushForResource=(resourceId,side,orderFactory)=>{
+          const normalized=String(resourceId||'').trim(),key=token(normalized);
+          if(!key)return;
+          let targets=idsByToken.get(key);
+          // Trade orders can reference legacy or newly introduced product identities.
+          if(!targets){
+            targets=[normalized];idsByToken.set(key,targets);
+            ensureProduct(normalized);
+            resourceRows.push(normalized);
+          }
+          for(const rid of targets){
+            const order=orderFactory(rid,ensureProduct(rid));
+            if(!order||!order.resourceId||order.quantity<=0||order.price===null)continue;
+            retainOrder(rid,side,order);
+          }
+        };
         if(Array.isArray(reqs)){
           const requestStart=Math.max(0,reqs.length-256);
           for(let requestIndex=requestStart;requestIndex<reqs.length;requestIndex++){
             const q=reqs[requestIndex];
-            if(['SENT','COUNTER_OFFERED','ACCEPTED'].includes(id(q?.status)))activeRequests.push(q);
+            counters.importRequestsScanned++;
+            if(['SENT','COUNTER_OFFERED','ACCEPTED'].includes(id(q?.status))){
+              pushForResource(q?.resourceId,'bids',(rid,product)=>{
+                const usd=toUsd(c,q.unitPrice);if(usd===null)return null;
+                return{resourceId:rid,side:'bids',countryId,quantity:n(q.quantity)||0,price:n(q.unitPrice),
+                  priceUsd:usd,currency:currency(c),source:'TRADE_IMPORT_REQUEST',referenceOnly:false,
+                  requestId:q.requestId,productType:product.productType,productRole:product.productRole,
+                  unit:q.unit||product.unit||null};
+              });
+            }
+            yield* maybeYield();
           }
         }
-        offerRows=[];
+        const indexOffer=(q,fallbackResourceId)=>{
+          counters.offerRowsScanned++;
+          const resourceId=q?.resourceId||q?.resource||fallbackResourceId;
+          pushForResource(resourceId,'asks',(rid,product)=>{
+            const usd=toUsd(c,q.unitPrice??q.price);if(usd===null)return null;
+            const rawAuthority=String(q.priceAuthority||q.priceAuthorityStatus||'').toUpperCase();
+            const rawProvenance=String(q.priceProvenance||'').toUpperCase();
+            const isIndicative=q.referenceOnly===true||q.indicativeOnly===true||q.executableOffer===false||
+              rawProvenance==='REFERENCE'||rawProvenance==='SIMULATED'||
+              (q.source==='OMEGA_RESOURCE_ECON_AUTO_OFFER'&&['RESOURCE_REFERENCE_PRICE','SIMULATED_FROM_SOURCE_COMMODITY','SIMULATED_FALLBACK'].includes(rawAuthority));
+            return{resourceId:rid,side:'asks',countryId:canonical(q?.countryId||c),quantity:n(q.quantity)||n(q.available)||0,
+              price:n(q.unitPrice??q.price),priceUsd:usd,currency:currency(c),source:q.source||'TRADE_OFFER_BOOK',
+              referenceOnly:isIndicative,indicativeOnly:isIndicative,
+              priceProvenance:rawProvenance||(isIndicative?'REFERENCE':'OBSERVED'),
+              offerId:q.offerId||q.id||null,productType:product.productType,productRole:product.productRole,
+              unit:q.unit||product.unit||null,priceAuthority:q.priceAuthority||null};
+          });
+        };
         if(Array.isArray(offers)){
-          for(const q of offers)offerRows.push({row:q,fallbackResourceId:null});
+          for(const q of offers){indexOffer(q,null);yield* maybeYield();}
         }else if(offers&&typeof offers==='object'){
           for(const key in offers){
             if(!Object.prototype.hasOwnProperty.call(offers,key))continue;
             const value=offers[key];
-            if(Array.isArray(value))for(const q of value)offerRows.push({row:q,fallbackResourceId:key});
-            else if(value&&typeof value==='object')offerRows.push({row:value,fallbackResourceId:key});
+            if(Array.isArray(value)){
+              for(const q of value){indexOffer(q,key);yield* maybeYield();}
+            }else if(value&&typeof value==='object'){
+              indexOffer(value,key);yield* maybeYield();
+            }
           }
         }
-        if(String(countryTradeOrderRowsGlobalVersion)+':'+String(countryTradeOrderRowsVersions.get(countryId)||0)===cacheVersion){
-          countryTradeOrderRowsCache.set(countryId,{version:cacheVersion,tradeState,requests:reqs,offers,
-            activeRequests,offerRows});
+        const currentVersion=String(countryTradeOrderRowsGlobalVersion)+':'+
+          String(countryTradeOrderRowsVersions.get(countryId)||0);
+        if(currentVersion===cacheVersion){
+          countryTradeOrderRowsCache.set(countryId,{version:cacheVersion,tradeState,requests:reqs,
+            offers,productIndex,normalizedOrders});
         }
-        counters.orderRowCacheBuilds=(counters.orderRowCacheBuilds||0)+1;
+        counters.orderRowCacheBuilds++;
       }
-      for(const q of activeRequests){
-        counters.importRequestsScanned++;
-        if(['SENT','COUNTER_OFFERED','ACCEPTED'].includes(id(q?.status))){
-          pushForResource(q?.resourceId,'bids',(rid,product)=>{
-            const usd=toUsd(c,q.unitPrice);if(usd===null)return null;
-            return{resourceId:rid,side:'bids',countryId,quantity:n(q.quantity)||0,price:n(q.unitPrice),
-              priceUsd:usd,currency:currency(c),source:'TRADE_IMPORT_REQUEST',referenceOnly:false,
-              requestId:q.requestId,productType:product.productType,productRole:product.productRole,
-              unit:q.unit||product.unit||null};
-          });
-        }
+      for(const row of normalizedOrders){
+        addNormalizedOrder(row);
         yield* maybeYield();
       }
-      const indexOffer=(q,fallbackResourceId)=>{
-        counters.offerRowsScanned++;
-        const resourceId=q?.resourceId||q?.resource||fallbackResourceId;
-        pushForResource(resourceId,'asks',(rid,product)=>{
-          const usd=toUsd(c,q.unitPrice??q.price);if(usd===null)return null;
-          const rawAuthority=String(q.priceAuthority||q.priceAuthorityStatus||'').toUpperCase();
-          const rawProvenance=String(q.priceProvenance||'').toUpperCase();
-          const isIndicative=q.referenceOnly===true||q.indicativeOnly===true||q.executableOffer===false||
-            rawProvenance==='REFERENCE'||rawProvenance==='SIMULATED'||
-            (q.source==='OMEGA_RESOURCE_ECON_AUTO_OFFER'&&['RESOURCE_REFERENCE_PRICE','SIMULATED_FROM_SOURCE_COMMODITY','SIMULATED_FALLBACK'].includes(rawAuthority));
-          return{resourceId:rid,side:'asks',countryId:canonical(q?.countryId||c),quantity:n(q.quantity)||n(q.available)||0,
-            price:n(q.unitPrice??q.price),priceUsd:usd,currency:currency(c),source:q.source||'TRADE_OFFER_BOOK',
-            referenceOnly:isIndicative,indicativeOnly:isIndicative,
-            priceProvenance:rawProvenance||(isIndicative?'REFERENCE':'OBSERVED'),
-            offerId:q.offerId||q.id||null,productType:product.productType,productRole:product.productRole,
-            unit:q.unit||product.unit||null,priceAuthority:q.priceAuthority||null};
-        });
-      };
-      for(const entry of offerRows){indexOffer(entry.row,entry.fallbackResourceId);yield* maybeYield();}
-      // NPCs retain their real posted import requests and seller offers above.
-      // Their untouched baseline inventory is not re-read into daily reference-only
-      // market liquidity. Only the active player's live inventory contributes stock.
+      // NPCs retain real posted import requests and seller offers above. Their untouched
+      // baseline inventories are not re-read into reference-only daily market liquidity.
       if(scopedPlayerCountryId&&countryId!==scopedPlayerCountryId){
         counters.nonPlayerStockCountriesSkipped++;
         if((countryIndex+1)%8===0)yield null;
@@ -634,8 +665,6 @@
       addStockKeys(inv);addStockKeys(prod);addStockKeys(tradeable);addStockKeys(availableStock);
       for(const rid of stockIds){
         counters.stockResourceRowsScanned++;
-        // The old resource-scoped scan reads stock by the exact product key, not by
-        // its normalized alias. Keep that boundary when several aliases coexist.
         if(!books[rid]){yield* maybeYield();continue;}
         const product=products[rid],protectedStock=n(availableStock[rid])||0;
         const available=n(tradeable[rid])??Math.max(0,(n(inv[rid])||0)-protectedStock)+(n(prod[rid])||0);
@@ -660,7 +689,7 @@
     }
     return{books,counters};
   }
-  function* clearResourceWork(rid,orders,history=[]){
+    function* clearResourceWork(rid,orders,history=[]){
     const bids=[...orders.bids].sort((a,b)=>b.priceUsd-a.priceUsd||a.countryId.localeCompare(b.countryId)||String(a.requestId||'').localeCompare(String(b.requestId||'')));
     const asks=[...orders.asks].sort((a,b)=>a.priceUsd-b.priceUsd||a.countryId.localeCompare(b.countryId)||String(a.offerId||'').localeCompare(String(b.offerId||'')));
     let matched=0,lastBid=null,lastAsk=null,matches=[],blockedPairs=[];
