@@ -87,19 +87,52 @@
     const aliases={economy:['economy'],population:['population'],country:['countries','country']};
     const names=aliases[norm(domain).toLowerCase()]||[String(domain||'')];
     const roots=[root.Game?.state,root.gameState,root.Omega?.Simulation?.state,root.Omega?.World?.state].filter((v,i,a)=>v&&typeof v==='object'&&a.indexOf(v)===i);
-    const keys=candidateKeys(profile,input);
+    const keys=candidateKeys(profile,input),countryCode=s(profile?.countryCode).toUpperCase();
     for (const r of roots) for (const name of names) {
       const bucket=r[name]; if (!bucket||typeof bucket!=='object') continue;
-      for (const key of keys) {
-        const found=Object.keys(bucket).find(k=>norm(k)===key);
-        if (found!==undefined&&bucket[found]&&typeof bucket[found]==='object'&&!Array.isArray(bucket[found])) return bucket[found];
+      const cachedIndex=liveBucketLookupCache.get(bucket),cached=cachedIndex?.get(countryCode);
+      if(cached){
+        const row=bucket[cached.key];
+        if(row&&typeof row==='object'&&!Array.isArray(row)&&
+           (!cached.embedded||embeddedMatch(row,profile,keys)))return row;
+        cachedIndex.delete(countryCode);
       }
-      for (const value of Object.values(bucket)) if (embeddedMatch(value,profile,keys)) return value;
+      // Build a temporary normalized-key lookup in one bucket pass. This
+      // preserves direct-key priority over embedded identity matching.
+      const entries=Object.entries(bucket),byNormalizedKey=new Map();
+      for(const [bucketKey,value] of entries){
+        const normalized=norm(bucketKey);
+        if(normalized&&!byNormalizedKey.has(normalized))byNormalizedKey.set(normalized,[bucketKey,value]);
+      }
+      for(const key of keys){
+        const found=byNormalizedKey.get(key);
+        if(found&&found[1]&&typeof found[1]==='object'&&!Array.isArray(found[1])){
+          rememberLiveBucketKey(bucket,profile,found[0],false);
+          return found[1];
+        }
+      }
+      for(const [bucketKey,value] of entries){
+        if(embeddedMatch(value,profile,keys)){
+          rememberLiveBucketKey(bucket,profile,bucketKey,true);
+          return value;
+        }
+      }
     }
     return null;
   }
   const COUNTRY_DATA_FILES = Object.freeze({cities:'cities.json',economy:'economy.json',population:'population.json',society:'society.json'});
   const COUNTRY_RECORD_CACHE_LIMIT = 8;
+  // Successful live-country lookups retain only the resolved bucket key. The
+  // value itself is read again on every access, so normal simulation updates
+  // remain visible without rescanning every country's records.
+  const liveBucketLookupCache = new WeakMap();
+  function rememberLiveBucketKey(bucket,profile,key,embedded) {
+    const countryCode=s(profile?.countryCode).toUpperCase();
+    if(!countryCode)return;
+    let index=liveBucketLookupCache.get(bucket);
+    if(!index){index=new Map();liveBucketLookupCache.set(bucket,index);}
+    index.set(countryCode,{key,embedded:embedded===true});
+  }
   function legacyRecord(domain,profile,input) {
     if(!profile?.countryCode)return null;
     const key=domain+':'+profile.countryCode,row=state.countryRecords.get(key);
