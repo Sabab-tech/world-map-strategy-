@@ -2068,6 +2068,12 @@ test('daily resource workload registration reuses stable domains and runs the se
   assert.doesNotMatch(plan,/DAILY_WORKLOAD_CATCH_UP_PASS_LIMIT/);
   assert.match(plan,/while\(report\?\.status==='CATCHING_UP'/,
     'catch-up must continue until every registered domain is reconciled or a no-progress failure is proven');
+  assert.match(plan,/function remainingCatchUpBudget\(\)\{return Math\.max\(0,catchUpBudgetMs-\(catchUpNow\(\)-catchUpStartedAt\)\);\}/,
+    'one shared catch-up budget must cover every scheduler pass in the current work window');
+  assert.match(plan,/if\(remaining<=50\)\{\s*report=Object\.assign\(\{\},report,\{status:'CATCHING_UP',catchUpBudgetExhausted:true,[\s\S]*?\}\);\s*break;\s*\}/,
+    'budget expiry must return pending checkpoints to the turn participant instead of failing the game day');
+  assert.doesNotMatch(plan,/catchUpWindowStartedAt|catchUpBudgetWindows/,
+    'the inner planner must not reset its own budget; the outer turn continuation owns the next window');
   assert.match(source,/workloadPlan&&String\(workloadPlan\.status\|\|''\)\.toUpperCase\(\)!=='COMPLETED'/,
     'incomplete checkpoint results must remain blocked from Treasury and Market finalization');
   const turnCoreStart=source.indexOf('function runTurnCore(cid){');
