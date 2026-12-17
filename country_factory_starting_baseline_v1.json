@@ -312,7 +312,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 25.2409853888143,
+            "value": 25.4284964333162,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -322,7 +322,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 27.0679258771492,
+            "value": 27.421026060124,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -332,7 +332,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 46.8292323477206,
+            "value": 46.4955952253926,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -342,7 +342,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 6.79262096961171,
+            "value": 6.84308221077778,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -446,7 +446,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 14.7972607481894,
+            "value": 14.5881906642829,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -456,7 +456,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 21.8303449313888,
+            "value": 22.6362773194094,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -466,7 +466,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 49.716107038347,
+            "value": 49.0978821080545,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -476,7 +476,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 6.0341197707583,
+            "value": 6.46172017448272,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -578,7 +578,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 0.484029292810106,
+            "value": 0.484947352810322,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -588,7 +588,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 12.7863568008877,
+            "value": 12.8140293637847,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -598,7 +598,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 77.7911393517321,
+            "value": 77.8889218448762,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -709,13 +709,13 @@
         "schemaVersion": "OMEGA_COUNTRY_ECONOMIC_SECTOR_CONTEXT_V1",
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
-        "comparisonYear": 2024,
+        "comparisonYear": 2025,
         "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 0.76944375258092,
-            "year": 2024,
+            "value": 0.695043632561695,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -724,8 +724,8 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 44.3292712081948,
-            "year": 2024,
+            "value": 40.9344963161105,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -734,8 +734,8 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 54.9012850392245,
-            "year": 2024,
+            "value": 58.3704600513278,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -744,8 +744,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 9.37365289381873,
-            "year": 2024,
+            "value": 9.22838472881204,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -771,7 +771,7 @@
       },
       "specializationEvidenceStatus": "GAME_MODELLED_SPECIALIZATION_SET",
       "industryArchetypeBasis": "EXISTING_GAME_SPECIALIZATION_PROFILE_V1",
-      "industryArchetypeObservationYear": 2024,
+      "industryArchetypeObservationYear": 2025,
       "allocationDiagnostics": {
         "schemaVersion": "1.0.0",
         "modelVersion": "OMEGA_COUNTRY_FACTORY_ALLOCATION_V2",
@@ -857,7 +857,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 5.53265388071299,
+            "value": 5.48287439143951,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -867,7 +867,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 22.8739891871732,
+            "value": 22.5004999036515,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -877,7 +877,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 56.1530253074106,
+            "value": 56.8374468070092,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -887,7 +887,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 13.5836570537516,
+            "value": 13.4261904204,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -998,7 +998,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 7.93468177320685,
+            "value": 7.70340714599453,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1008,7 +1008,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 23.0669528886689,
+            "value": 22.5757742691909,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1018,7 +1018,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 61.3382272018929,
+            "value": 62.07768813132,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1028,7 +1028,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 10.9919676933847,
+            "value": 10.3932411040281,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1130,7 +1130,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.4857923090448,
+            "value": 1.61292181544262,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1140,7 +1140,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 18.1718101797365,
+            "value": 17.390115996674,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1150,7 +1150,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 68.6622958817575,
+            "value": 69.4338473190691,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1160,7 +1160,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 2.43714290692572,
+            "value": 2.3047855831529,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1264,7 +1264,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 2.26658274847898,
+            "value": 2.14350208014045,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1274,7 +1274,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 23.8863117272788,
+            "value": 23.6424941031012,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1284,7 +1284,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 67.4930017197471,
+            "value": 67.8059448771745,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1294,7 +1294,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 5.31714561568853,
+            "value": 5.25955319113841,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1410,7 +1410,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.25694809585953,
+            "value": 1.24389071514523,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1420,7 +1420,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 23.9828232819247,
+            "value": 23.7336858233236,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1430,7 +1430,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 64.050393646334,
+            "value": 63.3850277672688,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1440,7 +1440,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 15.2271510069282,
+            "value": 15.068968892212,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1569,7 +1569,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 45.2948239267511,
+            "value": 44.9559235905619,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1682,7 +1682,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 34.289723106363,
+            "value": 35.9543893463255,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1692,7 +1692,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 18.2285099793341,
+            "value": 18.1022059459953,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1702,7 +1702,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 42.0549978682729,
+            "value": 40.9438464114611,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1712,7 +1712,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 13.0990462265815,
+            "value": 12.7345442773942,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1957,7 +1957,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 22.9191586398898,
+            "value": 24.5272817690104,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1967,7 +1967,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 17.5043194202534,
+            "value": 18.4779581954666,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1977,7 +1977,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 50.0626053623766,
+            "value": 49.3547860788586,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -1987,7 +1987,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 10.1525612238474,
+            "value": 9.1902901440263,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -2361,7 +2361,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 2.47498607309854,
+            "value": 2.45845103396776,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -2371,7 +2371,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 21.2102638766314,
+            "value": 20.9971765575927,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -2381,7 +2381,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 63.3132907714732,
+            "value": 63.5667390954503,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -2624,13 +2624,13 @@
         "schemaVersion": "OMEGA_COUNTRY_ECONOMIC_SECTOR_CONTEXT_V1",
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
-        "comparisonYear": 2024,
+        "comparisonYear": 2025,
         "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 0.514754181193472,
-            "year": 2024,
+            "value": 0.488422470918246,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -2639,8 +2639,8 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 9.62558738820676,
-            "year": 2024,
+            "value": 9.58376648643626,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -2649,8 +2649,8 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 77.1859683694609,
-            "year": 2024,
+            "value": 77.4117674388891,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -2659,8 +2659,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 0.629705421656308,
-            "year": 2024,
+            "value": 1.82011417818999,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -2686,7 +2686,7 @@
       },
       "specializationEvidenceStatus": "NO_SUBSECTOR_SPECIALIZATION_EVIDENCE",
       "industryArchetypeBasis": "WORLD_BANK_VALUE_ADDED_MIX_V1",
-      "industryArchetypeObservationYear": 2024,
+      "industryArchetypeObservationYear": 2025,
       "allocationDiagnostics": {
         "schemaVersion": "1.0.0",
         "modelVersion": "OMEGA_COUNTRY_FACTORY_ALLOCATION_V2",
@@ -2761,7 +2761,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 4.35590102154996,
+            "value": 4.28035424496286,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -2771,7 +2771,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 21.539129801569,
+            "value": 22.5867702689245,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -2781,7 +2781,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 57.693564154269,
+            "value": 57.0366010804743,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -2791,7 +2791,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 12.0279924218137,
+            "value": 12.5558137429221,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -2903,7 +2903,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 6.89927975485292,
+            "value": 6.89929684872689,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -2913,7 +2913,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 31.5825023617454,
+            "value": 31.5825020128909,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -2933,7 +2933,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 20.5061150717733,
+            "value": 20.5061251885559,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -3070,13 +3070,13 @@
         "schemaVersion": "OMEGA_COUNTRY_ECONOMIC_SECTOR_CONTEXT_V1",
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
-        "comparisonYear": 2024,
+        "comparisonYear": 2025,
         "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 7.94787809260727,
-            "year": 2024,
+            "value": 7.84406322374282,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -3085,8 +3085,8 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 14.5714201613306,
-            "year": 2024,
+            "value": 13.4697413664341,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -3095,8 +3095,8 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 62.4409630969452,
-            "year": 2024,
+            "value": 63.4478264815053,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -3105,8 +3105,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 6.59392256001454,
-            "year": 2024,
+            "value": 6.3754799106005,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -3132,7 +3132,7 @@
       },
       "specializationEvidenceStatus": "NO_SUBSECTOR_SPECIALIZATION_EVIDENCE",
       "industryArchetypeBasis": "WORLD_BANK_VALUE_ADDED_MIX_V1",
-      "industryArchetypeObservationYear": 2024,
+      "industryArchetypeObservationYear": 2025,
       "allocationDiagnostics": {
         "schemaVersion": "1.0.0",
         "modelVersion": "OMEGA_COUNTRY_FACTORY_ALLOCATION_V2",
@@ -3625,7 +3625,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.18136570943281,
+            "value": 1.1646275261031,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -3635,7 +3635,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 60.0005803999015,
+            "value": 60.1184444257898,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -3645,7 +3645,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 40.2422619019723,
+            "value": 40.5787675456248,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -3655,7 +3655,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 9.9345923099796,
+            "value": 9.95789226197021,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -3757,7 +3757,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 13.6806760206392,
+            "value": 13.4106912007383,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -3767,7 +3767,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 33.1602867332639,
+            "value": 35.3876008959007,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -3777,7 +3777,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 53.159040451554,
+            "value": 48.5846597412247,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -3787,8 +3787,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 6.61794085826323,
-            "year": 2024,
+            "value": 7.50189995206004,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -3894,7 +3894,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.78116253805865,
+            "value": 1.78136524085194,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -3904,7 +3904,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 27.8837014330526,
+            "value": 27.8868746953683,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -3914,7 +3914,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 64.6261731249702,
+            "value": 64.6221474813429,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -3924,7 +3924,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 5.69117040728163,
+            "value": 5.69181807011271,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -4060,7 +4060,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 27.6072515492258,
+            "value": 20.5943647629816,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -4070,7 +4070,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 21.2235086880286,
+            "value": 23.8019921099118,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -4080,7 +4080,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 41.3811213406567,
+            "value": 51.6379407847345,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -4930,7 +4930,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 16.8466307383509,
+            "value": 18.8872773684516,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -4940,7 +4940,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 24.7744569683346,
+            "value": 22.6666473284214,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -4950,7 +4950,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 50.3613484616597,
+            "value": 50.6309102512038,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -4960,7 +4960,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 14.5673806973108,
+            "value": 13.3169925160991,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -5065,7 +5065,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 8.92986514046357,
+            "value": 9.02385005126724,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -5075,7 +5075,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 39.7054768753727,
+            "value": 39.2040178128112,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -5085,7 +5085,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 47.9589542424223,
+            "value": 48.4325749002161,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -5095,7 +5095,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 7.89520452242879,
+            "value": 7.97829985269876,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -5332,7 +5332,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 9.94576430260876,
+            "value": 9.96119114575181,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -5342,7 +5342,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 21.7604082105996,
+            "value": 21.763185024856,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -5352,7 +5352,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 58.5057809158308,
+            "value": 58.4974118434476,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -5362,7 +5362,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 9.89527736799096,
+            "value": 9.90473208936292,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -5472,7 +5472,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 36.5776219773036,
+            "value": 35.4205624211789,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -5482,7 +5482,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 9.8650130017848,
+            "value": 11.2028896159543,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -5492,7 +5492,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 48.8129210262435,
+            "value": 48.5554478316369,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -5502,7 +5502,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 7.16972919767102,
+            "value": 8.36392379968126,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -5522,7 +5522,7 @@
             "unit": "% of employment"
           }
         },
-        "manufacturingBand": "LOW",
+        "manufacturingBand": "MODERATE",
         "manufacturingBandModel": "OMEGA_MACRO_MANUFACTURING_BAND_V1",
         "interpretation": "Manufacturing value added is a component of industry value added; do not add it to industry. Broad value-added shares do not identify individual factory types.",
         "missingPolicy": "Null means unavailable or not comparable, never zero."
@@ -6037,7 +6037,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.11541253313617,
+            "value": 1.19199061649953,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6047,7 +6047,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 11.1473085590209,
+            "value": 11.1883209453657,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6057,7 +6057,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 76.8460803504221,
+            "value": 77.2366593360244,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6067,7 +6067,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 4.39176108503939,
+            "value": 4.47694658305593,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6316,7 +6316,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 0.871426941482043,
+            "value": 0.859922599901539,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6326,7 +6326,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 25.1588063294339,
+            "value": 24.8266666077961,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6336,7 +6336,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 64.459664735979,
+            "value": 63.6086857657554,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6346,7 +6346,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 17.613151047784,
+            "value": 17.3806270158575,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6462,7 +6462,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 2.27199545061851,
+            "value": 2.64081749130101,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6472,7 +6472,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 16.5818071012259,
+            "value": 19.9335969502071,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6482,7 +6482,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 75.6567306363114,
+            "value": 71.7254559631338,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6492,8 +6492,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 5.28432022949322,
-            "year": 2024,
+            "value": 8.71205262012615,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -6512,7 +6512,7 @@
             "unit": "% of employment"
           }
         },
-        "manufacturingBand": "LOW",
+        "manufacturingBand": "MODERATE",
         "manufacturingBandModel": "OMEGA_MACRO_MANUFACTURING_BAND_V1",
         "interpretation": "Manufacturing value added is a component of industry value added; do not add it to industry. Broad value-added shares do not identify individual factory types.",
         "missingPolicy": "Null means unavailable or not comparable, never zero."
@@ -6593,7 +6593,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 12.1033350047584,
+            "value": 12.2088764462105,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6603,7 +6603,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 14.1136500854473,
+            "value": 13.9363015141937,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6613,7 +6613,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 57.2190214999846,
+            "value": 56.2163219844065,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6623,7 +6623,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 4.77942305134004,
+            "value": 4.64994932618883,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6727,7 +6727,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.16938005441414,
+            "value": 1.14846870210685,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6737,7 +6737,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 24.8409035781792,
+            "value": 24.3966879577793,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6747,7 +6747,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 62.6610171745273,
+            "value": 61.5404861708354,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -6757,7 +6757,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 18.7369141237837,
+            "value": 18.4018526432027,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -7771,7 +7771,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 2.68233093402373,
+            "value": 2.67779163698246,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -7781,7 +7781,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 19.5755332062553,
+            "value": 19.5424056160548,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -7791,7 +7791,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 68.3569115290146,
+            "value": 68.2412314232088,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -7801,7 +7801,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 10.5965556156173,
+            "value": 10.5786231103684,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -7916,7 +7916,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.64687016798416,
+            "value": 1.63688247323258,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -7926,7 +7926,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 19.7321470875111,
+            "value": 19.612478478695,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -7936,7 +7936,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 65.8221431827353,
+            "value": 65.4229547787041,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -7946,7 +7946,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 10.7814433677293,
+            "value": 10.7160576637243,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8050,7 +8050,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 32.8186147009719,
+            "value": 32.8186147011708,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8060,7 +8060,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 27.7637225418579,
+            "value": 27.7637225416365,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8070,7 +8070,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 36.5746477461315,
+            "value": 36.57464774593,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8080,7 +8080,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 4.20246448198783,
+            "value": 4.2024644818608,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8185,7 +8185,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 2.61075667391382,
+            "value": 2.5995180688686,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8195,7 +8195,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 22.5237908543323,
+            "value": 22.4268319948329,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8205,7 +8205,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 62.0939515985316,
+            "value": 61.8266538435605,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8215,7 +8215,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 14.2406529564814,
+            "value": 14.1793507770164,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8320,7 +8320,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 14.0457735369585,
+            "value": 13.486216544085,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8330,7 +8330,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 13.8785776722461,
+            "value": 16.3766445206997,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8340,7 +8340,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 56.9574801465207,
+            "value": 55.2697116966539,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8350,7 +8350,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 9.13529877628069,
+            "value": 10.1040285522135,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8460,7 +8460,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.40317576023592,
+            "value": 1.39755997204867,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8470,7 +8470,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 16.7769964006735,
+            "value": 16.7098515276829,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8480,7 +8480,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 70.8514738300024,
+            "value": 70.5679121543666,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8490,7 +8490,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 9.48622447878377,
+            "value": 9.44825872361663,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8608,7 +8608,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 24.1626902958484,
+            "value": 29.0194172631544,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8618,7 +8618,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 5.27559318737276,
+            "value": 5.82399998369207,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8628,7 +8628,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 65.263464791382,
+            "value": 59.1152919465162,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8638,7 +8638,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 0.480731673487478,
+            "value": 0.453092566698163,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8744,7 +8744,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 6.75232535579492,
+            "value": 6.9453901135844,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8754,7 +8754,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 47.186770131905,
+            "value": 47.5002175263991,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8764,7 +8764,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 42.3428664466927,
+            "value": 41.41501006489,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8774,7 +8774,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 19.0650925920505,
+            "value": 16.316475462448,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8908,7 +8908,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 0.639963472014016,
+            "value": 0.638968611249973,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8918,7 +8918,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 16.4889776210162,
+            "value": 16.4633445378924,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8928,7 +8928,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 73.098046259352,
+            "value": 72.9844110577634,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -8938,7 +8938,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 7.67758788970943,
+            "value": 7.66565262888911,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -9056,7 +9056,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 5.18170935466129,
+            "value": 4.99469505491419,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -9066,7 +9066,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 18.6038324568714,
+            "value": 19.5807934593445,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -9076,7 +9076,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 63.9373674942378,
+            "value": 63.5581624796204,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -9086,7 +9086,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 7.98650961478522,
+            "value": 8.22559076185314,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -9106,7 +9106,7 @@
             "unit": "% of employment"
           }
         },
-        "manufacturingBand": "LOW",
+        "manufacturingBand": "MODERATE",
         "manufacturingBandModel": "OMEGA_MACRO_MANUFACTURING_BAND_V1",
         "interpretation": "Manufacturing value added is a component of industry value added; do not add it to industry. Broad value-added shares do not identify individual factory types.",
         "missingPolicy": "Null means unavailable or not comparable, never zero."
@@ -9313,7 +9313,7 @@
       "countryName": "Guinea",
       "countryCode": "GN",
       "continent": "Africa",
-      "industryArchetype": "Services-led mixed economy",
+      "industryArchetype": "Industry-led resource and extractive economy",
       "specializations": [],
       "totalStartingFactoryUnits": 50,
       "factoryCounts": {
@@ -9354,11 +9354,11 @@
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
         "comparisonYear": 2025,
-        "dominantSector": "SERVICES",
+        "dominantSector": "INDUSTRY",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 31.2924827047092,
+            "value": 31.7184194778142,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -9368,7 +9368,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 25.3918782030885,
+            "value": 37.7847140470402,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -9378,7 +9378,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 35.7250990923417,
+            "value": 25.0419359567995,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -9388,8 +9388,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 12.7453563521224,
-            "year": 2022,
+            "value": 9.60780447056359,
+            "year": 2024,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -9490,7 +9490,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 23.8473230703528,
+            "value": 23.5956533774437,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -9500,7 +9500,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 15.8304969222266,
+            "value": 16.4521415416729,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -9510,7 +9510,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 53.0703900335802,
+            "value": 52.6671724740617,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -9520,8 +9520,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 1.45425336279474,
-            "year": 2024,
+            "value": 1.18483303764752,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -9621,7 +9621,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 40.6286009989156,
+            "value": 40.7417883965506,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -9631,7 +9631,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 15.7442824077624,
+            "value": 15.6684382373152,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -9641,7 +9641,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 39.0707607963022,
+            "value": 39.037791884551,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -9651,7 +9651,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 8.59946090791917,
+            "value": 8.5210473381397,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10021,7 +10021,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 2.53973352148124,
+            "value": 2.97900004452074,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10031,7 +10031,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 15.4858717943992,
+            "value": 15.1228418399481,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10041,7 +10041,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 64.9431475635985,
+            "value": 62.3608529805327,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10051,7 +10051,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 3.29583538461943,
+            "value": 3.58876333132705,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10285,7 +10285,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 7.73438252235822,
+            "value": 7.7791004411619,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10295,7 +10295,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 75.0876664476628,
+            "value": 75.292156191991,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10305,7 +10305,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 14.8492059221668,
+            "value": 15.0300573910074,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10315,7 +10315,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 1.89867861370549,
+            "value": 1.94061777001343,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10549,7 +10549,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 2.83194407098682,
+            "value": 2.52582124976158,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10559,7 +10559,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 18.9502554450121,
+            "value": 19.9519961177079,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10569,7 +10569,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 60.9271309491799,
+            "value": 60.4175808055447,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10579,7 +10579,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 10.1435869857489,
+            "value": 10.9570822648809,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10684,7 +10684,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 15.8072127258079,
+            "value": 15.8072127269132,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10694,7 +10694,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 27.4979850031456,
+            "value": 27.4979850040086,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10704,7 +10704,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 54.1911098630006,
+            "value": 54.191109862227,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -10714,7 +10714,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 20.2030175320697,
+            "value": 20.2030175323763,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11133,7 +11133,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 16.2342483910129,
+            "value": 16.5435987397818,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11143,7 +11143,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 25.2049600095376,
+            "value": 25.2398599304029,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11153,7 +11153,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 49.337715077834,
+            "value": 49.1186951058979,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11163,7 +11163,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 13.4710550684648,
+            "value": 13.5234340415156,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11282,7 +11282,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.05705676036934,
+            "value": 1.12064847786236,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11292,7 +11292,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 37.7559479009393,
+            "value": 40.0273165375287,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11302,7 +11302,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 56.7367145813896,
+            "value": 60.1499514674402,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11312,7 +11312,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 33.9251253320699,
+            "value": 35.9660346445258,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11424,7 +11424,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 10.5944482254371,
+            "value": 10.8019873757729,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11434,7 +11434,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 39.6408220367612,
+            "value": 37.1765022415409,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11444,7 +11444,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 47.0937322635311,
+            "value": 49.4801317790681,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11454,8 +11454,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 20.5908961207021,
-            "year": 2024,
+            "value": 21.1370947403597,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -11574,7 +11574,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 3.41368848141125,
+            "value": 3.78811168554262,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11584,7 +11584,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 45.3907401476956,
+            "value": 50.3693275192558,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11594,7 +11594,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 52.2722650068713,
+            "value": 58.0056378842305,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11604,7 +11604,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 3.99653911601582,
+            "value": 4.43489105978672,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11745,7 +11745,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 3.65415170778729,
+            "value": 3.66479085879507,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11755,7 +11755,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 20.0568067255808,
+            "value": 20.1152026030788,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11765,7 +11765,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 66.2258746956168,
+            "value": 66.418692930286,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -11775,7 +11775,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 8.52943135348809,
+            "value": 8.55426499900611,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -12024,7 +12024,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 2.06549575303668,
+            "value": 2.05915446009441,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -12034,7 +12034,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 22.6402202928573,
+            "value": 22.5707123943572,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -12044,7 +12044,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 64.5143614484488,
+            "value": 64.3162954566275,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -12054,7 +12054,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 15.0015896468486,
+            "value": 14.9555331616632,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -12074,7 +12074,7 @@
             "unit": "% of employment"
           }
         },
-        "manufacturingBand": "HIGH",
+        "manufacturingBand": "MODERATE",
         "manufacturingBandModel": "OMEGA_MACRO_MANUFACTURING_BAND_V1",
         "interpretation": "Manufacturing value added is a component of industry value added; do not add it to industry. Broad value-added shares do not identify individual factory types.",
         "missingPolicy": "Null means unavailable or not comparable, never zero."
@@ -12659,7 +12659,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 3.7437914177142,
+            "value": 3.85602456019761,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -12669,7 +12669,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 32.3471668419725,
+            "value": 32.5164220569786,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -12679,7 +12679,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 57.7020387217013,
+            "value": 57.7820795466908,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -12689,7 +12689,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 12.7057395365451,
+            "value": 12.9238838553495,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -13190,13 +13190,13 @@
         "schemaVersion": "OMEGA_COUNTRY_ECONOMIC_SECTOR_CONTEXT_V1",
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
-        "comparisonYear": 2024,
+        "comparisonYear": 2025,
         "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 23.1655122114262,
-            "year": 2024,
+            "value": 23.6643223882923,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -13205,8 +13205,8 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 11.7785492304388,
-            "year": 2024,
+            "value": 12.4654974146343,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -13215,8 +13215,8 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 70.2816617647506,
-            "year": 2024,
+            "value": 63.4755500896167,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -13225,8 +13225,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 4.24475025474754,
-            "year": 2024,
+            "value": 4.63642581706552,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -13252,7 +13252,7 @@
       },
       "specializationEvidenceStatus": "NO_SUBSECTOR_SPECIALIZATION_EVIDENCE",
       "industryArchetypeBasis": "WORLD_BANK_VALUE_ADDED_MIX_V1",
-      "industryArchetypeObservationYear": 2024,
+      "industryArchetypeObservationYear": 2025,
       "allocationDiagnostics": {
         "schemaVersion": "1.0.0",
         "modelVersion": "OMEGA_COUNTRY_FACTORY_ALLOCATION_V2",
@@ -13326,7 +13326,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.28963007238327,
+            "value": 1.91163010888433,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -13336,7 +13336,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 20.8475069551149,
+            "value": 20.8429856398927,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -13346,7 +13346,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 66.1588676541,
+            "value": 66.3225501025722,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -13356,7 +13356,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 3.95870429887122,
+            "value": 3.82799431907843,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -13466,7 +13466,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.46427275259293,
+            "value": 1.40088366356645,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -13476,7 +13476,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 34.3300820555343,
+            "value": 34.7218907578911,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -13486,7 +13486,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 57.2276281692036,
+            "value": 56.9682951399251,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -13496,7 +13496,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 27.4263326092558,
+            "value": 27.7954908829418,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -13871,13 +13871,13 @@
         "schemaVersion": "OMEGA_COUNTRY_ECONOMIC_SECTOR_CONTEXT_V1",
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
-        "comparisonYear": 2024,
+        "comparisonYear": 2025,
         "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.04505447197468,
-            "year": 2024,
+            "value": 4.00436375250771,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -13886,8 +13886,8 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 2.63395915623125,
-            "year": 2024,
+            "value": 2.12353507004492,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -13896,8 +13896,8 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 35.7279421027064,
-            "year": 2024,
+            "value": 85.6343809402761,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -13906,7 +13906,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 1.42682987688995,
+            "value": 1.57655355018045,
             "year": 2021,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -13926,14 +13926,14 @@
             "unit": "% of employment"
           }
         },
-        "manufacturingBand": "LOW",
+        "manufacturingBand": "NOT_COMPARABLE",
         "manufacturingBandModel": "OMEGA_MACRO_MANUFACTURING_BAND_V1",
         "interpretation": "Manufacturing value added is a component of industry value added; do not add it to industry. Broad value-added shares do not identify individual factory types.",
         "missingPolicy": "Null means unavailable or not comparable, never zero."
       },
       "specializationEvidenceStatus": "NO_SUBSECTOR_SPECIALIZATION_EVIDENCE",
       "industryArchetypeBasis": "WORLD_BANK_VALUE_ADDED_MIX_V1",
-      "industryArchetypeObservationYear": 2024,
+      "industryArchetypeObservationYear": 2025,
       "allocationDiagnostics": {
         "schemaVersion": "1.0.0",
         "modelVersion": "OMEGA_COUNTRY_FACTORY_ALLOCATION_V2",
@@ -14009,7 +14009,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 32.6538305659641,
+            "value": 32.7385667177914,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14019,7 +14019,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 24.5332632448312,
+            "value": 24.52078125,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14029,7 +14029,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 39.9737785737459,
+            "value": 39.8970741947853,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14140,11 +14140,11 @@
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
         "comparisonYear": 2025,
-        "dominantSector": "INDUSTRY",
+        "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.50083505042772,
+            "value": 2.27858319019132,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14154,7 +14154,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 73.2498107962825,
+            "value": 44.1825395368122,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14164,7 +14164,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 26.9114111677186,
+            "value": 55.3327597921832,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14300,7 +14300,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.65774357258379,
+            "value": 1.65732299185351,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14310,7 +14310,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 10.6881936311416,
+            "value": 10.6865056515174,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14320,7 +14320,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 73.8149015671184,
+            "value": 72.2790526475759,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14330,7 +14330,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 3.57620880040154,
+            "value": 3.57592496803724,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14604,7 +14604,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 8.36247166017662,
+            "value": 8.36247166027393,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14614,7 +14614,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 25.4401366461187,
+            "value": 25.4401366459844,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14624,7 +14624,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 54.6309397511069,
+            "value": 54.6309397511406,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14634,7 +14634,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 17.1158915361628,
+            "value": 17.1158915360439,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14738,7 +14738,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 6.48594639211087,
+            "value": 6.55864251273192,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14748,7 +14748,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 25.157478604631,
+            "value": 26.8953966287403,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14758,7 +14758,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 55.6040662061775,
+            "value": 53.6089552771759,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14768,7 +14768,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 12.0673877533326,
+            "value": 12.0679991461933,
             "year": 2024,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14873,7 +14873,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 2.27149750051117,
+            "value": 2.24870157542546,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14883,7 +14883,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 22.1467193606762,
+            "value": 21.9244629173711,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14893,7 +14893,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 64.7989613523829,
+            "value": 64.148662477615,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -14903,7 +14903,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 13.1337787777326,
+            "value": 13.0019729372938,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15173,7 +15173,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 4.0095997344873,
+            "value": 3.95194427623371,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15183,7 +15183,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 18.6846081421571,
+            "value": 18.4159355274173,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15193,7 +15193,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 64.2451214016393,
+            "value": 63.3213179897652,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15203,7 +15203,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 9.98783764028374,
+            "value": 9.84421897651539,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15309,7 +15309,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 10.5468998514808,
+            "value": 10.5759152564148,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15319,7 +15319,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 25.245138579595,
+            "value": 25.0350976426592,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15329,7 +15329,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 52.3067602231989,
+            "value": 52.6197810604691,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15339,7 +15339,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 14.931928471929,
+            "value": 14.4120367329167,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15438,7 +15438,7 @@
         "schemaVersion": "OMEGA_COUNTRY_ECONOMIC_SECTOR_CONTEXT_V1",
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "PARTIAL_SAME_YEAR_COMPARABLE",
-        "comparisonYear": 2024,
+        "comparisonYear": 2025,
         "dominantSector": "SERVICES",
         "availableSectorCount": 2,
         "valueAddedShares": {
@@ -15453,8 +15453,8 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 12.7969646852807,
-            "year": 2024,
+            "value": 8.64104330430023,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -15463,8 +15463,8 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 87.2030353147193,
-            "year": 2024,
+            "value": 91.3599003500958,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -15500,7 +15500,7 @@
       },
       "specializationEvidenceStatus": "NO_SUBSECTOR_SPECIALIZATION_EVIDENCE",
       "industryArchetypeBasis": "WORLD_BANK_VALUE_ADDED_MIX_V1",
-      "industryArchetypeObservationYear": 2024,
+      "industryArchetypeObservationYear": 2025,
       "allocationDiagnostics": {
         "schemaVersion": "1.0.0",
         "modelVersion": "OMEGA_COUNTRY_FACTORY_ALLOCATION_V2",
@@ -15707,7 +15707,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 21.702530751089,
+            "value": 21.8602298771862,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15717,7 +15717,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 23.9027967877335,
+            "value": 22.6572951196065,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15727,7 +15727,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 48.8256584674033,
+            "value": 49.0913393394268,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15737,7 +15737,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 13.1203166064313,
+            "value": 13.1203166063729,
             "year": 2024,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15839,7 +15839,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 4.59079378253004,
+            "value": 4.42500549219262,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15849,7 +15849,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 9.33032179524073,
+            "value": 8.97184057531456,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15859,7 +15859,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 69.8585304596462,
+            "value": 70.3853309330706,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15869,7 +15869,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 1.78727619957572,
+            "value": 1.8689914567742,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15978,7 +15978,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 3.88408341898948,
+            "value": 3.81819490344023,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15988,7 +15988,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 30.5634109273061,
+            "value": 30.586641787836,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -15998,7 +15998,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 58.9001681001692,
+            "value": 58.950625003072,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16008,7 +16008,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 19.9756958186854,
+            "value": 19.9925555648823,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16118,13 +16118,13 @@
         "schemaVersion": "OMEGA_COUNTRY_ECONOMIC_SECTOR_CONTEXT_V1",
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
-        "comparisonYear": 2024,
+        "comparisonYear": 2025,
         "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 19.9359649122807,
-            "year": 2024,
+            "value": 18.0423511498526,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -16133,8 +16133,8 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 13.4123859649123,
-            "year": 2024,
+            "value": 16.7300104301153,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -16143,8 +16143,8 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 68.1915789473684,
-            "year": 2024,
+            "value": 64.7950624190611,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -16153,8 +16153,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 3.1719649122807,
-            "year": 2024,
+            "value": 4.09568393782042,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -16180,7 +16180,7 @@
       },
       "specializationEvidenceStatus": "NO_SUBSECTOR_SPECIALIZATION_EVIDENCE",
       "industryArchetypeBasis": "WORLD_BANK_VALUE_ADDED_MIX_V1",
-      "industryArchetypeObservationYear": 2024,
+      "industryArchetypeObservationYear": 2025,
       "allocationDiagnostics": {
         "schemaVersion": "1.0.0",
         "modelVersion": "OMEGA_COUNTRY_FACTORY_ALLOCATION_V2",
@@ -16254,7 +16254,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 5.97689638001405,
+            "value": 5.5343685845324,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16264,7 +16264,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 24.0946500230386,
+            "value": 24.6421814648234,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16274,7 +16274,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 56.9507036614351,
+            "value": 57.0155414349295,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16386,7 +16386,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 33.0195835270972,
+            "value": 32.3709740219533,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16396,7 +16396,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 23.3512381781375,
+            "value": 24.570167066484,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16406,7 +16406,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 36.5645886375696,
+            "value": 35.5816929398055,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16416,7 +16416,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 7.45989079205212,
+            "value": 7.3345209756542,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16518,7 +16518,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 0.469133994108361,
+            "value": 0.542800900943823,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16528,7 +16528,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 10.0784466904285,
+            "value": 10.2142714488919,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16538,7 +16538,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 81.3306641928291,
+            "value": 81.1018408331634,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16548,7 +16548,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 5.34153605780968,
+            "value": 5.2280020818304,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16653,7 +16653,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 25.3,
+            "value": 26.913022207462,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16663,7 +16663,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 36.2,
+            "value": 35.547980368956,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16673,7 +16673,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 38.5,
+            "value": 37.5389974235821,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16683,7 +16683,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 25.1,
+            "value": 24.5648173554585,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16818,7 +16818,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 3.3668899806023,
+            "value": 3.33744460268223,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16828,7 +16828,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 11.2531998803863,
+            "value": 11.0692290167295,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16838,7 +16838,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 63.381094445619,
+            "value": 63.8560699298824,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -16848,8 +16848,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 3.33152441474333,
-            "year": 2024,
+            "value": 3.51050780245266,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -17121,7 +17121,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 25.570048653436,
+            "value": 25.8376086281959,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17131,7 +17131,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 22.0819970354913,
+            "value": 21.6555267111077,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17141,7 +17141,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 42.0234769608611,
+            "value": 40.7983596081288,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17151,7 +17151,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 6.18906269626434,
+            "value": 6.23492097029232,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17253,7 +17253,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 19.9526937998331,
+            "value": 20.4227898091087,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17263,7 +17263,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 29.7459307557783,
+            "value": 31.5571294927587,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17273,7 +17273,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 42.3665214499309,
+            "value": 39.8092305242535,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17283,7 +17283,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 4.62809870802474,
+            "value": 6.36323421347349,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17385,7 +17385,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 4.61632647569328,
+            "value": 4.5898539939702,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17395,7 +17395,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 17.6863874275104,
+            "value": 16.0688083188018,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17405,7 +17405,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 63.8717186259604,
+            "value": 66.7003575179345,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17415,7 +17415,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 11.2337024528733,
+            "value": 10.0370352544523,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17517,7 +17517,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 30.0312624526817,
+            "value": 34.0467080199279,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17527,7 +17527,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 14.3043619954185,
+            "value": 15.2703880022841,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17537,7 +17537,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 48.6643718763965,
+            "value": 43.7713348267306,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17547,8 +17547,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 10.9707650162053,
-            "year": 2024,
+            "value": 9.44116361087655,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -17653,7 +17653,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 8.2158916957078,
+            "value": 8.23076352623386,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17663,7 +17663,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 35.6674182927323,
+            "value": 35.6574199692996,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17673,7 +17673,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 54.8285781709648,
+            "value": 54.7911655546937,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17683,7 +17683,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 22.0956661217124,
+            "value": 22.0755406765845,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17797,7 +17797,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 6.98913188447704,
+            "value": 6.98913188197923,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17807,7 +17807,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 28.9496601666891,
+            "value": 28.9496601596139,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17817,7 +17817,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 54.9832987845563,
+            "value": 54.9832988368949,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17827,7 +17827,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 10.016326829864,
+            "value": 10.0163268139243,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17951,7 +17951,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 47.5890198987744,
+            "value": 45.9107717622208,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17961,7 +17961,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 18.7194388465458,
+            "value": 18.452586975871,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17971,7 +17971,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 31.0939212497933,
+            "value": 32.5921012883479,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -17981,8 +17981,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 6.98726571949007,
-            "year": 2024,
+            "value": 7.09332824784873,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -18227,7 +18227,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 14.4770158430143,
+            "value": 14.477156163704,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -18237,7 +18237,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 29.261830758805,
+            "value": 29.2617700182093,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -18247,7 +18247,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 45.1959331295443,
+            "value": 45.1959121879225,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -18257,7 +18257,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 12.5883742002894,
+            "value": 12.588329623131,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -18362,7 +18362,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.68323077210041,
+            "value": 1.69599830511226,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -18372,7 +18372,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 17.6782047347171,
+            "value": 17.8122963080664,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -18382,7 +18382,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 70.4111549542247,
+            "value": 70.9452330855073,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -18392,7 +18392,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 10.0816646290076,
+            "value": 10.1581354184553,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19089,7 +19089,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 2.808326710845,
+            "value": 2.83411936124407,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19099,7 +19099,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 52.7418073331056,
+            "value": 52.4242023378409,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19109,7 +19109,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 47.2079659880665,
+            "value": 47.3841856613159,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19119,7 +19119,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 9.38083990233894,
+            "value": 9.00474594778493,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19224,7 +19224,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 23.0212949096389,
+            "value": 22.9060072466397,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19234,7 +19234,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 20.0628227554558,
+            "value": 20.0730371170928,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19244,7 +19244,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 50.9274184497786,
+            "value": 51.0518632552997,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19254,7 +19254,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 13.0208748319536,
+            "value": 12.9788433193388,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19364,7 +19364,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 2.6182090720364,
+            "value": 2.71980055142636,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19374,7 +19374,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 24.90045610009,
+            "value": 24.8367360072345,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19384,7 +19384,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 70.0199861600263,
+            "value": 69.8187795026606,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19394,7 +19394,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 4.79645732048382,
+            "value": 4.74366086333951,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19494,13 +19494,13 @@
         "schemaVersion": "OMEGA_COUNTRY_ECONOMIC_SECTOR_CONTEXT_V1",
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
-        "comparisonYear": 2024,
+        "comparisonYear": 2025,
         "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 7.47121084291146,
-            "year": 2024,
+            "value": 7.36507575047218,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -19509,8 +19509,8 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 34.3174422299407,
-            "year": 2024,
+            "value": 34.9346308922615,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -19519,8 +19519,8 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 50.8679661505984,
-            "year": 2024,
+            "value": 50.6479143503945,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -19529,8 +19529,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 12.2411897692119,
-            "year": 2024,
+            "value": 11.5550446733554,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -19556,7 +19556,7 @@
       },
       "specializationEvidenceStatus": "GAME_MODELLED_SPECIALIZATION_SET",
       "industryArchetypeBasis": "EXISTING_GAME_SPECIALIZATION_PROFILE_V1",
-      "industryArchetypeObservationYear": 2024,
+      "industryArchetypeObservationYear": 2025,
       "allocationDiagnostics": {
         "schemaVersion": "1.0.0",
         "modelVersion": "OMEGA_COUNTRY_FACTORY_ALLOCATION_V2",
@@ -19637,7 +19637,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 8.5917098442669,
+            "value": 8.59170862053054,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19647,7 +19647,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 26.98976536935,
+            "value": 26.989766309704,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19657,7 +19657,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 64.4185247863833,
+            "value": 64.4185250697654,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19667,7 +19667,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 15.3303438116652,
+            "value": 15.3303426087922,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -19773,13 +19773,13 @@
         "schemaVersion": "OMEGA_COUNTRY_ECONOMIC_SECTOR_CONTEXT_V1",
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
-        "comparisonYear": 2024,
+        "comparisonYear": 2025,
         "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 2.73096438608725,
-            "year": 2024,
+            "value": 2.60571019146116,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -19788,8 +19788,8 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 13.0237834973325,
-            "year": 2024,
+            "value": 13.8344819770842,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -19798,8 +19798,8 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 73.0804278125182,
-            "year": 2024,
+            "value": 71.0023063262231,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -19808,8 +19808,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 1.21053749891379,
-            "year": 2024,
+            "value": 1.16642434563101,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -19835,7 +19835,7 @@
       },
       "specializationEvidenceStatus": "NO_SUBSECTOR_SPECIALIZATION_EVIDENCE",
       "industryArchetypeBasis": "WORLD_BANK_VALUE_ADDED_MIX_V1",
-      "industryArchetypeObservationYear": 2024,
+      "industryArchetypeObservationYear": 2025,
       "allocationDiagnostics": {
         "schemaVersion": "1.0.0",
         "modelVersion": "OMEGA_COUNTRY_FACTORY_ALLOCATION_V2",
@@ -19909,13 +19909,13 @@
         "schemaVersion": "OMEGA_COUNTRY_ECONOMIC_SECTOR_CONTEXT_V1",
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
-        "comparisonYear": 2024,
+        "comparisonYear": 2025,
         "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 17.0217937024537,
-            "year": 2024,
+            "value": 17.516297148509,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -19924,8 +19924,8 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 36.5317174025128,
-            "year": 2024,
+            "value": 38.9807998410777,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -19934,8 +19934,8 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 41.9640404564101,
-            "year": 2024,
+            "value": 39.1144456444547,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -19944,8 +19944,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 1.64730045558872,
-            "year": 2024,
+            "value": 1.5938671856355,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -19971,7 +19971,7 @@
       },
       "specializationEvidenceStatus": "GAME_MODELLED_SPECIALIZATION_SET",
       "industryArchetypeBasis": "EXISTING_GAME_SPECIALIZATION_PROFILE_V1",
-      "industryArchetypeObservationYear": 2024,
+      "industryArchetypeObservationYear": 2025,
       "allocationDiagnostics": {
         "schemaVersion": "1.0.0",
         "modelVersion": "OMEGA_COUNTRY_FACTORY_ALLOCATION_V2",
@@ -20084,7 +20084,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 2.45366601523879,
+            "value": 2.60515289138207,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20094,7 +20094,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 25.8365027311178,
+            "value": 25.7434117741407,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20104,7 +20104,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 59.7400109398795,
+            "value": 59.7693871932173,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20114,7 +20114,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 15.0456983931731,
+            "value": 14.8540606641375,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20134,7 +20134,7 @@
             "unit": "% of employment"
           }
         },
-        "manufacturingBand": "HIGH",
+        "manufacturingBand": "MODERATE",
         "manufacturingBandModel": "OMEGA_MACRO_MANUFACTURING_BAND_V1",
         "interpretation": "Manufacturing value added is a component of industry value added; do not add it to industry. Broad value-added shares do not identify individual factory types.",
         "missingPolicy": "Null means unavailable or not comparable, never zero."
@@ -20395,7 +20395,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.96014913476984,
+            "value": 1.94888682742639,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20405,7 +20405,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 18.2547743270401,
+            "value": 18.1498890020872,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20415,7 +20415,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 66.5504575914073,
+            "value": 66.1680827537245,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20425,7 +20425,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 11.2962740902876,
+            "value": 11.2313697886791,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20532,7 +20532,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 11.641125207277,
+            "value": 11.6411252072814,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20542,7 +20542,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 32.321699582823,
+            "value": 32.3216995828235,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20801,7 +20801,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 0.30600137388372,
+            "value": 0.305660036162798,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20811,7 +20811,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 57.0431932218338,
+            "value": 57.0426632649152,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20821,7 +20821,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 47.0101970720218,
+            "value": 47.011750713967,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20831,7 +20831,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 7.87893000202641,
+            "value": 7.87923239129813,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20942,7 +20942,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 3.00114031225865,
+            "value": 2.73479867145441,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20952,7 +20952,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 25.3444039931228,
+            "value": 27.4054240309234,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20962,7 +20962,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 61.7445457376988,
+            "value": 60.0367215391232,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -20972,7 +20972,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 11.8243279382139,
+            "value": 13.1996341836232,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -21108,7 +21108,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 3.05735752541339,
+            "value": 3.05735752542378,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -21118,7 +21118,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 29.673447748303,
+            "value": 29.6734477483117,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -21128,7 +21128,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 58.8772323584113,
+            "value": 58.8772323584008,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -21138,7 +21138,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 13.6558110636678,
+            "value": 13.6558110636433,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -21390,7 +21390,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 2.58995651280475,
+            "value": 2.59726581557551,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -21400,7 +21400,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 42.9716932273246,
+            "value": 42.8275713331505,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -21410,7 +21410,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 48.9257259421251,
+            "value": 49.0478932457814,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -21420,7 +21420,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 15.8166504334519,
+            "value": 15.9678631777094,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -21531,7 +21531,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 29.3570939629694,
+            "value": 29.3570939629964,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -21541,7 +21541,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 33.649840671597,
+            "value": 33.6498406716171,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -21551,7 +21551,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 36.9930654771171,
+            "value": 36.9930654771452,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -21665,7 +21665,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 17.0838912567949,
+            "value": 16.1242064301215,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -21675,7 +21675,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 26.1476478064325,
+            "value": 25.6174431197177,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -21685,7 +21685,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 46.3309546551912,
+            "value": 50.8476593452207,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -21695,7 +21695,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 13.2024901187578,
+            "value": 10.5068979315218,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -22085,7 +22085,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 25.7019019100843,
+            "value": 25.7019018956152,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -22095,7 +22095,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 41.5963076280862,
+            "value": 41.5963076272761,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -22506,7 +22506,7 @@
         "availableSectorCount": 2,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 55.7941831843125,
+            "value": 55.7941831853969,
             "year": 1990,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -22536,7 +22536,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 3.93713101486059,
+            "value": 3.93713101493711,
             "year": 1990,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -22676,7 +22676,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 3.28500130429995,
+            "value": 3.5417585994535,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -22686,7 +22686,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 22.3142689064629,
+            "value": 22.1009008301834,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -22696,7 +22696,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 59.7322459886897,
+            "value": 59.4643995839385,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -22706,8 +22706,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 12.6868258020276,
-            "year": 2024,
+            "value": 12.2352326268248,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -23124,13 +23124,13 @@
         "schemaVersion": "OMEGA_COUNTRY_ECONOMIC_SECTOR_CONTEXT_V1",
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
-        "comparisonYear": 2024,
+        "comparisonYear": 2025,
         "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 6.770083958799,
-            "year": 2024,
+            "value": 5.14850205770268,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -23139,8 +23139,8 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 35.051448762768,
-            "year": 2024,
+            "value": 37.1026344278848,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -23149,8 +23149,8 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 50.8458681571261,
-            "year": 2024,
+            "value": 49.5984696625397,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -23159,8 +23159,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 19.828882711217,
-            "year": 2024,
+            "value": 24.7480389962863,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -23186,7 +23186,7 @@
       },
       "specializationEvidenceStatus": "GAME_MODELLED_SPECIALIZATION_SET",
       "industryArchetypeBasis": "EXISTING_GAME_SPECIALIZATION_PROFILE_V1",
-      "industryArchetypeObservationYear": 2024,
+      "industryArchetypeObservationYear": 2025,
       "specializationEvidence": {
         "schemaVersion": "OMEGA_COUNTRY_FACTORY_SPECIALIZATION_EVIDENCE_V1",
         "status": "SOURCE_BACKED_SIMULATION_MAPPING",
@@ -23447,7 +23447,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.63415417451495,
+            "value": 1.61843758183672,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -23457,7 +23457,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 28.3369966278075,
+            "value": 28.064463570236,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -23467,7 +23467,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 58.6373041107386,
+            "value": 58.0733557153973,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -23477,7 +23477,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 18.6047354610135,
+            "value": 18.4258031095334,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -23621,7 +23621,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 1.50330918888001,
+            "value": 1.4865508597471,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -23631,7 +23631,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 21.0328431840359,
+            "value": 20.7983769070477,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -23641,7 +23641,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 67.0276538693302,
+            "value": 66.2804546285768,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -23651,7 +23651,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 12.4529549976796,
+            "value": 12.3141341083562,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -23769,7 +23769,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 6.40805505607032,
+            "value": 7.02871100623072,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -23779,7 +23779,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 33.5797459803013,
+            "value": 34.2089465731023,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -23789,7 +23789,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 52.4306195858844,
+            "value": 52.3256536049183,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -23799,7 +23799,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 28.0612861211559,
+            "value": 28.7824214949595,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -24064,7 +24064,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 42.8517272820162,
+            "value": 41.6992454905255,
             "year": 2022,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -24074,7 +24074,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 11.9429158166427,
+            "value": 16.6995229530968,
             "year": 2022,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -24084,7 +24084,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 44.7217048163099,
+            "value": 45.591666803713,
             "year": 2022,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -24196,7 +24196,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 36.3366564080775,
+            "value": 38.9276057638078,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -24206,7 +24206,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 26.7429371596395,
+            "value": 25.7068806166165,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -24216,7 +24216,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 33.8917104246601,
+            "value": 31.7176504305564,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -24226,8 +24226,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 6.30970731722674,
-            "year": 2024,
+            "value": 7.42506341365396,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -24328,7 +24328,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 20.3258949863422,
+            "value": 21.4730660716232,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -24338,7 +24338,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 21.0161003598734,
+            "value": 20.6239613418533,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -24348,7 +24348,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 61.709225188247,
+            "value": 51.4059653938949,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -24465,7 +24465,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 8.7468928716046,
+            "value": 8.7523039536287,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -24475,7 +24475,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 31.0727069757421,
+            "value": 31.0775355507793,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -24485,7 +24485,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 60.1804001526533,
+            "value": 60.170160495592,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -24495,7 +24495,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 23.7436075360911,
+            "value": 23.7515270083876,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -24911,13 +24911,13 @@
         "schemaVersion": "OMEGA_COUNTRY_ECONOMIC_SECTOR_CONTEXT_V1",
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
-        "comparisonYear": 2024,
+        "comparisonYear": 2025,
         "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 20.1605211861233,
-            "year": 2024,
+            "value": 21.471552828462,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -24926,8 +24926,8 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 11.8214190264431,
-            "year": 2024,
+            "value": 10.3759842799129,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -24936,8 +24936,8 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 71.6305210315796,
-            "year": 2024,
+            "value": 73.185603955934,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -24946,8 +24946,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 1.90011997196253,
-            "year": 2024,
+            "value": 2.11002741378135,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -24973,7 +24973,7 @@
       },
       "specializationEvidenceStatus": "NO_SUBSECTOR_SPECIALIZATION_EVIDENCE",
       "industryArchetypeBasis": "WORLD_BANK_VALUE_ADDED_MIX_V1",
-      "industryArchetypeObservationYear": 2024,
+      "industryArchetypeObservationYear": 2025,
       "allocationDiagnostics": {
         "schemaVersion": "1.0.0",
         "modelVersion": "OMEGA_COUNTRY_FACTORY_ALLOCATION_V2",
@@ -25042,13 +25042,13 @@
         "schemaVersion": "OMEGA_COUNTRY_ECONOMIC_SECTOR_CONTEXT_V1",
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
-        "comparisonYear": 2024,
+        "comparisonYear": 2025,
         "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 18.5668581615644,
-            "year": 2024,
+            "value": 19.3378379799222,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -25057,8 +25057,8 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 17.672600907255,
-            "year": 2024,
+            "value": 15.4231761970228,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -25067,8 +25067,8 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 49.5355442603151,
-            "year": 2024,
+            "value": 49.9510231335547,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -25077,8 +25077,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 5.53953674970952,
-            "year": 2024,
+            "value": 4.46619014075595,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -25104,7 +25104,7 @@
       },
       "specializationEvidenceStatus": "NO_SUBSECTOR_SPECIALIZATION_EVIDENCE",
       "industryArchetypeBasis": "WORLD_BANK_VALUE_ADDED_MIX_V1",
-      "industryArchetypeObservationYear": 2024,
+      "industryArchetypeObservationYear": 2025,
       "allocationDiagnostics": {
         "schemaVersion": "1.0.0",
         "modelVersion": "OMEGA_COUNTRY_FACTORY_ALLOCATION_V2",
@@ -25176,13 +25176,13 @@
         "schemaVersion": "OMEGA_COUNTRY_ECONOMIC_SECTOR_CONTEXT_V1",
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
-        "comparisonYear": 2024,
+        "comparisonYear": 2025,
         "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 0.777630166856125,
-            "year": 2024,
+            "value": 0.782693848554888,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -25191,8 +25191,8 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 34.6437057869849,
-            "year": 2024,
+            "value": 36.2924510587084,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -25201,8 +25201,8 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 59.1817694915092,
-            "year": 2024,
+            "value": 58.4437507732851,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -25211,8 +25211,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 14.3789697782798,
-            "year": 2024,
+            "value": 14.5536841647973,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -25238,7 +25238,7 @@
       },
       "specializationEvidenceStatus": "GAME_MODELLED_SPECIALIZATION_SET",
       "industryArchetypeBasis": "EXPLICIT_GAME_SPECIALIZATION_SET_V1",
-      "industryArchetypeObservationYear": 2024,
+      "industryArchetypeObservationYear": 2025,
       "specializationEvidence": {
         "schemaVersion": "OMEGA_COUNTRY_FACTORY_SPECIALIZATION_EVIDENCE_V1",
         "status": "SOURCE_BACKED_SIMULATION_MAPPING",
@@ -25345,7 +25345,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 10.2934775669857,
+            "value": 10.1561912840731,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -25355,7 +25355,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 21.9594574988538,
+            "value": 21.2370974253985,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -25365,7 +25365,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 62.6905689065828,
+            "value": 62.1746646073428,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -25375,8 +25375,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 14.7948868494485,
-            "year": 2024,
+            "value": 14.3199716153554,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -25485,7 +25485,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 5.20951196750004,
+            "value": 5.23265844413668,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -25495,7 +25495,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 24.0232052689053,
+            "value": 24.3470725880876,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -25505,7 +25505,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 59.4243639680082,
+            "value": 59.1089913377672,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -25515,8 +25515,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 16.8424801408013,
-            "year": 2024,
+            "value": 15.5822371236284,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -25626,7 +25626,7 @@
         "availableSectorCount": 2,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 15.940855929328,
+            "value": 15.9163265306122,
             "year": 2015,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -25636,7 +25636,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 7.0263221365121,
+            "value": 7.01551020408163,
             "year": 2015,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -25656,7 +25656,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 1.01419614553455,
+            "value": 1.02631578947368,
             "year": 2011,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -25859,7 +25859,7 @@
       "countryName": "Tanzania",
       "countryCode": "TZ",
       "continent": "Africa",
-      "industryArchetype": "Industry-led resource and extractive economy",
+      "industryArchetype": "Services-led mixed economy",
       "specializations": [],
       "totalStartingFactoryUnits": 70,
       "factoryCounts": {
@@ -25900,11 +25900,11 @@
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
         "comparisonYear": 2025,
-        "dominantSector": "INDUSTRY",
+        "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 22.9094775894812,
+            "value": 24.1357002597952,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -25914,7 +25914,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 29.7875685144927,
+            "value": 28.39795402963,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -25924,7 +25924,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 28.7558739335374,
+            "value": 39.6281454424747,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -25934,8 +25934,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 8.39851072327136,
-            "year": 2023,
+            "value": 5.9137233401387,
+            "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -25954,7 +25954,7 @@
             "unit": "% of employment"
           }
         },
-        "manufacturingBand": "MODERATE",
+        "manufacturingBand": "LOW",
         "manufacturingBandModel": "OMEGA_MACRO_MANUFACTURING_BAND_V1",
         "interpretation": "Manufacturing value added is a component of industry value added; do not add it to industry. Broad value-added shares do not identify individual factory types.",
         "missingPolicy": "Null means unavailable or not comparable, never zero."
@@ -26511,13 +26511,13 @@
         "schemaVersion": "OMEGA_COUNTRY_ECONOMIC_SECTOR_CONTEXT_V1",
         "sourceDataset": "country_general_data_registry_v1.json",
         "comparisonStatus": "SAME_YEAR_COMPARABLE",
-        "comparisonYear": 2021,
+        "comparisonYear": 2024,
         "dominantSector": "SERVICES",
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 0.942961672907101,
-            "year": 2021,
+            "value": 0.941326635359196,
+            "year": 2024,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -26526,8 +26526,8 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 17.5751653495616,
-            "year": 2021,
+            "value": 17.3433263204573,
+            "year": 2024,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -26536,8 +26536,8 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 76.2563816410471,
-            "year": 2021,
+            "value": 78.2669118209484,
+            "year": 2024,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -26546,8 +26546,8 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 10.5250313827085,
-            "year": 2021,
+            "value": 9.88312756909487,
+            "year": 2024,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
@@ -26573,7 +26573,7 @@
       },
       "specializationEvidenceStatus": "GAME_MODELLED_SPECIALIZATION_SET",
       "industryArchetypeBasis": "EXISTING_GAME_SPECIALIZATION_PROFILE_V1",
-      "industryArchetypeObservationYear": 2021,
+      "industryArchetypeObservationYear": 2024,
       "allocationDiagnostics": {
         "schemaVersion": "1.0.0",
         "modelVersion": "OMEGA_COUNTRY_FACTORY_ALLOCATION_V2",
@@ -26667,7 +26667,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 16.5595763193311,
+            "value": 16.5017364433431,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -26677,7 +26677,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 32.5442025042326,
+            "value": 32.747908072649,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -26687,7 +26687,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 46.4894145533052,
+            "value": 46.9178471544306,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -26697,7 +26697,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 20.7717215964261,
+            "value": 20.3271731778159,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -26933,7 +26933,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 3.43660558850432,
+            "value": 3.48772727695182,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -26943,7 +26943,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 15.1051901684813,
+            "value": 13.7052377869134,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -26953,7 +26953,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 66.3595054734295,
+            "value": 66.0087549451809,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -26963,7 +26963,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 3.93408279484229,
+            "value": 3.13176719157096,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -27747,7 +27747,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 2.82763267053972,
+            "value": 2.82108626405934,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -27757,7 +27757,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 24.09000977459,
+            "value": 23.7132492123971,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -27767,7 +27767,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 63.0658996160118,
+            "value": 63.8349594284973,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -27777,7 +27777,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 12.2545108718651,
+            "value": 11.4448220130122,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -27889,7 +27889,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 4.10574926168725,
+            "value": 4.47880999523706,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -27899,7 +27899,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 35.3322097290533,
+            "value": 33.9654861239979,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -27909,7 +27909,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 57.0328854075224,
+            "value": 55.051101111092,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -27919,7 +27919,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 8.74895437275457,
+            "value": 8.5789462058261,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -28023,7 +28023,7 @@
         "availableSectorCount": 3,
         "valueAddedShares": {
           "agricultureValueAddedPctGdp": {
-            "value": 9.47197936700304,
+            "value": 11.1087678157628,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -28033,7 +28033,7 @@
             "unit": "% of GDP"
           },
           "industryValueAddedPctGdp": {
-            "value": 37.0654451620543,
+            "value": 38.2754780662617,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -28043,7 +28043,7 @@
             "unit": "% of GDP"
           },
           "servicesValueAddedPctGdp": {
-            "value": 48.1717684521615,
+            "value": 45.0588877353154,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -28053,7 +28053,7 @@
             "unit": "% of GDP"
           },
           "manufacturingValueAddedPctGdp": {
-            "value": 14.9081226390682,
+            "value": 16.8450903340357,
             "year": 2025,
             "status": "WORLD_BANK_API_OBSERVATION",
             "sourceId": "WORLD_BANK_WDI",
@@ -28073,7 +28073,7 @@
             "unit": "% of employment"
           }
         },
-        "manufacturingBand": "MODERATE",
+        "manufacturingBand": "HIGH",
         "manufacturingBandModel": "OMEGA_MACRO_MANUFACTURING_BAND_V1",
         "interpretation": "Manufacturing value added is a component of industry value added; do not add it to industry. Broad value-added shares do not identify individual factory types.",
         "missingPolicy": "Null means unavailable or not comparable, never zero."
