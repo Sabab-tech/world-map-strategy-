@@ -144,7 +144,7 @@
       return out;
     }
 
-    _readLivePath(path){
+    _readLivePath(path,detached=true){
       const ref=this._countryContainer(path,false);
       if(!ref)return undefined;
       let cur=ref.container;
@@ -152,7 +152,9 @@
         if(cur==null||!Object.prototype.hasOwnProperty.call(Object(cur),part))return undefined;
         cur=cur[part];
       }
-      return clone(cur);
+      // Fingerprints only read the live value synchronously; cloning here would
+      // duplicate an already detached transaction baseline without adding safety.
+      return detached?clone(cur):cur;
     }
 
     _valueFingerprint(value){
@@ -161,7 +163,7 @@
 
     _writeSetFingerprint(readCurrent=false){
       const rows=[...this.writeBaseline.keys()].sort().map(path=>{
-        const value=readCurrent?this._readLivePath(path):this.writeBaseline.get(path);
+        const value=readCurrent?this._readLivePath(path,false):this.writeBaseline.get(path);
         return{path,present:value!==undefined,value};
       });
       return hash(rows);
@@ -192,7 +194,7 @@
       this._assertOpen();
       const p=this._assertOwnedPath(path);
       if(!this.writeBaseline.has(p))this.writeBaseline.set(p,this._readLivePath(p));
-      const existing=this.get(p);
+      const existing=this._readEffectivePath(p);
       this.operations.push({op:'SET',path:p,before:clone(existing),after:clone(value)});
       return clone(value);
     }
@@ -282,7 +284,7 @@
       // other countries can still change without forcing a transaction retry.
       const beforeDigest=this._writeSetFingerprint(false);
       for(const [path,expected] of this.writeBaseline.entries()){
-        const actual=this._readLivePath(path);
+        const actual=this._readLivePath(path,false);
         if(this._valueFingerprint(actual)!==this._valueFingerprint(expected)){
           this.closed=true;
           const conflict=new Error('STATE_TRANSACTION_CONFLICT');
@@ -306,11 +308,14 @@
         const leaf=ref.parts[ref.parts.length-1];
         if(operation.op==='SET')cur[leaf]=clone(operation.after);
         else if(operation.op==='DELETE')delete cur[leaf];
+        // Operation snapshots are already detached from authoritative state.
+        // Reuse them in the returned audit envelope instead of deep-cloning them
+        // once here and again when returning the committed transaction.
         applied.push({
           op:operation.op,
           path:operation.path,
-          before:clone(operation.before),
-          after:clone(operation.after)
+          before:operation.before,
+          after:operation.after
         });
       }
       const afterDigest=this._writeSetFingerprint(true);

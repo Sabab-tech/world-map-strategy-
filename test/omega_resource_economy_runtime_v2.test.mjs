@@ -1780,6 +1780,42 @@ test('StateTransaction.peek is zero-copy until staged child writes, and parent r
   assert.equal(state.resource.BGD.inventory.iron_ore,18);
 });
 
+test('state transaction commits keep detached audit snapshots with fewer deep copies',()=>{
+  const source=readFileSync('omega_ministry_state_transaction.js','utf8');
+  assert.match(source,/return detached\?clone\(cur\):cur;/,
+    'read-only revision fingerprints must not allocate a second snapshot of live state');
+  assert.match(source,/const existing=this\._readEffectivePath\(p\);/,
+    'set must snapshot the effective value once rather than get then clone it again');
+  assert.match(source,/operations:clone\(applied\),/,
+    'audit snapshots should be cloned once on return, not once per operation and again as a whole');
+
+  const state={resource:{BGD:{mineStates:[{occurrenceKey:'OLD',quantity:4}]}}};
+  const win={Game:{state},gameState:state,console};
+  win.window=win;
+  const context=vm.createContext({window:win,globalThis:win,console,Date,JSON,Number,String,Math,Object,Array,Set,Map,WeakMap,Promise});
+  vm.runInContext(source,context,{filename:'omega_ministry_state_transaction.js'});
+  const transaction=win.Omega.MinistryStateTransaction.create('resource','BGD',5,'MINE-STATE-TX',state);
+  const replacement=[{occurrenceKey:'NEW',quantity:20}];
+  transaction.set('resource.mineStates',replacement);
+  replacement[0].quantity=999;
+  assert.equal(state.resource.BGD.mineStates[0].occurrenceKey,'OLD',
+    'staging a write must not mutate the authoritative state before commit');
+  const stagedOperation=transaction.operations[0];
+  const committed=transaction.commit();
+  stagedOperation.after[0].quantity=888;
+  assert.equal(committed.operations[0].after[0].quantity,20,
+    'the returned audit snapshot must not alias the closed transaction staging buffer');
+  assert.equal(state.resource.BGD.mineStates[0].quantity,20,
+    'the detached staged snapshot must be applied on commit');
+  assert.equal(committed.operations[0].before[0].quantity,4,
+    'the returned audit record must retain the original before snapshot');
+  assert.equal(committed.operations[0].after[0].quantity,20,
+    'the returned audit record must retain the staged after snapshot');
+  committed.operations[0].after[0].quantity=700;
+  assert.equal(state.resource.BGD.mineStates[0].quantity,20,
+    'mutating a returned audit snapshot must never mutate authoritative state');
+});
+
 test('flat inventory snapshots copy scalar balances directly while preserving nested isolation',()=>{
   const source=readFileSync('omega_resource_economy_runtime_v2.js','utf8');
   const start=source.indexOf('function clone(v,seen){');

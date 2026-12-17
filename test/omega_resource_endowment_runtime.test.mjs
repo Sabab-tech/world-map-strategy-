@@ -154,7 +154,7 @@ const runtime=globalThis.OmegaResourceEndowmentRuntime;
 {
 const endowmentRuntimeSource=fs.readFileSync(new URL('../omega_resource_endowment_runtime.js',import.meta.url),'utf8');
 assert.match(endowmentRuntimeSource,/const sliceSize=constrained\?2:8/,
-  'constrained mobile extraction must process smaller slices and yield to the UI more frequently');
+  'constrained mobile extraction should keep transaction slices small to limit main-thread task time');
 const extractionHandlerStart=endowmentRuntimeSource.indexOf('function extractHandler(cmd,ctx){');
 const extractionHandlerEnd=endowmentRuntimeSource.indexOf('function publishCommittedExtractionEvents',extractionHandlerStart);
 assert.ok(extractionHandlerStart>=0&&extractionHandlerEnd>extractionHandlerStart,
@@ -1134,6 +1134,12 @@ assert.doesNotMatch(countryProductionSource,/for\(const row of currentLedger\)|c
   'mine candidate selection must not rescan the complete retained production ledger');
 assert.match(countryProductionSource,/for\(let stageIndex=stages\.length-1;stageIndex>=0;stageIndex--\)/);
 assert.match(countryProductionSource,/const mineAssetStatusBySite=new Map\(\)/);
+assert.match(countryProductionSource,/const sliceSize=constrained\?2:8,sliceRecords=\[\]/,
+  'constrained browsers should keep extraction transactions bounded to two occurrences');
+assert.match(countryProductionSource,/if\(offset\+sliceSize<candidates\.length\)await yieldResourceExtractionToUi\(\)/,
+  'each bounded slice must yield between transactions so browser input and rendering remain responsive');
+assert.doesNotMatch(countryProductionSource,/sliceResults\.flatMap/,
+  'country-day extraction should not retain and flatten one result wrapper per small transaction');
 assert.match(endowmentRuntimeSource,/rememberCommittedExtractionHistory\(payload\.extractionIndexCacheId/);
 assert.match(endowmentRuntimeSource,/if\(!extractionHistoryIndex\)\{/,
   'standalone extraction must retain its one-pass authoritative history-index fallback');

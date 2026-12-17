@@ -1119,7 +1119,11 @@
       graceYears: terms.graceYears, purpose: purpose, settlementCurrencyCode: currencyCode,
       issueFxRateLocalPerUsd: fxQuote.localPerUsd, originalPrincipalCurrency: loan.originalPrincipalCurrency
     });
-    evaluateAll(true);
+    const borrowerAssessment=scoreCountry(profile,{root:root,bank,facility:getFacilitySnapshot(bank)});
+    if(borrowerAssessment){
+      if(!isObject(bank.assessmentsByCountry))bank.assessmentsByCountry={};
+      bank.assessmentsByCountry[codeOf(profile)]=borrowerAssessment;
+    }
     return { ok: true, loan: clone(loan), loanId: loanId, financeResult: clone(financeResult), liquidity: liquidity,
       routedToCountryCount:routed&&routed.ok?routed.recipientCount:0 };
   }
@@ -2270,7 +2274,8 @@
           ? 'Loan issued: ' + result.loanId + ' for ' + money(result.loan.originalPrincipalUsd) + '. Treasury and sovereign debt were updated; financing notice routed to ' + String(result.routedToCountryCount||0) + ' other country banking inboxes.'
           : 'Loan not issued (' + (result.code || 'REJECTED') + '): ' + (result.message || 'The Finance runtime did not authorize this action.');
       }
-      renderPanel(true);
+      // Ledger events already queue a refresh; coalesce this form update too.
+      queueRender(true);
     });
   }
   function installObserver() {
