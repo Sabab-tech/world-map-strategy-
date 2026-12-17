@@ -42,7 +42,7 @@ function fixture({ live = {}, economy = {}, population = {}, general = {}, world
 
 test('single country contract canonicalizes aliases and keeps per-field provenance',()=>{
   const api=fixture(),snapshot=api.getSnapshot('BD');
-  assert.equal(snapshot.status,'READY');assert.equal(snapshot.countryCode,'BD');assert.equal(snapshot.identity.iso3,'BGD');
+  assert.equal(snapshot.status,'READY_UNAUDITED');assert.equal(snapshot.countryCode,'BD');assert.equal(snapshot.identity.iso3,'BGD');
   assert.equal(snapshot.fields.population.value,170000000);assert.equal(snapshot.fields.population.sourceId,'TEST');assert.equal(snapshot.fields.population.year,2022);
   assert.equal(snapshot.fields.gdp.value,460000000000);assert.equal(snapshot.fields.capital.value,'Dhaka');assert.equal(snapshot.fields.languages.value[0],'Bangla');
   assert.equal(api.getField('Bangladesh','gdp').value,460000000000);
@@ -71,7 +71,7 @@ test('view snapshots preserve authoritative display fields without running exhau
   const api=fixture({world:{type:'FeatureCollection',features:[
     {type:'Feature',id:'BGD',properties:{name:'Bangladesh',ISO_A2:'BD',ISO_A3:'BGD'}}
   ]},roster:[{code:'BD',name:'Bangladesh'}]});
-  const audited=api.getSnapshot('BD');
+  const audited=api.getSnapshot('BD',{audit:true});
   const view=api.getSnapshotForView('BD');
   assert.equal(view.status,'READY_UNAUDITED');
   assert.equal(view.countryCode,audited.countryCode);
@@ -103,7 +103,7 @@ test('world.json and countries.json connect by selected identity, not list posit
     {type:'Feature',id:'BGD',properties:{name:'Bangladesh',ISO_A2:'BD',ISO_A3:'BGD'}},
     {type:'Feature',id:'USA',properties:{name:'United States',ISO_A2:'US',ISO_A3:'USA'}}]},
     roster:[{code:'US',name:'United States'},{code:'BD',name:'Bangladesh'}]});
-  const bd=api.getSnapshot('BD'),us=api.getSnapshot('USA');
+  const bd=api.getSnapshot('BD',{audit:true}),us=api.getSnapshot('USA',{audit:true});
   assert.equal(bd.raw.worldFeature.properties.name,'Bangladesh');assert.equal(bd.raw.rosterRecord.code,'BD');
   assert.equal(us.raw.worldFeature.properties.name,'United States');assert.equal(us.raw.rosterRecord.code,'US');
   assert.ok(api.diagnostics().sourceIds.includes('world.json'));
@@ -184,4 +184,31 @@ test('duplicate aliases in a single source remain visible to the audit',()=>{
   const duplicate=report.warnings.find(v=>v.code==='DUPLICATE_COUNTRY_SOURCE_ROWS'&&v.sourceId==='society.json');
   assert.ok(duplicate);
   assert.deepEqual(duplicate.keys.sort(),['BANGLADESH','BGD']);
+});
+
+
+test('routine gateway reads are lightweight and exhaustive audits are opt-in',()=>{
+  const api=fixture({world:{type:'FeatureCollection',features:[
+    {type:'Feature',id:'BGD',properties:{name:'Bangladesh',ISO_A2:'BD',ISO_A3:'BGD'}}
+  ]}});
+  const routine=api.getSnapshot('BD');
+  assert.equal(routine.status,'READY_UNAUDITED');
+  assert.equal(routine.diagnostics.auditPerformed,false);
+  assert.deepEqual(routine.sources,[]);
+  assert.equal(api.getField('BD','gdp').status,'AVAILABLE',
+    'ordinary field reads must not trigger a full source audit');
+  const explicit=api.getSnapshot('BD',{audit:true});
+  assert.equal(explicit.status,'READY');
+  assert.equal(api.auditCountry('BD').ok,true,
+    'the dedicated audit entry point must retain exhaustive validation');
+});
+
+test('retired country overview is dormant under UI v2 and reads the lightweight snapshot',()=>{
+  const overview=readFileSync(new URL('../omega_country_overview_ministry_ui_v1.js',import.meta.url),'utf8');
+  assert.match(overview,/function isUiV2Active\(\)/);
+  assert.match(overview,/data-omega-ui-v2-active/);
+  assert.match(overview,/observer\.disconnect\(\)/);
+  assert.match(overview,/getSnapshotForView/);
+  assert.doesNotMatch(overview,/gateway\?\.getSnapshot\?\.\(value\)/,
+    'the legacy overview must not trigger a country audit on routine renders');
 });
