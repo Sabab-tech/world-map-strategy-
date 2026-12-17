@@ -1743,13 +1743,8 @@
       createdTurn:turn(),type:'INTERNATIONAL_LOAN_REQUEST',source:String(input.source||'PLAYER_OR_INSTITUTION_APPLICATION'),
       recipientCountryCodes:recipients,playerVisible:false,status:'ROUTED_TO_COUNTRY_CENTRAL_BANKS'
     };
-    recipients.forEach(countryCode=>{
-      if(!Array.isArray(network.inboxByCountry[countryCode]))network.inboxByCountry[countryCode]=[];
-      const privateMessage=Object.assign({},message,{recipientCountryCode:countryCode,read:false});
-      delete privateMessage.recipientCountryCodes;
-      network.inboxByCountry[countryCode].push(privateMessage);
-      network.inboxByCountry[countryCode]=network.inboxByCountry[countryCode].slice(-64);
-    });
+    // Keep the broadcast canonical in notificationQueue. Private country inbox
+    // views materialize only the messages addressed to the selected country.
     dispatch('OMEGA_IB_COUNTRY_INBOX_BATCH_UPDATED',{
       messageId:message.messageId,requestId,
       borrowerCountryCode:identity.countryCode,borrowerCountryName:identity.countryName,
@@ -1769,12 +1764,25 @@
     const identity=centralBankByCode.get(norm(countryValue));
     if(!identity)return[];
     const network=institutionNetwork(false)||{notificationQueue:[],inboxByCountry:{}};
-    const inbox=network.inboxByCountry&&network.inboxByCountry[identity.countryCode];
+    const directInbox=Array.isArray(network.inboxByCountry&&network.inboxByCountry[identity.countryCode])
+      ?network.inboxByCountry[identity.countryCode]:[];
+    const directIds=new Set(directInbox.map(row=>String(row?.messageId||row?.requestId||'')));
+    const broadcastIds=new Set(),broadcastRows=[];
+    for(const message of network.notificationQueue||[]){
+      if(!message||message.type!=='INTERNATIONAL_LOAN_REQUEST'||
+         !Array.isArray(message.recipientCountryCodes)||!message.recipientCountryCodes.includes(identity.countryCode))continue;
+      const messageId=String(message.messageId||message.requestId||'');
+      if(messageId&&(directIds.has(messageId)||broadcastIds.has(messageId)))continue;
+      if(messageId)broadcastIds.add(messageId);
+      broadcastRows.push(Object.assign({},message,{recipientCountryCode:identity.countryCode,read:false}));
+    }
+    // Merge on read so bilateral inbox messages and older saved fan-out rows keep
+    // working, while a new 196-country broadcast remains one stored record.
+    const merged=directInbox.concat(broadcastRows);
+    merged.sort((a,b)=>(num(a.createdTurn)||0)-(num(b.createdTurn)||0));
     const playerCode=playerProfile()&&profileId(playerProfile());
-    const visible=rows=>(rows||[]).filter(row=>!(identity.countryCode===playerCode&&row.source==='NPC_AUTONOMOUS_LOAN_NEED'));
-    if(Array.isArray(inbox))return clone(visible(inbox).slice(-100).reverse());
-    return clone(visible((network.notificationQueue||[]).filter(row=>(row.recipientCountryCodes||[]).includes(identity.countryCode)))
-      .slice(-100).reverse());
+    const visible=merged.filter(row=>!(identity.countryCode===playerCode&&row.source==='NPC_AUTONOMOUS_LOAN_NEED'));
+    return clone(visible.slice(-100).reverse());
   }
   function bilateralNetwork(create) {
     const network=institutionNetwork(!!create);
