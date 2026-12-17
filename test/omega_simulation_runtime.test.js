@@ -602,6 +602,63 @@ test('large IndexedDB save slots retain gzip as Blob without base64 expansion',a
     'Blob-backed IndexedDB restore must preserve the authoritative Game.state root');
 });
 
+test('IndexedDB stores streamed plain Blob saves when compression streams are unavailable',async()=>{
+  const {sandbox,state}=makeSandbox();
+  const records=new Map();
+  const database={
+    objectStoreNames:{contains(){return true;}},close(){},
+    transaction(){
+      const transaction={};
+      transaction.objectStore=()=>({
+        put(value,key){
+          const request={};
+          queueMicrotask(()=>{
+            records.set(String(key),value);request.result=String(key);
+            request.onsuccess?.();transaction.oncomplete?.();
+          });
+          return request;
+        },
+        get(key){
+          const request={};
+          queueMicrotask(()=>{
+            request.result=records.get(String(key))??null;
+            request.onsuccess?.();transaction.oncomplete?.();
+          });
+          return request;
+        }
+      });
+      return transaction;
+    }
+  };
+  sandbox.indexedDB={open(){
+    const request={};
+    queueMicrotask(()=>{request.result=database;request.onsuccess?.();});
+    return request;
+  }};
+  Object.assign(sandbox,{
+    Blob:globalThis.Blob,Response:globalThis.Response,
+    ReadableStream:globalThis.ReadableStream,TextEncoder:globalThis.TextEncoder,
+    setTimeout:(callback,delay)=>setTimeout(callback,delay)
+  });
+  loadScript('omega_simulation_runtime.js',sandbox);
+  const runtime=sandbox.Omega.Simulation;
+  state.resource={BGD:{inventory:{coal:50},batches:[],saveMarker:'PLAIN-STREAMED-BLOB'}};
+  const saved=await runtime.saveSlot('plain-streamed-blob',{detachedSnapshot:true});
+  assert.equal(saved.ok,true);
+  assert.equal(saved.storage,'INDEXEDDB');
+  assert.equal(saved.compression,'NONE_BLOB');
+  const stored=records.get(saved.key);
+  assert.ok(stored instanceof globalThis.Blob);
+  const raw=await stored.text();
+  assert.ok(raw.includes('PLAIN-STREAMED-BLOB'));
+  assert.ok(!raw.startsWith('OMEGA_SIM_SAVE_GZIP_V1:'));
+  state.resource.BGD.inventory.coal=999;
+  const restored=await runtime.loadSlot('plain-streamed-blob');
+  assert.equal(restored.lastLoadIntegrity,'VERIFIED');
+  assert.equal(state.resource.BGD.inventory.coal,50);
+  assert.equal(state.resource.BGD.saveMarker,'PLAIN-STREAMED-BLOB');
+});
+
 test('legacy WebView save fallback yields during one-pass serialization',async()=>{
   const {sandbox,state}=makeSandbox();
   const records=new Map();
