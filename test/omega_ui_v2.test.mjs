@@ -339,7 +339,22 @@ test('Central Bank owns a separate International Banking screen which replaces i
     },innerHTML:''
   };
   try{
-    globalThis.OmegaUIV2MinistryDetail.render(root,{ministryId:'central_bank',countryId:'BGD'});
+    const appSource=readFileSync(new URL('../omega_ui_v2/app.js',import.meta.url),'utf8');
+    assert.match(appSource,/function openCentralBankDashboard/);
+    assert.match(appSource,/onOpenCentralBank:function/);
+    const viewState={section:'dashboard'};
+    const viewOptions={
+      ministryId:'central_bank',countryId:'BGD',
+      onOpenInternationalBanking(){
+        viewState.section='banking';
+        return globalThis.OmegaUIV2MinistryDetail.render(root,Object.assign({},viewOptions,{section:viewState.section}));
+      },
+      onOpenCentralBank(){
+        viewState.section='dashboard';
+        return globalThis.OmegaUIV2MinistryDetail.render(root,Object.assign({},viewOptions,{section:viewState.section}));
+      }
+    };
+    globalThis.OmegaUIV2MinistryDetail.render(root,viewOptions);
     assert.match(root.innerHTML,/Central Bank/);
     assert.match(root.innerHTML,/data-omega-v2-central-bank-summary/);
     assert.match(root.innerHTML,/data-omega-v2-open-international-banking="true"/);
@@ -347,6 +362,7 @@ test('Central Bank owns a separate International Banking screen which replaces i
     assert.match(centralHost.innerHTML,/Bangladesh Bank/);
     const openButton={disabled:false};
     root.clickHandler({target:{closest(selector){return selector==='[data-omega-v2-open-international-banking]'?openButton:null;}}});
+    assert.equal(viewState.section,'banking','the app route state must change with the Banking screen');
     assert.match(root.innerHTML,/International Banking/);
     assert.match(root.innerHTML,/data-omega-v2-back-central-bank/);
     assert.doesNotMatch(root.innerHTML,/data-omega-v2-central-bank-summary/);
@@ -356,6 +372,7 @@ test('Central Bank owns a separate International Banking screen which replaces i
     assert.equal(internationalMounts,1);
     const backButton={};
     root.clickHandler({target:{closest(selector){return selector==='[data-omega-v2-back-central-bank]'?backButton:null;}}});
+    assert.equal(viewState.section,'dashboard','the Back action must restore the Central Bank route state');
     assert.match(root.innerHTML,/data-omega-v2-central-bank-summary/);
     assert.doesNotMatch(root.innerHTML,/data-omega-v2-international-banking-host/);
     await new Promise(resolve=>setImmediate(resolve));
