@@ -67,13 +67,17 @@ test('route module loader reports completed modules as numeric progress', async 
   ready.add(scripts[0].__omegaLazyModule);
   scripts[0].onload();
   await flushMicrotasks();
-  assert.deepEqual(progress.map(row => row.percent), [0, 50]);
+  assert.deepEqual(progress.map(row => row.percent), [0, 33]);
   ready.add(scripts[1].__omegaLazyModule);
   scripts[1].onload();
+  await flushMicrotasks();
+  assert.deepEqual(progress.map(row => row.percent), [0, 33, 67]);
+  ready.add(scripts[2].__omegaLazyModule);
+  scripts[2].onload();
   await task;
-  assert.deepEqual(progress.map(row => row.percent), [0, 50, 100]);
-  assert.deepEqual(progress.slice(1).map(row => row.completed), [1, 2]);
-  assert.ok(progress.every(row => row.total === 2));
+  assert.deepEqual(progress.map(row => row.percent), [0, 33, 67, 100]);
+  assert.deepEqual(progress.slice(1).map(row => row.completed), [1, 2, 3]);
+  assert.ok(progress.every(row => row.total === 3));
 });
 
 test('shared loading UI is centered and contains only a thin bar and percentage', () => {
@@ -84,26 +88,27 @@ test('shared loading UI is centered and contains only a thin bar and percentage'
   assert.doesNotMatch(progressSource, /class="oap-title"|class="oap-detail"/);
 });
 
-test('route manifests request only the presentation modules used by that screen', () => {
+test('route manifests defer photo support until a non-map screen is opened', () => {
   const { api } = createHarness();
+  const photoLibrary = 'omega_ui_photo_asset_system_v1.js';
+  const withPhotos = rows => rows.concat([photoLibrary]);
   const cases = [
     [{ route:'map' }, []],
-    [{ route:'overview' }, []],
-    [{ route:'government' }, ['omega_ui_v2/screens/economy.js','omega_ui_v2/screens/government.js']],
-    [{ route:'economy' }, ['omega_ui_v2/screens/economy.js']],
-    [{ route:'industry' }, ['omega_ui_v2/screens/industry.js']],
-    [{ route:'resources' }, ['omega_ui_v2/screens/resource-ministry.js']],
-    [{ route:'mine-detail' }, ['omega_ui_v2/screens/resource-ministry.js','omega_ui_v2/screens/mine-detail.js']],
-    [{ route:'home-affairs' }, ['omega_ui_v2/screens/home-affairs.js','omega_ui_v2/screens/police-fleet.js']],
-    [{ route:'reports' }, ['omega_ui_v2/screens/reports.js']],
-    [{ route:'autonomous-development' }, ['omega_ui_v2/screens/autonomous-development.js']],
-    [{ route:'ministry-detail', ministryId:'production' }, ['omega_ui_v2/screens/industry.js']],
-    [{ route:'ministry-detail', ministryId:'interior_security' }, ['omega_ui_v2/screens/home-affairs.js','omega_ui_v2/screens/police-fleet.js']],
-    [{ route:'ministry-detail', ministryId:'energy_mining' }, ['omega_ui_v2/screens/resource-ministry.js']],
-    [{ route:'ministry-detail', ministryId:'foreign_affairs' }, [
-      'omega_ui_v2/screens/government.js',
-      'omega_ui_v2/screens/ministry-detail.js',
-    ]],
+    [{ route:'overview' }, [photoLibrary]],
+    [{ route:'government' }, withPhotos(['omega_ui_v2/screens/economy.js','omega_ui_v2/screens/government.js'])],
+    [{ route:'economy' }, withPhotos(['omega_ui_v2/screens/economy.js'])],
+    [{ route:'industry' }, withPhotos(['omega_ui_v2/screens/industry.js'])],
+    [{ route:'resources' }, withPhotos(['omega_ui_v2/screens/resource-ministry.js'])],
+    [{ route:'mine-detail' }, withPhotos(['omega_ui_v2/screens/resource-ministry.js','omega_ui_v2/screens/mine-detail.js'])],
+    [{ route:'home-affairs' }, withPhotos(['omega_ui_v2/screens/home-affairs.js','omega_ui_v2/screens/police-fleet.js'])],
+    [{ route:'reports' }, withPhotos(['omega_ui_v2/screens/reports.js'])],
+    [{ route:'autonomous-development' }, withPhotos(['omega_ui_v2/screens/autonomous-development.js'])],
+    [{ route:'ministry-detail', ministryId:'production' }, withPhotos(['omega_ui_v2/screens/industry.js'])],
+    [{ route:'ministry-detail', ministryId:'interior_security' }, withPhotos(['omega_ui_v2/screens/home-affairs.js','omega_ui_v2/screens/police-fleet.js'])],
+    [{ route:'ministry-detail', ministryId:'energy_mining' }, withPhotos(['omega_ui_v2/screens/resource-ministry.js'])],
+    [{ route:'ministry-detail', ministryId:'foreign_affairs' }, withPhotos([
+      'omega_ui_v2/screens/government.js','omega_ui_v2/screens/ministry-detail.js',
+    ])],
   ];
   for (const [context, expected] of cases) {
     assert.equal(api.modulesForContext(context).join('|'), expected.join('|'), JSON.stringify(context));
@@ -117,25 +122,27 @@ test('module requests are coalesced and scripts execute sequentially in manifest
   const second = loader.loadForContext(context);
   await flushMicrotasks();
 
-  assert.equal(scripts.length, 2, 'all required screen modules should begin downloading together');
+  assert.equal(scripts.length, 3, 'only this route plus its support module should download');
   assert.equal(scripts[0].src, './omega_ui_v2/screens/home-affairs.js');
   assert.equal(scripts[1].src, './omega_ui_v2/screens/police-fleet.js');
-  assert.equal(scripts[0].async, false, 'dynamic scripts must retain deterministic execution order');
-  assert.equal(scripts[1].async, false, 'all dependent scripts must execute in manifest order');
+  assert.equal(scripts[2].src, './omega_ui_photo_asset_system_v1.js');
+  assert.ok(scripts.every(script => script.async === false),
+    'dynamic scripts must retain deterministic execution order');
 
-  ready.add(scripts[0].__omegaLazyModule);
-  scripts[0].onload();
-  await flushMicrotasks();
-  ready.add(scripts[1].__omegaLazyModule);
-  scripts[1].onload();
+  for (const script of scripts) {
+    ready.add(script.__omegaLazyModule);
+    script.onload();
+    await flushMicrotasks();
+  }
   const results = await Promise.all([first, second]);
   assert.deepEqual(Array.from(results[0]), [
     'omega_ui_v2/screens/home-affairs.js',
     'omega_ui_v2/screens/police-fleet.js',
+    'omega_ui_photo_asset_system_v1.js',
   ]);
   assert.deepEqual(Array.from(results[1]), Array.from(results[0]));
   assert.equal(loader.isLoadedForContext(context), true);
-  assert.equal(loader.diagnostics().loadedCount, 2);
+  assert.equal(loader.diagnostics().loadedCount, 3);
 });
 
 test('generic ministry loading fetches only its render dependencies in parallel', async () => {
@@ -144,9 +151,10 @@ test('generic ministry loading fetches only its render dependencies in parallel'
   await flushMicrotasks();
   assert.deepEqual(scripts.map(script=>script.__omegaLazyModule),[
     'omega_ui_v2/screens/government.js',
-    'omega_ui_v2/screens/ministry-detail.js'
+    'omega_ui_v2/screens/ministry-detail.js',
+    'omega_ui_photo_asset_system_v1.js'
   ]);
-  assert.equal(scripts.length,2);
+  assert.equal(scripts.length,3);
   assert.ok(scripts.every(script=>script.async===false),
     'parallel network requests must preserve deterministic script execution order');
   ready.add(scripts[0].__omegaLazyModule);
@@ -154,29 +162,34 @@ test('generic ministry loading fetches only its render dependencies in parallel'
   await flushMicrotasks();
   ready.add(scripts[1].__omegaLazyModule);
   scripts[1].onload();
+  await flushMicrotasks();
+  ready.add(scripts[2].__omegaLazyModule);
+  scripts[2].onload();
   const loaded=await task;
   assert.deepEqual(Array.from(loaded),[
     'omega_ui_v2/screens/government.js',
-    'omega_ui_v2/screens/ministry-detail.js'
+    'omega_ui_v2/screens/ministry-detail.js',
+    'omega_ui_photo_asset_system_v1.js'
   ]);
-  assert.equal(loader.diagnostics().loadedCount,2);
+  assert.equal(loader.diagnostics().loadedCount,3);
 });
 
 test('failed screen loads can be retried without keeping a rejected promise cached', async () => {
   const { loader, scripts, ready } = createHarness();
   const attempt = loader.loadForContext({ route:'reports' });
   await flushMicrotasks();
-  assert.equal(scripts.length, 1);
+  assert.equal(scripts.length, 2);
   scripts[0].onerror();
   await assert.rejects(attempt, /UI_SCREEN_MODULE_LOAD_FAILED/);
-  assert.equal(loader.diagnostics().inFlightCount, 0);
   assert.equal(loader.diagnostics().failureCount, 1);
 
   const retry = loader.loadForContext({ route:'reports' });
   await flushMicrotasks();
-  assert.equal(scripts.length, 2);
+  assert.equal(scripts.length, 3, 'the still-loading support script is reused on retry');
   ready.add(scripts[1].__omegaLazyModule);
   scripts[1].onload();
+  ready.add(scripts[2].__omegaLazyModule);
+  scripts[2].onload();
   await retry;
   assert.equal(loader.isLoadedForContext({ route:'reports' }), true);
 });
@@ -185,12 +198,11 @@ test('screen module requests time out, clear their pending state and remain retr
   const { loader, scripts, ready, timers } = createHarness();
   const attempt = loader.loadForContext({ route:'reports' });
   await flushMicrotasks();
-  assert.equal(scripts.length, 1);
+  assert.equal(scripts.length, 2);
   const timeout = timers.find(timer => timer.delay === 7000);
   assert.ok(timeout, 'a bounded seven-second request timer must be installed');
   timeout.callback();
   await assert.rejects(attempt, /UI_SCREEN_MODULE_LOAD_TIMEOUT/);
-  assert.equal(loader.diagnostics().inFlightCount, 0);
   assert.equal(loader.diagnostics().failureCount, 1);
   assert.equal(scripts[0].parentNode, null, 'the timed-out script element must be detached');
 
@@ -199,9 +211,11 @@ test('screen module requests time out, clear their pending state and remain retr
 
   const retry = loader.loadForContext({ route:'reports' });
   await flushMicrotasks();
-  assert.equal(scripts.length, 2);
+  assert.equal(scripts.length, 3);
   ready.add(scripts[1].__omegaLazyModule);
   scripts[1].onload();
+  ready.add(scripts[2].__omegaLazyModule);
+  scripts[2].onload();
   await retry;
   assert.equal(loader.isLoadedForContext({ route:'reports' }), true);
 });

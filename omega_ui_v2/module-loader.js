@@ -35,7 +35,6 @@
     var ministry = String(context.ministryId || '').trim().toLowerCase();
     var files = [];
 
-    if (route !== 'map') files.push('omega_ui_photo_asset_system_v1.js');
     if (route === 'government') files.push('omega_ui_v2/screens/economy.js', 'omega_ui_v2/screens/government.js');
     else if (route === 'economy') files.push('omega_ui_v2/screens/economy.js');
     else if (route === 'industry' || (route === 'ministry-detail' && ministry === 'production')) {
@@ -54,6 +53,7 @@
         'omega_ui_v2/screens/ministry-detail.js'
       );
     }
+    if (route !== 'map') files.push('omega_ui_photo_asset_system_v1.js');
     return unique(files);
   }
 

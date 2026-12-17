@@ -571,3 +571,11 @@ assert.ok(turnMarketUpdates<=1,
 assert.equal(afterTurnMarketRefresh.scheduled,false);
 assert.equal(afterTurnMarketRefresh.inFlight,false);
 console.log('OMEGA GLOBAL MARKET CLEARING TEST PASSED');
+const marketSource=fs.readFileSync(new URL('../omega_global_market_system.js',import.meta.url),'utf8');
+const marketScheduleStart=marketSource.indexOf('function scheduleMarketRefresh(reason,event){');
+const marketScheduleEnd=marketSource.indexOf('function runScheduledMarketRefresh(){',marketScheduleStart);
+const marketSchedule=marketSource.slice(marketScheduleStart,marketScheduleEnd);
+assert.ok(marketSchedule.indexOf('invalidateCountryTradeOrderRows')>=0&&
+  marketSchedule.indexOf('invalidateCountryTradeOrderRows')<marketSchedule.indexOf("if(!selected||g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__===true)return false"),
+  'daily-pipeline trade events must invalidate order rows before background refresh is suppressed');
+assert.match(marketSource,/countryTradeOrderRowsGlobalVersion/);

@@ -83,6 +83,7 @@
   let marketSnapshotIndexCache=null,marketSnapshotCacheHits=0,marketSnapshotCacheBuilds=0;
   let productIndexCache=null,productIndexCacheSources=null,productIndexCacheHits=0,productIndexCacheBuilds=0;
   const countryTradeOrderRowsCache=new Map(),countryTradeOrderRowsVersions=new Map();
+  let countryTradeOrderRowsGlobalVersion=0;
   const MARKET_REFRESH_SLICE_MS=6;
   const MARKET_REFRESH_DEBOUNCE_MS=180,MARKET_REFRESH_PIPELINE_RETRY_MS=350;
   const MARKET_REFRESH_GLOBAL_EVENTS=new Set([
@@ -90,7 +91,6 @@
     'OMEGA_TRADE_COUNTER_OFFERED','OMEGA_TRADE_REQUEST_RETRY_CREATED','OMEGA_TRADE_REQUEST_RETRY_SCHEDULED',
     'OMEGA_FOREX_RATE_UPDATED','OMEGA_FOREX_MARKET_UPDATED','OMEGA_FX_RATE_UPDATED',
     'OMEGA_TRADE_SHIPMENT_CREATED','OMEGA_TRADE_SETTLEMENT_COMPLETED','OMEGA_TRADE_SETTLEMENT_FAILED',
-    'OMEGA_FOREX_RATE_UPDATED','OMEGA_FOREX_MARKET_UPDATED','OMEGA_FX_RATE_UPDATED',
     'OMEGA_RESOURCE_BUYER_ORDER_CREATED','OMEGA_RESOURCE_BUYER_ORDER_SETTLED'
   ]);
   const MARKET_REFRESH_EVENTS=Object.freeze([
@@ -108,7 +108,10 @@
   let marketRefreshLastError=null,marketRefreshLastAt=null;
   function invalidateCountryTradeOrderRows(countryIds){
     const ids=Array.isArray(countryIds)?countryIds:[countryIds];
-    if(!ids.length||ids.every(value=>!value)){countryTradeOrderRowsCache.clear();return;}
+    if(!ids.length||ids.every(value=>!value)){
+      countryTradeOrderRowsGlobalVersion++;
+      countryTradeOrderRowsCache.clear();return;
+    }
     for(const value of ids){
       const cid=canonical(value);if(!cid)continue;
       countryTradeOrderRowsVersions.set(cid,(countryTradeOrderRowsVersions.get(cid)||0)+1);
@@ -551,7 +554,7 @@
       counters.countriesScanned++;
       const tradeState=countryValue(c,'trade')||{};
       const reqs=tradeState.importRequests,offers=tradeState.offerBook;
-      const cacheVersion=countryTradeOrderRowsVersions.get(countryId)||0;
+      const cacheVersion=String(countryTradeOrderRowsGlobalVersion)+':'+String(countryTradeOrderRowsVersions.get(countryId)||0);
       let cachedRows=countryTradeOrderRowsCache.get(countryId),activeRequests,offerRows;
       if(cachedRows&&cachedRows.version===cacheVersion&&cachedRows.tradeState===tradeState&&
          cachedRows.requests===reqs&&cachedRows.offers===offers){
@@ -577,7 +580,7 @@
             else if(value&&typeof value==='object')offerRows.push({row:value,fallbackResourceId:key});
           }
         }
-        if((countryTradeOrderRowsVersions.get(countryId)||0)===cacheVersion){
+        if(String(countryTradeOrderRowsGlobalVersion)+':'+String(countryTradeOrderRowsVersions.get(countryId)||0)===cacheVersion){
           countryTradeOrderRowsCache.set(countryId,{version:cacheVersion,tradeState,requests:reqs,offers,
             activeRequests,offerRows});
         }
@@ -1419,13 +1422,21 @@
     return value?canonical(value):'';
   }
   function scheduleMarketRefresh(reason,event){
-    const selected=playerSimulationCountryId();
-    if(!selected||g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__===true)return false;
     const name=String(reason||event?.type||'MARKET_INPUT_CHANGED');
+    // Only trade-request/offer/settlement and FX events invalidate order rows.
+    // Stock/factory events can still refresh prices, but do not mutate NPC order ledgers.
+    const orderRowsChanged=MARKET_REFRESH_GLOBAL_EVENTS.has(name);
     const affectedCountries=marketEventCountries(event);
-    if(affectedCountries.length)invalidateCountryTradeOrderRows(affectedCountries);
-    else if(MARKET_REFRESH_GLOBAL_EVENTS.has(name)||name==='OMEGA_SIMULATION_TURN_COMMITTED'||
-      name==='OMEGA_GAME_SESSION_STARTED')invalidateCountryTradeOrderRows([]);
+    if(name==='OMEGA_SIMULATION_TURN_COMMITTED'||name==='OMEGA_GAME_SESSION_STARTED')
+      invalidateCountryTradeOrderRows([]);
+    else if(orderRowsChanged){
+      if(affectedCountries.length)invalidateCountryTradeOrderRows(affectedCountries);
+      else invalidateCountryTradeOrderRows([]);
+    }
+    const selected=playerSimulationCountryId();
+    // Invalidation must happen even during the daily pipeline; only the extra
+    // background rebuild is suppressed until the canonical daily market phase.
+    if(!selected||g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__===true)return false;
     if(name!=='OMEGA_SIMULATION_TURN_COMMITTED'&&name!=='OMEGA_GAME_SESSION_STARTED'&&
        !MARKET_REFRESH_GLOBAL_EVENTS.has(name)){
       const sourceCountry=marketEventCountry(event);

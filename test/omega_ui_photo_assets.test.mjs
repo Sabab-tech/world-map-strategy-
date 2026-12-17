@@ -64,9 +64,12 @@ test("new photo library is linked to the UI and cached on request, not eagerly d
   const helper = read("omega_ui_photo_asset_system_v1.js");
   const css = read("omega_ui_photo_asset_system_v1.css");
   const overview = read("omega_country_overview_ministry_ui_v1.js");
+  const moduleLoader = read("omega_ui_v2/module-loader.js");
   assert.doesNotMatch(html, /<link[^>]+omega_ui_photo_asset_system_v1\.css/i, "legacy photo CSS must stay on disk but not load");
-  assert.match(html, /omega_ui_photo_asset_system_v1\.js/);
-  assert.match(html, /omega_ui_photo_asset_system_v1\.js[\s\S]*?omega_country_overview_ministry_ui_v1\.js/);
+  assert.doesNotMatch(html, /<script[^>]+omega_ui_photo_asset_system_v1\.js/i,
+    "the photo runtime must not be requested during initial boot");
+  assert.match(moduleLoader, /SUPPORT_MODULES[\s\S]*omega_ui_photo_asset_system_v1\.js/);
+  assert.match(moduleLoader, /route !== 'map'[\s\S]*omega_ui_photo_asset_system_v1\.js[\s\S]*return unique\(files\)/);
   assert.match(serviceWorker, /CACHE_NAME\s*=\s*"omega-offline-atlas-shell-v\d+"/);
   assert.match(serviceWorker, /"\.\/omega_ui_photo_asset_catalog_v1\.json"/);
   assert.match(serviceWorker, /"\.\/omega_ui_photo_asset_system_v1\.js"/);
