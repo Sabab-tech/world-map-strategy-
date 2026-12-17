@@ -194,7 +194,7 @@ test('routine gateway reads are lightweight and exhaustive audits are opt-in',()
   const routine=api.getSnapshot('BD');
   assert.equal(routine.status,'READY_UNAUDITED');
   assert.equal(routine.diagnostics.auditPerformed,false);
-  assert.deepEqual(routine.sources,[]);
+  assert.equal(routine.sources.length,0);
   assert.equal(api.getField('BD','gdp').status,'AVAILABLE',
     'ordinary field reads must not trigger a full source audit');
   const explicit=api.getSnapshot('BD',{audit:true});
