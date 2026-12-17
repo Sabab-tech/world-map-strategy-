@@ -10660,7 +10660,7 @@
     {
       "path": "test/omega_world_bank_lending_runtime_v1.test.mjs",
       "extension": ".mjs",
-      "bytes": 29421,
+      "bytes": 29417,
       "role": "test",
       "domains": [
         "finance-treasury-banking"
