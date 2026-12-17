@@ -459,11 +459,18 @@ test('institution applications, approvals and disbursement use one Finance Treas
   assert.equal(inboxEvents.length,1,'one batch notification is emitted instead of 196 global events');
   assert.equal(inboxEvents[0].detail.recipientCount,196);
   assert.equal(inboxEvents[0].detail.recipientCountryCodes.length,196);
+  const storedNetwork=r.state.governmentBanking.institutionNetwork;
+  assert.equal(storedNetwork.notificationQueue.length,1,
+    'a broadcast should be stored once instead of copied into 196 country arrays');
+  assert.equal(Object.keys(storedNetwork.inboxByCountry).length,0,
+    'country inbox copies should be created only for direct bilateral messages');
   const bankInbox = r.bank.getCountryInbox('NGA');
   assert.equal(bankInbox.length, 1);
   assert.equal(bankInbox[0].requestId, request.requestId);
   assert.equal(bankInbox[0].borrowerCountryCode, 'BGD');
   assert.equal(bankInbox[0].recipientCountryCode, 'NGA');
+  assert.equal(Object.keys(storedNetwork.inboxByCountry).length,0,
+    'reading a broadcast inbox must not persist another duplicate message');
   assert.equal(r.bank.getCountryInbox('BGD').length, 0,
     'the borrower must not receive its own request as an inbound loan-seeking notification');
   const duplicate = r.bank.requestInstitutionFinance(request);
