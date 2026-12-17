@@ -519,7 +519,7 @@ test('World Bank lending screens use direct banking language without redundant g
     const rendered = await api.renderToHost(host, tab);
     assert.equal(rendered.ok, true, tab + ' panel should render');
     assert.doesNotMatch(host.innerHTML,
-      /game-only institution|does not connect to real World Bank systems|Illustrative contract, not real World Bank approval|not a statement of binding real-world international law|Rules are explicit game mechanics|SIMULATED SOVEREIGN FINANCE|Issue simulated loan|New simulated loan proposal/i,
-      tab + ' panel must not explain that it is a game or deny a real-world connection');
+      /\bgame\b|\bsimulation\b|\bsimulated\b|game-only|real-money|real-world|not real/i,
+      tab + ' panel must not label itself as a game or disclaim real-world status');
   }
 });
