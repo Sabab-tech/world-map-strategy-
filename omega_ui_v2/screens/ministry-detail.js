@@ -902,13 +902,15 @@
         var internationalBankShortcut = target.closest('[data-omega-v2-open-international-banking]');
         if (internationalBankShortcut && root.contains(internationalBankShortcut) && !internationalBankShortcut.disabled) {
           var shortcutOptions = root.__omegaV2MinistryDetailOptions || {};
-          scheduleRender(root, Object.assign({}, shortcutOptions, { section:'banking' }), 'Opening International Banking');
+          if (typeof shortcutOptions.onOpenInternationalBanking === 'function') shortcutOptions.onOpenInternationalBanking();
+          else scheduleRender(root, Object.assign({}, shortcutOptions, { section:'banking' }), 'Opening International Banking');
           return;
         }
         var backToCentralBank = target.closest('[data-omega-v2-back-central-bank]');
         if (backToCentralBank && root.contains(backToCentralBank)) {
           var bankingOptions = root.__omegaV2MinistryDetailOptions || {};
-          scheduleRender(root, Object.assign({}, bankingOptions, { section:'dashboard' }), 'Returning to Central Bank');
+          if (typeof bankingOptions.onOpenCentralBank === 'function') bankingOptions.onOpenCentralBank();
+          else scheduleRender(root, Object.assign({}, bankingOptions, { section:'dashboard' }), 'Returning to Central Bank');
           return;
         }
         var tab = target.closest('[data-omega-v2-ministry-section]');
