@@ -1786,8 +1786,8 @@ test('state transaction commits keep detached audit snapshots with fewer deep co
     'read-only revision fingerprints must not allocate a second snapshot of live state');
   assert.match(source,/const existing=this\._readEffectivePath\(p\);/,
     'set must snapshot the effective value once rather than get then clone it again');
-  assert.match(source,/operations:applied,/,
-    'committed audit snapshots are already detached and should not be deep-cloned a second time');
+  assert.match(source,/operations:clone\(applied\),/,
+    'audit snapshots should be cloned once on return, not once per operation and again as a whole');
 
   const state={resource:{BGD:{mineStates:[{occurrenceKey:'OLD',quantity:4}]}}};
   const win={Game:{state},gameState:state,console};
@@ -1800,7 +1800,11 @@ test('state transaction commits keep detached audit snapshots with fewer deep co
   replacement[0].quantity=999;
   assert.equal(state.resource.BGD.mineStates[0].occurrenceKey,'OLD',
     'staging a write must not mutate the authoritative state before commit');
+  const stagedOperation=transaction.operations[0];
   const committed=transaction.commit();
+  stagedOperation.after[0].quantity=888;
+  assert.equal(committed.operations[0].after[0].quantity,20,
+    'the returned audit snapshot must not alias the closed transaction staging buffer');
   assert.equal(state.resource.BGD.mineStates[0].quantity,20,
     'the detached staged snapshot must be applied on commit');
   assert.equal(committed.operations[0].before[0].quantity,4,
