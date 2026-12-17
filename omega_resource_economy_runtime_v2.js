@@ -4539,14 +4539,10 @@
     var perPassBudgetMs=constrainedDevice?Number(schedulerLimits.MOBILE_BUDGET_MS)||1200:
       Number(schedulerLimits.DESKTOP_BUDGET_MS)||2400;
     var catchUpStartedAt=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
-    // One cumulative budget is shared by all domains and scheduler passes in a
-    // work window. Expiry yields to the browser and opens another window; it must
-    // never turn a valid, partially reconciled day into a failed simulation turn.
-    var catchUpWindowStartedAt=catchUpStartedAt,catchUpBudgetWindows=1;
     var planInput={countryId:cid,sessionId,targetTurn};
     var domainResults={resources:null,industrial:null,food:null},report=null,catchUpPasses=0,catchUpYields=0;
     function catchUpNow(){return typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();}
-    function remainingCatchUpBudget(){return Math.max(0,catchUpBudgetMs-(catchUpNow()-catchUpWindowStartedAt));}
+    function remainingCatchUpBudget(){return Math.max(0,catchUpBudgetMs-(catchUpNow()-catchUpStartedAt));}
     function boundedPlanInput(){
       return Object.assign({},planInput,{budgetMs:Math.max(100,Math.min(perPassBudgetMs,remainingCatchUpBudget()))});
     }
@@ -4566,14 +4562,18 @@
     catchUpPasses++;
     rememberDomainResults(report);
     while(report?.status==='CATCHING_UP'){
-      var before=pendingKey(report.pending);
-      // Yield between bounded work windows, then resume the same pending
-      // checkpoints. The budget is shared across every domain, not reset per
-      // subsystem; the browser gets control before another pass starts.
+      var before=pendingKey(report.pending),remaining=remainingCatchUpBudget();
+      if(remaining<=50){
+        report=Object.assign({},report,{status:'CATCHING_UP',catchUpBudgetExhausted:true,
+          catchUpBudgetMs:catchUpBudgetMs,catchUpElapsedMs:Number((catchUpNow()-catchUpStartedAt).toFixed(2))});
+        break;
+      }
       await yieldFactoryRuntimeToUi();catchUpYields++;
-      if(remainingCatchUpBudget()<=50){
-        catchUpBudgetWindows++;
-        catchUpWindowStartedAt=catchUpNow();
+      remaining=remainingCatchUpBudget();
+      if(remaining<=50){
+        report=Object.assign({},report,{status:'CATCHING_UP',catchUpBudgetExhausted:true,
+          catchUpBudgetMs:catchUpBudgetMs,catchUpElapsedMs:Number((catchUpNow()-catchUpStartedAt).toFixed(2))});
+        break;
       }
       var next=await scheduler.runPlan(boundedPlanInput());
       catchUpPasses++;
@@ -4587,9 +4587,8 @@
     }
     if(report&&typeof report==='object'){
       report=Object.assign({},report,{catchUpPasses:catchUpPasses,catchUpYields:catchUpYields,
-        catchUpBudgetMs:catchUpBudgetMs,catchUpBudgetWindows:catchUpBudgetWindows,
-        catchUpElapsedMs:Number((catchUpNow()-catchUpStartedAt).toFixed(2)),
-        catchUpBudgetExhausted:catchUpBudgetWindows>1,domainResults:domainResults,
+        catchUpBudgetMs:catchUpBudgetMs,catchUpElapsedMs:Number((catchUpNow()-catchUpStartedAt).toFixed(2)),
+        catchUpBudgetExhausted:report.catchUpBudgetExhausted===true,domainResults:domainResults,
         industrialHandled:resourcesReady&&industrialReady,foodHandled:foodReady,
         rotation:{enabled:true,cadenceTurns:3,cycle:['MINING','INDUSTRY','FOOD'],
           activeSector:targetTurn%3===1?'MINING':targetTurn%3===2?'INDUSTRY':'FOOD'}});
