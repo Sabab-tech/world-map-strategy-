@@ -5,6 +5,17 @@ import vm from 'node:vm';
 
 const runtime = readFileSync('omega_world_bank_lending_runtime_v1.js', 'utf8');
 
+test('World Bank form submissions coalesce event and form refreshes', () => {
+  const start=runtime.indexOf("content.addEventListener('submit', async event => {");
+  const end=runtime.indexOf("\n    });",start);
+  assert.ok(start>=0&&end>start,'World Bank form submit handler must remain present');
+  const handler=runtime.slice(start,end);
+  assert.match(handler,/queueRender\\(true\\)/,
+    'submitting a loan should schedule the same coalesced render used by ledger events');
+  assert.doesNotMatch(handler,/renderPanel\\(true\\)/,
+    'the form must not synchronously render a second full panel after the ledger event');
+});
+
 function makeRuntime() {
   const handlers = new Map();
   const fresh = new Date().toISOString();
