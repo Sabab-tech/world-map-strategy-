@@ -327,7 +327,7 @@
         countryId:this.countryId,
         simulationTurn:this.turn,
         changed:beforeDigest!==afterDigest,
-        operations:applied,
+        operations:clone(applied),
         beforeRevision:'CONTENT:'+beforeDigest,
         afterRevision:'CONTENT:'+afterDigest
       });
