@@ -727,6 +727,37 @@
       '</section>';
   }
 
+  function taxRevenueMarkup(country) {
+    var finance = g.OmegaFinanceMinistry || (g.Omega && g.Omega.FinanceMinistry);
+    if (!finance || typeof finance.getFinanceState !== 'function' || typeof finance.getRevenueSnapshot !== 'function') {
+      return '<div class="omega-v2-empty" role="status">The authoritative Finance revenue records are not ready. No substitute tax figures were created.</div>';
+    }
+    var state = finance.getFinanceState(country), snapshot = finance.getRevenueSnapshot(country);
+    if (!state || !snapshot) return '<div class="omega-v2-empty" role="status">Tax &amp; Revenue records are unavailable for this country.</div>';
+    var player = typeof finance.getPlayerCountry === 'function' ? finance.getPlayerCountry() : null;
+    var editable = String(player && (player.countryCode || player.iso3) || '').toUpperCase() === String(country || '').toUpperCase();
+    var rate = pickNumber(state.policy && state.policy.taxRatePct);
+    function money(value) { return value == null || !Number.isFinite(Number(value)) ? 'N/A' : 'USD ' + Number(value).toLocaleString('en-US', {maximumFractionDigits:0}); }
+    var sectors = (Array.isArray(snapshot.industries) ? snapshot.industries : []).map(function (row) {
+      return '<tr><td><strong>' + esc(row.name || 'Unclassified sector') + '</strong></td><td>' + esc(money(row.estimatedOutputUsd)) +
+        '</td><td>' + esc(money(row.projectedTaxReceiptUsd)) + '</td><td>' + esc(money(row.collectedTaxReceiptsUsd)) + '</td></tr>';
+    }).join('') || '<tr><td colspan="4">No sector-level revenue evidence is available.</td></tr>';
+    var sources = (Array.isArray(snapshot.rows) ? snapshot.rows : []).map(function (row) {
+      return '<tr><td>' + esc(row.name || row.id || 'Revenue source') + '</td><td>' + esc(row.type || 'UNKNOWN') +
+        '</td><td>' + esc(money(row.amountUsd)) + '</td></tr>';
+    }).join('') || '<tr><td colspan="3">No recorded revenue sources.</td></tr>';
+    return '<section class="omega-v2-tax-revenue" data-omega-v2-tax-revenue><div class="omega-v2-grid">' +
+      '<article class="omega-v2-card"><div class="omega-v2-card-title">Current tax take</div><div class="omega-v2-card-meta" data-omega-v2-tax-rate-value">' + esc(rate == null ? 'N/A' : rate + '%') + '</div></article>' +
+      '<article class="omega-v2-card"><div class="omega-v2-card-title">Recorded tax receipts</div><div class="omega-v2-card-meta">' + esc(money(snapshot.recordedTaxRevenueUsd)) + '</div></article>' +
+      '<article class="omega-v2-card"><div class="omega-v2-card-title">Recorded total revenue</div><div class="omega-v2-card-meta">' + esc(money(snapshot.recordedRevenueUsd)) + '</div></article></div>' +
+      '<section class="omega-v2-card"><h2 class="omega-v2-card-title">Tax policy</h2><p class="omega-v2-card-meta">Aggregate public-revenue take as a share of in-game GDP; changes accrue through simulation time.</p>' +
+      (editable ? '<form data-omega-v2-tax-policy-form><label>Tax take (% of GDP)<input name="value" type="number" min="0" max="60" step="0.1" value="' + esc(rate == null ? '' : rate) + '" required></label><button type="submit" class="omega-v2-button omega-v2-button--primary">Apply tax policy</button><p class="omega-v2-source" data-omega-v2-tax-policy-feedback role="status"></p></form>' :
+        '<p class="omega-v2-source">Read-only profile. Tax policy can be changed only for the active player country.</p>') + '</section>' +
+      '<section class="omega-v2-card"><h2 class="omega-v2-card-title">Revenue collected by economic sector</h2><div class="omega-v2-table-wrap"><table><thead><tr><th>Sector</th><th>Estimated output</th><th>Projected annual receipts</th><th>Collected this fiscal year</th></tr></thead><tbody>' + sectors + '</tbody></table></div>' +
+      '<p class="omega-v2-source">Industry output and annual public-receipt forecasts are game-model estimates. Missing values remain N/A.</p></section>' +
+      '<section class="omega-v2-card"><h2 class="omega-v2-card-title">Revenue sources</h2><div class="omega-v2-table-wrap"><table><thead><tr><th>Source</th><th>Evidence type</th><th>Amount</th></tr></thead><tbody>' + sources + '</tbody></table></div></section></section>';
+  }
+
   function render(root, options) {
     options = options || {};
     if (!root) return { ok:false, code:'MINISTRY_DETAIL_ROOT_REQUIRED' };
@@ -734,7 +765,9 @@
     var country = String(options.countryId || g.OmegaMinistryViewCountry || (g.OmegaCabinetUI && g.OmegaCabinetUI.activeCountry) || g.currentActiveCountry || '').trim().toUpperCase();
     var row = getMinistry(id, country);
     var domain = domainRecord(country, id);
-    var allowedSections = id === 'trade' ? ['dashboard','settlement','market'] : SECTIONS.filter(function (key) { return key !== 'market' && key !== 'settlement'; });
+    var allowedSections = id === 'trade' ? ['dashboard','settlement','market'] :
+      id === 'central_bank' ? ['dashboard','banking'] :
+      SECTIONS.filter(function (key) { return key !== 'market' && key !== 'settlement'; });
     var section = allowedSections.indexOf(options.section) >= 0 ? options.section : 'dashboard';
     var marketTab = options.marketTab === 'black-market' ? 'black-market' : options.marketTab === 'transactions' ? 'transactions' : options.marketTab === 'negotiate' ? 'negotiate' : 'commodities';
     var rawRows = scalarRows(domain && domain.record);
@@ -744,6 +777,10 @@
       content = '<div class="omega-v2-empty">The selected ID is not present in the current ministry directory. No substitute ministry was created.</div>';
     } else if (id === 'treasury_finance') {
       content = '<div class="omega-v2-finance-host" data-omega-v2-finance-host role="region" aria-label="Finance Ministry">Loading the authoritative Finance Ministry dashboard…</div>';
+    } else if (id === 'taxes') {
+      content = taxRevenueMarkup(country);
+    } else if (id === 'central_bank' && section === 'banking') {
+      content = '<div class="omega-v2-central-bank-international-host" data-omega-v2-international-banking-host role="region" aria-label="International Banking">Loading the shared International Banking workspace…</div>';
     } else if (id === 'central_bank') {
       content = '<div class="omega-v2-central-bank-host" data-omega-v2-central-bank-summary role="region" aria-label="Central Bank">Loading country Central Bank profile…</div>';
     } else if (id === 'trade' && section === 'dashboard') {
@@ -783,14 +820,32 @@
       root.innerHTML = '<section class="omega-v2-shell omega-v2-ministry-detail omega-v2-finance-ministry-page" data-omega-v2-finance-ministry-page="true">' +
         '<header class="omega-v2-heading"><div class="omega-v2-ministry-detail-mark">' + emblem +
           '<div><div class="omega-v2-eyebrow">ALL MINISTRIES · PUBLIC FINANCE</div><h1 class="omega-v2-title">Treasury &amp; Finance</h1>' +
-          '<p class="omega-v2-subtitle">Country ' + esc(country || 'Not recorded') + ' · national Treasury, fiscal policy, public debt and international financing</p></div></div>' +
+          '<p class="omega-v2-subtitle">Country ' + esc(country || 'Not recorded') + ' · national budget, sector revenue, Treasury cashflow and sovereign debt</p></div></div>' +
           '<span class="omega-v2-status" data-state="operational">FINANCE RUNTIME</span></header>' +
         '<div class="omega-v2-card omega-v2-ministry-appointed-minister"><h2 class="omega-v2-card-title">Minister</h2><div class="omega-v2-minister-table-person">' +
           (portraitSlot || '<div class="omega-v2-minister-portrait" data-omega-v2-minister-portrait-slot><span class="omega-v2-minister-portrait-placeholder">MINISTER PORTRAIT</span><small>Image pending</small></div>') +
           '<strong>' + esc(activeMinisterName) + '</strong></div></div>' +
         ministryVisualMarkup(id, row) +
         '<div class="omega-v2-finance-host-shell"><div data-omega-v2-finance-host role="region" aria-label="Finance Ministry">Loading the authoritative Finance Ministry dashboard…</div></div>' +
-        '<p class="omega-v2-source">Finance Ministry owns the national Treasury, fiscal policy and public debt. International Banking is mounted from its Banking tab and uses the shared Government Banking ledger.</p></section>';
+        '<p class="omega-v2-source">Treasury &amp; Finance owns the budget plan, public-sector cashflow and sovereign debt. Tax-rate policy is controlled by Tax &amp; Revenue; banking and international clearing are managed separately by Central Bank.</p></section>';
+    } else if (id === 'taxes') {
+      root.innerHTML = '<section class="omega-v2-shell omega-v2-ministry-detail omega-v2-tax-revenue-page" data-omega-v2-tax-revenue-page="true">' +
+        '<header class="omega-v2-heading"><div class="omega-v2-ministry-detail-mark">' + emblem +
+          '<div><div class="omega-v2-eyebrow">ALL MINISTRIES · PUBLIC REVENUE</div><h1 class="omega-v2-title">Tax &amp; Revenue</h1>' +
+          '<p class="omega-v2-subtitle">Country ' + esc(country || 'Not recorded') + ' · tax policy, public receipts and sector revenue records</p></div></div>' +
+          '<span class="omega-v2-status" data-state="operational">REVENUE AUTHORITY</span></header>' +
+        '<div class="omega-v2-card omega-v2-ministry-appointed-minister"><h2 class="omega-v2-card-title">Minister</h2><div class="omega-v2-minister-table-person">' +
+          (portraitSlot || '<div class="omega-v2-minister-portrait" data-omega-v2-minister-portrait-slot><span class="omega-v2-minister-portrait-placeholder">MINISTER PORTRAIT</span><small>Image pending</small></div>') +
+          '<strong>' + esc(activeMinisterName) + '</strong></div></div>' +
+        ministryVisualMarkup(id, row) + content +
+        '<p class="omega-v2-source">Tax policy and revenue reporting are managed here. Cash custody and payment ledgers remain with Treasury; Budget allocation remains in Treasury &amp; Finance.</p></section>';
+    } else if (id === 'central_bank' && section === 'banking') {
+      root.innerHTML = '<section class="omega-v2-shell omega-v2-ministry-detail omega-v2-central-bank-page omega-v2-international-banking-page" data-omega-v2-central-bank-banking-page="true">' +
+        '<header class="omega-v2-heading"><div><div class="omega-v2-eyebrow">CENTRAL BANK · INTERNATIONAL CLEARING</div>' +
+          '<h1 class="omega-v2-title">International Banking</h1><p class="omega-v2-subtitle">Country ' + esc(country || 'Not recorded') + ' · central-bank network, currency exchange, institutional and sovereign lending</p></div>' +
+          '<button type="button" class="omega-v2-button omega-v2-button--quiet" data-omega-v2-back-central-bank>← Central Bank</button></header>' +
+        content +
+        '<p class="omega-v2-source">Banking operations use the single Government Banking ledger. Treasury balances are posted through the existing Finance authority; no duplicate cash or loan ledger is created.</p></section>';
     } else if (id === 'central_bank') {
       root.innerHTML = '<section class="omega-v2-shell omega-v2-ministry-detail omega-v2-central-bank-page" data-omega-v2-central-bank-page="true">' +
         '<header class="omega-v2-heading"><div class="omega-v2-ministry-detail-mark">' + emblem +
@@ -803,7 +858,7 @@
         ministryVisualMarkup(id, row) +
         '<div class="omega-v2-section-title">Country monetary authority</div>' + content +
         '<div class="omega-v2-actions"><button type="button" class="omega-v2-button omega-v2-button--primary" data-omega-v2-open-international-banking="true">Open International Banking</button></div>' +
-        '<p class="omega-v2-source">Central Bank owns country-level monetary policy and reserve operations. Sovereign financing, institutions, rankings, bilateral finance and international clearing are managed only in Government → Treasury &amp; Finance → International Banking.</p></section>';
+        '<p class="omega-v2-source">Central Bank owns currency, monetary policy, reserves and the international banking network. Government borrowing and the national budget remain in Treasury &amp; Finance.</p></section>';
     } else if (id === 'trade') {
       var tradePageTitle = section === 'dashboard' ? 'Overview'
         : section === 'settlement' ? 'Trade Settlement'
@@ -847,8 +902,13 @@
         var internationalBankShortcut = target.closest('[data-omega-v2-open-international-banking]');
         if (internationalBankShortcut && root.contains(internationalBankShortcut) && !internationalBankShortcut.disabled) {
           var shortcutOptions = root.__omegaV2MinistryDetailOptions || {};
-          if (typeof shortcutOptions.onOpenInternationalBanking === 'function') shortcutOptions.onOpenInternationalBanking();
-          else if (typeof shortcutOptions.onNavigate === 'function') shortcutOptions.onNavigate('treasury_finance');
+          scheduleRender(root, Object.assign({}, shortcutOptions, { section:'banking' }), 'Opening International Banking');
+          return;
+        }
+        var backToCentralBank = target.closest('[data-omega-v2-back-central-bank]');
+        if (backToCentralBank && root.contains(backToCentralBank)) {
+          var bankingOptions = root.__omegaV2MinistryDetailOptions || {};
+          scheduleRender(root, Object.assign({}, bankingOptions, { section:'dashboard' }), 'Returning to Central Bank');
           return;
         }
         var tab = target.closest('[data-omega-v2-ministry-section]');
@@ -881,6 +941,24 @@
           if (typeof opts.onNavigate === 'function') opts.onNavigate(route.getAttribute('data-omega-v2-detail-navigate'));
         }
       });
+      root.addEventListener('submit', function (event) {
+        var form = event && event.target;
+        if (!form || typeof form.closest !== 'function' || !form.closest('[data-omega-v2-tax-policy-form]')) return;
+        if (event.preventDefault) event.preventDefault();
+        var current = root.__omegaV2MinistryDetailOptions || {};
+        var finance = g.OmegaFinanceMinistry || (g.Omega && g.Omega.FinanceMinistry);
+        var input = form.querySelector && form.querySelector('[name="value"]');
+        var output = form.querySelector && form.querySelector('[data-omega-v2-tax-policy-feedback]');
+        var value = pickNumber(input && input.value);
+        var result = finance && typeof finance.applyAction === 'function' && value !== null
+          ? finance.applyAction({ type:'set-tax-rate', countryId:current.countryId, value:value })
+          : { ok:false, code:'TAX_REVENUE_RUNTIME_UNAVAILABLE', message:'Tax policy could not be updated because the authoritative Finance runtime is unavailable.' };
+        if (output) output.textContent = result && result.message || result && result.code || 'Tax policy update failed.';
+        if (result && result.ok) {
+          var valueNode = root.querySelector && root.querySelector('[data-omega-v2-tax-rate-value]');
+          if (valueNode) valueNode.textContent = String(value) + '%';
+        }
+      });
       root.__omegaV2MinistryDetailBound = true;
     }
     root.__omegaV2MinistryDetailOptions = options;
@@ -911,12 +989,32 @@
     }
     var centralBankMounted = false;
     var centralBankMountScheduled = false;
+    var internationalBankingMounted = false;
     if (id === 'central_bank') {
       var banking = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
-      var bankHost = typeof root.querySelector === 'function' ? root.querySelector('[data-omega-v2-central-bank-summary]') : null;
+      var isBankingView = section === 'banking';
+      var bankHost = typeof root.querySelector === 'function'
+        ? root.querySelector(isBankingView ? '[data-omega-v2-international-banking-host]' : '[data-omega-v2-central-bank-summary]')
+        : null;
       var bankRequestId = (Number(root.__omegaV2CentralBankRequestId) || 0) + 1;
       root.__omegaV2CentralBankRequestId = bankRequestId;
-      if (bankHost && banking && typeof banking.init === 'function') {
+      if (isBankingView && bankHost && banking && typeof banking.renderInternationalBankingPanel === 'function') {
+        centralBankMountScheduled = true;
+        Promise.resolve(banking.renderInternationalBankingPanel(bankHost)).then(function (result) {
+          if (root.__omegaV2CentralBankRequestId !== bankRequestId ||
+              (typeof root.contains === 'function' && !root.contains(bankHost))) return;
+          if (!result || result.ok !== true) {
+            bankHost.textContent = 'International Banking could not load: ' + String(result && (result.message || result.code) || 'RUNTIME_UNAVAILABLE');
+            return;
+          }
+          bankHost.setAttribute && bankHost.setAttribute('data-mount-status', 'ready');
+          internationalBankingMounted = true;
+        }).catch(function (error) {
+          if (root.__omegaV2CentralBankRequestId === bankRequestId && bankHost) {
+            bankHost.textContent = 'International Banking could not load: ' + String(error && error.message || error || 'RUNTIME_UNAVAILABLE');
+          }
+        });
+      } else if (!isBankingView && bankHost && banking && typeof banking.init === 'function') {
         centralBankMountScheduled = true;
         Promise.resolve(banking.init()).then(function () {
           if (root.__omegaV2CentralBankRequestId !== bankRequestId ||
@@ -959,7 +1057,8 @@
       }
     }
     return { ok:true, ministryId:id, countryId:country || null, section:section,
-      domainRecordAvailable:!!(domain && domain.record), centralBankMountScheduled:centralBankMountScheduled, centralBankMounted:centralBankMounted, marketMounted:marketMounted };
+      domainRecordAvailable:!!(domain && domain.record), centralBankMountScheduled:centralBankMountScheduled,
+      centralBankMounted:centralBankMounted, internationalBankingMounted:internationalBankingMounted, marketMounted:marketMounted };
   }
   g.OmegaUIV2MinistryDetail = Object.freeze({ version:'2.0.0', render:render, getMinistry:getMinistry, getDomainRecord:domainRecord, buildTradeSettlementModel:buildTradeSettlementModel });
 })(typeof window !== 'undefined' ? window : globalThis);
