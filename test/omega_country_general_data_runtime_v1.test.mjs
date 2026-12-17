@@ -134,6 +134,6 @@ test('a response released in flight cannot restore a cleared country registry',a
 
 test('country-general service-worker refresh invalidates the shared parsed API response',()=>{
   const source=readFileSync(new URL('../omega_country_general_data_runtime_v1.js',import.meta.url),'utf8');
-  assert.match(source,/OmegaSharedJsonAssetLoader\\?\\.clear\\?\\.\\(url\\)/,
+  assert.ok(source.includes('root.OmegaSharedJsonAssetLoader?.clear?.(url)'),
     'a replaced country-general API response must not remain pinned in the browser-session JSON cache');
 });
