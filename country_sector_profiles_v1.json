@@ -3,9 +3,9 @@
     "schemaVersion": "1.1.0",
     "datasetId": "OMEGA_COUNTRY_SECTOR_PROFILES_V1",
     "title": "OMEGA Country Sector Profiles",
-    "generatedAt": "2026-12-17T19:23:47.211Z",
+    "generatedAt": "2026-12-17T19:49:50.578Z",
     "generatedFrom": "/home/runner/work/world-map-strategy-/world-map-strategy-/country_general_data_registry_v1.json",
-    "sourceRegistryGeneratedAt": "2026-12-17T19:23:42.205Z",
+    "sourceRegistryGeneratedAt": "2026-12-17T19:46:47.039Z",
     "countryAndTerritoryCount": 249,
     "uniqueIso3Count": 249,
     "duplicateIdentityCount": 0,
@@ -1645,7 +1645,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 74.21,
+          "value": 74.11,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -1871,7 +1871,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 12.45,
+            "peerPercentile": 12.88,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -4421,7 +4421,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 44.26,
+          "value": 44.48,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -4436,7 +4436,7 @@
           "requiredInputCount": 3,
           "coveragePct": 100,
           "inputYears": {
-            "publicDebtToGdpPct": 2024,
+            "publicDebtToGdpPct": 2025,
             "externalDebtToGniPct": 2025,
             "unemploymentRatePct": 2025,
             "inflationPct": 2025,
@@ -4449,9 +4449,9 @@
             "inflationPct": "WORLD_BANK_API_OBSERVATION",
             "budgetDeficitPctGdp": "DERIVED_FROM_RECORDED_SOURCE_VALUE"
           },
-          "minInputYear": 2024,
+          "minInputYear": 2025,
           "maxInputYear": 2025,
-          "observationYearSpread": 1,
+          "observationYearSpread": 0,
           "legacyOrLocalInputCount": 0,
           "missingInputs": [],
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
@@ -5684,7 +5684,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 57.72,
+          "value": 57.61,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -5908,7 +5908,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 10.92,
+            "peerPercentile": 11.35,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -8461,7 +8461,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 71.34,
+          "value": 71.48,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -11261,7 +11261,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 45.17,
+          "value": 45.31,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -13862,7 +13862,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 29.78,
+          "value": 29.91,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -14120,7 +14120,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 88.65,
+            "peerPercentile": 88.21,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -16522,7 +16522,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 36.45,
+          "value": 37.11,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -16537,7 +16537,7 @@
           "requiredInputCount": 3,
           "coveragePct": 100,
           "inputYears": {
-            "publicDebtToGdpPct": 2024,
+            "publicDebtToGdpPct": 2025,
             "externalDebtToGniPct": 2025,
             "unemploymentRatePct": 2025,
             "inflationPct": 2025,
@@ -16550,9 +16550,9 @@
             "inflationPct": "WORLD_BANK_API_OBSERVATION",
             "budgetDeficitPctGdp": "DERIVED_FROM_RECORDED_SOURCE_VALUE"
           },
-          "minInputYear": 2024,
+          "minInputYear": 2025,
           "maxInputYear": 2025,
-          "observationYearSpread": 1,
+          "observationYearSpread": 0,
           "legacyOrLocalInputCount": 0,
           "missingInputs": [],
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
@@ -17819,7 +17819,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 32.97,
+          "value": 33.11,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -18133,7 +18133,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 81.22,
+            "peerPercentile": 80.79,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -19202,7 +19202,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 49.78,
+          "value": 49.92,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -20583,7 +20583,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 31.66,
+          "value": 31.93,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -20909,7 +20909,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 85.59,
+            "peerPercentile": 84.72,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           }
@@ -21962,7 +21962,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 70.42,
+          "value": 70.31,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -22186,7 +22186,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 9.17,
+            "peerPercentile": 9.61,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -23329,7 +23329,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 43.31,
+          "value": 43.72,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -24656,7 +24656,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 44.02,
+          "value": 44.16,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -24982,7 +24982,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 94.32,
+            "peerPercentile": 93.89,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -26049,7 +26049,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 57.82,
+          "value": 57.93,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -27437,7 +27437,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 33.1,
+          "value": 33.24,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -27709,7 +27709,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 96.51,
+            "peerPercentile": 96.07,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -28790,7 +28790,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 62.17,
+          "value": 62.28,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -30127,7 +30127,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 34.3,
+          "value": 34.44,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -30481,7 +30481,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 92.14,
+            "peerPercentile": 91.7,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -31548,7 +31548,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 44.86,
+          "value": 44.97,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -32840,7 +32840,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 55.88,
+          "value": 56.1,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -34221,7 +34221,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 59.77,
+          "value": 60.05,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -35618,7 +35618,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 33,
+          "value": 33.11,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -35930,7 +35930,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 93.89,
+            "peerPercentile": 93.45,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -37011,7 +37011,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 55.23,
+          "value": 55.33,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -39673,7 +39673,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 42.76,
+          "value": 42.87,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -40966,7 +40966,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 51.1,
+          "value": 51.21,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -43600,7 +43600,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 33.17,
+          "value": 32.3,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -43615,7 +43615,7 @@
           "requiredInputCount": 3,
           "coveragePct": 100,
           "inputYears": {
-            "publicDebtToGdpPct": 2024,
+            "publicDebtToGdpPct": 2025,
             "externalDebtToGniPct": 2025,
             "unemploymentRatePct": 2025,
             "inflationPct": 2025,
@@ -43628,9 +43628,9 @@
             "inflationPct": "WORLD_BANK_API_OBSERVATION",
             "budgetDeficitPctGdp": "DERIVED_FROM_RECORDED_SOURCE_VALUE"
           },
-          "minInputYear": 2024,
+          "minInputYear": 2025,
           "maxInputYear": 2025,
-          "observationYearSpread": 1,
+          "observationYearSpread": 0,
           "legacyOrLocalInputCount": 0,
           "missingInputs": [],
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
@@ -43834,13 +43834,13 @@
             "sectorId": "economy",
             "metricKey": "publicDebtToGdpPct",
             "title": "Public debt/GDP",
-            "value": 81.8554431191023,
+            "value": 90.7045109014234,
             "unit": "% of GDP",
-            "year": 2024,
+            "year": 2025,
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 84.28,
+            "peerPercentile": 87.77,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -46208,7 +46208,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 61.83,
+          "value": 61.69,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -46436,7 +46436,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 2.84,
+            "peerPercentile": 3.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -47617,7 +47617,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 51.06,
+          "value": 51.17,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -48895,7 +48895,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 48.67,
+          "value": 48.78,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -50307,7 +50307,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 55.2,
+          "value": 55.31,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -51740,7 +51740,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 16.25,
+          "value": 16.36,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -52022,7 +52022,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 95.2,
+            "peerPercentile": 94.76,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -55858,7 +55858,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 49.89,
+          "value": 49.48,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -55873,7 +55873,7 @@
           "requiredInputCount": 3,
           "coveragePct": 80,
           "inputYears": {
-            "publicDebtToGdpPct": 2024,
+            "publicDebtToGdpPct": 2025,
             "externalDebtToGniPct": null,
             "unemploymentRatePct": 2025,
             "inflationPct": 2025,
@@ -55886,9 +55886,9 @@
             "inflationPct": "WORLD_BANK_API_OBSERVATION",
             "budgetDeficitPctGdp": "DERIVED_FROM_RECORDED_SOURCE_VALUE"
           },
-          "minInputYear": 2024,
+          "minInputYear": 2025,
           "maxInputYear": 2025,
-          "observationYearSpread": 1,
+          "observationYearSpread": 0,
           "legacyOrLocalInputCount": 0,
           "missingInputs": [
             "externalDebtToGniPct"
@@ -57255,7 +57255,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 81.88,
+          "value": 81.74,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -57497,7 +57497,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 14.85,
+            "peerPercentile": 15.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -58650,7 +58650,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 48.21,
+          "value": 48.32,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -60055,7 +60055,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 70.41,
+          "value": 70.63,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -62882,7 +62882,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 65.4,
+          "value": 65.51,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -64229,7 +64229,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 87.05,
+          "value": 86.91,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -64473,7 +64473,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 2.84,
+            "peerPercentile": 3.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -65625,7 +65625,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 87.05,
+          "value": 86.91,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -65869,7 +65869,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 2.84,
+            "peerPercentile": 3.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -68303,7 +68303,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 48.51,
+          "value": 48.62,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -69682,7 +69682,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 51.17,
+          "value": 51.28,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -72533,7 +72533,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 53.26,
+          "value": 53.4,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -73833,7 +73833,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 62.42,
+          "value": 62.55,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -75141,7 +75141,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 43.83,
+          "value": 43.94,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -75409,7 +75409,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 98.25,
+            "peerPercentile": 97.82,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -76534,7 +76534,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 39.66,
+          "value": 39.93,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -76761,7 +76761,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 86.46,
+            "peerPercentile": 85.59,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -77830,7 +77830,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 59.05,
+          "value": 59.18,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -79145,7 +79145,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 41.51,
+          "value": 41.65,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -80443,7 +80443,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 64.22,
+          "value": 64.5,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -83218,7 +83218,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 50.11,
+          "value": 50.25,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -83586,7 +83586,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 82.1,
+            "peerPercentile": 81.66,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           }
@@ -84639,7 +84639,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 21.01,
+          "value": 21.22,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -84895,7 +84895,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 87.77,
+            "peerPercentile": 86.9,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -86041,7 +86041,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 26.28,
+          "value": 26.5,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -87392,12 +87392,12 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 50.8,
+          "value": 55.49,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
           "sourceName": null,
-          "status": "COMPUTED_WITH_MIXED_OBSERVATION_YEARS",
+          "status": "COMPUTED_FROM_RECORDED_INPUTS",
           "method": null,
           "sourceUrl": null,
           "note": "Higher values mean greater relative stress among countries with valid comparable-source inputs; not a credit rating.",
@@ -87407,7 +87407,7 @@
           "requiredInputCount": 3,
           "coveragePct": 100,
           "inputYears": {
-            "publicDebtToGdpPct": 1999,
+            "publicDebtToGdpPct": 2024,
             "externalDebtToGniPct": 2025,
             "unemploymentRatePct": 2025,
             "inflationPct": 2025,
@@ -87420,12 +87420,12 @@
             "inflationPct": "WORLD_BANK_API_OBSERVATION",
             "budgetDeficitPctGdp": "DERIVED_FROM_RECORDED_SOURCE_VALUE"
           },
-          "minInputYear": 1999,
+          "minInputYear": 2024,
           "maxInputYear": 2025,
-          "observationYearSpread": 26,
+          "observationYearSpread": 1,
           "legacyOrLocalInputCount": 0,
           "missingInputs": [],
-          "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
+          "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "industrialScaleProxyIndex": {
           "value": 70.78,
@@ -87610,13 +87610,13 @@
             "sectorId": "economy",
             "metricKey": "publicDebtToGdpPct",
             "title": "Public debt/GDP",
-            "value": 16.4168038368014,
+            "value": -0.238334288371614,
             "unit": "% of GDP",
-            "year": 1999,
+            "year": 2024,
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 18.78,
+            "peerPercentile": 0,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           }
@@ -88670,7 +88670,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 65.23,
+          "value": 65.34,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -89977,7 +89977,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 21.73,
+          "value": 21.94,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -90217,7 +90217,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 86.9,
+            "peerPercentile": 86.03,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -91312,7 +91312,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 42.78,
+          "value": 42.89,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -91552,7 +91552,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 93.01,
+            "peerPercentile": 92.58,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -92633,7 +92633,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 66.78,
+          "value": 66.89,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -94038,7 +94038,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 23.13,
+          "value": 23.24,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -94308,7 +94308,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 96.07,
+            "peerPercentile": 95.63,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -95447,7 +95447,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 55.09,
+          "value": 54.95,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -95673,7 +95673,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 11.57,
+            "peerPercentile": 12.01,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -96784,7 +96784,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 49.3,
+          "value": 46.9,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -96799,7 +96799,7 @@
           "requiredInputCount": 3,
           "coveragePct": 100,
           "inputYears": {
-            "publicDebtToGdpPct": 2021,
+            "publicDebtToGdpPct": 2024,
             "externalDebtToGniPct": 2025,
             "unemploymentRatePct": 2025,
             "inflationPct": 2019,
@@ -98105,7 +98105,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 56.95,
+          "value": 57.06,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -99496,7 +99496,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 88.58,
+          "value": 88.44,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -99726,7 +99726,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 2.84,
+            "peerPercentile": 3.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -100855,7 +100855,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 81.07,
+          "value": 81.21,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -102207,7 +102207,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 54.24,
+          "value": 54.45,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -103487,7 +103487,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 41.35,
+          "value": 41.48,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -104896,7 +104896,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 31.66,
+          "value": 31.8,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -105236,7 +105236,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 89.52,
+            "peerPercentile": 89.08,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           }
@@ -106303,7 +106303,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 50.85,
+          "value": 50.98,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -107605,7 +107605,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 56.32,
+          "value": 56.45,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -110243,7 +110243,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 45.83,
+          "value": 45.94,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -111550,7 +111550,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 32.48,
+          "value": 32.59,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -111832,7 +111832,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 91.27,
+            "peerPercentile": 90.83,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -112969,7 +112969,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 37.71,
+          "value": 39.34,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -112984,7 +112984,7 @@
           "requiredInputCount": 3,
           "coveragePct": 100,
           "inputYears": {
-            "publicDebtToGdpPct": 2024,
+            "publicDebtToGdpPct": 2025,
             "externalDebtToGniPct": 2025,
             "unemploymentRatePct": 2025,
             "inflationPct": 2025,
@@ -112997,9 +112997,9 @@
             "inflationPct": "WORLD_BANK_API_OBSERVATION",
             "budgetDeficitPctGdp": "DERIVED_FROM_RECORDED_SOURCE_VALUE"
           },
-          "minInputYear": 2024,
+          "minInputYear": 2025,
           "maxInputYear": 2025,
-          "observationYearSpread": 1,
+          "observationYearSpread": 0,
           "legacyOrLocalInputCount": 0,
           "missingInputs": [],
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
@@ -114292,7 +114292,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 66.43,
+          "value": 66.56,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -115657,7 +115657,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 45.86,
+          "value": 45.97,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -116992,7 +116992,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 84.17,
+          "value": 84.31,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -118349,7 +118349,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 37.94,
+          "value": 38.07,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -118619,7 +118619,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 99.13,
+            "peerPercentile": 98.69,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -119690,7 +119690,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 43.9,
+          "value": 44.17,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -121038,7 +121038,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 28.53,
+          "value": 28.64,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -121322,7 +121322,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 91.27,
+            "peerPercentile": 90.83,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -122431,7 +122431,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 60.86,
+          "value": 61,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -123764,7 +123764,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 57.7,
+          "value": 57.83,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -125105,7 +125105,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 75.68,
+          "value": 75.79,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -127711,7 +127711,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 55,
+          "value": 55.11,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -129144,7 +129144,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 38.48,
+          "value": 38.59,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -129440,7 +129440,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 93.45,
+            "peerPercentile": 93.01,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -130605,7 +130605,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 43.12,
+          "value": 43.23,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -131940,7 +131940,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 43.64,
+          "value": 43.75,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -134671,7 +134671,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 91.39,
+          "value": 91.25,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -134915,7 +134915,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 2.84,
+            "peerPercentile": 3.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -137364,7 +137364,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 73.61,
+          "value": 73.75,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -138789,7 +138789,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 30.54,
+          "value": 30.68,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -139045,7 +139045,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 84.72,
+            "peerPercentile": 84.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           }
@@ -140434,7 +140434,7 @@
             "sectorId": "economy",
             "metricKey": "publicDebtToGdpPct",
             "title": "Public debt/GDP",
-            "value": 80.0942484071315,
+            "value": 80.201843152857,
             "unit": "% of GDP",
             "year": 2023,
             "sourceId": "WORLD_BANK_WDI",
@@ -142814,7 +142814,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 66.9,
+          "value": 67.01,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -144135,7 +144135,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 64.8,
+          "value": 64.69,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -144373,7 +144373,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 14.41,
+            "peerPercentile": 14.85,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -145540,7 +145540,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 70.01,
+          "value": 70.12,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -146947,7 +146947,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 53.09,
+          "value": 53.22,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -149716,7 +149716,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 32.09,
+          "value": 32.37,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -150028,7 +150028,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 88.21,
+            "peerPercentile": 87.34,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -151111,7 +151111,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 36.38,
+          "value": 36.52,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -151409,7 +151409,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 82.53,
+            "peerPercentile": 82.1,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           }
@@ -152469,7 +152469,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 34.23,
+          "value": 34.34,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -152723,7 +152723,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 89.96,
+            "peerPercentile": 89.52,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -153792,7 +153792,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 36.76,
+          "value": 36.9,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -154132,7 +154132,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 99.56,
+            "peerPercentile": 99.13,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           }
@@ -156484,7 +156484,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 20.35,
+          "value": 20.46,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -156738,7 +156738,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 89.08,
+            "peerPercentile": 88.65,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -157833,7 +157833,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 50.53,
+          "value": 50.64,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -159140,7 +159140,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 38.04,
+          "value": 38.15,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -160492,7 +160492,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 43.31,
+          "value": 43.45,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -161914,7 +161914,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 62.26,
+          "value": 62.39,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -164678,7 +164678,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 63.18,
+          "value": 63.04,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -164904,7 +164904,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 13.1,
+            "peerPercentile": 13.54,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -166057,7 +166057,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 54.33,
+          "value": 54.44,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -167406,7 +167406,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 46.38,
+          "value": 46.49,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -168759,7 +168759,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 57.34,
+          "value": 57.2,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -168985,7 +168985,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 10.04,
+            "peerPercentile": 10.48,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -170067,7 +170067,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 23.01,
+          "value": 23.11,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -170321,7 +170321,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 96.94,
+            "peerPercentile": 96.51,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -171472,7 +171472,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 51.25,
+          "value": 51.14,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -171696,7 +171696,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 6.99,
+            "peerPercentile": 7.42,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -172898,7 +172898,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 40.88,
+          "value": 40.99,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -174319,7 +174319,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 32.58,
+          "value": 32.71,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -175725,7 +175725,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 91.72,
+          "value": 91.58,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -175967,7 +175967,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 2.84,
+            "peerPercentile": 3.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -177192,7 +177192,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 48.39,
+          "value": 48.66,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -178517,7 +178517,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 71.1,
+          "value": 70.96,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -178757,7 +178757,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 6.55,
+            "peerPercentile": 6.99,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -179970,7 +179970,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 90.11,
+          "value": 89.97,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -180212,7 +180212,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 2.84,
+            "peerPercentile": 3.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -181379,7 +181379,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 51.84,
+          "value": 52.05,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -182755,7 +182755,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 34.01,
+          "value": 34.12,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -184147,7 +184147,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 45.42,
+          "value": 45.55,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -185471,7 +185471,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 29.97,
+          "value": 30.08,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -186808,7 +186808,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 61.53,
+          "value": 61.64,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -188229,7 +188229,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 60.4,
+          "value": 60.54,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -189612,7 +189612,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 56.03,
+          "value": 56.31,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -192320,7 +192320,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 34.67,
+          "value": 34.78,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -193626,7 +193626,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 25.07,
+          "value": 25.18,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -196246,7 +196246,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 46.79,
+          "value": 46.9,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -197585,7 +197585,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 49.81,
+          "value": 49.95,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -198994,7 +198994,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 47.64,
+          "value": 47.75,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -200312,7 +200312,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 89.1,
+          "value": 88.96,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -200554,7 +200554,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 2.84,
+            "peerPercentile": 3.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -201735,7 +201735,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 42.03,
+          "value": 42.14,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -203070,7 +203070,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 16.91,
+          "value": 17.02,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -203310,7 +203310,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 81.66,
+            "peerPercentile": 81.22,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -204433,7 +204433,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 52.74,
+          "value": 52.88,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -204663,7 +204663,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 19.43,
+            "peerPercentile": 19,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           }
@@ -207066,7 +207066,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 26.46,
+          "value": 26.57,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -207081,7 +207081,7 @@
           "requiredInputCount": 3,
           "coveragePct": 100,
           "inputYears": {
-            "publicDebtToGdpPct": 2024,
+            "publicDebtToGdpPct": 2025,
             "externalDebtToGniPct": 2025,
             "unemploymentRatePct": 2025,
             "inflationPct": 2025,
@@ -207094,9 +207094,9 @@
             "inflationPct": "WORLD_BANK_API_OBSERVATION",
             "budgetDeficitPctGdp": "DERIVED_FROM_RECORDED_SOURCE_VALUE"
           },
-          "minInputYear": 2024,
+          "minInputYear": 2025,
           "maxInputYear": 2025,
-          "observationYearSpread": 1,
+          "observationYearSpread": 0,
           "legacyOrLocalInputCount": 0,
           "missingInputs": [],
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
@@ -208491,7 +208491,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 58.47,
+          "value": 58.58,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -209886,7 +209886,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 42.74,
+          "value": 42.6,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -210112,7 +210112,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 7.42,
+            "peerPercentile": 7.86,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           }
@@ -211201,7 +211201,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 70.54,
+          "value": 70.4,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -211431,7 +211431,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 11.57,
+            "peerPercentile": 12.01,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -212584,7 +212584,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 44.3,
+          "value": 44.4,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -213935,7 +213935,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 53.25,
+          "value": 53.52,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -216630,7 +216630,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 44.19,
+          "value": 43.23,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -216645,7 +216645,7 @@
           "requiredInputCount": 3,
           "coveragePct": 80,
           "inputYears": {
-            "publicDebtToGdpPct": 2024,
+            "publicDebtToGdpPct": 2025,
             "externalDebtToGniPct": null,
             "unemploymentRatePct": 2025,
             "inflationPct": 2025,
@@ -216658,9 +216658,9 @@
             "inflationPct": "WORLD_BANK_API_OBSERVATION",
             "budgetDeficitPctGdp": "DERIVED_FROM_RECORDED_SOURCE_VALUE"
           },
-          "minInputYear": 2024,
+          "minInputYear": 2025,
           "maxInputYear": 2025,
-          "observationYearSpread": 1,
+          "observationYearSpread": 0,
           "legacyOrLocalInputCount": 0,
           "missingInputs": [
             "externalDebtToGniPct"
@@ -219344,7 +219344,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 66.26,
+          "value": 66.37,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -220749,7 +220749,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 54.92,
+          "value": 54.81,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -220973,7 +220973,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 15.28,
+            "peerPercentile": 15.72,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           }
@@ -222153,7 +222153,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 80.61,
+          "value": 80.47,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -222383,7 +222383,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 2.84,
+            "peerPercentile": 3.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -223521,7 +223521,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 87.05,
+          "value": 86.91,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -223751,7 +223751,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 2.84,
+            "peerPercentile": 3.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -224876,7 +224876,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 29.32,
+          "value": 29.43,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -226174,7 +226174,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 61.74,
+          "value": 61.6,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -226418,7 +226418,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 13.97,
+            "peerPercentile": 14.41,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           }
@@ -227531,7 +227531,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 65.78,
+          "value": 65.91,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -228967,7 +228967,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 62.23,
+          "value": 62.09,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -229193,7 +229193,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 9.61,
+            "peerPercentile": 10.04,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -230304,7 +230304,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 43.23,
+          "value": 43.44,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -231671,7 +231671,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 40.42,
+          "value": 40.7,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -231971,7 +231971,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 86.03,
+            "peerPercentile": 85.15,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -233070,7 +233070,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 23.67,
+          "value": 23.81,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -234410,7 +234410,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 48.09,
+          "value": 48.22,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -235719,7 +235719,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 50.01,
+          "value": 50.77,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -235734,7 +235734,7 @@
           "requiredInputCount": 3,
           "coveragePct": 100,
           "inputYears": {
-            "publicDebtToGdpPct": 2024,
+            "publicDebtToGdpPct": 2025,
             "externalDebtToGniPct": 2025,
             "unemploymentRatePct": 2025,
             "inflationPct": 2025,
@@ -235747,9 +235747,9 @@
             "inflationPct": "WORLD_BANK_API_OBSERVATION",
             "budgetDeficitPctGdp": "DERIVED_FROM_RECORDED_SOURCE_VALUE"
           },
-          "minInputYear": 2024,
+          "minInputYear": 2025,
           "maxInputYear": 2025,
-          "observationYearSpread": 1,
+          "observationYearSpread": 0,
           "legacyOrLocalInputCount": 0,
           "missingInputs": [],
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
@@ -238403,7 +238403,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 57.43,
+          "value": 57.54,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -239695,7 +239695,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 57.72,
+          "value": 57.83,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -241044,7 +241044,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 91.39,
+          "value": 91.25,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -241274,7 +241274,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 2.84,
+            "peerPercentile": 3.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -242401,7 +242401,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 37.99,
+          "value": 38.13,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -243726,7 +243726,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 70.74,
+          "value": 70.6,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -243966,7 +243966,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 7.86,
+            "peerPercentile": 8.3,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -245066,7 +245066,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 50.85,
+          "value": 50.98,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -246421,7 +246421,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 80.51,
+          "value": 80.65,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -249116,7 +249116,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 33.84,
+          "value": 33.98,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -250439,7 +250439,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 74.9,
+          "value": 75.01,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -250664,6 +250664,20 @@
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
             "peerPercentile": 96.97,
+            "model": "EMPIRICAL_PEER_PERCENTILE_V1",
+            "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
+          },
+          {
+            "sectorId": "economy",
+            "metricKey": "publicDebtToGdpPct",
+            "title": "Public debt/GDP",
+            "value": 17.8500676833157,
+            "unit": "% of GDP",
+            "year": 2024,
+            "sourceId": "WORLD_BANK_WDI",
+            "sourceName": "World Bank Indicators API v2",
+            "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
+            "peerPercentile": 19.65,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -251844,7 +251858,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 25.52,
+          "value": 25.62,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -255830,7 +255844,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 42.69,
+          "value": 42.82,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -261101,7 +261115,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 37.44,
+          "value": 37.66,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -262468,7 +262482,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 65.48,
+          "value": 65.59,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -263837,7 +263851,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 41.92,
+          "value": 42.06,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -264235,7 +264249,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 90.39,
+            "peerPercentile": 89.96,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           }
@@ -265290,7 +265304,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 23.64,
+          "value": 23.75,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -265531,7 +265545,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 91.27,
+            "peerPercentile": 90.83,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -266642,7 +266656,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 70.85,
+          "value": 70.72,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -266882,7 +266896,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 8.3,
+            "peerPercentile": 8.73,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -267992,7 +268006,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 41.39,
+          "value": 41.49,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -269327,7 +269341,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 30.06,
+          "value": 30.17,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -270607,7 +270621,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 54.5,
+          "value": 54.64,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -270933,7 +270947,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 98.69,
+            "peerPercentile": 98.25,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -272000,7 +272014,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 40.93,
+          "value": 41.04,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -273378,7 +273392,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 57.75,
+          "value": 57.89,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -273788,7 +273802,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 97.82,
+            "peerPercentile": 97.38,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           }
@@ -274852,7 +274866,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 52.49,
+          "value": 52.62,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -278828,7 +278842,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 63.94,
+          "value": 64.16,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -280193,7 +280207,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 67.85,
+          "value": 46.78,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -280409,20 +280423,6 @@
         "strengths": [
           {
             "sectorId": "economy",
-            "metricKey": "publicDebtToGdpPct",
-            "title": "Public debt/GDP",
-            "value": 12.6627391994652,
-            "unit": "% of GDP",
-            "year": 2024,
-            "sourceId": "WORLD_BANK_WDI",
-            "sourceName": "World Bank Indicators API v2",
-            "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 15.72,
-            "model": "EMPIRICAL_PEER_PERCENTILE_V1",
-            "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
-          },
-          {
-            "sectorId": "economy",
             "metricKey": "externalDebtToGniPct",
             "title": "External debt/GNI",
             "value": 13.8080854256215,
@@ -280462,6 +280462,20 @@
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
             "peerPercentile": 3.17,
+            "model": "EMPIRICAL_PEER_PERCENTILE_V1",
+            "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
+          },
+          {
+            "sectorId": "economy",
+            "metricKey": "publicDebtToGdpPct",
+            "title": "Public debt/GDP",
+            "value": 345062.793087949,
+            "unit": "% of GDP",
+            "year": 2024,
+            "sourceId": "WORLD_BANK_WDI",
+            "sourceName": "World Bank Indicators API v2",
+            "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
+            "peerPercentile": 100,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -281682,7 +281696,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 22.97,
+          "value": 23.63,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -281930,13 +281944,13 @@
             "sectorId": "economy",
             "metricKey": "publicDebtToGdpPct",
             "title": "Public debt/GDP",
-            "value": 82.7627080034486,
+            "value": 78.9836369154339,
             "unit": "% of GDP",
             "year": 2024,
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 85.15,
+            "peerPercentile": 82.53,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -284318,7 +284332,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 15.9,
+          "value": 16.17,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -285799,7 +285813,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 26.28,
+          "value": 26.42,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -286077,13 +286091,13 @@
             "sectorId": "economy",
             "metricKey": "publicDebtToGdpPct",
             "title": "Public debt/GDP",
-            "value": 105.639074777338,
+            "value": 105.357694471467,
             "unit": "% of GDP",
             "year": 2024,
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 92.58,
+            "peerPercentile": 92.14,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -287150,7 +287164,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 40.98,
+          "value": 41.09,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -287390,7 +287404,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 80.79,
+            "peerPercentile": 80.35,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -288457,7 +288471,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 27.79,
+          "value": 27.9,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -288713,7 +288727,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 100,
+            "peerPercentile": 99.56,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -289908,7 +289922,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 23.32,
+          "value": 23.53,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -293926,7 +293940,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 76.36,
+          "value": 76.91,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -293941,7 +293955,7 @@
           "requiredInputCount": 3,
           "coveragePct": 80,
           "inputYears": {
-            "publicDebtToGdpPct": 2024,
+            "publicDebtToGdpPct": 2025,
             "externalDebtToGniPct": null,
             "unemploymentRatePct": 2025,
             "inflationPct": 2025,
@@ -293954,9 +293968,9 @@
             "inflationPct": "WORLD_BANK_API_OBSERVATION",
             "budgetDeficitPctGdp": "DERIVED_FROM_RECORDED_SOURCE_VALUE"
           },
-          "minInputYear": 2024,
+          "minInputYear": 2025,
           "maxInputYear": 2025,
-          "observationYearSpread": 1,
+          "observationYearSpread": 0,
           "legacyOrLocalInputCount": 0,
           "missingInputs": [
             "externalDebtToGniPct"
@@ -295360,7 +295374,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 20.99,
+          "value": 21.1,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -295630,7 +295644,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 95.63,
+            "peerPercentile": 95.2,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -296836,7 +296850,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 76.26,
+          "value": 76.39,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -299525,7 +299539,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 56.59,
+          "value": 56.7,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -300888,7 +300902,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 63.9,
+          "value": 64.01,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -302222,7 +302236,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 90.11,
+          "value": 90,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -302460,7 +302474,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 8.73,
+            "peerPercentile": 9.17,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -303655,7 +303669,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 47.88,
+          "value": 47.99,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -303924,20 +303938,6 @@
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
             "peerPercentile": 12.67,
-            "model": "EMPIRICAL_PEER_PERCENTILE_V1",
-            "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
-          },
-          {
-            "sectorId": "economy",
-            "metricKey": "publicDebtToGdpPct",
-            "title": "Public debt/GDP",
-            "value": 73.170732,
-            "unit": "% of GDP",
-            "year": 2015,
-            "sourceId": "economy_global_profiles_v1.json",
-            "sourceName": "economy_global_profiles_v1.json",
-            "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 80.35,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -305101,7 +305101,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 80.61,
+          "value": 80.47,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -305331,7 +305331,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 2.84,
+            "peerPercentile": 3.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -306458,7 +306458,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 67.44,
+          "value": 67.55,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -309183,7 +309183,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 25.39,
+          "value": 25.49,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -310504,7 +310504,7 @@
           "requiredInputCount": 3,
           "coveragePct": 100,
           "inputYears": {
-            "publicDebtToGdpPct": 2024,
+            "publicDebtToGdpPct": 2025,
             "externalDebtToGniPct": 2025,
             "unemploymentRatePct": 2025,
             "inflationPct": 2025,
@@ -310517,9 +310517,9 @@
             "inflationPct": "WORLD_BANK_API_OBSERVATION",
             "budgetDeficitPctGdp": "DERIVED_FROM_RECORDED_SOURCE_VALUE"
           },
-          "minInputYear": 2024,
+          "minInputYear": 2025,
           "maxInputYear": 2025,
-          "observationYearSpread": 1,
+          "observationYearSpread": 0,
           "legacyOrLocalInputCount": 0,
           "missingInputs": [],
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
@@ -311810,7 +311810,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 70.4,
+          "value": 70.51,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -313214,7 +313214,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 71.64,
+          "value": 71.51,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -313442,7 +313442,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 13.54,
+            "peerPercentile": 13.97,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -314578,7 +314578,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 70.24,
+          "value": 70.1,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -314806,7 +314806,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 2.84,
+            "peerPercentile": 3.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -315987,7 +315987,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 46.54,
+          "value": 46.76,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -317364,7 +317364,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 14.78,
+          "value": 14.88,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -318686,7 +318686,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 86.85,
+          "value": 86.71,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -318956,7 +318956,7 @@
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 6.11,
+            "peerPercentile": 6.55,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -320138,7 +320138,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 24.64,
+          "value": 24.78,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -320153,7 +320153,7 @@
           "requiredInputCount": 3,
           "coveragePct": 80,
           "inputYears": {
-            "publicDebtToGdpPct": 2024,
+            "publicDebtToGdpPct": 2025,
             "externalDebtToGniPct": null,
             "unemploymentRatePct": 2025,
             "inflationPct": 2025,
@@ -320166,9 +320166,9 @@
             "inflationPct": "WORLD_BANK_API_OBSERVATION",
             "budgetDeficitPctGdp": "DERIVED_FROM_RECORDED_SOURCE_VALUE"
           },
-          "minInputYear": 2024,
+          "minInputYear": 2025,
           "maxInputYear": 2025,
-          "observationYearSpread": 1,
+          "observationYearSpread": 0,
           "legacyOrLocalInputCount": 0,
           "missingInputs": [
             "externalDebtToGniPct"
@@ -320458,13 +320458,13 @@
             "sectorId": "economy",
             "metricKey": "publicDebtToGdpPct",
             "title": "Public debt/GDP",
-            "value": 130.735888365813,
+            "value": 131.590353262208,
             "unit": "% of GDP",
-            "year": 2024,
+            "year": 2025,
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 97.38,
+            "peerPercentile": 96.94,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -321547,7 +321547,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 28.99,
+          "value": 29.12,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -321562,7 +321562,7 @@
           "requiredInputCount": 3,
           "coveragePct": 80,
           "inputYears": {
-            "publicDebtToGdpPct": 2024,
+            "publicDebtToGdpPct": 2025,
             "externalDebtToGniPct": null,
             "unemploymentRatePct": 2025,
             "inflationPct": 2024,
@@ -321825,13 +321825,13 @@
             "sectorId": "economy",
             "metricKey": "publicDebtToGdpPct",
             "title": "Public debt/GDP",
-            "value": 115.788609964778,
+            "value": 117.610178194783,
             "unit": "% of GDP",
-            "year": 2024,
+            "year": 2025,
             "sourceId": "WORLD_BANK_WDI",
             "sourceName": "World Bank Indicators API v2",
             "evidenceStatus": "WORLD_BANK_API_OBSERVATION",
-            "peerPercentile": 94.76,
+            "peerPercentile": 94.32,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -324213,7 +324213,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 28.44,
+          "value": 29.12,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -324228,7 +324228,7 @@
           "requiredInputCount": 3,
           "coveragePct": 80,
           "inputYears": {
-            "publicDebtToGdpPct": 2024,
+            "publicDebtToGdpPct": 2025,
             "externalDebtToGniPct": null,
             "unemploymentRatePct": 2025,
             "inflationPct": 2025,
@@ -324241,9 +324241,9 @@
             "inflationPct": "WORLD_BANK_API_OBSERVATION",
             "budgetDeficitPctGdp": "DERIVED_FROM_RECORDED_SOURCE_VALUE"
           },
-          "minInputYear": 2024,
+          "minInputYear": 2025,
           "maxInputYear": 2025,
-          "observationYearSpread": 1,
+          "observationYearSpread": 0,
           "legacyOrLocalInputCount": 0,
           "missingInputs": [
             "externalDebtToGniPct"
@@ -325521,7 +325521,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 48.58,
+          "value": 48.47,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -325761,7 +325761,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 10.48,
+            "peerPercentile": 10.92,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -326860,7 +326860,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 58.76,
+          "value": 58.87,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -328241,7 +328241,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 25.25,
+          "value": 25.38,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -329607,7 +329607,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 51.96,
+          "value": 52.07,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -330984,7 +330984,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 80.94,
+          "value": 80.8,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -331214,7 +331214,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 12.45,
+            "peerPercentile": 12.88,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -332317,7 +332317,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 46.23,
+          "value": 46.37,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -333657,7 +333657,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 67.24,
+          "value": 67.37,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -333887,7 +333887,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 19.43,
+            "peerPercentile": 19,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -335012,7 +335012,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 43.87,
+          "value": 43.73,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -335242,7 +335242,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 2.84,
+            "peerPercentile": 3.28,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           }
@@ -336353,7 +336353,7 @@
           "comparabilityNote": "Read the source-year diagnostics. A score is a project analytical proxy, not an official rating."
         },
         "economicStressIndex": {
-          "value": 19.98,
+          "value": 20.2,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,
@@ -336608,7 +336608,7 @@
             "sourceId": "economy_global_profiles_v1.json",
             "sourceName": "economy_global_profiles_v1.json",
             "evidenceStatus": "LEGACY_DERIVED_NOT_EXTERNALLY_REVALIDATED",
-            "peerPercentile": 87.34,
+            "peerPercentile": 86.46,
             "model": "EMPIRICAL_PEER_PERCENTILE_V1",
             "caveat": "Relative signal only. Values can have different observation years and legacy source quality; this is not a causal conclusion."
           },
@@ -339206,7 +339206,7 @@
           "comparabilityNote": "Input years differ by more than three years. Use the year diagnostics before comparing this score."
         },
         "economicStressIndex": {
-          "value": 32.76,
+          "value": 32.87,
           "unit": "peer-relative index 0–100",
           "year": null,
           "sourceId": null,

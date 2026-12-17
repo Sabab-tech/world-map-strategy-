@@ -4,8 +4,8 @@
     "schemaVersion": "1.0.0",
     "sourceMode": "COUNTRY_GENERAL_DATA_REGISTRY_SNAPSHOT",
     "sourceRegistry": "country_general_data_registry_v1.json",
-    "sourceRegistryGeneratedAt": "2026-12-17T19:23:42.205Z",
-    "generatedAt": "2026-12-17T19:23:42.205Z",
+    "sourceRegistryGeneratedAt": "2026-12-17T19:46:47.039Z",
+    "generatedAt": "2026-12-17T19:46:47.039Z",
     "sourceRegistrySchemaVersion": "1.3.0",
     "countryCount": 197,
     "metricIds": [
@@ -51,7 +51,7 @@
     "publicDebtUsd": {
       "availableCountryCount": 197,
       "missingCountryCount": 0,
-      "latestObservationYear": 2023
+      "latestObservationYear": 2025
     },
     "tradeBalanceUsd": {
       "availableCountryCount": 197,
@@ -411,17 +411,17 @@
           "note": "Derived only when all source years match; source fields remain independently available."
         },
         "publicDebtUsd": {
-          "value": 8000000000,
-          "year": 2015,
-          "sourceStatus": "LEGACY_2015_BASELINE",
-          "sourceId": "economy.json",
-          "sourceName": "economy.json",
-          "method": "LEGACY_VALUE",
+          "value": 14852101358.82687,
+          "year": 2025,
+          "sourceStatus": "DERIVED_SAME_YEAR_OBSERVATIONS",
+          "sourceId": "DERIVED_FROM_WORLD_BANK_WDI",
+          "sourceName": "Derived from same-year World Bank observations",
+          "method": "GDP × public-debt-to-GDP ratio / 100",
           "indicatorCode": null,
           "sourceUrl": null,
-          "confidence": 0.58,
-          "dataGap": "LEGACY_SOURCE_NOT_REVALIDATED",
-          "note": "Not independently revalidated against the named external series in this build."
+          "confidence": 0.8,
+          "dataGap": null,
+          "note": "Derived only when all source years match; source fields remain independently available."
         },
         "tradeBalanceUsd": {
           "value": -1681106415.5797,
@@ -947,17 +947,17 @@
           "note": "Derived only when all source years match; source fields remain independently available."
         },
         "publicDebtUsd": {
-          "value": 5000000000,
-          "year": 2015,
-          "sourceStatus": "LEGACY_2015_BASELINE",
-          "sourceId": "economy.json",
-          "sourceName": "economy.json",
-          "method": "LEGACY_VALUE",
+          "value": 12822808196.170671,
+          "year": 2025,
+          "sourceStatus": "DERIVED_SAME_YEAR_OBSERVATIONS",
+          "sourceId": "DERIVED_FROM_WORLD_BANK_WDI",
+          "sourceName": "Derived from same-year World Bank observations",
+          "method": "GDP × public-debt-to-GDP ratio / 100",
           "indicatorCode": null,
           "sourceUrl": null,
-          "confidence": 0.58,
-          "dataGap": "LEGACY_SOURCE_NOT_REVALIDATED",
-          "note": "Not independently revalidated against the named external series in this build."
+          "confidence": 0.8,
+          "dataGap": null,
+          "note": "Derived only when all source years match; source fields remain independently available."
         },
         "tradeBalanceUsd": {
           "value": -2062335340.1721,
@@ -3225,17 +3225,17 @@
           "note": "Derived only when all source years match; source fields remain independently available."
         },
         "publicDebtUsd": {
-          "value": 1200000000000,
-          "year": 2015,
-          "sourceStatus": "LEGACY_2015_BASELINE",
-          "sourceId": "economy.json",
-          "sourceName": "economy.json",
-          "method": "LEGACY_VALUE",
+          "value": 2067990368838.2666,
+          "year": 2025,
+          "sourceStatus": "DERIVED_SAME_YEAR_OBSERVATIONS",
+          "sourceId": "DERIVED_FROM_WORLD_BANK_WDI",
+          "sourceName": "Derived from same-year World Bank observations",
+          "method": "GDP × public-debt-to-GDP ratio / 100",
           "indicatorCode": null,
           "sourceUrl": null,
-          "confidence": 0.58,
-          "dataGap": "LEGACY_SOURCE_NOT_REVALIDATED",
-          "note": "Not independently revalidated against the named external series in this build."
+          "confidence": 0.8,
+          "dataGap": null,
+          "note": "Derived only when all source years match; source fields remain independently available."
         },
         "tradeBalanceUsd": {
           "value": 7978888855.877991,
@@ -4029,17 +4029,17 @@
           "note": "Derived only when all source years match; source fields remain independently available."
         },
         "publicDebtUsd": {
-          "value": 1100000000000,
-          "year": 2015,
-          "sourceStatus": "LEGACY_2015_BASELINE",
-          "sourceId": "economy.json",
-          "sourceName": "economy.json",
-          "method": "LEGACY_VALUE",
+          "value": 1535597818572.061,
+          "year": 2025,
+          "sourceStatus": "DERIVED_SAME_YEAR_OBSERVATIONS",
+          "sourceId": "DERIVED_FROM_WORLD_BANK_WDI",
+          "sourceName": "Derived from same-year World Bank observations",
+          "method": "GDP × public-debt-to-GDP ratio / 100",
           "indicatorCode": null,
           "sourceUrl": null,
-          "confidence": 0.58,
-          "dataGap": "LEGACY_SOURCE_NOT_REVALIDATED",
-          "note": "Not independently revalidated against the named external series in this build."
+          "confidence": 0.8,
+          "dataGap": null,
+          "note": "Derived only when all source years match; source fields remain independently available."
         },
         "tradeBalanceUsd": {
           "value": -20596440487.805054,
@@ -4163,17 +4163,17 @@
           "note": "Derived only when all source years match; source fields remain independently available."
         },
         "publicDebtUsd": {
-          "value": 230000000000,
-          "year": 2015,
-          "sourceStatus": "LEGACY_2015_BASELINE",
-          "sourceId": "economy.json",
-          "sourceName": "economy.json",
-          "method": "LEGACY_VALUE",
+          "value": 222167785504.0004,
+          "year": 2025,
+          "sourceStatus": "DERIVED_SAME_YEAR_OBSERVATIONS",
+          "sourceId": "DERIVED_FROM_WORLD_BANK_WDI",
+          "sourceName": "Derived from same-year World Bank observations",
+          "method": "GDP × public-debt-to-GDP ratio / 100",
           "indicatorCode": null,
           "sourceUrl": null,
-          "confidence": 0.58,
-          "dataGap": "LEGACY_SOURCE_NOT_REVALIDATED",
-          "note": "Not independently revalidated against the named external series in this build."
+          "confidence": 0.8,
+          "dataGap": null,
+          "note": "Derived only when all source years match; source fields remain independently available."
         },
         "tradeBalanceUsd": {
           "value": 93327424779,
@@ -8451,17 +8451,17 @@
           "note": "Derived only when all source years match; source fields remain independently available."
         },
         "publicDebtUsd": {
-          "value": 2500000000000,
-          "year": 2015,
-          "sourceStatus": "LEGACY_2015_BASELINE",
-          "sourceId": "economy.json",
-          "sourceName": "economy.json",
-          "method": "LEGACY_VALUE",
+          "value": 5275219724504.343,
+          "year": 2025,
+          "sourceStatus": "DERIVED_SAME_YEAR_OBSERVATIONS",
+          "sourceId": "DERIVED_FROM_WORLD_BANK_WDI",
+          "sourceName": "Derived from same-year World Bank observations",
+          "method": "GDP × public-debt-to-GDP ratio / 100",
           "indicatorCode": null,
           "sourceUrl": null,
-          "confidence": 0.58,
-          "dataGap": "LEGACY_SOURCE_NOT_REVALIDATED",
-          "note": "Not independently revalidated against the named external series in this build."
+          "confidence": 0.8,
+          "dataGap": null,
+          "note": "Derived only when all source years match; source fields remain independently available."
         },
         "tradeBalanceUsd": {
           "value": -51939898160.87012,
@@ -8585,17 +8585,17 @@
           "note": "Derived only when all source years match; source fields remain independently available."
         },
         "publicDebtUsd": {
-          "value": 6000000000,
-          "year": 2015,
-          "sourceStatus": "LEGACY_2015_BASELINE",
-          "sourceId": "economy.json",
-          "sourceName": "economy.json",
-          "method": "LEGACY_VALUE",
+          "value": 14546540593.584972,
+          "year": 2025,
+          "sourceStatus": "DERIVED_SAME_YEAR_OBSERVATIONS",
+          "sourceId": "DERIVED_FROM_WORLD_BANK_WDI",
+          "sourceName": "Derived from same-year World Bank observations",
+          "method": "GDP × public-debt-to-GDP ratio / 100",
           "indicatorCode": null,
           "sourceUrl": null,
-          "confidence": 0.58,
-          "dataGap": "LEGACY_SOURCE_NOT_REVALIDATED",
-          "note": "Not independently revalidated against the named external series in this build."
+          "confidence": 0.8,
+          "dataGap": null,
+          "note": "Derived only when all source years match; source fields remain independently available."
         },
         "tradeBalanceUsd": {
           "value": -2120122435.892502,
@@ -16223,17 +16223,17 @@
           "note": "Derived only when all source years match; source fields remain independently available."
         },
         "publicDebtUsd": {
-          "value": 12000000000,
-          "year": 2015,
-          "sourceStatus": "LEGACY_2015_BASELINE",
-          "sourceId": "economy.json",
-          "sourceName": "economy.json",
-          "method": "LEGACY_VALUE",
+          "value": 17017652088.763145,
+          "year": 2025,
+          "sourceStatus": "DERIVED_SAME_YEAR_OBSERVATIONS",
+          "sourceId": "DERIVED_FROM_WORLD_BANK_WDI",
+          "sourceName": "Derived from same-year World Bank observations",
+          "method": "GDP × public-debt-to-GDP ratio / 100",
           "indicatorCode": null,
           "sourceUrl": null,
-          "confidence": 0.58,
-          "dataGap": "LEGACY_SOURCE_NOT_REVALIDATED",
-          "note": "Not independently revalidated against the named external series in this build."
+          "confidence": 0.8,
+          "dataGap": null,
+          "note": "Derived only when all source years match; source fields remain independently available."
         },
         "tradeBalanceUsd": {
           "value": -3387078080.528761,
@@ -17965,17 +17965,17 @@
           "note": "Derived only when all source years match; source fields remain independently available."
         },
         "publicDebtUsd": {
-          "value": 50000000000,
-          "year": 2015,
-          "sourceStatus": "LEGACY_2015_BASELINE",
-          "sourceId": "economy.json",
-          "sourceName": "economy.json",
-          "method": "LEGACY_VALUE",
+          "value": 146939173723.5276,
+          "year": 2025,
+          "sourceStatus": "DERIVED_SAME_YEAR_OBSERVATIONS",
+          "sourceId": "DERIVED_FROM_WORLD_BANK_WDI",
+          "sourceName": "Derived from same-year World Bank observations",
+          "method": "GDP × public-debt-to-GDP ratio / 100",
           "indicatorCode": null,
           "sourceUrl": null,
-          "confidence": 0.58,
-          "dataGap": "LEGACY_SOURCE_NOT_REVALIDATED",
-          "note": "Not independently revalidated against the named external series in this build."
+          "confidence": 0.8,
+          "dataGap": null,
+          "note": "Derived only when all source years match; source fields remain independently available."
         },
         "tradeBalanceUsd": {
           "value": -3269365584.510506,
@@ -18903,17 +18903,17 @@
           "note": "Derived only when all source years match; source fields remain independently available."
         },
         "publicDebtUsd": {
-          "value": 7000000000,
-          "year": 2015,
-          "sourceStatus": "LEGACY_2015_BASELINE",
-          "sourceId": "economy.json",
-          "sourceName": "economy.json",
-          "method": "LEGACY_VALUE",
+          "value": 16606108000.43856,
+          "year": 2025,
+          "sourceStatus": "DERIVED_SAME_YEAR_OBSERVATIONS",
+          "sourceId": "DERIVED_FROM_WORLD_BANK_WDI",
+          "sourceName": "Derived from same-year World Bank observations",
+          "method": "GDP × public-debt-to-GDP ratio / 100",
           "indicatorCode": null,
           "sourceUrl": null,
-          "confidence": 0.58,
-          "dataGap": "LEGACY_SOURCE_NOT_REVALIDATED",
-          "note": "Not independently revalidated against the named external series in this build."
+          "confidence": 0.8,
+          "dataGap": null,
+          "note": "Derived only when all source years match; source fields remain independently available."
         },
         "tradeBalanceUsd": {
           "value": 520159449.97982,
@@ -23995,17 +23995,17 @@
           "note": "Derived only when all source years match; source fields remain independently available."
         },
         "publicDebtUsd": {
-          "value": 236000000000,
-          "year": 2015,
-          "sourceStatus": "LEGACY_2015_BASELINE",
-          "sourceId": "economy.json",
-          "sourceName": "economy.json",
-          "method": "LEGACY_VALUE",
+          "value": 428536171067.0496,
+          "year": 2025,
+          "sourceStatus": "DERIVED_SAME_YEAR_OBSERVATIONS",
+          "sourceId": "DERIVED_FROM_WORLD_BANK_WDI",
+          "sourceName": "Derived from same-year World Bank observations",
+          "method": "GDP × public-debt-to-GDP ratio / 100",
           "indicatorCode": null,
           "sourceUrl": null,
-          "confidence": 0.58,
-          "dataGap": "LEGACY_SOURCE_NOT_REVALIDATED",
-          "note": "Not independently revalidated against the named external series in this build."
+          "confidence": 0.8,
+          "dataGap": null,
+          "note": "Derived only when all source years match; source fields remain independently available."
         },
         "tradeBalanceUsd": {
           "value": -4046726274.29303,
@@ -24799,17 +24799,17 @@
           "note": "Derived only when all source years match; source fields remain independently available."
         },
         "publicDebtUsd": {
-          "value": 24000000000,
-          "year": 2015,
-          "sourceStatus": "LEGACY_2015_BASELINE",
-          "sourceId": "economy.json",
-          "sourceName": "economy.json",
-          "method": "LEGACY_VALUE",
+          "value": 54409610068.632996,
+          "year": 2025,
+          "sourceStatus": "DERIVED_SAME_YEAR_OBSERVATIONS",
+          "sourceId": "DERIVED_FROM_WORLD_BANK_WDI",
+          "sourceName": "Derived from same-year World Bank observations",
+          "method": "GDP × public-debt-to-GDP ratio / 100",
           "indicatorCode": null,
           "sourceUrl": null,
-          "confidence": 0.58,
-          "dataGap": "LEGACY_SOURCE_NOT_REVALIDATED",
-          "note": "Not independently revalidated against the named external series in this build."
+          "confidence": 0.8,
+          "dataGap": null,
+          "note": "Derived only when all source years match; source fields remain independently available."
         },
         "tradeBalanceUsd": {
           "value": 3777212966.945999,
@@ -24933,17 +24933,17 @@
           "note": "Derived only when all source years match; source fields remain independently available."
         },
         "publicDebtUsd": {
-          "value": 19000000000000,
-          "year": 2015,
-          "sourceStatus": "LEGACY_2015_BASELINE",
-          "sourceId": "economy.json",
-          "sourceName": "economy.json",
-          "method": "LEGACY_VALUE",
+          "value": 36188299000000.15,
+          "year": 2025,
+          "sourceStatus": "DERIVED_SAME_YEAR_OBSERVATIONS",
+          "sourceId": "DERIVED_FROM_WORLD_BANK_WDI",
+          "sourceName": "Derived from same-year World Bank observations",
+          "method": "GDP × public-debt-to-GDP ratio / 100",
           "indicatorCode": null,
           "sourceUrl": null,
-          "confidence": 0.58,
-          "dataGap": "LEGACY_SOURCE_NOT_REVALIDATED",
-          "note": "Not independently revalidated against the named external series in this build."
+          "confidence": 0.8,
+          "dataGap": null,
+          "note": "Derived only when all source years match; source fields remain independently available."
         },
         "tradeBalanceUsd": {
           "value": -898460000000,
