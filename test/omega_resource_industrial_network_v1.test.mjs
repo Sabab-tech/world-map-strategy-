@@ -131,8 +131,12 @@ const advanceShipmentsStart=shipmentQueueRuntimeSource.indexOf('function advance
 const advanceShipmentsEnd=shipmentQueueRuntimeSource.indexOf('function ',advanceShipmentsStart+20);
 const advanceShipmentsSource=shipmentQueueRuntimeSource.slice(advanceShipmentsStart,
   advanceShipmentsEnd>advanceShipmentsStart?advanceShipmentsEnd:advanceShipmentsStart+20000);
-assert.match(advanceShipmentsSource,/const deliveryOrder=n\.shipments\.filter\(/,
-  'the delivery queue must exclude terminal shipment history before sorting');
+assert.match(shipmentQueueRuntimeSource,/function activeShipmentRows\(network\)/,
+  'the shipment runtime must maintain a side index of active shipment references');
+assert.match(advanceShipmentsSource,/const deliveryOrder=activeShipmentRows\(n\)/,
+  'daily delivery must use the active shipment index instead of rescanning retained history');
+assert.doesNotMatch(advanceShipmentsSource,/n\.shipments\.filter\(/,
+  'terminal shipment history must not be rescanned for every daily delivery pass');
 assert.doesNotMatch(advanceShipmentsSource,/\[\.\.\.n\.shipments\]\.sort\(/,
   'delivered shipment history must not participate in the daily delivery-order sort');
 const N=context.Omega.ResourceIndustrialNetwork;
