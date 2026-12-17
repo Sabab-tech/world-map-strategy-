@@ -2998,13 +2998,13 @@
       item('Credit evidence',c.dataConfidencePct+'% confidence · '+c.evidenceCount+' indicators · '+(c.creditDataComparable?'comparable':'incomplete'))+
       item('Suggested term',b.recommendedTermYears+' years')+
       item('Indicative rate',pct(b.indicativeRatePct)+' · suggested range '+b.recommendedRateMinPct+'–'+b.recommendedRateMaxPct+'%')+
-      item('Modeled borrowing ceiling',fmt(b.maximumLoanUsd))+
+      item('Maximum borrowing capacity',fmt(b.maximumLoanUsd))+
       '<p class="ofx-note">'+esc(b.whenToBorrow)+'</p><p class="ofx-note"><strong>Avoid borrowing:</strong> '+esc(b.whenToAvoid.join(' '))+'</p>'+
       (b.reasons.length?'<p class="ofx-note"><strong>Credit restrictions:</strong> '+esc(b.reasons.join(' '))+'</p>':'')+'</section>'+
       '<section class="ib-rank-panel"><div class="ib-rank-heading"><h5>Lender policy</h5><small>'+esc(l.eligible?'LENDING CAPACITY AVAILABLE':'LENDING RESTRICTED')+'</small></div>'+
       item('Treasury cash',fmt(l.treasuryUsd))+item('Protected reserve',fmt(l.protectedReserveUsd))+
       item('Payment holds',fmt(l.reservedPaymentsUsd))+item('Available to lend',fmt(l.availableToLendUsd))+
-      item('Modeled lending ceiling',fmt(l.maximumLendingUsd))+
+      item('Maximum lending capacity',fmt(l.maximumLendingUsd))+
       '<p class="ofx-note">'+esc(l.whenToLend)+'</p><p class="ofx-note"><strong>Avoid lending:</strong> '+esc(l.whenToAvoid)+'</p>'+
       (l.reasons.length?'<p class="ofx-note"><strong>Restrictions:</strong> '+esc(l.reasons.join(' '))+'</p>':'')+'</section>'+
       '<section class="ib-rank-panel"><div class="ib-rank-heading"><h5>Domestic bank rate guidance</h5><small>Policy rate guidance</small></div>'+
@@ -3013,7 +3013,7 @@
       item('Household credit rate',pct(bank.householdCreditRatePct))+
       item('Net interest spread',pct(bank.netInterestSpreadPct)+' · target 3–5 percentage points · '+String(bank.spreadStatus||'UNKNOWN'))+
       '<p class="ofx-note">'+esc(bank.depositRateAdvice||'')+'</p><p class="ofx-note">'+esc(bank.lendingRateAdvice||'')+'</p>'+
-      '<p class="ofx-note">NPC country counterparties use a deterministic 3–7% loan-rate band. The active player can propose and counter terms within 2–18%; an NPC may reject or counter outside its own 3–7% policy.</p>'+
+      '<p class="ofx-note">Other country lenders follow a country-specific 3–7% loan-rate band. The active player can propose and counter terms within 2–18%; a lender may reject or counter outside its own policy.</p>'+
       '</section></div>';
   }
   function renderBilateralIncomingRequests(){
@@ -3156,7 +3156,7 @@
       '<h5 id="gbank-incoming-requests">Incoming requests to this country · lender decisions</h5><div data-gbank-bilateral-inbox>'+renderBilateralIncomingRequests()+'</div>'+
       '<h5>Offers received by this country · borrower acceptance required</h5><div data-gbank-bilateral-offer-rows>'+renderBilateralReceivedOffers()+'</div>'+
       '<h5>Country-to-country loan contracts · principal, interest and repayments</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Role</th><th>Counterparty</th><th>Principal outstanding</th><th>Accrued interest</th><th>Annual rate</th><th>Status</th><th>Action</th></tr></thead><tbody data-gbank-bilateral-contracts>'+renderBilateralLoanContracts()+'</tbody></table></div>'+
-      '<p class="ofx-note">NPC-country bilateral rates stay within 3–7% and are calculated deterministically from borrower risk, debt, inflation and maturity. The active player may propose or counter within 2–18%; an NPC lender can accept, counter or reject outside its own 3–7% policy. Lenders retain at least 10% Treasury liquidity or the higher recorded reserve and cannot lend cash already reserved for payments. Missing or incomparable credit data rejects lending.</p></section>'+
+      '<p class="ofx-note">Bilateral rates offered by other countries stay within 3–7% and reflect borrower risk, debt, inflation and maturity. The active player may propose or counter within 2–18%; a foreign lender can accept, counter or reject outside its own 3–7% policy. Lenders retain at least 10% Treasury liquidity or the higher recorded reserve and cannot lend cash already reserved for payments. Missing or incomparable credit data rejects lending.</p></section>'+
       '<details class="ib-country-register" data-gbank-domestic-bank-directory><summary>Domestic banking systems · central bank, commercial-bank networks and local lending policy · 197 countries</summary>'+
       '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Central bank</th><th>Domestic commercial / development banks</th><th>Currency</th><th>Policy / deposit rate</th><th>Prime / SME lending rate</th><th>Net interest spread</th><th>Balance-sheet / guidance</th></tr></thead><tbody data-gbank-domestic-bank-rows><tr><td colspan="7">Expand this directory to load country banking profiles.</td></tr></tbody></table></div>'+
       '</details>'+
