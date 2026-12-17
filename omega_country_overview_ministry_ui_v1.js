@@ -571,7 +571,16 @@
     }).join('');
   }
 
+  function isUiV2Active() {
+    const cabinet = g.document?.getElementById?.('cabinet-full-window');
+    return cabinet?.getAttribute?.('data-omega-ui-v2-active') === 'true' ||
+      g.document?.body?.classList?.contains?.('omega-ui-v2-cabinet-active') === true;
+  }
+
   function isExecutiveMinistryView() {
+    // UI v2 exclusively owns the cabinet surface while mounted. The retired
+    // overview must not render or audit in parallel with the active screen.
+    if (isUiV2Active()) return false;
     // The overview belongs to the Executive Ministry view only. Never mount it
     // alongside the separate All Ministries list or repaint it while the map owns the screen.
     if (g.Game && g.Game.Map && g.Game.Map.__omegaMapUiActive === true) return false;
@@ -643,6 +652,7 @@
   }
 
   function scheduleOverviewRender() {
+    if (isUiV2Active()) return;
     if (g.Game && g.Game.Map && g.Game.Map.__omegaMapUiActive === true) return;
     if (overviewRenderTimer !== null) return;
     overviewRenderTimer = g.setTimeout(() => {
@@ -746,7 +756,9 @@
       return definition?.name || definition?.title || key.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[_-]+/g,' ').replace(/\b[a-z]/g,ch=>ch.toUpperCase());
     };
     const gateway = g.OmegaCountryDataGateway || g.Omega?.CountryDataGateway || null;
-    const sharedSnapshot = gateway?.getSnapshot?.(value) || null;
+    const sharedSnapshot = typeof gateway?.getSnapshotForView === 'function'
+      ? gateway.getSnapshotForView(value)
+      : (typeof gateway?.getSnapshot === 'function' ? gateway.getSnapshot(value,{audit:false}) : null);
     const sharedHasCountry = !!(sharedSnapshot && sharedSnapshot.countryCode);
     const sharedMetric = (key, fallback) => {
       if (!sharedHasCountry) return fallback;
@@ -947,6 +959,14 @@
     const cabinet = g.document.getElementById('cabinet-full-window');
     if (cabinet && typeof g.MutationObserver === 'function') {
       const observer = new g.MutationObserver(() => {
+        if (isUiV2Active()) {
+          observer.disconnect();
+          if (overviewRenderTimer !== null) {
+            g.clearTimeout?.(overviewRenderTimer);
+            overviewRenderTimer = null;
+          }
+          return;
+        }
         const mounted = ensureGovernmentOverviewMount();
         if (mounted) {
           applyGovernmentViewState();
