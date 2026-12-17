@@ -716,6 +716,8 @@ test('international banking workspace renders loan application, country request,
   assert.match(host.innerHTML,/data-gbank-policy-country/);
   assert.match(host.innerHTML,/data-gbank-jump="gbank-bilateral-request"/);
   assert.match(host.innerHTML,/name="annualInterestRatePct" type="number" min="2" max="18"/);
+  assert.doesNotMatch(host.innerHTML,
+    /game banking|real-money transfer|not claims about the names or balance sheets of real-world banks|not a real market quote|game-model scoring|in-game Treasury liquidity|simulation counterpart/i);
 });
 
 test('counter-offer API is restricted to the active borrower country',async()=>{
