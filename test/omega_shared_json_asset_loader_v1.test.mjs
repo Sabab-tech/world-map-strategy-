@@ -20,7 +20,7 @@ test('canonical static JSON variants share one in-flight request and parsed sess
   sandbox.globalThis=sandbox;
   vm.runInNewContext(source,sandbox,{filename:'omega_shared_json_asset_loader_v1.js'});
   const loader=sandbox.OmegaSharedJsonAssetLoader;
-  assert.equal(loader.VERSION,'1.0.0');
+  assert.equal(loader.VERSION,'1.1.0');
 
   const [resourceA,resourceB,resourceC]=await Promise.all([
     loader.load('resources.json'),
@@ -94,4 +94,34 @@ test('failed shared requests are not pinned and can be retried',async()=>{
   const result=await sandbox.OmegaSharedJsonAssetLoader.load('resources.json');
   assert.equal(result.ok,true);
   assert.equal(calls,2);
+});
+
+test('read-only country API JSON is shared across country switches until explicit invalidation',async()=>{
+  let calls=0;
+  const sandbox={
+    URL,location:{href:'https://omega.test/game/index.html'},
+    fetch:async path=>{calls++;return{ok:true,status:200,json:async()=>({country:String(path).split('/').pop(),calls})};}
+  };
+  sandbox.globalThis=sandbox;
+  vm.runInNewContext(source,sandbox,{filename:'omega_shared_json_asset_loader_v1.js'});
+  const loader=sandbox.OmegaSharedJsonAssetLoader;
+  const path='/api/omega/country-domain/cities/BGD';
+  const first=await loader.loadWith(path,async()=>{
+    const response=await sandbox.fetch(path);return response.json();
+  });
+  const switched=await loader.loadWith('/api/omega/country-domain/cities/USA',async()=>{
+    const response=await sandbox.fetch('/api/omega/country-domain/cities/USA');return response.json();
+  });
+  const returned=await loader.loadWith(path,async()=>{
+    const response=await sandbox.fetch(path);return response.json();
+  });
+  assert.strictEqual(returned,first);
+  assert.equal(switched.country,'USA');
+  assert.equal(calls,2,'returning to a country reuses its parsed JSON response');
+  assert.equal(loader.clear(path),true);
+  const refreshed=await loader.loadWith(path,async()=>{
+    const response=await sandbox.fetch(path);return response.json();
+  });
+  assert.notStrictEqual(refreshed,first);
+  assert.equal(calls,3,'explicit data invalidation permits a fresh response');
 });

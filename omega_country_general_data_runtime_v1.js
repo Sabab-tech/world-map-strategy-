@@ -76,36 +76,40 @@ const clearTimer=id=>{
 };
 const pause=ms=>new Promise(resolve=>{if(scheduleTimer(resolve,ms)===null)resolve();});
 async function fetchCountryPayload(requestKey){
- let lastError=null;
- for(let attempt=0;attempt<COUNTRY_FETCH_ATTEMPTS;attempt++){
-  let controller=null,timer=null;
-  try{
-   controller=typeof root.AbortController==='function'?new root.AbortController():null;
-   const request=(async()=>{
-    if(typeof root.fetch!=='function')throw Error('FETCH_UNAVAILABLE');
-    const response=await root.fetch(DATA_URL+encodeURIComponent(requestKey),{cache:'no-store',signal:controller?controller.signal:undefined});
-    if(!response||response.ok===false){
-     const error=Error('COUNTRY_GENERAL_DATA_FETCH_FAILED'+(response&&response.status?':'+response.status:''));
-     error.status=response&&response.status||0;throw error;
-    }
-    return await response.json();
-   })();
-   const timeout=new Promise((resolve,reject)=>{
-    timer=scheduleTimer(()=>{
-     try{controller&&controller.abort()}catch(_){}
-     const error=Error('COUNTRY_GENERAL_DATA_TIMEOUT');error.code='COUNTRY_GENERAL_DATA_TIMEOUT';reject(error);
-    },COUNTRY_FETCH_TIMEOUT_MS);
-   });
-   return await Promise.race([request,timeout]);
-  }catch(error){
-   lastError=error;
-   if(error&&(error.status===404||error.status===410))break;
-   if(attempt+1<COUNTRY_FETCH_ATTEMPTS)await pause(240);
-  }finally{
-   clearTimer(timer);
+ const path=DATA_URL+encodeURIComponent(requestKey);
+ const fetchPayload=async()=>{
+  let lastError=null;
+  for(let attempt=0;attempt<COUNTRY_FETCH_ATTEMPTS;attempt++){
+   let controller=null,timer=null;
+   try{
+    controller=typeof root.AbortController==='function'?new root.AbortController():null;
+    const request=(async()=>{
+     if(typeof root.fetch!=='function')throw Error('FETCH_UNAVAILABLE');
+     const response=await root.fetch(path,{cache:'no-store',signal:controller?controller.signal:undefined});
+     if(!response||response.ok===false){
+      const error=Error('COUNTRY_GENERAL_DATA_FETCH_FAILED'+(response&&response.status?':'+response.status:''));
+      error.status=response&&response.status||0;throw error;
+     }
+     return await response.json();
+    })();
+    const timeout=new Promise((resolve,reject)=>{
+     timer=scheduleTimer(()=>{
+      try{controller&&controller.abort()}catch(_){}
+      const error=Error('COUNTRY_GENERAL_DATA_TIMEOUT');error.code='COUNTRY_GENERAL_DATA_TIMEOUT';reject(error);
+     },COUNTRY_FETCH_TIMEOUT_MS);
+    });
+    return await Promise.race([request,timeout]);
+   }catch(error){
+    lastError=error;
+    if(error&&(error.status===404||error.status===410))break;
+    if(attempt+1<COUNTRY_FETCH_ATTEMPTS)await pause(240);
+   }finally{clearTimer(timer);}
   }
- }
- throw lastError||Error('COUNTRY_GENERAL_DATA_FETCH_FAILED');
+  throw lastError||Error('COUNTRY_GENERAL_DATA_FETCH_FAILED');
+ };
+ const shared=root.OmegaSharedJsonAssetLoader;
+ return shared&&typeof shared.loadWith==='function'
+   ?shared.loadWith(path,fetchPayload):fetchPayload();
 }
 async function init(countryValue){
  if(countryValue==null||str(countryValue)===''){s.settled=true;return true}

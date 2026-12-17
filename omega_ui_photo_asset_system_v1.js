@@ -30,11 +30,13 @@
     if (state.promise) return state.promise;
     if (typeof root.fetch !== "function") return Promise.reject(new Error("PHOTO_MANIFEST_FETCH_UNAVAILABLE"));
     state.lastError = null;
-    state.promise = root.fetch(MANIFEST_URL, { cache: "force-cache" })
-      .then(function (response) {
-        if (!response || !response.ok) throw new Error("PHOTO_MANIFEST_UNAVAILABLE");
-        return response.json();
-      })
+    var shared = root.OmegaSharedJsonAssetLoader;
+    state.promise = shared && typeof shared.load === "function"
+      ? shared.load(MANIFEST_URL)
+      : root.fetch(MANIFEST_URL, { cache: "force-cache" }).then(function (response) {
+          if (!response || !response.ok) throw new Error("PHOTO_MANIFEST_UNAVAILABLE");
+          return response.json();
+        })
       .then(function (manifest) {
         if (!manifest || manifest.schemaVersion !== "1.0.0" || !Array.isArray(manifest.items) || !manifest.items.length) {
           throw new Error("PHOTO_MANIFEST_INVALID");

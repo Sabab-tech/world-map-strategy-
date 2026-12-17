@@ -469,17 +469,21 @@
     });
     if(!global.indexedDB||typeof global.indexedDB.open!=='function')
       return cooperativeFallback();
+    const canStreamJson=typeof global.Blob==='function'&&typeof global.Response==='function'&&
+      typeof global.ReadableStream==='function'&&typeof global.TextEncoder==='function';
+    if(!canStreamJson)return cooperativeFallback();
     const canStream=typeof global.CompressionStream==='function'&&
-      typeof global.DecompressionStream==='function'&&
-      typeof global.Blob==='function'&&
-      typeof global.Response==='function'&&
-      typeof global.ReadableStream==='function'&&
-      typeof global.TextEncoder==='function';
-    if(!canStream)return cooperativeFallback();
+      typeof global.DecompressionStream==='function';
 
     return (async function(){
       const source=createSaveJsonStream(snapshot);
-      if(!source)return encodeStoredSave(serializeSaveSnapshot(snapshot));
+      if(!source)return cooperativeFallback();
+      if(!canStream){
+        const plainBlob=await new global.Response(source.stream).blob();
+        return{value:plainBlob,compression:'NONE_BLOB',originalBytes:source.originalBytes,
+          storedBytes:plainBlob.size,serializationMs:source.serializationMs,
+          serializationYields:source.yieldCount,compressionMs:0};
+      }
       try{
         // Serialize and gzip incrementally. The previous implementation first
         // materialized the complete canonical JSON string, then copied it into
@@ -2230,7 +2234,7 @@
                   fallbackCompression='GZIP_BASE64';
                   fallbackBytes=fallbackValue.length;
                 }else{
-                  fallbackValue=serializeSaveSnapshot(snapshot);
+                  fallbackValue=await new global.Response(fallbackValue).text();
                   fallbackCompression='NONE';
                   fallbackBytes=String(fallbackValue).length;
                 }

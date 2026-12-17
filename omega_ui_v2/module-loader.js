@@ -18,6 +18,9 @@
     'omega_ui_v2/screens/autonomous-development.js':'OmegaUIV2AutonomousDevelopment'
   });
 
+  var SUPPORT_MODULES = Object.freeze({
+    'omega_ui_photo_asset_system_v1.js':'OmegaUIPhotoAssets'
+  });
   function unique(files) {
     var seen = Object.create(null), output = [];
     files.forEach(function (file) {
@@ -32,6 +35,7 @@
     var ministry = String(context.ministryId || '').trim().toLowerCase();
     var files = [];
 
+    if (route !== 'map') files.push('omega_ui_photo_asset_system_v1.js');
     if (route === 'government') files.push('omega_ui_v2/screens/economy.js', 'omega_ui_v2/screens/government.js');
     else if (route === 'economy') files.push('omega_ui_v2/screens/economy.js');
     else if (route === 'industry' || (route === 'ministry-detail' && ministry === 'production')) {
@@ -63,6 +67,11 @@
 
     function isReady(file) {
       if (typeof options.isReady === 'function') return options.isReady(file) === true;
+      var supportName = SUPPORT_MODULES[file];
+      if (supportName) {
+        var support = g[supportName];
+        return !!(support && typeof support.get === 'function' && typeof support.ready === 'function');
+      }
       var exportName = MODULE_EXPORTS[file];
       var api = exportName && g[exportName];
       return !!(api && typeof api.render === 'function');
@@ -107,17 +116,29 @@
         }
         script.onload = function () {
           if (settled) return;
-          settled = true;
-          clearRequestTimer();
-          delete inFlight[file];
-          if (!isReady(file)) {
-            failureCount += 1;
-            detachScript();
-            reject(new Error('UI_SCREEN_MODULE_REGISTER_FAILED:' + file));
+          function finishLoaded() {
+            if (settled) return;
+            settled = true;
+            clearRequestTimer();
+            delete inFlight[file];
+            if (!isReady(file)) {
+              failureCount += 1;
+              detachScript();
+              reject(new Error('UI_SCREEN_MODULE_REGISTER_FAILED:' + file));
+              return;
+            }
+            loaded[file] = true;
+            resolve(file);
+          }
+          var supportName = SUPPORT_MODULES[file], support = supportName && g[supportName];
+          if (support && typeof support.ready === 'function') {
+            Promise.resolve().then(function () { return support.ready(); })
+              .then(finishLoaded, function (error) {
+                fail(error || new Error('UI_SUPPORT_MODULE_INITIALIZATION_FAILED:' + file));
+              });
             return;
           }
-          loaded[file] = true;
-          resolve(file);
+          finishLoaded();
         };
         script.onerror = function () {
           fail(new Error('UI_SCREEN_MODULE_LOAD_FAILED:' + file));

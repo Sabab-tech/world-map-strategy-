@@ -82,12 +82,15 @@
   let rebuildCountryInFlight=null;
   let marketSnapshotIndexCache=null,marketSnapshotCacheHits=0,marketSnapshotCacheBuilds=0;
   let productIndexCache=null,productIndexCacheSources=null,productIndexCacheHits=0,productIndexCacheBuilds=0;
+  const countryTradeOrderRowsCache=new Map(),countryTradeOrderRowsVersions=new Map();
   const MARKET_REFRESH_SLICE_MS=6;
   const MARKET_REFRESH_DEBOUNCE_MS=180,MARKET_REFRESH_PIPELINE_RETRY_MS=350;
   const MARKET_REFRESH_GLOBAL_EVENTS=new Set([
     'OMEGA_TRADE_REQUEST_CREATED','OMEGA_TRADE_REQUEST_ACCEPTED','OMEGA_TRADE_REQUEST_REJECTED',
     'OMEGA_TRADE_COUNTER_OFFERED','OMEGA_TRADE_REQUEST_RETRY_CREATED','OMEGA_TRADE_REQUEST_RETRY_SCHEDULED',
+    'OMEGA_FOREX_RATE_UPDATED','OMEGA_FOREX_MARKET_UPDATED','OMEGA_FX_RATE_UPDATED',
     'OMEGA_TRADE_SHIPMENT_CREATED','OMEGA_TRADE_SETTLEMENT_COMPLETED','OMEGA_TRADE_SETTLEMENT_FAILED',
+    'OMEGA_FOREX_RATE_UPDATED','OMEGA_FOREX_MARKET_UPDATED','OMEGA_FX_RATE_UPDATED',
     'OMEGA_RESOURCE_BUYER_ORDER_CREATED','OMEGA_RESOURCE_BUYER_ORDER_SETTLED'
   ]);
   const MARKET_REFRESH_EVENTS=Object.freeze([
@@ -103,6 +106,22 @@
   let marketRefreshRequestedRevision=0,marketRefreshCompletedRevision=0;
   let marketRefreshReasons=Object.create(null),marketRefreshLastReasons=[];
   let marketRefreshLastError=null,marketRefreshLastAt=null;
+  function invalidateCountryTradeOrderRows(countryIds){
+    const ids=Array.isArray(countryIds)?countryIds:[countryIds];
+    if(!ids.length||ids.every(value=>!value)){countryTradeOrderRowsCache.clear();return;}
+    for(const value of ids){
+      const cid=canonical(value);if(!cid)continue;
+      countryTradeOrderRowsVersions.set(cid,(countryTradeOrderRowsVersions.get(cid)||0)+1);
+      countryTradeOrderRowsCache.delete(cid);
+    }
+  }
+  function marketEventCountries(event){
+    const detail=event?.detail??{},payload=detail?.payload&&typeof detail.payload==='object'?detail.payload:{};
+    const values=[detail.countryId,detail.playerCountryId,detail.sourceCountryId,detail.buyerCountryId,
+      detail.sellerCountryId,payload.countryId,payload.playerCountryId,payload.sourceCountryId,
+      payload.buyerCountryId,payload.sellerCountryId];
+    return [...new Set(values.map(value=>value?canonical(value):'').filter(Boolean))];
+  }
   function sameDomainKeys(source,expected){
     if(!source||typeof source!=='object')return!expected||expected.length===0;
     if(!Array.isArray(expected))return false;
@@ -530,25 +549,53 @@
     for(let countryIndex=0;countryIndex<countryRows.length;countryIndex++){
       const c=countryRows[countryIndex],countryId=canonical(c);
       counters.countriesScanned++;
-      const reqs=countryValue(c,'trade.importRequests');
-      if(Array.isArray(reqs)){
-        const requestStart=Math.max(0,reqs.length-256);
-        for(let requestIndex=requestStart;requestIndex<reqs.length;requestIndex++){
-          const q=reqs[requestIndex];
-          counters.importRequestsScanned++;
-          if(['SENT','COUNTER_OFFERED','ACCEPTED'].includes(id(q?.status))){
-            pushForResource(q?.resourceId,'bids',(rid,product)=>{
-              const usd=toUsd(c,q.unitPrice);if(usd===null)return null;
-              return{resourceId:rid,side:'bids',countryId,quantity:n(q.quantity)||0,price:n(q.unitPrice),
-                priceUsd:usd,currency:currency(c),source:'TRADE_IMPORT_REQUEST',referenceOnly:false,
-                requestId:q.requestId,productType:product.productType,productRole:product.productRole,
-                unit:q.unit||product.unit||null};
-            });
+      const tradeState=countryValue(c,'trade')||{};
+      const reqs=tradeState.importRequests,offers=tradeState.offerBook;
+      const cacheVersion=countryTradeOrderRowsVersions.get(countryId)||0;
+      let cachedRows=countryTradeOrderRowsCache.get(countryId),activeRequests,offerRows;
+      if(cachedRows&&cachedRows.version===cacheVersion&&cachedRows.tradeState===tradeState&&
+         cachedRows.requests===reqs&&cachedRows.offers===offers){
+        activeRequests=cachedRows.activeRequests;offerRows=cachedRows.offerRows;
+        counters.orderRowCacheHits=(counters.orderRowCacheHits||0)+1;
+      }else{
+        activeRequests=[];
+        if(Array.isArray(reqs)){
+          const requestStart=Math.max(0,reqs.length-256);
+          for(let requestIndex=requestStart;requestIndex<reqs.length;requestIndex++){
+            const q=reqs[requestIndex];
+            if(['SENT','COUNTER_OFFERED','ACCEPTED'].includes(id(q?.status)))activeRequests.push(q);
           }
-          yield* maybeYield();
         }
+        offerRows=[];
+        if(Array.isArray(offers)){
+          for(const q of offers)offerRows.push({row:q,fallbackResourceId:null});
+        }else if(offers&&typeof offers==='object'){
+          for(const key in offers){
+            if(!Object.prototype.hasOwnProperty.call(offers,key))continue;
+            const value=offers[key];
+            if(Array.isArray(value))for(const q of value)offerRows.push({row:q,fallbackResourceId:key});
+            else if(value&&typeof value==='object')offerRows.push({row:value,fallbackResourceId:key});
+          }
+        }
+        if((countryTradeOrderRowsVersions.get(countryId)||0)===cacheVersion){
+          countryTradeOrderRowsCache.set(countryId,{version:cacheVersion,tradeState,requests:reqs,offers,
+            activeRequests,offerRows});
+        }
+        counters.orderRowCacheBuilds=(counters.orderRowCacheBuilds||0)+1;
       }
-      const offers=countryValue(c,'trade.offerBook');
+      for(const q of activeRequests){
+        counters.importRequestsScanned++;
+        if(['SENT','COUNTER_OFFERED','ACCEPTED'].includes(id(q?.status))){
+          pushForResource(q?.resourceId,'bids',(rid,product)=>{
+            const usd=toUsd(c,q.unitPrice);if(usd===null)return null;
+            return{resourceId:rid,side:'bids',countryId,quantity:n(q.quantity)||0,price:n(q.unitPrice),
+              priceUsd:usd,currency:currency(c),source:'TRADE_IMPORT_REQUEST',referenceOnly:false,
+              requestId:q.requestId,productType:product.productType,productRole:product.productRole,
+              unit:q.unit||product.unit||null};
+          });
+        }
+        yield* maybeYield();
+      }
       const indexOffer=(q,fallbackResourceId)=>{
         counters.offerRowsScanned++;
         const resourceId=q?.resourceId||q?.resource||fallbackResourceId;
@@ -567,19 +614,7 @@
             unit:q.unit||product.unit||null,priceAuthority:q.priceAuthority||null};
         });
       };
-      if(Array.isArray(offers)){
-        for(const q of offers){indexOffer(q,null);yield* maybeYield();}
-      }else if(offers&&typeof offers==='object'){
-        for(const key in offers){
-          if(!Object.prototype.hasOwnProperty.call(offers,key))continue;
-          const value=offers[key];
-          if(Array.isArray(value)){
-            for(const q of value){indexOffer(q,key);yield* maybeYield();}
-          }else if(value&&typeof value==='object'){
-            indexOffer(value,key);yield* maybeYield();
-          }
-        }
-      }
+      for(const entry of offerRows){indexOffer(entry.row,entry.fallbackResourceId);yield* maybeYield();}
       // NPCs retain their real posted import requests and seller offers above.
       // Their untouched baseline inventory is not re-read into daily reference-only
       // market liquidity. Only the active player's live inventory contributes stock.
@@ -1387,6 +1422,10 @@
     const selected=playerSimulationCountryId();
     if(!selected||g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__===true)return false;
     const name=String(reason||event?.type||'MARKET_INPUT_CHANGED');
+    const affectedCountries=marketEventCountries(event);
+    if(affectedCountries.length)invalidateCountryTradeOrderRows(affectedCountries);
+    else if(MARKET_REFRESH_GLOBAL_EVENTS.has(name)||name==='OMEGA_SIMULATION_TURN_COMMITTED'||
+      name==='OMEGA_GAME_SESSION_STARTED')invalidateCountryTradeOrderRows([]);
     if(name!=='OMEGA_SIMULATION_TURN_COMMITTED'&&name!=='OMEGA_GAME_SESSION_STARTED'&&
        !MARKET_REFRESH_GLOBAL_EVENTS.has(name)){
       const sourceCountry=marketEventCountry(event);

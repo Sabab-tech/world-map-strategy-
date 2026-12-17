@@ -351,40 +351,43 @@
   };
   const pause=ms=>new Promise(resolve=>{if(scheduleTimer(resolve,ms)===null)resolve();});
   async function load(path,optional) {
-    if (typeof root.fetch!=='function') { if(optional)return null; throw new Error('FETCH_UNAVAILABLE:'+path); }
-    let lastError=null;
-    for(let attempt=0;attempt<CORE_DATA_FETCH_ATTEMPTS;attempt++){
-      let controller=null,timer=null;
-      try{
-        controller=typeof root.AbortController==='function'?new root.AbortController():null;
-        const request=(async()=>{
-          const response=await root.fetch(path,{cache:'no-store',signal:controller?controller.signal:undefined});
-          if(!response||response.ok===false){
-            const error=new Error('DATA_FETCH_FAILED:'+path+(response&&response.status?':'+response.status:''));
-            error.status=response&&response.status||0;
-            throw error;
-          }
-          return await response.json();
-        })();
-        const timeout=new Promise((resolve,reject)=>{
-          timer=scheduleTimer(()=>{
-            try{controller&&controller.abort()}catch(_){}
-            const error=new Error('DATA_FETCH_TIMEOUT:'+path);
-            error.code='DATA_FETCH_TIMEOUT';
-            reject(error);
-          },CORE_DATA_FETCH_TIMEOUT_MS);
-        });
-        return await Promise.race([request,timeout]);
-      }catch(error){
-        lastError=error;
-        if(error&&(error.status===404||error.status===410))break;
-        if(attempt+1<CORE_DATA_FETCH_ATTEMPTS)await pause(180*(attempt+1));
-      }finally{
-        clearTimer(timer);
+    const fetchPayload=async function(){
+      if (typeof root.fetch!=='function') { if(optional)return null; throw new Error('FETCH_UNAVAILABLE:'+path); }
+      let lastError=null;
+      for(let attempt=0;attempt<CORE_DATA_FETCH_ATTEMPTS;attempt++){
+        let controller=null,timer=null;
+        try{
+          controller=typeof root.AbortController==='function'?new root.AbortController():null;
+          const request=(async()=>{
+            const response=await root.fetch(path,{cache:'no-store',signal:controller?controller.signal:undefined});
+            if(!response||response.ok===false){
+              const error=new Error('DATA_FETCH_FAILED:'+path+(response&&response.status?':'+response.status:''));
+              error.status=response&&response.status||0;
+              throw error;
+            }
+            return await response.json();
+          })();
+          const timeout=new Promise((resolve,reject)=>{
+            timer=scheduleTimer(()=>{
+              try{controller&&controller.abort()}catch(_){}
+              const error=new Error('DATA_FETCH_TIMEOUT:'+path);
+              error.code='DATA_FETCH_TIMEOUT';
+              reject(error);
+            },CORE_DATA_FETCH_TIMEOUT_MS);
+          });
+          return await Promise.race([request,timeout]);
+        }catch(error){
+          lastError=error;
+          if(error&&(error.status===404||error.status===410))break;
+          if(attempt+1<CORE_DATA_FETCH_ATTEMPTS)await pause(180*(attempt+1));
+        }finally{clearTimer(timer);}
       }
-    }
-    if(optional)return null;
-    throw lastError||new Error('DATA_FETCH_FAILED:'+path);
+      if(optional)return null;
+      throw lastError||new Error('DATA_FETCH_FAILED:'+path);
+    };
+    const shared=root.OmegaSharedJsonAssetLoader;
+    return shared&&typeof shared.loadWith==='function'
+      ?shared.loadWith(path,fetchPayload):fetchPayload();
   }
   function init() {
     if(state.ready)return Promise.resolve(true);
@@ -457,6 +460,7 @@
       const message=event?.data;if(!['OMEGA_CACHE_DATA_UPDATED','OMEGA_CACHE_DATA_REMOVED'].includes(message?.type))return;
       const marker='/api/omega/country-domain/',url=String(message.url||''),at=url.indexOf(marker);
       if(at<0)return;
+      try{root.OmegaSharedJsonAssetLoader?.clear?.(url);}catch(_){}
       const parts=url.slice(at+marker.length).split('/');
       const domain=String(parts[0]||'').toLowerCase();
       let countryKey='';try{countryKey=decodeURIComponent(parts.slice(1).join('/').split('?')[0]);}catch(_){return;}

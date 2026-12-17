@@ -4532,8 +4532,20 @@
       dailyWorkloadIndustrialReady=industrialReady;
       dailyWorkloadFoodReady=foodReady;
     }
+    var nav=g.navigator||{},ua=String(nav.userAgent||'');
+    var constrainedDevice=/Android|Mobile|iPhone|iPad/i.test(ua)||Number(nav.deviceMemory||8)<=4||Number(nav.hardwareConcurrency||8)<=4;
+    var catchUpBudgetMs=constrainedDevice?4800:9000;
+    var schedulerLimits=scheduler.diagnostics?.().limits||{};
+    var perPassBudgetMs=constrainedDevice?Number(schedulerLimits.MOBILE_BUDGET_MS)||1200:
+      Number(schedulerLimits.DESKTOP_BUDGET_MS)||2400;
+    var catchUpStartedAt=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
     var planInput={countryId:cid,sessionId,targetTurn};
-    var domainResults={resources:null,industrial:null,food:null},report=null,catchUpPasses=0;
+    var domainResults={resources:null,industrial:null,food:null},report=null,catchUpPasses=0,catchUpYields=0;
+    function catchUpNow(){return typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();}
+    function remainingCatchUpBudget(){return Math.max(0,catchUpBudgetMs-(catchUpNow()-catchUpStartedAt));}
+    function boundedPlanInput(){
+      return Object.assign({},planInput,{budgetMs:Math.max(100,Math.min(perPassBudgetMs,remainingCatchUpBudget()))});
+    }
     function rememberDomainResults(plan){
       var rows=Array.isArray(plan?.results)?plan.results:[];
       for(var i=0;i<rows.length;i++){
@@ -4546,12 +4558,24 @@
         return String(row.id||'')+':'+String(row.lastProcessedTurn||0)+':'+String(row.pendingDays||0);
       }).sort().join('|');
     }
-    report=await scheduler.runPlan(planInput);
+    report=await scheduler.runPlan(boundedPlanInput());
     catchUpPasses++;
     rememberDomainResults(report);
     while(report?.status==='CATCHING_UP'){
-      var before=pendingKey(report.pending);
-      var next=await scheduler.runPlan(planInput);
+      var before=pendingKey(report.pending),remaining=remainingCatchUpBudget();
+      if(remaining<=50){
+        report=Object.assign({},report,{status:'CATCHING_UP',catchUpBudgetExhausted:true,
+          catchUpBudgetMs:catchUpBudgetMs,catchUpElapsedMs:Number((catchUpNow()-catchUpStartedAt).toFixed(2))});
+        break;
+      }
+      await yieldFactoryRuntimeToUi();catchUpYields++;
+      remaining=remainingCatchUpBudget();
+      if(remaining<=50){
+        report=Object.assign({},report,{status:'CATCHING_UP',catchUpBudgetExhausted:true,
+          catchUpBudgetMs:catchUpBudgetMs,catchUpElapsedMs:Number((catchUpNow()-catchUpStartedAt).toFixed(2))});
+        break;
+      }
+      var next=await scheduler.runPlan(boundedPlanInput());
       catchUpPasses++;
       rememberDomainResults(next);
       if(next?.status==='CATCHING_UP'&&
@@ -4562,7 +4586,9 @@
       report=next;
     }
     if(report&&typeof report==='object'){
-      report=Object.assign({},report,{catchUpPasses:catchUpPasses,domainResults:domainResults,
+      report=Object.assign({},report,{catchUpPasses:catchUpPasses,catchUpYields:catchUpYields,
+        catchUpBudgetMs:catchUpBudgetMs,catchUpElapsedMs:Number((catchUpNow()-catchUpStartedAt).toFixed(2)),
+        catchUpBudgetExhausted:report.catchUpBudgetExhausted===true,domainResults:domainResults,
         industrialHandled:resourcesReady&&industrialReady,foodHandled:foodReady,
         rotation:{enabled:true,cadenceTurns:3,cycle:['MINING','INDUSTRY','FOOD'],
           activeSector:targetTurn%3===1?'MINING':targetTurn%3===2?'INDUSTRY':'FOOD'}});
