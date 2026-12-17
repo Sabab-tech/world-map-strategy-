@@ -2483,7 +2483,7 @@
         programId:'AUTONOMOUS_STABILISATION',programLabel:'Autonomous sovereign financing need',
         countryCode:identity.countryCode,countryName:identity.countryName,
         amountUsd:Math.round(estimate*100)/100,status:'NPC_NEED_ROUTED',
-        needScore,assessment:clone(facts),decisionReason:'Autonomous country policy detected a financing gap from published/game economic indicators.',
+        needScore,assessment:clone(facts),decisionReason:'Autonomous country policy detected a financing gap from published and current economic indicators.',
         createdTurn:currentTurnValue,lastUpdatedTurn:currentTurnValue,source:'NPC_AUTONOMOUS_LOAN_NEED'
       };
       network.applications.push(application);
@@ -2524,11 +2524,11 @@
     const available = Math.max(0,capacity-exposure);
     const gdp = num(macro.gdpUsd), debt = num(macro.creditDebtUsd);
     const reasons = [];
-    if (gdp===null||gdp<=0) reasons.push('GDP data unavailable from live game state and published reference data');
+    if (gdp===null||gdp<=0) reasons.push('GDP data unavailable from current country indicators and published reference data');
     if (macro.creditDataComparable!==true||debt===null||debt<0)
       reasons.push('Public debt and GDP observations do not share a comparable live-state or same-source, same-year basis');
     if (risk.evidenceCount<2||risk.dataConfidencePct<45) reasons.push('Insufficient macroeconomic observations or low source confidence');
-    if (num(macro.debtToGdpPct)!==null&&macro.debtToGdpPct>=250) reasons.push('Debt-to-GDP exceeds the in-game lending guardrail');
+    if (num(macro.debtToGdpPct)!==null&&macro.debtToGdpPct>=250) reasons.push('Debt-to-GDP exceeds the lending guardrail');
     if (num(macro.inflationPct)!==null&&macro.inflationPct>=60) reasons.push('Inflation stress is above the facility guardrail');
     if (risk.score>=80) reasons.push('Country risk score is above the facility limit');
     const debtHeadroom = gdp!==null&&debt!==null?Math.max(0,gdp*2.5-debt):0;
