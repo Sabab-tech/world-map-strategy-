@@ -171,6 +171,19 @@
     refreshAfterStateChange(root, deferRender);
     return true;
   }
+  function openInternationalBanking(root, deferRender) {
+    var state = stateFor(root);
+    if (!state) return false;
+    if (state.route === 'ministry-detail' && state.ministryId === 'central_bank' && state.section === 'banking') return true;
+    state.history.push(historySnapshot(state));
+    state.route = 'ministry-detail';
+    state.ministryId = 'central_bank';
+    state.section = 'banking';
+    state.marketTab = 'commodities';
+    state.resourceSiteId = null;
+    refreshAfterStateChange(root, deferRender);
+    return true;
+  }
   function openDomain(root, domain, deferRender) {
     if (domain === 'country-overview' || domain === 'executive-ministry') return navigate(root, 'government', deferRender);
     if (domain === 'resources-mining' || domain === 'energy_mining') return openMinistry(root, 'energy_mining', deferRender);
@@ -188,7 +201,7 @@
     route = String(route || '').trim();
     if (!route) return false;
     if (route === 'world') route = 'map';
-    if (route === 'banking') return openMinistry(root, 'treasury_finance', deferRender);
+    if (route === 'banking') return openInternationalBanking(root, deferRender);
     if (route === 'map' && state.options && typeof state.options.onBackToMap === 'function') {
       return exitToMap(root, deferRender);
     }
