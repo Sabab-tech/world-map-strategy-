@@ -1969,7 +1969,7 @@
     return '<section class="owb-section"><div class="owb-section-head"><h4>Loan contracts & repayment</h4><span class="owb-sub">' + esc(active.length) + ' active · ' + esc(defaulted) + ' in default</span></div>'
       + restructuring + activeLoansTable(profile) + workoutForm
       + '<div class="owb-term-guard"><strong>IMPORTANT · Sovereign workout protocol</strong><p>30 days overdue: formal notice. 90 days: mediation review. 180 days: default and new-credit hold. 270 days: restructuring review. 360 days: insolvency/bankruptcy review.</p>'
-      + '<p></p></div></section>';
+      + '</div></section>';
   }
   function renderCountriesPane(table) {
     const registerSearch = '<input class="owb-search" type="search" data-owb-country-filter="true" placeholder="Search country name or ISO code" value="' + esc(uiState.search) + '" aria-label="Search country lending register">';
@@ -2041,7 +2041,7 @@
       + '<li><strong>Default sequence:</strong> notice at 30 days, mediation review at 90 days, default/new-credit hold at 180 days, restructuring review at 270 days, insolvency review at 360 days overdue.</li>'
       + '<li><strong>Institution liquidity:</strong> no new loan is posted unless sufficient cash is available or an eligible partner has funded the cash pool.</li>'
       + '<li><strong>Data integrity:</strong> current country indicators take priority. A latest World Bank WDI observation may support a preliminary credit input when the corresponding current GDP or debt/GDP field is absent; older profile baselines alone do not satisfy the confidence requirement.</li></ul></div>'
-      + '<p class="owb-sub">Loan terms, eligibility and sovereign workout steps are listed above.</p></section>';
+      + '</section>';
   }
   function renderPanelHTML() {
     const profile = currentCountryProfile();
@@ -2079,7 +2079,7 @@
       + '<p class="owb-sub">Current country: <strong>' + esc(profile.name) + '</strong> · Turn ' + esc(currentTurn()) + ' · pool cash ' + esc(money(liquidity.cashBalanceUsd)) + '</p></div><div class="owb-flex">' + headerButtons + '</div></header>'
       + notice + '<nav class="owb-subtabs" aria-label="World Bank sections">' + subtabs + '</nav>'
       + '<div class="owb-inner-content" data-owb-current-tab="' + esc(activeTab) + '">' + body + '</div>'
-      + '<p class="owb-sub"></p></div>';
+      + '</div>';
   }
   function renderPanel(force) {
     const doc = global.document;
