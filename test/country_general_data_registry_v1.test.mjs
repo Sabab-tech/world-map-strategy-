@@ -9,6 +9,7 @@ const rawFinancial = readJson('economy_raw_financial_data_v2.json');
 const profilesSource = readJson('economy_global_profiles_v1.json').countries;
 const relationSource = readJson('relation_generation_engine.json').RELATION_GENERATION_ENGINE;
 const resourceSiteSource = readJson('resource_site_reserve_simulation_v1.json');
+const resourceContextIndex = readJson('resource_country_resource_context_index.json');
 const populationOfficialObservations = readJson('population_official_observations_v1.json');
 const rawRows = rawFinancial.countries || [];
 const schema = registry.metadata.recordSchema;
@@ -57,7 +58,17 @@ test('the core population register uses sourced Taiwan, Vatican and Western Saha
   assert.equal(registry.metadata.populationCoverage.estimated, 1);
   assert.equal(registry.metadata.populationCoverage.stale2015, 0);
   assert.equal(registry.metadata.populationCoverage.unknown, 0);
-  assert.equal(registry.metadata.populationCoverage.observed2025PopulationSubtotal, 8200525275);
+  const corePopulationIds = new Set(Object.keys(resourceContextIndex.countries || {}).map(value => String(value).toUpperCase()));
+  const observedPopulationStatuses = new Set(['WORLD_BANK_API_OBSERVATION', 'OFFICIAL_POPULATION_OBSERVATION']);
+  const calculated2025Subtotal = registry.countries.reduce((sum, row) => {
+    const iso3 = String(row.identity[idIndex.iso3] || '').toUpperCase();
+    const year = row.metricMetadata.years[populationIndex];
+    const status = provenance.statuses[row.metricMetadata.statusCodes[populationIndex]];
+    const value = row.metrics[populationIndex];
+    return corePopulationIds.has(iso3) && year === 2025 && observedPopulationStatuses.has(status) &&
+      typeof value === 'number' && Number.isFinite(value) ? sum + value : sum;
+  }, 0);
+  assert.equal(registry.metadata.populationCoverage.observed2025PopulationSubtotal, calculated2025Subtotal);
   assert.equal(populationOfficialObservations.observations.length, 3);
 });
 
