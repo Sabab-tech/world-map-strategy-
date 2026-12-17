@@ -2895,6 +2895,8 @@ function batchFromExtraction(x,record){
     const currentLedger=Array.isArray(bucket.mineProductionLedger)?bucket.mineProductionLedger:[];
     const currentPeriodIndex=getMineProductionPeriodIndex(currentLedger,productionPeriodId);
     const currentPositiveLedgerRows=currentPeriodIndex.positiveRows;
+    const currentSiteIds=new Set(currentPositiveLedgerRows
+      .map(row=>String(row.siteReferenceKey||row.mineId||row.occurrenceKey||'')).filter(Boolean));
     for(const row of currentPositiveLedgerRows){
       const key=String(row.occurrenceKey||row.mineId||'').trim();
       if(key)successfulOccurrences.add(key);
@@ -2903,8 +2905,11 @@ function batchFromExtraction(x,record){
       if(!samePeriod(row))continue;
       attempted.add(String(key));
       const quantity=n(row?.producedQuantity??row?.approvedQuantity??row?.quantity)||0;
-      if(quantity>0)successfulOccurrences.add(String(key));
-      else if(String(row?.status||'').toUpperCase().startsWith('BLOCK')||row?.blockReason)retryableBlocked.add(String(key));
+      if(quantity>0){
+        successfulOccurrences.add(String(key));
+        const siteId=String(row.siteReferenceKey||row.siteId||'');
+        if(siteId)currentSiteIds.add(siteId);
+      }else if(String(row?.status||'').toUpperCase().startsWith('BLOCK')||row?.blockReason)retryableBlocked.add(String(key));
     }
     for(const [key,path] of Object.entries(paths)){
       const stages=Array.isArray(path?.stages)?path.stages:[];
@@ -2953,14 +2958,6 @@ function batchFromExtraction(x,record){
       if(!requestedSites)return true;
       return requestedSites.has(siteKey)||requestedSites.has(String(siteByOccurrence.get(String(key))||''));
     });
-    const currentSiteIds=new Set(currentPositiveLedgerRows
-      .map(row=>String(row.siteReferenceKey||row.mineId||row.occurrenceKey||'')).filter(Boolean));
-    const currentPositiveOutputs=Object.values(outputs).filter(row=>samePeriod(row)&&
-      (n(row?.producedQuantity??row?.approvedQuantity??row?.quantity)||0)>0);
-    for(const row of currentPositiveOutputs){
-      const key=String(row.siteReferenceKey||row.siteId||'');
-      if(key)currentSiteIds.add(key);
-    }
     if(!candidates.length){
       const activeCount=requestedSites?Array.from(currentSiteIds).filter(id=>requestedSites.has(id)).length:currentSiteIds.size;
       const expectedSites=mineSiteReferenceRows(c),expectedOccurrences=occurrenceRows(c),
@@ -2995,10 +2992,10 @@ function batchFromExtraction(x,record){
     }
     const nav=g.navigator||{},ua=String(nav.userAgent||'');
     const constrained=/Android|Mobile|iPhone|iPad/i.test(ua)||Number(nav.deviceMemory||8)<=4||Number(nav.hardwareConcurrency||8)<=4;
-    // Four occurrences per constrained-browser transaction halves the old
-    // two-occurrence dispatch/commit overhead without removing the UI yield
-    // between small slices. Keep larger desktop batches unchanged.
-    const sliceSize=constrained?4:8,sliceRecords=[];
+    // Keep constrained-browser transactions small to cap main-thread task time.
+    // Stream each slice's records into one result list so completed transaction
+    // envelopes can be released instead of retained until country-day completion.
+    const sliceSize=constrained?2:8,sliceRecords=[];
     let blockedOccurrenceCount=0,extractionSliceCount=0,failedSlice=null;
     // Index the growing fiscal/extraction/batch histories once for this complete
     // country-day operation, not once for every mobile-sized slice.
