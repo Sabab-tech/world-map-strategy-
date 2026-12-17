@@ -132,3 +132,17 @@ test('read-only country API JSON is shared across country switches until explici
   assert.notStrictEqual(refreshed,first);
   assert.equal(calls,3,'explicit data invalidation permits a fresh response');
 });
+
+test('legacy resilient JSON callers share the complete immutable country and economy dataset allowlist',()=>{
+  const resilient=fs.readFileSync(new URL('../design-tokens.js',import.meta.url),'utf8');
+  for(const file of [
+    'countries','cities','population','economy','society','resources','resources_2',
+    'economy_global_profiles_v1','minister_country_roster_manifest_v1',
+    'country_general_data_registry_v1','country_sector_profiles_v1',
+    'country_factory_starting_baseline_v1','country_private_factory_starting_baseline_v1',
+    'resource_industrial_catalog_v1','resource_country_resource_context_index',
+    'country_sector_profile_schema_v1','omega_home_ministry_country_police_baseline_v1',
+    'resource_site_reserve_simulation_v1','omega_ui_photo_asset_catalog_v1'
+  ])assert.ok(resilient.includes(file),'legacy consumers should share '+file+'.json');
+  assert.match(resilient,/sharedJsonLoader\.load\(cleanName\)/);
+});
