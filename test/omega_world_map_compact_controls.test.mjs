@@ -76,7 +76,7 @@ test('International Banking is a direct global destination and reuses the canoni
   assert.ok(baseCss.includes("grid-template-columns:repeat(6,minmax(0,1fr))"));
   assert.ok(unifiedCss.includes("grid-template-columns: repeat(6, minmax(0, 1fr)) !important"));
   assert.ok(compactCss.includes("grid-template-columns: repeat(6, minmax(0, 1fr)) !important"));
-  assert.match(serviceWorker,/const CACHE_NAME = "omega-offline-atlas-shell-v\\d+";/);
+  assert.match(serviceWorker,/const CACHE_NAME = "omega-offline-atlas-shell-v[0-9]+";/);
 });
 
 
