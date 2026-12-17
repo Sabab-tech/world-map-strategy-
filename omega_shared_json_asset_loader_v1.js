@@ -10,7 +10,7 @@ const state=g.__OMEGA_SHARED_JSON_ASSET_STATE__||
 state.inflight=state.inflight||new Map();
 state.values=state.values||new Map();
 state.epochs=state.epochs||new Map();
-const CANONICAL_SESSION_ASSET=/\/(?:countries|cities|population|economy|omega_home_ministry_country_police_baseline_v1|resources|resources_2|resource_site_reserve_simulation_v1|economy_global_profiles_v1|minister_country_roster_manifest_v1|country_general_data_registry_v1|country_sector_profiles_v1|country_factory_starting_baseline_v1|country_private_factory_starting_baseline_v1|resource_industrial_catalog_v1|resource_country_resource_context_index|country_sector_profile_schema_v1|omega_ui_photo_asset_catalog_v1)\.json$/i;
+const CANONICAL_SESSION_ASSET=/\/(?:countries|cities|population|economy|society|omega_home_ministry_country_police_baseline_v1|resources|resources_2|resource_site_reserve_simulation_v1|economy_global_profiles_v1|minister_country_roster_manifest_v1|country_general_data_registry_v1|country_sector_profiles_v1|country_factory_starting_baseline_v1|country_private_factory_starting_baseline_v1|resource_industrial_catalog_v1|resource_country_resource_context_index|country_sector_profile_schema_v1|omega_ui_photo_asset_catalog_v1)\.json$/i;
 const COUNTRY_API_SESSION_ASSET=/\/api\/omega\/(?:country-domain\/[a-z0-9_-]+\/[^/]+|country-general-data\/[^/]+)$/i;
 function resolveUrl(path){
   try{return new URL(String(path),g.location?.href||'https://omega.local/');}

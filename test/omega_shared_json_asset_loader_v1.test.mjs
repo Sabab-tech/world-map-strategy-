@@ -56,12 +56,19 @@ test('canonical static JSON variants share one in-flight request and parsed sess
   assert.strictEqual(economyA,economyB);
   assert.equal(calls.length,4,'economy consumers must share one immutable parsed dataset');
 
+  const [societyA,societyB]=await Promise.all([
+    loader.load('society.json'),
+    loader.load('./society.json?v=omega-society-v1')
+  ]);
+  assert.strictEqual(societyA,societyB);
+  assert.equal(calls.length,5,'country society records must share one immutable parsed dataset');
+
   const [policeA,policeB]=await Promise.all([
     loader.load('omega_home_ministry_country_police_baseline_v1.json'),
     loader.load('./omega_home_ministry_country_police_baseline_v1.json?v=omega-police-v1')
   ]);
   assert.strictEqual(policeA,policeB);
-  assert.equal(calls.length,5,'Home Ministry baseline consumers must share one parsed dataset');
+  assert.equal(calls.length,6,'Home Ministry baseline consumers must share one parsed dataset');
 
   const [reserveA,reserveB]=await Promise.all([
     loader.load('./resource_site_reserve_simulation_v1.json?v=123'),
