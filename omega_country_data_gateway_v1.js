@@ -156,7 +156,7 @@
 
   function getSnapshot(countryValue, options) {
     options = options && typeof options === 'object' ? options : {};
-    const runAudit = options.audit !== false;
+    const runAudit = options.audit === true;
     const identity=resolveCountry(countryValue);
     if (!identity) return {schemaVersion:VERSION,selectedCountry:str(countryValue),countryCode:null,status:'COUNTRY_NOT_RESOLVED',identity:null,fields:{},records:{},sources:[],diagnostics:{ok:false,errors:['COUNTRY_IDENTITY_UNRESOLVED'],warnings:[],missingFields:[]}};
     const code=identity.countryCode||identity.iso2||identity.iso3, profile=runtime()?.getProfile?.(code)||null, gen=generalRecord(code);
@@ -340,9 +340,9 @@
     for(const [key,v]of Object.entries(fields)){if(v.status==='AVAILABLE'&&v.value===null)errors.push({code:'VALUE_STATUS_CONTRADICTION',field:key});if(v.status==='UNAVAILABLE'&&v.value!==null)errors.push({code:'MISSING_VALUE_POLICY_VIOLATION',field:key});}
     return {ok:errors.length===0,countryCode:code,errors,warnings,comparisons,sourcesChecked:['OmegaCountryRuntimeData','OmegaCountryGeneralDataRuntime','economy.json','population.json','society.json','countries.json','world.json','cities.json'],missingFields:Object.keys(fields).filter(k=>fields[k].status!=='AVAILABLE')};
   }
-  function auditCountry(value){return getSnapshot(value).diagnostics;}
+  function auditCountry(value){return getSnapshot(value,{audit:true}).diagnostics;}
   function auditAllCountries(){const profiles=runtime()?.listProfiles?.()||[],reports=profiles.map(p=>({countryCode:p.countryCode,name:p.name,...auditCountry(p.countryCode)})),errors=reports.flatMap(r=>r.errors.map(e=>({countryCode:r.countryCode,name:r.name,...e}))),warnings=reports.flatMap(r=>r.warnings.map(e=>({countryCode:r.countryCode,name:r.name,...e})));return{schemaVersion:VERSION,countryCount:reports.length,ok:errors.length===0,errorCount:errors.length,warningCount:warnings.length,missingFieldCount:reports.reduce((n,r)=>n+r.missingFields.length,0),errors,warnings,reports};}
-  function getField(country,key){return getSnapshot(country).fields[key]||missing(key);}
+  function getField(country,key){return getSnapshot(country,{audit:false}).fields[key]||missing(key);}
   function diagnostics(){return{version:VERSION,sourceCount:sources.size,sourceIds:[...sources.keys()],runtimeAvailable:!!runtime(),runtimeReady:!!runtime()?.isReady?.(),generalRuntimeAvailable:!!general(),generalRuntimeReady:!!general()?.diagnostics?.().ready,countryCount:runtime()?.diagnostics?.().profileCount||0};}
   let activeCountry=null;
   function init(countryValue){
