@@ -69,13 +69,14 @@ test('International Banking is a direct global destination and reuses the canoni
   assert.ok(dock.includes("id:'banking',label:'Banking',icon:'bank',aria:'Open International Banking'"));
   assert.ok(dock.includes("bank:'<path d=\"M3 9h18L12 4 3 9Z\""));
   assert.ok(navigation.includes("id: 'banking', label: 'Banking', icon: 'landmark'"));
-  assert.ok(integration.includes("banking:'treasury_finance'"));
+  assert.ok(integration.includes("if(route==='banking')"));
+  assert.ok(integration.includes("initialMinistryId:'central_bank',initialSection:'banking'"));
   assert.ok(app.includes("['banking','International Banking']"));
-  assert.ok(app.includes("route === 'banking') return openMinistry(root, 'treasury_finance', deferRender)"));
+  assert.ok(app.includes("route === 'banking') return openInternationalBanking(root, deferRender)"));
   assert.ok(baseCss.includes("grid-template-columns:repeat(6,minmax(0,1fr))"));
   assert.ok(unifiedCss.includes("grid-template-columns: repeat(6, minmax(0, 1fr)) !important"));
   assert.ok(compactCss.includes("grid-template-columns: repeat(6, minmax(0, 1fr)) !important"));
-  assert.ok(serviceWorker.includes('CACHE_NAME = "omega-offline-atlas-shell-v182"'));
+  assert.ok(serviceWorker.includes('CACHE_NAME = "omega-offline-atlas-shell-v183"'));
 });
 
 
