@@ -1119,7 +1119,11 @@
       graceYears: terms.graceYears, purpose: purpose, settlementCurrencyCode: currencyCode,
       issueFxRateLocalPerUsd: fxQuote.localPerUsd, originalPrincipalCurrency: loan.originalPrincipalCurrency
     });
-    evaluateAll(true);
+    const borrowerAssessment=scoreCountry(profile,{root:root,bank,facility:getFacilitySnapshot(bank)});
+    if(borrowerAssessment){
+      if(!isObject(bank.assessmentsByCountry))bank.assessmentsByCountry={};
+      bank.assessmentsByCountry[codeOf(profile)]=borrowerAssessment;
+    }
     return { ok: true, loan: clone(loan), loanId: loanId, financeResult: clone(financeResult), liquidity: liquidity,
       routedToCountryCount:routed&&routed.ok?routed.recipientCount:0 };
   }
