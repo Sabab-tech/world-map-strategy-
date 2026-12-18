@@ -273,19 +273,21 @@
     var rows = (snapshot.countryLoans.incomingRequests || []).slice().reverse().slice(0, 6);
     if (!rows.length) return '<div class="ib2-empty-card">No incoming loan request is waiting for your decision.</div>';
     var ownPolicy = snapshot.policy && snapshot.policy.lender || {};
+    var canLend = ownPolicy.eligible === true;
     return rows.map(function (row) {
       var limit = finite(ownPolicy.maximumLendingUsd);
       var defaultAmount = limit === null ? row.requestedAmountUsd : Math.min(limit, row.requestedAmountUsd);
       return '<article class="ib2-request-card"><div class="ib2-request-head"><div><strong>' + esc(row.borrowerCountryName) + '</strong><small>' + esc(row.borrowerCountryCode) + ' · ' + esc(row.purpose) + '</small></div>' +
         '<span class="ib2-status ib2-status--wait">Decision required</span></div>' +
         '<div class="ib2-request-amount">' + esc(money(row.requestedAmountUsd)) + '</div>' +
+        '<p class="ib2-policy-note">' + esc(canLend ? 'Your policy limit: ' + money(ownPolicy.maximumLendingUsd) : (ownPolicy.reasons || []).join(' ')) + '</p>' +
         '<form class="ib2-offer-form" data-ib2-form="lender-decision"><input type="hidden" name="requestId" value="' + esc(row.requestId) + '">' +
         '<label>Offer amount · USD<input name="amountUsd" type="number" min="0.01" max="' + esc(row.requestedAmountUsd) + '" step="0.01" value="' + esc(defaultAmount || row.requestedAmountUsd) + '" required></label>' +
         '<label>Annual interest<input name="annualInterestRatePct" type="number" min="3" max="7" step="0.01" value="5" required></label>' +
         '<label>Term · years<input name="termYears" type="number" min="3" max="8" step="1" value="5" required></label>' +
         '<label>Grace · years<input name="graceYears" type="number" min="0" max="1" step="1" value="0" required></label>' +
-        '<div class="ib2-actions"><button type="submit" name="decision" value="OFFER" class="ib2-btn ib2-btn--primary">Send loan offer</button>' +
-        '<button type="submit" name="decision" value="REJECT" class="ib2-btn ib2-btn--quiet">Decline request</button></div></form></article>';
+        '<div class="ib2-actions"><button type="submit" class="ib2-btn ib2-btn--primary"' + (!canLend ? ' disabled' : '') + '>Send loan offer</button>' +
+        '<button type="button" class="ib2-btn ib2-btn--quiet" data-ib2-action="decline-request" data-request-id="' + esc(row.requestId) + '">Decline request</button></div></form></article>';
     }).join('');
   }
   function receivedOfferCards(snapshot) {
@@ -550,7 +552,12 @@
     if (!host) return;
     var requestId = button.getAttribute('data-request-id');
     var result;
-    if (button.getAttribute('data-ib2-action') === 'accept-institution') {
+    if (button.getAttribute('data-ib2-action') === 'decline-request') {
+      result = bank.respondToCountryLoanRequest({ requestId: requestId, decision: 'REJECT' });
+      notice = result && result.ok
+        ? { ok: true, text: 'Loan request declined. No money was transferred.' }
+        : { ok: false, text: 'Decision failed: ' + ((result && result.code) || 'Unknown error') };
+    } else if (button.getAttribute('data-ib2-action') === 'accept-institution') {
       result = bank.acceptInstitutionOffer({ requestId: requestId });
       notice = result && result.ok
         ? { ok: true, text: 'Offer accepted. Funds were disbursed to Treasury and the loan contract is active.' }
