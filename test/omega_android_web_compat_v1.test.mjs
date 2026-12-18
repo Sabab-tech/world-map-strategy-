@@ -65,9 +65,16 @@ test('Android asset sync packages every local OMEGA UI v2 module referenced by t
   const serviceWorker = read('omega-offline-map-sw.js');
   assert.ok(serviceWorker.includes('"./omega_android_compat_v1.js"'), 'offline shell must retain the Android compatibility shim');
   assert.ok(!serviceWorker.includes('Promise.allSettled'), 'service worker install must not rely on Promise.allSettled in legacy WebView engines');
-  const requiredAssets = [
+  const moduleLoader = read('omega_ui_v2/module-loader.js');
+  const eagerAssets = [
     'omega_ui_v2/omega-ui-v2.css',
     'omega_ui_v2/navigation-registry.js',
+    'omega_ui_v2/module-loader.js',
+    'omega_ui_v2/app.js',
+    'omega_ui_v2/integration.js',
+    'omega_ui_v2/world-command-dock.js'
+  ];
+  const lazyRouteAssets = [
     'omega_ui_v2/screens/government.js',
     'omega_ui_v2/screens/ministry-detail.js',
     'omega_ui_v2/screens/economy.js',
@@ -76,16 +83,17 @@ test('Android asset sync packages every local OMEGA UI v2 module referenced by t
     'omega_ui_v2/screens/industry.js',
     'omega_ui_v2/screens/home-affairs.js',
     'omega_ui_v2/screens/police-fleet.js',
-    'omega_ui_v2/screens/reports.js',
-    'omega_ui_v2/app.js',
-    'omega_ui_v2/integration.js',
-    'omega_ui_v2/world-command-dock.js'
+    'omega_ui_v2/screens/reports.js'
   ];
 
   assert.match(gradle, /include ['"]omega_ui_v2\/\*\*['"]/,
     'Android asset sync must copy the nested UI-v2 modules into APK assets');
-  for (const asset of requiredAssets) {
-    assert.ok(html.includes(asset), 'index.html must reference ' + asset);
+  for (const asset of eagerAssets) {
+    assert.ok(html.includes(asset), 'index.html must load the UI-v2 entry asset ' + asset);
+    assert.ok(serviceWorker.includes('"./' + asset + '"'), 'offline cache must include ' + asset);
+  }
+  for (const asset of lazyRouteAssets) {
+    assert.ok(moduleLoader.includes(asset), 'UI-v2 module loader must register the lazy route asset ' + asset);
     assert.ok(serviceWorker.includes('"./' + asset + '"'), 'offline cache must include ' + asset);
   }
 });
