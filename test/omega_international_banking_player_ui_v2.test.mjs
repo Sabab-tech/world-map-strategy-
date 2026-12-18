@@ -6,6 +6,8 @@ const ui = readFileSync(new URL('../omega_international_banking_player_ui_v2.js'
 const css = readFileSync(new URL('../omega_international_banking_ui_v1.css', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const ministry = readFileSync(new URL('../omega_ui_v2/screens/ministry-detail.js', import.meta.url), 'utf8');
+const tradeUi = readFileSync(new URL('../omega_resource_command_center_ui_v1.js', import.meta.url), 'utf8');
+const tradeRuntime = readFileSync(new URL('../omega_global_trade_system.js', import.meta.url), 'utf8');
 
 test('Finance loads the player workflow after the authoritative lending runtimes', () => {
   const bankAt = index.indexOf('omega_government_banking_runtime_v1.js');
@@ -53,6 +55,18 @@ test('the International Banking presentation contains no currency conversion or 
   assert.doesNotMatch(ui, /data-ib2-tab/);
   assert.doesNotMatch(ministry, /central-bank network, currency exchange, institutional and sovereign lending/);
   assert.match(ministry, /loan applications, lender decisions, sovereign contracts and repayments/);
+});
+
+test('local-currency deals are negotiated directly in Trade & Commerce, not in International Banking', () => {
+  assert.match(tradeUi, /data-market-currency-form/);
+  assert.match(tradeUi, /proposeCurrencyAgreement/);
+  assert.match(tradeUi, /acceptCurrencyAgreement/);
+  assert.match(tradeUi, /rejectCurrencyAgreement/);
+  assert.match(tradeUi, /data-market-currency-choice/);
+  assert.match(tradeUi, /currencyAgreementId:valueOf\('currencyAgreementId'\)\|\|null/);
+  assert.match(tradeRuntime, /resolveCurrencyAgreement\?\.\(buyer,seller,request\.currencyAgreementId\)/);
+  assert.match(ui, /USD lending only/);
+  assert.doesNotMatch(ui, /data-market-currency-form|data-market-currency-choice/);
 });
 
 test('the new visual system uses clear colour, cards and responsive layouts', () => {
