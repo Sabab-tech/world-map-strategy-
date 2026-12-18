@@ -1584,7 +1584,16 @@
       else centralBankCache.delete(code);
       centralBankDirtyCountries.delete(code);
     }
-    return centralBankCache.get(code) ? clone(centralBankCache.get(code)) : null;
+    const cached = centralBankCache.get(code);
+    if (cached) {
+      const liveRate = cached.currencyCode ? rate(cached.currencyCode, 'SIMULATION') : null;
+      if (cached.exchangeRateLocalPerUsd !== liveRate) {
+        cached.exchangeRateLocalPerUsd = liveRate;
+        centralBankCache.set(code, cached);
+      }
+      return clone(cached);
+    }
+    return null;
   }
   function getCentralBanks() {
     ensureCentralBankCacheKey();
@@ -3091,6 +3100,17 @@
     const live = code ? currencyRateLocalPerUsd(code) : null;
     return live === null ? num(row && row.fxRateLocalPerUsd) : live;
   }
+  function refreshCentralBankFxRates(panel) {
+    const body = panel && panel.querySelector('[data-gbank-central-rows]');
+    const cells = body && body.querySelectorAll('[data-gbank-central-fx-rate]');
+    if (!cells) return;
+    Array.from(cells).forEach(cell => {
+      const code = String(cell.getAttribute('data-gbank-central-fx-rate') || '').trim().toUpperCase();
+      const value = code ? currencyRateLocalPerUsd(code) : null;
+      const rendered = value === null ? 'তথ্য অনুপস্থিত' : qty(value, 6);
+      if (cell.textContent !== rendered) cell.textContent = rendered;
+    });
+  }
   function refreshEconomicBoardFxRates(panel) {
     const body = panel && panel.querySelector('[data-gbank-economic-rows]');
     const cells = body && body.querySelectorAll('[data-gbank-economic-fx-rate]');
@@ -3345,7 +3365,7 @@
   function renderCentralBankRow(row) {
     return '<tr data-gbank-central-country="'+esc(row.countryCode)+'"><td><span class="ib-country-identity"><span class="ib-flag">'+countryFlagEmoji(row.iso2)+'</span><span>'+esc(row.countryName)+'<small>'+esc(row.countryCode)+'</small></span></span></td>'+
       '<td>'+esc(row.centralBankName)+'</td><td>'+esc(row.currencyCode||'তথ্য অনুপস্থিত')+'</td>'+
-      '<td>'+esc(row.exchangeRateLocalPerUsd===null?'তথ্য অনুপস্থিত':qty(row.exchangeRateLocalPerUsd,6))+'</td>'+
+      '<td data-gbank-central-fx-rate="'+esc(row.currencyCode||'')+'">'+esc(row.exchangeRateLocalPerUsd===null?'তথ্য অনুপস্থিত':qty(row.exchangeRateLocalPerUsd,6))+'</td>'+
       '<td>'+esc(row.inflationPct===null?'তথ্য অনুপস্থিত':qty(row.inflationPct,2)+'%')+'</td>'+
       '<td>'+esc(row.reservesUsd===null?'তথ্য অনুপস্থিত':money(row.reservesUsd))+'</td>'+
       '<td>'+esc(row.dataStatus)+'</td></tr>';
@@ -3990,6 +4010,7 @@
       if (currencyOutbox) currencyOutbox.innerHTML = renderCurrencyAgreementOutboxRows();
     }
     if (wants('economicFx')) refreshEconomicBoardFxRates(panel);
+    if (wants('centralBankFx')) refreshCentralBankFxRates(panel);
     if (wants('centralBanks')) {
       const centralDirectory = panel.querySelector('[data-gbank-central-directory]');
       const centralRows = centralDirectory && centralDirectory.querySelector('[data-gbank-central-rows]');
@@ -4148,7 +4169,7 @@
         updateFxReference({ provider: 'FRANKFURTER_V2', date: d.referenceRateDate, status: 'SIMULATION_MARKET_UPDATED' });
         const player = playerProfile();
         const playerCode = player && profileId(player);
-        queuePanelRefresh(['accounts','currency','centralBanks','economicFx'], playerCode);
+        queuePanelRefresh(['accounts','currency','economicFx','centralBankFx'], playerCode);
       });
       g.addEventListener?.('OMEGA_FINANCE_STATE_UPDATED', function (event) {
         const detail = event && event.detail || {};
