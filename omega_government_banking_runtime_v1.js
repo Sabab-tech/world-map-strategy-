@@ -45,6 +45,7 @@
   let panelObserver = null;
   let panelQueued = false;
   let panelRefreshQueued = false;
+  let bankingDataRevision = 0;
   let centralBankRoster = [];
   let centralBankByCode = new Map();
   let centralBankCache = null;
@@ -3529,9 +3530,9 @@
       const details=event&&event.target;
       if(!details||!details.matches||!details.matches('[data-gbank-domestic-bank-directory]')||!details.open)return;
       const rows=details.querySelector('[data-gbank-domestic-bank-rows]');
-      if(rows&&rows.getAttribute('data-loaded')!=='true'){
+      if(rows&&details.getAttribute('data-loaded-revision')!==String(bankingDataRevision)){
         rows.innerHTML=renderDomesticBankDirectoryRows();
-        rows.setAttribute('data-loaded','true');
+        details.setAttribute('data-loaded-revision',String(bankingDataRevision));
       }
     },true);
     g.document.addEventListener('input', function (event) {
@@ -3551,21 +3552,28 @@
       const details=event.target;
       if(!details||!details.matches||!details.open)return;
       if(details.matches('[data-gbank-ranking-directory]')){
-        const rankings=getInternationalBankingRankings();
-        const donorRows=details.querySelector('[data-gbank-donor-ranking]');
-        const stableRows=details.querySelector('[data-gbank-stability-ranking]');
-        if(donorRows)donorRows.innerHTML=renderDonorRankingRows(rankings.topDonors);
-        if(stableRows)stableRows.innerHTML=renderStabilityRankingRows(rankings.mostStable);
-        details.setAttribute('data-loaded','true');
+        if(details.getAttribute('data-loaded-revision')!==String(bankingDataRevision)){
+          const rankings=getInternationalBankingRankings();
+          const donorRows=details.querySelector('[data-gbank-donor-ranking]');
+          const stableRows=details.querySelector('[data-gbank-stability-ranking]');
+          if(donorRows)donorRows.innerHTML=renderDonorRankingRows(rankings.topDonors);
+          if(stableRows)stableRows.innerHTML=renderStabilityRankingRows(rankings.mostStable);
+          details.setAttribute('data-loaded-revision',String(bankingDataRevision));
+        }
       }else if(details.matches('[data-gbank-economic-directory]')){
-        const rows=details.querySelector('[data-gbank-economic-rows]');
-        const search=details.querySelector('[data-gbank-economic-search]');
-        if(rows)rows.innerHTML=renderEconomicCountryRows(search&&search.value||'');
+        if(details.getAttribute('data-loaded-revision')!==String(bankingDataRevision)){
+          const rows=details.querySelector('[data-gbank-economic-rows]');
+          const search=details.querySelector('[data-gbank-economic-search]');
+          if(rows)rows.innerHTML=renderEconomicCountryRows(search&&search.value||'');
+          details.setAttribute('data-loaded-revision',String(bankingDataRevision));
+        }
       }else if(details.matches('[data-gbank-central-directory]')){
-        const rows=details.querySelector('[data-gbank-central-rows]');
-        const search=details.querySelector('[data-gbank-central-search]');
-        if(rows)rows.innerHTML=renderCentralBankRows(search&&search.value||'');
-        if(rows)rows.setAttribute('data-loaded','true');
+        if(details.getAttribute('data-loaded-revision')!==String(bankingDataRevision)){
+          const rows=details.querySelector('[data-gbank-central-rows]');
+          const search=details.querySelector('[data-gbank-central-search]');
+          if(rows)rows.innerHTML=renderCentralBankRows(search&&search.value||'');
+          details.setAttribute('data-loaded-revision',String(bankingDataRevision));
+        }
       }
     },true);
     g.document.addEventListener('click', function (event) {
@@ -3663,7 +3671,10 @@
     if(policyCountry&&policyPreview)policyPreview.innerHTML=renderCountryLoanPolicy(policyCountry.value||profileId(playerProfile()));
     const domesticBankRows=panel.querySelector('[data-gbank-domestic-bank-rows]');
     const domesticBankDirectory=panel.querySelector('[data-gbank-domestic-bank-directory]');
-    if(domesticBankRows&&domesticBankDirectory&&domesticBankDirectory.open)domesticBankRows.innerHTML=renderDomesticBankDirectoryRows();
+    if(domesticBankRows&&domesticBankDirectory&&domesticBankDirectory.open&&domesticBankDirectory.getAttribute('data-loaded-revision')!==String(bankingDataRevision)){
+      domesticBankRows.innerHTML=renderDomesticBankDirectoryRows();
+      domesticBankDirectory.setAttribute('data-loaded-revision',String(bankingDataRevision));
+    }
     const bilateralInbox=panel.querySelector('[data-gbank-bilateral-inbox]');
     if(bilateralInbox)bilateralInbox.innerHTML=renderBilateralIncomingRequests();
     const bilateralOffers=panel.querySelector('[data-gbank-bilateral-offer-rows]');
@@ -3673,19 +3684,21 @@
     const applications=panel.querySelector('[data-gbank-institution-applications]');
     if(applications)applications.innerHTML=renderInstitutionApplicationRows();
     const rankingDirectory=panel.querySelector('[data-gbank-ranking-directory]');
-    if(rankingDirectory&&rankingDirectory.open){
+    if(rankingDirectory&&rankingDirectory.open && rankingDirectory.getAttribute('data-loaded-revision')!==String(bankingDataRevision)){
       const rankings=getInternationalBankingRankings();
       const donorRows=panel.querySelector('[data-gbank-donor-ranking]');
       if(donorRows)donorRows.innerHTML=renderDonorRankingRows(rankings.topDonors);
       const stableRows=panel.querySelector('[data-gbank-stability-ranking]');
       if(stableRows)stableRows.innerHTML=renderStabilityRankingRows(rankings.mostStable);
-      rankingDirectory.setAttribute('data-loaded','true');
+      rankingDirectory.setAttribute('data-loaded-revision',String(bankingDataRevision));
     }
     const economicDirectory=panel.querySelector('[data-gbank-economic-directory]');
     const economicRows=panel.querySelector('[data-gbank-economic-rows]');
     const economicSearch=panel.querySelector('[data-gbank-economic-search]');
-    if(economicDirectory&&economicDirectory.open&&economicRows)
+    if(economicDirectory&&economicDirectory.open&&economicRows&&economicDirectory.getAttribute('data-loaded-revision')!==String(bankingDataRevision)){
       economicRows.innerHTML=renderEconomicCountryRows(economicSearch&&economicSearch.value||'');
+      economicDirectory.setAttribute('data-loaded-revision',String(bankingDataRevision));
+    }
     const contracts=panel.querySelector('[data-gbank-institution-contracts]');
     if(contracts)contracts.innerHTML=renderInstitutionContractRows();
     const currencyActive=panel.querySelector('[data-gbank-currency-active-rows]');
@@ -3697,9 +3710,9 @@
     const centralDirectory=panel.querySelector('[data-gbank-central-directory]');
     const centralRows=centralDirectory&&centralDirectory.querySelector('[data-gbank-central-rows]');
     const centralSearch=centralDirectory&&centralDirectory.querySelector('[data-gbank-central-search]');
-    if(centralRows&&centralDirectory.open){
+    if(centralRows&&centralDirectory.open&&centralDirectory.getAttribute('data-loaded-revision')!==String(bankingDataRevision)){
       centralRows.innerHTML=renderCentralBankRows(centralSearch&&centralSearch.value||'');
-      centralRows.setAttribute('data-loaded','true');
+      centralDirectory.setAttribute('data-loaded-revision',String(bankingDataRevision));
     }
     const centralHeading=panel.querySelector('[data-gbank-central-directory] summary');
     if(centralHeading)centralHeading.textContent='National central bank register · '+centralBankRoster.length+' / 197 countries';
@@ -3728,6 +3741,7 @@
     return reconcileCountry(profile, options || {});
   }
   function invalidateBankingReadCaches() {
+    bankingDataRevision += 1;
     rankingCache = null;
     rankingCacheKey = '';
     centralBankCache = null;
@@ -3822,6 +3836,7 @@
       g.Omega.GovernmentBanking = api;
       g.OmegaGovernmentBanking = api;
       g.addEventListener?.('OMEGA_SIMULATION_TURN_COMMITTED', function (event) {
+        invalidateBankingReadCaches();
         processPendingTransfers();
         processInstitutionContracts(event);
         processAutonomousLoanNeeds(event);
