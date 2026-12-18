@@ -174,7 +174,7 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
         g.OmegaGlobalTrade && g.OmegaResourceEndowmentRuntime &&
         g.OmegaCountryFactoryStartingBaselineV1 &&
         g.Omega?.IndividualResourceSiteBinding?.sites?.length);
-    }, { timeout: 240000 });
+    }, null, { timeout: 240000 });
     // A brand-new browser context has no saved player session. Select a country
     // through the map's real country search, then start/pause it through the visible
     // Play control. Never fabricate a session or seed stock/cash for the acceptance run.
