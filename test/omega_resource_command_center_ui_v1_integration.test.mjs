@@ -46,9 +46,11 @@ test('all sixteen Resource Ministry panels are registered, selectable and safe t
     trade:{BGD:{importRequests:[],globalTradeLedger:{requests:[],decisions:[],settlements:[]}}}
   };
   const resourceSummary={briefing:'',globalMetrics:{},resourcesList:[]};
+  let countryRegistryReads = 0;
   const sandbox = {
     document,
     Game:{state,countryLookup:{BGD:{name:'Bangladesh'}}},
+    OmegaCanonicalIdentityRegistry:{list(){countryRegistryReads++;return [{id:'BGD'}];}},
     ResourceMinistryEngine:{
       resourceTypes:[],
       getSummary(){ return resourceSummary; },
@@ -95,6 +97,20 @@ test('all sixteen Resource Ministry panels are registered, selectable and safe t
     assert.equal(api.getState().panel,panel,'selected panel must match card '+point);
   }
   assert.match(document.getElementById('gsrsk-intelligence-modal').innerHTML,/Resource Command Center/);
+  assert.equal(countryRegistryReads,1,
+    'the country selector must enumerate the canonical roster once across repeated panel renders');
+});
+
+test('resource state events refresh the visible panel without restarting immutable data warmup', () => {
+  assert.match(ui,/const warmupInvalidationEvents = new Set/);
+  assert.match(ui,/if \(warmupInvalidationEvents\.has\(name\)\)/);
+  assert.match(ui,/if \(countryRosterInvalidationEvents\.has\(name\)\) countryListCache = null/);
+  const handlerStart = ui.indexOf('const warmupInvalidationEvents = new Set');
+  const handlerEnd = ui.indexOf('function unbindResourceDataRefreshEvents',handlerStart);
+  const handlers = ui.slice(handlerStart,handlerEnd);
+  assert.doesNotMatch(handlers,/OMEGA_SIMULATION_TURN_COMMITTED[^\]]*resourceDataWarmupAttempted = false/,
+    'ordinary turn commits must not invalidate startup warmup or trigger another catalog load');
+  assert.match(handlers,/Turn, inventory and settlement events update the visible panel only/);
 });
 
 test('legacy card names disclose feature gaps instead of claiming unsupported actions', () => {

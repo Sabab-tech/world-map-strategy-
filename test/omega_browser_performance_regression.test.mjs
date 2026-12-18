@@ -315,7 +315,11 @@ test('slow simulation frames and data-heavy ministry panels bound repeated UI wo
 
   const resources = read('omega_resource_command_center_ui_v1.js');
   assert.match(resources, /function scheduleVisiblePanelRefresh\(\)/);
+  assert.match(resources, /const warmupInvalidationEvents = new Set/);
+  assert.match(resources, /if \(warmupInvalidationEvents\.has\(name\)\)/);
   assert.match(resources, /resourceDataWarmupAttempted = false; scheduleVisiblePanelRefresh\(\)/);
+  assert.match(resources, /let countryListCache = null/);
+  assert.match(resources, /if \(countryListCache\)/);
   assert.match(resources, /normaliseCountry\(ownCountry\)!==selected/,
     'global site records must be country-filtered before expensive cloning');
   assert.match(resources, /const visibleSites = sites\.slice\(0, 150\)/);
