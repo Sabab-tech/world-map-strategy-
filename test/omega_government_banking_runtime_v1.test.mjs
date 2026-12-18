@@ -725,7 +725,7 @@ test('international banking workspace renders loan application, country request,
   assert.match(host.innerHTML,/data-gbank-action="bilateral-request"/);
   assert.match(host.innerHTML,/data-gbank-action="bilateral-counter"/);
   assert.match(host.innerHTML,/data-gbank-action="bilateral-accept"/);
-  assert.match(host.innerHTML,/data-gbank-action="bilateral-reject"/);
+  assert.match(bankingSource,/data-gbank-action="bilateral-reject"/,\n    "the lender decision form remains available whenever an incoming request is pending");
   assert.match(host.innerHTML,/data-gbank-action="transfer"/);
   assert.match(host.innerHTML,/data-gbank-action="currency-proposal"/);
   assert.match(host.innerHTML,/data-gbank-action="policy"/);
