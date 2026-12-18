@@ -1951,9 +1951,7 @@
     if(!Array.isArray(currencyCatalog))currencyCatalog=[];
     function currencyOptions(selected){
       const rows=currencyCatalog.slice();
-      if(selected&&!rows.some(row=>String(row.code).toUpperCase()===String(selected).toUpperCase()))
-        rows.push({code:selected,name:selected});
-      return rows.sort((a,b)=>String(a.code||'').localeCompare(String(b.code||''))).map(row=>
+      return '<option value="">Select a supported currency</option>'+rows.sort((a,b)=>String(a.code||'').localeCompare(String(b.code||''))).map(row=>
         '<option value="'+esc(row.code)+'"'+(String(row.code).toUpperCase()===String(selected||'').toUpperCase()?' selected':'')+'>'+esc(row.code+' · '+(row.name||row.code))+'</option>'
       ).join('');
     }
@@ -3250,6 +3248,16 @@
               ).join('');
               if(previous&&relevant.some(row=>String(row.agreementId)===previous))select.value=previous;
             }
+          }
+        }
+        if(field.name==='buyerCurrencyCode'||field.name==='sellerCurrencyCode'){
+          const form=field.closest&&field.closest('form[data-market-currency-form]');
+          if(form){
+            const code=String(field.value||'').trim().toUpperCase();
+            const forex=g.OmegaForexMonetaryEngine||g.Omega&&g.Omega.ForexMonetaryEngine;
+            const rate=code==='USD'?1:(forex&&typeof forex.getRate==='function'?Number(forex.getRate(code,'SIMULATION')):NaN);
+            const rateField=form.elements[field.name==='buyerCurrencyCode'?'buyerRateLocalPerUsd':'sellerRateLocalPerUsd'];
+            if(rateField)rateField.value=Number.isFinite(rate)&&rate>0?String(rate):'';
           }
         }
         if(field.hasAttribute&&field.hasAttribute('data-market-currency-partner')||field.hasAttribute&&field.hasAttribute('data-market-currency-role')){
