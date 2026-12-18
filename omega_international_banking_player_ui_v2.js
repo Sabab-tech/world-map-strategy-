@@ -140,6 +140,11 @@
       return '<option value="country:' + esc(row.countryCode) + '">' + esc((row.flag || '') + ' ' + name + ' (' + row.countryCode + ')') + '</option>';
     }).join('');
   }
+  function worldBankPurpose(value) {
+    var aliases = { 'balance-of-payments': 'budget-support', 'energy': 'infrastructure',
+      'food-security': 'infrastructure', 'trade-finance': 'infrastructure', 'industrial-development': 'infrastructure' };
+    return aliases[value] || value || 'infrastructure';
+  }
   function purposeOptions() {
     return '<option value="infrastructure">Infrastructure</option>' +
       '<option value="energy">Energy and power</option>' +
@@ -195,7 +200,7 @@
     var facilityText = cap === null ? 'See credit review' : money(cap);
     if (institution.id === 'WORLD_BANK' && worldBank) {
       var assessment = worldBank.assessCountry ? worldBank.assessCountry(snapshot.playerCode) : null;
-      var bounds = worldBank.getNegotiationBounds ? worldBank.getNegotiationBounds(snapshot.playerCode, purpose || 'infrastructure') : null;
+      var bounds = worldBank.getNegotiationBounds ? worldBank.getNegotiationBounds(snapshot.playerCode, worldBankPurpose(purpose || 'infrastructure')) : null;
       if (assessment && finite(assessment.maxLoanUsd) !== null) policyMax = assessment.maxLoanUsd;
       if (bounds && bounds.base) {
         rateText = pct(bounds.base.annualInterestRatePct) + ' · permitted ' + pct(bounds.minimumRatePct) + '–' + pct(bounds.maximumRatePct);
@@ -422,9 +427,7 @@
     if (programField) programField.hidden = !isInstitution || (institution && institution.id === 'WORLD_BANK');
     Array.prototype.forEach.call(termFields, function (node) { node.hidden = !isInstitution; });
     if (programSelect && institution) {
-      var previous = programSelect.value;
       programSelect.innerHTML = getProgramOptions(institution, purpose || 'infrastructure');
-      if (previous && Array.from(programSelect.options || []).some(function (opt) { return opt.value === previous; })) programSelect.value = previous;
     }
     var preview = host.querySelector('[data-ib2-policy-preview]');
     if (preview) preview.innerHTML = selectedTerms(snapshot, purpose || 'infrastructure');
@@ -476,7 +479,7 @@
       else result = worldBank.requestLoan({
         countryId: s.playerCode,
         amountUsd: amount,
-        purpose: data.purpose,
+        purpose: worldBankPurpose(data.purpose),
         annualInterestRatePct: finite(data.annualInterestRatePct),
         termYears: finite(data.termYears),
         graceYears: finite(data.graceYears),
