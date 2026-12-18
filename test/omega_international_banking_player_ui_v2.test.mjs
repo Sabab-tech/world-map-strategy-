@@ -25,6 +25,8 @@ test('the player has one universal application form and lender-specific policy p
   assert.match(ui, /getCentralBanks/);
   assert.match(ui, /availableFacilityUsd/);
   assert.match(ui, /maximumLendingUsd/);
+  assert.match(ui, /lenderTerms\.npcRateMinPct/);
+  assert.match(ui, /borrowerTerms\.recommendedTermYears/);
 });
 
 test('institution, World Bank and country lending use their existing authorities', () => {
@@ -46,6 +48,8 @@ test('applications, lender decisions, active contracts and repayment states shar
   assert.match(ui, /APPROVED_PENDING_ACCEPTANCE/);
   assert.match(ui, /APPROVED_AND_POSTED/);
   assert.match(ui, /Treasury auto-service/);
+  assert.match(ui, /Review offer below/);
+  assert.match(ui, /max="' \+ esc\(decisionMax\)/);
 });
 
 test('the International Banking presentation contains no currency conversion or industrial asset controls', () => {
