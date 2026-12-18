@@ -1667,19 +1667,37 @@
     }
 
     resolvePlayerCountry(){
+      const state=this.world.state||{};
+      const simulation=state.simulation||{};
+      const game=global.Game||{};
+      const gameState=game.state||{};
+      // Resolve the player's actual country before any legacy active/view context.
+      // A ministry being viewed must never replace the country that owns the session.
       const candidates=[
         typeof this.hooks.playerCountryResolver==='function'?this.hooks.playerCountryResolver():null,
-        this.world.state.simulation?.session?.playerCountryId,
-        this.world.state.playerCountryId,
+        simulation.session?.playerCountryId,
+        simulation.playerCountryId,
+        state.playerCountryId,
+        state.playerCountryCode,
+        game.playerCountryId,
+        game.playerCountryCode,
+        game.playerCountry,
+        global.CountryIOS?.playerCountryId,
+        global.currentPlayerCountry,
+        gameState.playerCountryId,
+        gameState.playerCountryCode,
         global.OmegaCabinetUI?.activeCountry,
         global.CountryIOS?.activeCountry,
-        global.Game?.currentActiveCountry,
-        global.Game?.state?.countryCode,
-        global.Game?.state?.countryId
+        game.currentActiveCountry,
+        gameState.countryCode,
+        gameState.countryId
       ];
       for(const value of candidates){
-        const id=String(value||'').trim().toUpperCase();
-        if(id)return id;
+        const raw=value&&typeof value==='object'
+          ?(value.iso3||value.countryCode||value.playerCountryId||value.countryId||value.code||value.id||value.alpha3)
+          :value;
+        const id=String(raw||'').trim().toUpperCase();
+        if(id&&id!=='GLOBAL'&&id!=='WORLD'&&id!=='[OBJECT OBJECT]')return id;
       }
       return null;
     }
