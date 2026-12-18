@@ -2049,6 +2049,8 @@ test('clock keeps Play available without a country and enables Run Days when can
   win.Game.state.countryId = null;
   win.CountryIOS = null;
   win.OmegaCabinetUI = null;
+  win.currentActiveCountry = null;
+  win.currentPlayerCountry = null;
   win.document.querySelectorAll = selector =>
     selector.includes('data-omega-action="step-day"') ? [runDays] : [];
 
