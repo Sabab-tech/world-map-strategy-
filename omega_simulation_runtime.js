@@ -1820,16 +1820,16 @@
       }
       if(this.status!=='RUNNING')return {steps:0,turn:this.clock.turn,status:this.status};
       this.frameInProgress=true;
+      let scheduledSteps=0,completedSteps=0,last=null;
       try{
         // Compatibility roots are hydrated in step() when a real game day commits.
         // Sub-day clock frames only accumulate elapsed time and must not rescan world roots.
         const combinedDelta=delta+this.pendingRealDeltaMs;
         this.pendingRealDeltaMs=0;
         const droppedBefore=this.clock.droppedScaledTimeMs;
-        const scheduledSteps=this.clock.consumeRealDelta(combinedDelta);
+        scheduledSteps=this.clock.consumeRealDelta(combinedDelta);
         const newlyDropped=this.clock.droppedScaledTimeMs-droppedBefore;
         if(newlyDropped>0)this.recordDroppedScaledTime(newlyDropped,'CLOCK_MAX_STEPS_PER_FRAME');
-        let completedSteps=0,last=null;
         for(let i=0;i<scheduledSteps&&this.status==='RUNNING';i++){
           try{
             last=await this.step();
@@ -1845,7 +1845,17 @@
         this.scheduler?.recordFrameExecution?.(frameEnded-frameStarted,completedSteps);
         return {steps:completedSteps,scheduledSteps,turn:this.clock.turn,last,status:this.status};
       }finally{
+        // STEP_COMPLETED is emitted before stepInProgress is released. A HUD refresh
+        // at that point correctly locks manual controls, but it must be followed by
+        // one post-frame refresh after both transient busy flags have returned to idle.
+        // Do not emit this for ordinary sub-day frames: that would repaint the HUD
+        // every 500ms even when no game day has been scheduled.
         this.frameInProgress=false;
+        if(scheduledSteps>0){
+          dispatchRuntimeEvent('OMEGA_SIMULATION_FRAME_COMPLETED',{
+            turn:this.clock.turn,scheduledSteps,completedSteps,status:this.status
+          });
+        }
       }
     }
 
