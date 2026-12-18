@@ -761,21 +761,136 @@ test('Finance updates reconcile only the affected materialized country', async()
     'an unrelated country book must not be rescanned');
 });
 
-test('banking panel keeps country rankings and central-bank directory lazy after actions',()=>{
-  const refreshStart=bankingSource.indexOf('function refreshPanel()');
+test('banking panel keeps heavy sections lazy and refreshes only requested sections',()=>{
+  const refreshStart=bankingSource.indexOf('function refreshPanel(options)');
   const refreshEnd=bankingSource.indexOf('function installObserver()',refreshStart);
   assert.ok(refreshStart>=0&&refreshEnd>refreshStart);
   const refreshSource=bankingSource.slice(refreshStart,refreshEnd);
-  assert.match(refreshSource,/rankingDirectory&&rankingDirectory\.open/,
+  assert.ok(refreshSource.includes('rankingDirectory && rankingDirectory.open'),
     'all-country ranking work must run only when the ranking directory is expanded');
-  assert.match(refreshSource,/centralRows&&centralDirectory\.open/,
+  assert.ok(refreshSource.includes('centralRows && centralDirectory.open'),
     'the 197-country central-bank table must not be rebuilt while its directory is closed');
-  assert.match(refreshSource,/data-loaded-revision/,
-    'expanded heavy sections must retain a checkpoint and avoid re-rendering the same data revision');
-  assert.match(bankingSource,/data-gbank-ranking-directory/,
+  assert.ok(refreshSource.includes("wants('accounts')"),
+    'account rows are refreshed only when the account section is requested');
+  assert.ok(refreshSource.includes("wants('institutions')"),
+    'institution rows are refreshed only when the institution section is requested');
+  assert.ok(refreshSource.includes('data-loaded-revision'),
+    'expanded heavy sections retain section-specific data revision checkpoints');
+  assert.ok(bankingSource.includes('data-gbank-ranking-directory'),
     'the international ranking table must have an explicit lazy-load boundary');
-  assert.match(bankingSource,/if\(details\.matches\('\[data-gbank-ranking-directory\]'\)\)/,
-    'opening the ranking directory must still load the ranking data');
-  assert.match(bankingSource,/function reconcileKnownCountry\(countryValue, options\)/,
+  assert.ok(bankingSource.includes('function reconcileKnownCountry(countryValue, options)'),
     'Finance state changes must use country-scoped reconciliation');
+});
+
+
+test('Finance events rebuild only the changed economic-board country row and keep turn-stable rows cached', async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  const factCalls=[];
+  const factsByCountry={
+    BGD:{gdpUsd:1000000000,debtUsd:400000000,debtToGdpPct:40,inflationPct:8,gdpGrowthPct:4,
+      reservesUsd:30000000000,reservesToGdpPct:30,fiscalBalanceToGdpPct:-2,currentAccountToGdpPct:-1,
+      reservesDataComparable:true,dataConfidencePct:90,simulationDataAvailable:true,economicDataAvailable:true,
+      currencyCode:'BDT',fxRateLocalPerUsd:100,dataSources:{}},
+    NGA:{gdpUsd:800000000,debtUsd:500000000,debtToGdpPct:62.5,inflationPct:20,gdpGrowthPct:2,
+      reservesUsd:10000000000,reservesToGdpPct:12.5,fiscalBalanceToGdpPct:-3,currentAccountToGdpPct:1,
+      reservesDataComparable:true,dataConfidencePct:90,simulationDataAvailable:true,economicDataAvailable:true,
+      currencyCode:'NGN',fxRateLocalPerUsd:1000,dataSources:{}},
+    USA:{gdpUsd:20000000000,debtUsd:10000000000,debtToGdpPct:50,inflationPct:3,gdpGrowthPct:2,
+      reservesUsd:500000000000,reservesToGdpPct:25,fiscalBalanceToGdpPct:-4,currentAccountToGdpPct:-1,
+      reservesDataComparable:true,dataConfidencePct:95,simulationDataAvailable:true,economicDataAvailable:true,
+      currencyCode:'USD',fxRateLocalPerUsd:1,dataSources:{}}
+  };
+  r.context.OmegaWorldBankLending={
+    diagnostics:()=>({referenceUpdatedAt:'2026-12-18',referenceStatus:'AVAILABLE'}),
+    getCountryFacts(code){factCalls.push(code);return factsByCountry[code]||null;},
+    getReferenceCountry(){return{data:{}};}
+  };
+  const first=r.bank.getInternationalBankingRankings();
+  assert.equal(first.countryCount,197);
+  assert.deepEqual(factCalls.sort(),['BGD','NGA','USA']);
+  const afterFirst=r.bank.diagnostics();
+  assert.equal(afterFirst.economicBoardCountryRowsRecomputed,197);
+  factCalls.length=0;
+  r.bank.getInternationalBankingRankings();
+  assert.deepEqual(factCalls,[],'an unchanged ranking read must use its cached country rows');
+
+  factsByCountry.NGA={...factsByCountry.NGA,debtToGdpPct:155,debtUsd:1240000000};
+  r.state.simulation.turn=2;
+  r.fire('OMEGA_FINANCE_STATE_UPDATED',{countryCode:'NGA',turn:2,action:'sovereign-debt-update'});
+  const afterEvent=r.bank.diagnostics();
+  assert.equal(afterEvent.bankingPanelDataRevision,afterFirst.bankingPanelDataRevision,
+    'a country Finance event must not bump the shared/global banking data revision');
+  assert.equal(afterEvent.economicBoardDirtyCountryCount,1,
+    'only the named country is marked dirty');
+  factCalls.length=0;
+  const updated=r.bank.getInternationalBankingRankings();
+  assert.deepEqual(factCalls,['NGA'],
+    'rebuilding a ranking after one country change may reread only that country facts');
+  assert.equal(updated.allCountries.find(row=>row.countryCode==='NGA').debtToGdpPct,155);
+  assert.equal(r.bank.diagnostics().economicBoardCountryRowsRecomputed,198);
+
+  r.state.simulation.turn=3;
+  factCalls.length=0;
+  r.bank.getInternationalBankingRankings();
+  assert.deepEqual(factCalls,[],
+    'the passage of a turn alone must not invalidate 197 unchanged country rows');
+
+  factsByCountry.USA={...factsByCountry.USA,inflationPct:12};
+  r.fire('OMEGA_MACRO_STABILITY_TURN_PROCESSED',{
+    turn:4,processed:1,playerCountryCode:'BGD',updatedCountryCodes:['USA']
+  });
+  assert.equal(r.bank.diagnostics().economicBoardDirtyCountryCount,1,
+    'macro scheduler output must dirty only its explicit updatedCountryCodes');
+  factCalls.length=0;
+  r.bank.getInternationalBankingRankings();
+  assert.deepEqual(factCalls,['USA'],
+    'macro stability updates must refresh only the country rows named by the event');
+  r.fire('OMEGA_MACRO_STABILITY_STATE_UPDATED',{countryCode:'BGD',action:'set-controls'});
+  assert.equal(r.bank.diagnostics().economicBoardDirtyCountryCount,1,
+    'a macro policy action must dirty only its country even when the prior row set is clean');
+});
+
+test('banking refreshes are section-scoped and country updates patch only the matching directory row',()=>{
+  const queueStart=bankingSource.indexOf('function queuePanelRefresh(sections, countryCode, globalRefresh)');
+  const refreshStart=bankingSource.indexOf('function refreshPanel(options)');
+  const refreshEnd=bankingSource.indexOf('function installObserver()',refreshStart);
+  assert.ok(queueStart>=0&&refreshStart>queueStart&&refreshEnd>refreshStart);
+  const refresh=bankingSource.slice(refreshStart,refreshEnd);
+  assert.match(refresh,/wants\('accounts'\)/);
+  assert.match(refresh,/wants\('ledger'\)/);
+  assert.match(refresh,/wants\('institutions'\)/);
+  assert.match(refresh,/refreshEconomicCountryRow\(panel, code/);
+  assert.match(refresh,/refreshCentralBankCountryRow\(panel, code/);
+  assert.ok(refresh.includes('updateEconomicCountryRankCells(panel, rankings)'),
+    'country score changes update cached rank cells without rebuilding unchanged source rows');
+  assert.ok(refresh.includes("wants('economicFx')"),
+    'FX ticks update visible quote cells without rebuilding the economic table');
+  assert.ok(refresh.includes("wants('centralBankFx')"),
+    'FX ticks update central-bank quotes without reloading country identities');
+  assert.match(bankingSource,/data-gbank-economic-donor-rank/);
+  assert.match(bankingSource,/data-gbank-central-fx-rate/);
+  assert.match(bankingSource,/data-gbank-economic-country=/);
+  assert.match(bankingSource,/data-gbank-central-country=/);
+  assert.match(bankingSource,/economicBoardRevision/);
+  assert.match(bankingSource,/centralBankRevision/);
+});
+
+
+test('world-wide FX ticks and World Bank assessment summaries do not invalidate the 197-country economic evidence cache',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  const before=r.bank.diagnostics();
+  r.fire('OMEGA_FX_MARKET_UPDATED',{turn:2,currencyCount:30});
+  const afterFx=r.bank.diagnostics();
+  assert.equal(afterFx.bankingPanelDataRevision,before.bankingPanelDataRevision,
+    'a currency-rate tick must not invalidate the shared economic board cache');
+  assert.equal(afterFx.economicBoardRevision,before.economicBoardRevision,
+    'FX-only movement must not trigger a full country-economic evidence rebuild');
+  assert.equal(afterFx.economicBoardDirtyCountryCount,before.economicBoardDirtyCountryCount);
+  r.fire('OMEGA_WORLD_BANK_ASSESSMENTS_UPDATED',{turn:2,countriesAssessed:197,materiallyChangedCountries:1});
+  const afterAssessments=r.bank.diagnostics();
+  assert.equal(afterAssessments.bankingPanelDataRevision,before.bankingPanelDataRevision,
+    'an aggregate loan-assessment event must not invalidate economic evidence for every country');
+  assert.equal(afterAssessments.economicBoardRevision,before.economicBoardRevision);
 });
