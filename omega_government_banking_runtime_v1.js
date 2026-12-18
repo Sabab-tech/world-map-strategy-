@@ -4,7 +4,7 @@
  */
 (function (g) {
   'use strict';
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   if (g.OmegaGovernmentBanking && g.OmegaGovernmentBanking.VERSION === VERSION) return;
 
   const DAY_MS = 86400000;
@@ -4219,6 +4219,21 @@
       };
       g.addEventListener?.('OMEGA_MONETARY_POLICY_UPDATED', onCountryMonetaryUpdate);
       g.addEventListener?.('OMEGA_FX_INTERVENTION_SETTLED', onCountryMonetaryUpdate);
+      const onCountryMacroUpdate = function (event) {
+        const detail = event && event.detail || {};
+        const values = Array.isArray(detail.updatedCountryCodes) ? detail.updatedCountryCodes
+          : [detail.countryCode || detail.countryId || detail.playerCountryCode].filter(Boolean);
+        const codes = Array.from(new Set(values.map(value => resolveProfile(value))
+          .filter(Boolean).map(profile => profileId(profile))));
+        if (!codes.length) return;
+        codes.forEach(code => invalidateBankingReadCaches(resolveProfile(code)));
+        const sections = ['rankings','economic','centralBanks','loanPolicy'];
+        const player = playerProfile();
+        if (player && codes.includes(profileId(player))) sections.push('accounts','ledger');
+        queuePanelRefresh(sections, codes[0]);
+      };
+      g.addEventListener?.('OMEGA_MACRO_STABILITY_STATE_UPDATED', onCountryMacroUpdate);
+      g.addEventListener?.('OMEGA_MACRO_STABILITY_TURN_PROCESSED', onCountryMacroUpdate);
       g.addEventListener?.('OMEGA_FINANCE_RUNTIME_READY', function () { init().catch(() => {}); });
       g.addEventListener?.('OMEGA_READY', function () { init().catch(() => {}); });
       installObserver(); queueRender();
