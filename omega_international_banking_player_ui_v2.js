@@ -246,6 +246,7 @@
         lender: row.institutionName,
         detail: money(row.amountUsd) + ' · ' + (row.programLabel || row.programId || ''),
         status: row.status,
+        reason: row.decisionReason,
         kind: 'institution',
         requestId: row.requestId
       });
@@ -256,6 +257,7 @@
         lender: 'World Bank',
         detail: money(row.amountUsd) + ' · ' + (row.program || 'Development finance'),
         status: row.status,
+        reason: row.decisionReason,
         kind: 'world-bank',
         requestId: row.requestId
       });
@@ -267,6 +269,7 @@
           lender: row.lenderCountryName,
           detail: money(row.requestedAmountUsd) + ' · country-to-country loan',
           status: row.status,
+          reason: row.decisionReason,
           kind: 'country',
           requestId: row.requestId
         });
@@ -285,7 +288,9 @@
       } else {
         action = '<span class="ib2-muted">No action required</span>';
       }
-      return '<tr><td><strong>' + esc(row.lender || '—') + '</strong><small>' + esc(row.detail) + '</small></td>' +
+      var reason = String(row.reason || '').trim();
+      return '<tr><td><strong>' + esc(row.lender || '—') + '</strong><small>' + esc(row.detail) + '</small>' +
+        (reason && ['REJECTED', 'COUNTERED'].includes(String(row.status || '').toUpperCase()) ? '<small class="ib2-decision-reason">' + esc(reason.slice(0, 150)) + '</small>' : '') + '</td>' +
         '<td><span class="ib2-status ib2-status--' + statusTone(row.status) + '">' + esc(statusLabel(row.status)) + '</span></td>' +
         '<td>' + esc(number(row.sort, 0)) + '</td><td>' + action + '</td></tr>';
     }).join('');
@@ -297,13 +302,14 @@
     var canLend = ownPolicy.eligible === true;
     return rows.map(function (row) {
       var limit = finite(ownPolicy.maximumLendingUsd);
-      var defaultAmount = limit === null ? row.requestedAmountUsd : Math.min(limit, row.requestedAmountUsd);
+      var decisionMax = limit === null ? row.requestedAmountUsd : Math.min(limit, row.requestedAmountUsd);
+      var defaultAmount = decisionMax;
       return '<article class="ib2-request-card"><div class="ib2-request-head"><div><strong>' + esc(row.borrowerCountryName) + '</strong><small>' + esc(row.borrowerCountryCode) + ' · ' + esc(row.purpose) + '</small></div>' +
         '<span class="ib2-status ib2-status--wait">Decision required</span></div>' +
         '<div class="ib2-request-amount">' + esc(money(row.requestedAmountUsd)) + '</div>' +
         '<p class="ib2-policy-note">' + esc(canLend ? 'Your policy limit: ' + money(ownPolicy.maximumLendingUsd) : (ownPolicy.reasons || []).join(' ')) + '</p>' +
         '<form class="ib2-offer-form" data-ib2-form="lender-decision"><input type="hidden" name="requestId" value="' + esc(row.requestId) + '">' +
-        '<label>Offer amount · USD<input name="amountUsd" type="number" min="0.01" max="' + esc(row.requestedAmountUsd) + '" step="0.01" value="' + esc(defaultAmount || row.requestedAmountUsd) + '" required></label>' +
+        '<label>Offer amount · USD<input name="amountUsd" type="number" min="0.01" max="' + esc(decisionMax) + '" step="0.01" value="' + esc(defaultAmount || row.requestedAmountUsd) + '" required></label>' +
         '<label>Annual interest<input name="annualInterestRatePct" type="number" min="3" max="7" step="0.01" value="5" required></label>' +
         '<label>Term · years<input name="termYears" type="number" min="3" max="8" step="1" value="5" required></label>' +
         '<label>Grace · years<input name="graceYears" type="number" min="0" max="1" step="1" value="0" required></label>' +
