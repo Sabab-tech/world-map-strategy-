@@ -291,10 +291,12 @@
     // a long day can be interrupted after its current atomic turn has committed.
     if (toggle) toggle.disabled = clockUnavailable;
     if (pause) pause.disabled = clockUnavailable || !running;
-    var turnBusy = !!(sim && (sim.stepInProgress || sim.frameInProgress));
     var manualButtons = g.document.querySelectorAll('[data-omega-action="step-day"], [data-omega-action="advance-days"]');
     for (var m = 0; m < manualButtons.length; m++) {
-      manualButtons[m].disabled = !countryReady || manualBusy || turnBusy || status === 'ERROR';
+      // Automatic turn flags are short-lived implementation locks, not UI state.
+      // Keep manual controls reachable; beginManualAdvance() rejects a click while
+      // frame/step is committing and re-enables naturally after its guard clears.
+      manualButtons[m].disabled = !countryReady || manualBusy || status === 'ERROR';
     }
     var cancelButton = g.document.querySelector('[data-omega-action="cancel-advance"]');
     if (cancelButton) cancelButton.disabled = !manualBusy;
@@ -1418,14 +1420,6 @@
     // rebuild the HUD or trigger resource/Finance selectors on every animation frame.
     g.addEventListener && g.addEventListener('OMEGA_SIMULATION_CLOCK_TICK', updateClockProgress);
     g.addEventListener && g.addEventListener('OMEGA_SIMULATION_STEP_COMPLETED', queueHudUpdate);
-    // STEP_COMPLETED arrives while frameInProgress is still true. Recalculate only
-    // the clock controls after the frame releases that lock; a full HUD repaint here
-    // would reread Finance/resources on every completed day for no presentation benefit.
-    // The runtime omits this signal on sub-day frames.
-    g.addEventListener && g.addEventListener('OMEGA_SIMULATION_FRAME_COMPLETED', function () {
-      var clockRuntime = runtime();
-      if (clockRuntime) updateControls(clockRuntime);
-    });
     g.addEventListener && g.addEventListener('OMEGA_SIMULATION_BATCH_STARTED', queueHudUpdate);
     g.addEventListener && g.addEventListener('OMEGA_SIMULATION_BATCH_PROGRESS', function (event) {
       var detail = event && event.detail || {};
