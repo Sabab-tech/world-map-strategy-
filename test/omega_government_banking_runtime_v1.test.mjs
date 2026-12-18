@@ -724,11 +724,48 @@ test('international banking workspace renders loan application, country request,
   assert.match(host.innerHTML,/data-gbank-action="institution-request"/);
   assert.match(host.innerHTML,/data-gbank-action="bilateral-request"/);
   assert.match(host.innerHTML,/data-gbank-action="bilateral-counter"/);
+  assert.match(host.innerHTML,/data-gbank-action="bilateral-accept"/);
+  assert.match(host.innerHTML,/data-gbank-action="bilateral-reject"/);
+  assert.match(host.innerHTML,/data-gbank-action="transfer"/);
+  assert.match(host.innerHTML,/data-gbank-action="currency-proposal"/);
+  assert.match(host.innerHTML,/data-gbank-action="policy"/);
   assert.match(host.innerHTML,/data-gbank-policy-country/);
-  assert.match(host.innerHTML,/data-gbank-jump="gbank-bilateral-request"/);
+  assert.match(host.innerHTML,/data-gbank-view-tab="transfers"/);
+  assert.match(host.innerHTML,/data-gbank-view-tab="currency"/);
+  assert.match(host.innerHTML,/data-gbank-view-tab="international-finance"/);
+  assert.match(host.innerHTML,/data-gbank-workspace-tab="institutions"/);
+  assert.match(host.innerHTML,/data-gbank-workspace-tab="bilateral"/);
+  assert.match(host.innerHTML,/data-gbank-workspace-tab="world-bank"/);
+  assert.match(host.innerHTML,/data-gbank-bilateral-outbox-rows/);
+  assert.match(host.innerHTML,/data-gbank-jump="gbank-sent-requests"/);
   assert.match(host.innerHTML,/name="annualInterestRatePct" type="number" min="2" max="18"/);
   assert.doesNotMatch(host.innerHTML,
     /\bgame\b|\bsimulation\b|\bsimulated\b|game-only|real-money|real-world|not real/i);
+});
+
+
+test('sent country-loan requests show lender offers and completed acceptance to the borrower',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  const request=r.bank.requestCountryLoan({lenderCountryCode:'NGA',amountUsd:100,
+    purpose:'infrastructure',requestId:'OUTBOX-BGD-NGA-STATUS'});
+  assert.equal(request.ok,true);
+  const host={innerHTML:'',setAttribute(name,value){this[name]=value;}};
+  await r.bank.renderInternationalBankingPanel(host);
+  assert.match(host.innerHTML,/Waiting for lender response/,
+    'the request must be visible immediately after it is sent');
+  const decision=r.bank.processAutonomousBilateralLoanDecisions({detail:{turn:5}});
+  assert.equal(decision.ok,true);
+  assert.equal(decision.offered,1);
+  await r.bank.renderInternationalBankingPanel(host);
+  assert.match(host.innerHTML,/Offer received · acceptance pending/,
+    'an NPC lender offer must be visible in the sent request history');
+  const accepted=r.bank.acceptCountryLoanOffer({requestId:'OUTBOX-BGD-NGA-STATUS'});
+  assert.equal(accepted.ok,true);
+  await r.bank.renderInternationalBankingPanel(host);
+  assert.match(host.innerHTML,/Loan accepted · funds transferred/,
+    'the sent request history must show when the borrower accepted and disbursement settled');
+  assert.match(host.innerHTML,/data-gbank-bilateral-request-status="DISBURSED"/);
 });
 
 test('counter-offer API is restricted to the active borrower country',async()=>{
