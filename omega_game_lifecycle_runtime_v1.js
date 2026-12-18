@@ -1418,6 +1418,10 @@
     // rebuild the HUD or trigger resource/Finance selectors on every animation frame.
     g.addEventListener && g.addEventListener('OMEGA_SIMULATION_CLOCK_TICK', updateClockProgress);
     g.addEventListener && g.addEventListener('OMEGA_SIMULATION_STEP_COMPLETED', queueHudUpdate);
+    // The step-completed signal arrives while frameInProgress is still true. Refresh
+    // once more only after the real-time frame releases that lock, or RUN DAYS remains
+    // disabled even though the game is idle. The runtime omits this signal on sub-day frames.
+    g.addEventListener && g.addEventListener('OMEGA_SIMULATION_FRAME_COMPLETED', queueHudUpdate);
     g.addEventListener && g.addEventListener('OMEGA_SIMULATION_BATCH_STARTED', queueHudUpdate);
     g.addEventListener && g.addEventListener('OMEGA_SIMULATION_BATCH_PROGRESS', function (event) {
       var detail = event && event.detail || {};
