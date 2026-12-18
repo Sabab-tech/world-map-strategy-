@@ -34,4 +34,4 @@ Trade policy defaults in `government_banking_rules_v1.json` are separate from so
 
 ## Verification
 
-Regression coverage added for country-scoped Finance-event reconciliation, lazy loading with data-revision checkpoints, and the shared browser performance contract that confirms banking settlement continues without a global reconciliation scan. Run the Government Banking and Finance test suites in CI. Android tests are intentionally not part of this verification scope.
+Regression coverage added for country-scoped Finance-event reconciliation, lazy loading with data-revision checkpoints, and the shared browser performance contract that confirms banking settlement continues without a global reconciliation scan. The mine-to-Treasury browser test's intended 240-second runtime-readiness timeout is passed in Playwright's options position, avoiding an unintended 30-second default timeout. Run the Government Banking and Finance test suites in CI. Android tests are intentionally not part of this verification scope.
