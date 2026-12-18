@@ -3858,7 +3858,10 @@
       const name = String(section || '').trim();
       if (name) panelRefreshPendingSections.add(name);
     });
-    if (countryCode) panelRefreshPendingCountryCodes.add(norm(countryCode));
+    if (Array.isArray(countryCode)) countryCode.forEach(code => {
+      if (code) panelRefreshPendingCountryCodes.add(norm(code));
+    });
+    else if (countryCode) panelRefreshPendingCountryCodes.add(norm(countryCode));
     if (globalRefresh === true) panelRefreshPendingGlobal = true;
     if (panelRefreshQueued) return;
     panelRefreshQueued = true;
@@ -4197,7 +4200,7 @@
         const playerCode = player && profileId(player);
         const sections = ['institutions','bilateral'];
         if (profilesToRefresh.includes(playerCode)) sections.push('accounts','ledger','loanPolicy');
-        queuePanelRefresh(sections.concat(['rankings','economic','centralBanks']), profilesToRefresh[0] || null);
+        queuePanelRefresh(sections.concat(['rankings','economic','centralBanks']), profilesToRefresh);
       });
       // Assessment summaries describe the lending decision cache, not the 197-row
       // economic evidence board. Refresh the visible loan adviser; do not invalidate
@@ -4214,8 +4217,8 @@
           return;
         }
         invalidateBankingReadCaches(profile);
-        queuePanelRefresh(['currency','loanPolicy','rankings','economic','centralBanks'],
-          profileId(profile));
+        queuePanelRefresh(['currency','loanPolicy','rankings','economic','centralBanks',
+          'economicFx','centralBankFx'], profileId(profile));
       };
       g.addEventListener?.('OMEGA_MONETARY_POLICY_UPDATED', onCountryMonetaryUpdate);
       g.addEventListener?.('OMEGA_FX_INTERVENTION_SETTLED', onCountryMonetaryUpdate);
@@ -4230,7 +4233,7 @@
         const sections = ['rankings','economic','centralBanks','loanPolicy'];
         const player = playerProfile();
         if (player && codes.includes(profileId(player))) sections.push('accounts','ledger');
-        queuePanelRefresh(sections, codes[0]);
+        queuePanelRefresh(sections, codes);
       };
       g.addEventListener?.('OMEGA_MACRO_STABILITY_STATE_UPDATED', onCountryMacroUpdate);
       g.addEventListener?.('OMEGA_MACRO_STABILITY_TURN_PROCESSED', onCountryMacroUpdate);
