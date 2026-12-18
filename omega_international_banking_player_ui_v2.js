@@ -175,14 +175,30 @@
       var lender = lenderPolicy && lenderPolicy.lender;
       if (!lender) return '<div class="ib2-policy-line"><strong>Country lender policy</strong><span>তথ্য অনুপস্থিত</span></div>';
       var eligible = lender.eligible === true;
+      var lenderTerms = lenderPolicy.negotiation || {};
+      var borrowerTerms = snapshot.policy && snapshot.policy.borrower || {};
+      var rateFloor = finite(lenderTerms.npcRateMinPct);
+      var rateCeiling = finite(lenderTerms.npcRateMaxPct);
+      var playerRateFloor = finite(borrowerTerms.recommendedRateMinPct);
+      var playerRateCeiling = finite(borrowerTerms.recommendedRateMaxPct);
+      var recommendedTerm = finite(borrowerTerms.recommendedTermYears);
+      var rateText = rateFloor !== null && rateCeiling !== null
+        ? number(rateFloor, 2) + '–' + number(rateCeiling, 2) + '% lender band'
+        : 'তথ্য অনুপস্থিত';
+      if (playerRateFloor !== null && playerRateCeiling !== null)
+        rateText += ' · your risk band ' + number(playerRateFloor, 2) + '–' + number(playerRateCeiling, 2) + '%';
+      var termText = recommendedTerm !== null
+        ? number(recommendedTerm, 0) + ' years recommended · allowed 3–8'
+        : '3–8 years · exact offer after review';
       return '<div class="ib2-policy-grid">' +
         policyMetric('Lending decision', eligible ? 'Eligible to review' : 'Not lending now', eligible ? 'good' : 'bad') +
         policyMetric('Maximum possible offer', money(lender.maximumLendingUsd), '') +
         policyMetric('Uncommitted Treasury', money(lender.availableToLendUsd), '') +
-        policyMetric('Indicative interest', '3%–7%', '') +
-        policyMetric('Repayment period', '3–8 years', '') + '</div>' +
+        policyMetric('Annual sovereign rate', rateText, '') +
+        policyMetric('Repayment term', termText, '') +
+        policyMetric('Grace period', '0–1 years · lender offer', '') + '</div>' +
         '<p class="ib2-policy-note">' + esc(eligible
-          ? 'This country sets the final interest, term and grace period after reviewing your request. Its protected reserves and payment commitments are not available to lend.'
+          ? 'The selected country’s Treasury liquidity and protected reserves set its lending capacity. Its risk model sets the rate band; your country’s risk profile informs the suggested maturity. The lender confirms the final amount, interest, maturity and grace period in its offer.'
           : (lender.reasons || []).join(' ')) + '</p>';
     }
     var institution = getInstitution(snapshot, parts[1]);
