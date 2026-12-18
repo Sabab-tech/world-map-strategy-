@@ -848,11 +848,11 @@ test('banking refreshes are section-scoped and country updates patch only the ma
   assert.match(refresh,/wants\('institutions'\)/);
   assert.match(refresh,/refreshEconomicCountryRow\(panel, code/);
   assert.match(refresh,/refreshCentralBankCountryRow\(panel, code/);
-  assert.match(refresh,/updateEconomicCountryRankCells\\(panel, rankings\\)/,
+  assert.ok(refresh.includes('updateEconomicCountryRankCells(panel, rankings)'),
     'country score changes update cached rank cells without rebuilding unchanged source rows');
-  assert.match(refresh,/wants\\('economicFx'\\)/,
+  assert.ok(refresh.includes("wants('economicFx')"),
     'FX ticks update visible quote cells without rebuilding the economic table');
-  assert.match(refresh,/wants\\('centralBankFx'\\)/,
+  assert.ok(refresh.includes("wants('centralBankFx')"),
     'FX ticks update central-bank quotes without reloading country identities');
   assert.match(bankingSource,/data-gbank-economic-donor-rank/);
   assert.match(bankingSource,/data-gbank-central-fx-rate/);
