@@ -779,3 +779,75 @@ test('banking panel keeps country rankings and central-bank directory lazy after
   assert.match(bankingSource,/function reconcileKnownCountry\(countryValue, options\)/,
     'Finance state changes must use country-scoped reconciliation');
 });
+
+
+test('Finance events rebuild only the changed economic-board country row and keep turn-stable rows cached', async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  const factCalls=[];
+  const factsByCountry={
+    BGD:{gdpUsd:1000000000,debtUsd:400000000,debtToGdpPct:40,inflationPct:8,gdpGrowthPct:4,
+      reservesUsd:30000000000,reservesToGdpPct:30,fiscalBalanceToGdpPct:-2,currentAccountToGdpPct:-1,
+      reservesDataComparable:true,dataConfidencePct:90,simulationDataAvailable:true,economicDataAvailable:true,
+      currencyCode:'BDT',fxRateLocalPerUsd:100,dataSources:{}},
+    NGA:{gdpUsd:800000000,debtUsd:500000000,debtToGdpPct:62.5,inflationPct:20,gdpGrowthPct:2,
+      reservesUsd:10000000000,reservesToGdpPct:12.5,fiscalBalanceToGdpPct:-3,currentAccountToGdpPct:1,
+      reservesDataComparable:true,dataConfidencePct:90,simulationDataAvailable:true,economicDataAvailable:true,
+      currencyCode:'NGN',fxRateLocalPerUsd:1000,dataSources:{}},
+    USA:{gdpUsd:20000000000,debtUsd:10000000000,debtToGdpPct:50,inflationPct:3,gdpGrowthPct:2,
+      reservesUsd:500000000000,reservesToGdpPct:25,fiscalBalanceToGdpPct:-4,currentAccountToGdpPct:-1,
+      reservesDataComparable:true,dataConfidencePct:95,simulationDataAvailable:true,economicDataAvailable:true,
+      currencyCode:'USD',fxRateLocalPerUsd:1,dataSources:{}}
+  };
+  r.context.OmegaWorldBankLending={
+    diagnostics:()=>({referenceUpdatedAt:'2026-12-18',referenceStatus:'AVAILABLE'}),
+    getCountryFacts(code){factCalls.push(code);return factsByCountry[code]||null;},
+    getReferenceCountry(){return{data:{}};}
+  };
+  const first=r.bank.getInternationalBankingRankings();
+  assert.equal(first.countryCount,197);
+  assert.deepEqual(factCalls.sort(),['BGD','NGA','USA']);
+  const afterFirst=r.bank.diagnostics();
+  assert.equal(afterFirst.economicBoardCountryRowsRecomputed,197);
+  factCalls.length=0;
+  r.bank.getInternationalBankingRankings();
+  assert.deepEqual(factCalls,[],'an unchanged ranking read must use its cached country rows');
+
+  factsByCountry.NGA={...factsByCountry.NGA,debtToGdpPct:155,debtUsd:1240000000};
+  r.state.simulation.turn=2;
+  r.fire('OMEGA_FINANCE_STATE_UPDATED',{countryCode:'NGA',turn:2,action:'sovereign-debt-update'});
+  const afterEvent=r.bank.diagnostics();
+  assert.equal(afterEvent.bankingPanelDataRevision,afterFirst.bankingPanelDataRevision,
+    'a country Finance event must not bump the shared/global banking data revision');
+  assert.equal(afterEvent.economicBoardDirtyCountryCount,1,
+    'only the named country is marked dirty');
+  factCalls.length=0;
+  const updated=r.bank.getInternationalBankingRankings();
+  assert.deepEqual(factCalls,['NGA'],
+    'rebuilding a ranking after one country change may reread only that country facts');
+  assert.equal(updated.allCountries.find(row=>row.countryCode==='NGA').debtToGdpPct,155);
+  assert.equal(r.bank.diagnostics().economicBoardCountryRowsRecomputed,198);
+
+  r.state.simulation.turn=3;
+  factCalls.length=0;
+  r.bank.getInternationalBankingRankings();
+  assert.deepEqual(factCalls,[],
+    'the passage of a turn alone must not invalidate 197 unchanged country rows');
+});
+
+test('banking refreshes are section-scoped and country updates patch only the matching directory row',()=>{
+  const queueStart=bankingSource.indexOf('function queuePanelRefresh(sections, countryCode, globalRefresh)');
+  const refreshStart=bankingSource.indexOf('function refreshPanel(options)');
+  const refreshEnd=bankingSource.indexOf('function installObserver()',refreshStart);
+  assert.ok(queueStart>=0&&refreshStart>queueStart&&refreshEnd>refreshStart);
+  const refresh=bankingSource.slice(refreshStart,refreshEnd);
+  assert.match(refresh,/wants\('accounts'\)/);
+  assert.match(refresh,/wants\('ledger'\)/);
+  assert.match(refresh,/wants\('institutions'\)/);
+  assert.match(refresh,/refreshEconomicCountryRow\(panel, code/);
+  assert.match(refresh,/refreshCentralBankCountryRow\(panel, code/);
+  assert.match(bankingSource,/data-gbank-economic-country=/);
+  assert.match(bankingSource,/data-gbank-central-country=/);
+  assert.match(bankingSource,/economicBoardRevision/);
+  assert.match(bankingSource,/centralBankRevision/);
+});
