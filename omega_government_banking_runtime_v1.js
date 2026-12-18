@@ -3587,7 +3587,9 @@ function renderBilateralSentRequests(){
       '<label>Purpose<input name="reference" type="text" maxlength="160" placeholder="Government import / transfer" required></label>' +
       '<button type="submit">Submit bank transfer</button></form>' +
       '<div class="ofx-result" data-gbank-transfer-result role="status">Ready to submit a bank transfer.</div></section>' +
-      accountBlock +
+      '<section class="ofx-section"><h4>Currency accounts</h4><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Currency</th><th>Account balance</th><th>Available</th><th>USD value</th><th>Account source</th><th>Updated turn</th></tr></thead><tbody data-gbank-account-rows>' +
+      accounts.accounts.map(a => '<tr><td>' + esc(a.currencyCode + ' · ' + a.currencyName) + '</td><td>' + esc(qty(a.balance, 4)) + '</td><td>' + esc(qty(a.availableBalance, 4)) + '</td><td>' + esc(money(a.usdValue)) + '</td><td>' + esc(a.source || 'UNKNOWN') + '</td><td>' + esc(a.lastUpdatedTurn) + '</td></tr>').join('') +
+      '</tbody></table></div></section>' +
       '</section>' +
       '<section class="ib-view-panel" data-gbank-view-panel="currency" role="tabpanel" hidden>' +
       currencyAgreementWorkspaceUi() +
