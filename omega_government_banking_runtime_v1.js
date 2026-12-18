@@ -3659,6 +3659,19 @@ function renderBilateralSentRequests(){
     else if (typeof g.setTimeout === 'function') g.setTimeout(run, 0);
     else run();
   }
+  function setBankingTab(root,buttonAttribute,panelAttribute,selectedValue){
+    if(!root||typeof root.querySelectorAll!=='function')return false;
+    const buttons=Array.from(root.querySelectorAll('['+buttonAttribute+']'));
+    const panels=Array.from(root.querySelectorAll('['+panelAttribute+']'));
+    buttons.forEach(button=>{
+      const active=button.getAttribute(buttonAttribute)===selectedValue;
+      button.classList.toggle('is-active',active);
+      button.setAttribute('aria-selected',active?'true':'false');
+    });
+    panels.forEach(panel=>{panel.hidden=panel.getAttribute(panelAttribute)!==selectedValue;});
+    return true;
+  }
+
   function bindPanelEvents() {
     if (!g.document || g.document.__omegaGovernmentBankingBound) return;
     g.document.__omegaGovernmentBankingBound = true;
@@ -3707,7 +3720,7 @@ function renderBilateralSentRequests(){
       } else if(action==='bilateral-request'){
         data.amountUsd=num(data.amountUsd);
         const result=requestCountryLoan(data),output=panel&&panel.querySelector('[data-gbank-bilateral-result]');
-        if(output){output.textContent=result&&result.ok?'Sovereign loan request sent to '+String(result.request?.lenderCountryName||result.request?.lenderCountryCode)+'. The lender must review and issue an offer.':'Request rejected: '+String(result&&result.code||'UNKNOWN');output.classList.toggle('is-error',!result||result.ok!==true);output.classList.toggle('is-ok',!!result&&result.ok===true);}
+        if(output){output.textContent=result&&result.ok?'Request sent to '+String(result.request?.lenderCountryName||result.request?.lenderCountryCode)+'. Current status: waiting for lender response.':'Request rejected: '+String(result&&result.code||'UNKNOWN');output.classList.toggle('is-error',!result||result.ok!==true);output.classList.toggle('is-ok',!!result&&result.ok===true);}
       } else if(action==='bilateral-offer'){
         ['amountUsd','annualInterestRatePct','termYears','graceYears'].forEach(key=>{data[key]=num(data[key]);});
         const result=respondToCountryLoanRequest(Object.assign({},data,{decision:'OFFER'})),output=panel&&panel.querySelector('[data-gbank-bilateral-result]');
@@ -3867,12 +3880,35 @@ function renderBilateralSentRequests(){
       }
     },true);
     g.document.addEventListener('click', function (event) {
+      const mainTab=event.target&&event.target.closest&&event.target.closest('[data-gbank-view-tab]');
+      if(mainTab){
+        const root=mainTab.closest&&mainTab.closest('[data-gbank-panel]');
+        setBankingTab(root,'data-gbank-view-tab','data-gbank-view-panel',
+          String(mainTab.getAttribute('data-gbank-view-tab')||'overview'));
+        return;
+      }
+      const workspaceTab=event.target&&event.target.closest&&event.target.closest('[data-gbank-workspace-tab]');
+      if(workspaceTab){
+        const workspace=workspaceTab.closest&&workspaceTab.closest('[data-gbank-institution-workspace]');
+        setBankingTab(workspace,'data-gbank-workspace-tab','data-gbank-workspace-view',
+          String(workspaceTab.getAttribute('data-gbank-workspace-tab')||'overview'));
+        return;
+      }
       const jump=event.target&&event.target.closest&&event.target.closest('[data-gbank-jump]');
       if(jump){
         event.preventDefault();
         const targetId=String(jump.getAttribute('data-gbank-jump')||'');
         const panel=jump.closest&&jump.closest('[data-gbank-panel]');
         const target=(panel&&panel.querySelector('#'+targetId))||g.document.getElementById(targetId);
+        const mainView=target&&target.closest&&target.closest('[data-gbank-view-panel]');
+        if(mainView&&mainView.hidden)setBankingTab(panel,'data-gbank-view-tab','data-gbank-view-panel',
+          String(mainView.getAttribute('data-gbank-view-panel')||'overview'));
+        const workspaceView=target&&target.closest&&target.closest('[data-gbank-workspace-view]');
+        if(workspaceView&&workspaceView.hidden){
+          const workspace=workspaceView.closest&&workspaceView.closest('[data-gbank-institution-workspace]');
+          setBankingTab(workspace,'data-gbank-workspace-tab','data-gbank-workspace-view',
+            String(workspaceView.getAttribute('data-gbank-workspace-view')||'overview'));
+        }
         if(target&&typeof target.scrollIntoView==='function')target.scrollIntoView({behavior:'smooth',block:'center'});
         const focusTarget=target&&target.querySelector&&target.querySelector('input,select,button');
         if(focusTarget&&typeof focusTarget.focus==='function')focusTarget.focus();
@@ -3889,6 +3925,8 @@ function renderBilateralSentRequests(){
         return;
       }
       host.hidden=false;
+      const workspace=button.closest&&button.closest('[data-gbank-institution-workspace]');
+      setBankingTab(workspace,'data-gbank-workspace-tab','data-gbank-workspace-view','world-bank');
       button.disabled=true;
       Promise.resolve(wb.renderToHost(host,'lend')).then(function(result){
         button.disabled=false;
