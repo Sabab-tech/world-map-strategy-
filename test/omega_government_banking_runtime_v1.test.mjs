@@ -766,19 +766,19 @@ test('banking panel keeps heavy sections lazy and refreshes only requested secti
   const refreshEnd=bankingSource.indexOf('function installObserver()',refreshStart);
   assert.ok(refreshStart>=0&&refreshEnd>refreshStart);
   const refreshSource=bankingSource.slice(refreshStart,refreshEnd);
-  assert.match(refreshSource,/rankingDirectory && rankingDirectory\\.open/,
+  assert.ok(refreshSource.includes('rankingDirectory && rankingDirectory.open'),
     'all-country ranking work must run only when the ranking directory is expanded');
-  assert.match(refreshSource,/centralRows && centralDirectory\\.open/,
+  assert.ok(refreshSource.includes('centralRows && centralDirectory.open'),
     'the 197-country central-bank table must not be rebuilt while its directory is closed');
-  assert.match(refreshSource,/wants\\('accounts'\\)/,
+  assert.ok(refreshSource.includes("wants('accounts')"),
     'account rows are refreshed only when the account section is requested');
-  assert.match(refreshSource,/wants\\('institutions'\\)/,
+  assert.ok(refreshSource.includes("wants('institutions')"),
     'institution rows are refreshed only when the institution section is requested');
-  assert.match(refreshSource,/data-loaded-revision/,
+  assert.ok(refreshSource.includes('data-loaded-revision'),
     'expanded heavy sections retain section-specific data revision checkpoints');
-  assert.match(bankingSource,/data-gbank-ranking-directory/,
+  assert.ok(bankingSource.includes('data-gbank-ranking-directory'),
     'the international ranking table must have an explicit lazy-load boundary');
-  assert.match(bankingSource,/function reconcileKnownCountry\\(countryValue, options\\)/,
+  assert.ok(bankingSource.includes('function reconcileKnownCountry(countryValue, options)'),
     'Finance state changes must use country-scoped reconciliation');
 });
 
