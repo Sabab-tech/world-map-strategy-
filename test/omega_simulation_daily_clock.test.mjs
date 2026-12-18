@@ -2063,3 +2063,53 @@ test('clock keeps Play available without a country and enables Run Days when can
   assert.equal(toggle.disabled, false);
   assert.equal(runDays.disabled, false, 'a canonical player-country identity must unlock Run Days');
 });
+
+
+
+test('manual day controls remain reachable during automatic turns and run again after the turn settles', async () => {
+  const { win, sim } = createRuntime();
+  const runDays = { disabled: true, classList: { toggle() {} }, getAttribute() { return null; } };
+  const { lifecycle } = attachLifecycle(win, sim);
+  win.document.querySelectorAll = selector =>
+    selector.includes('[data-omega-action="step-day"]') ? [runDays] : [];
+  await lifecycle.restore();
+  assert.equal(runDays.disabled, false, 'manual controls must be available for the selected player country');
+
+  let releaseDay, notifyDay;
+  const dayGate = new Promise(resolve => { releaseDay = resolve; });
+  const dayStarted = new Promise(resolve => { notifyDay = resolve; });
+  sim.registerTurnParticipant('test.clock-controls-during-automatic-turn', async () => {
+    notifyDay();
+    await dayGate;
+  });
+
+  assert.equal(lifecycle.startAllBackgroundRuns(), true);
+  const frame = sim.frame(STEP_MS);
+  await dayStarted;
+
+  lifecycle.updateHud();
+  assert.equal(sim.stepInProgress, true);
+  assert.equal(sim.frameInProgress, true);
+  assert.equal(runDays.disabled, false,
+    'transient automatic-turn locks must not remove the manual controls from the UI');
+  assert.equal(lifecycle.advanceDays(1), false,
+    'the authoritative runtime guard must reject a manual day while an automatic turn is committing');
+  assert.match(lifecycle.getDiagnostics().status, /CURRENT DAY IS STILL COMMITTING/);
+
+  releaseDay();
+  await frame;
+  assert.equal(sim.frameInProgress, false);
+  assert.equal(sim.stepInProgress, false);
+  assert.equal(runDays.disabled, false,
+    'manual controls must still be reachable after the automatic turn completes');
+
+  assert.equal(lifecycle.advanceDays(1), true,
+    'RUN DAYS must accept a new request once the automatic turn has settled');
+  for (let attempt = 0; attempt < 1000 && lifecycle.getDiagnostics().manualCommandInFlight; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 1));
+  }
+  assert.equal(lifecycle.getDiagnostics().manualCommandInFlight, false);
+  assert.equal(sim.clock.turn, 2);
+  assert.equal(runDays.disabled, false,
+    'manual controls must return to enabled after the manual day batch completes');
+});

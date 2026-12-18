@@ -291,10 +291,12 @@
     // a long day can be interrupted after its current atomic turn has committed.
     if (toggle) toggle.disabled = clockUnavailable;
     if (pause) pause.disabled = clockUnavailable || !running;
-    var turnBusy = !!(sim && (sim.stepInProgress || sim.frameInProgress));
     var manualButtons = g.document.querySelectorAll('[data-omega-action="step-day"], [data-omega-action="advance-days"]');
     for (var m = 0; m < manualButtons.length; m++) {
-      manualButtons[m].disabled = !countryReady || manualBusy || turnBusy || status === 'ERROR';
+      // Automatic turn flags are short-lived implementation locks, not UI state.
+      // Keep manual controls reachable; beginManualAdvance() rejects a click while
+      // frame/step is committing and re-enables naturally after its guard clears.
+      manualButtons[m].disabled = !countryReady || manualBusy || status === 'ERROR';
     }
     var cancelButton = g.document.querySelector('[data-omega-action="cancel-advance"]');
     if (cancelButton) cancelButton.disabled = !manualBusy;
