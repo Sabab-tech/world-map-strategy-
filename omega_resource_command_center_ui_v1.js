@@ -252,7 +252,16 @@
     const e = engine();
     return e && Array.isArray(e.deposits) ? e.deposits : [];
   }
+  // The selector roster is immutable for the current session. Rendering a panel
+  // after Apply must not enumerate every country's state buckets and registry again.
+  let countryListCache = null;
   function countryList() {
+    if (countryListCache) {
+      const selected = activeCountry();
+      if (selected && !countryListCache.includes(selected))
+        countryListCache = countryListCache.concat(selected).sort();
+      return countryListCache;
+    }
     const out = new Set([activeCountry()]);
     ['resource', 'resources', 'economy', 'finance', 'trade', 'foreign', 'population'].forEach(function (domain) {
       const group = state()[domain];
@@ -269,7 +278,8 @@
         if (id) out.add(normaliseCountry(id));
       });
     } catch (_) {}
-    return Array.from(out).filter(Boolean).sort();
+    countryListCache = Array.from(out).filter(Boolean).sort();
+    return countryListCache;
   }
   function resourceName(id) {
     const row = resourceTypes().find(function (x) { return String(x.id) === String(id); });
@@ -3438,7 +3448,8 @@
     // The industrial panel reads canonical factory profiles synchronously. Make
     // the shared catalog promise part of first-open readiness so the first render
     // cannot remain an empty shell while the network finishes its own boot fetch.
-    const needsIndustrialCatalog = !!(network && typeof network.loadCatalog === 'function');
+    const needsIndustrialCatalog = !!(network && typeof network.loadCatalog === 'function' &&
+      !(g.OmegaResourceIndustrialCatalogData || g.Omega && g.Omega.ResourceIndustrialCatalogData));
     if (!needsEngine && !needsEndowment && !needsIndustrialCatalog) return null;
     resourceDataWarmupPromise = (async function () {
       if (needsIndustrialCatalog) { try { await network.loadCatalog(); } catch (_) {} }
@@ -3452,15 +3463,33 @@
   function bindResourceDataRefreshEvents() {
     if (resourceDataRefreshBound || typeof g.addEventListener !== 'function') return;
     resourceDataRefreshBound = true;
-    [
+    const events = [
       'RESOURCE_STATE_UPDATED','OMEGA_RESOURCE_SITE_BINDING_READY','OMEGA_RESOURCE_INDUSTRIAL_NETWORK_READY','OMEGA_READY','OMEGA_GAME_SESSION_STARTED',
       'OMEGA_SIMULATION_TURN_COMMITTED','OMEGA_RESOURCE_EXTRACTION_COMPLETED','OMEGA_RESOURCE_BATCH_CREATED',
       'OMEGA_RESOURCE_INVENTORY_CHANGED','OMEGA_RESOURCE_PROCESSING_COMPLETED','OMEGA_RESOURCE_ECONOMY_UPDATED',
       'OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED','OMEGA_TRADE_SETTLEMENT_COMPLETED',
       'OMEGA_RESOURCE_SUPPLY_ALERT_CREATED','OMEGA_COUNTRY_FACTORY_STARTING_BASELINE_READY',
       'OMEGA_COUNTRY_FACTORY_STARTING_BASELINE_INITIALIZED','OMEGA_COUNTRY_STARTING_FACTORY_ASSETS_REGISTERED'
-    ].forEach(function (name) {
-      const handler = function () { resourceDataWarmupAttempted = false; scheduleVisiblePanelRefresh(); };
+    ];
+    const warmupInvalidationEvents = new Set([
+      'OMEGA_RESOURCE_SITE_BINDING_READY','OMEGA_RESOURCE_INDUSTRIAL_NETWORK_READY',
+      'OMEGA_READY','OMEGA_GAME_SESSION_STARTED',
+      'OMEGA_COUNTRY_FACTORY_STARTING_BASELINE_READY',
+      'OMEGA_COUNTRY_FACTORY_STARTING_BASELINE_INITIALIZED',
+      'OMEGA_COUNTRY_STARTING_FACTORY_ASSETS_REGISTERED'
+    ]);
+    const countryRosterInvalidationEvents = new Set(['OMEGA_READY','OMEGA_GAME_SESSION_STARTED']);
+    events.forEach(function (name) {
+      const handler = function () {
+        if (countryRosterInvalidationEvents.has(name)) countryListCache = null;
+        if (warmupInvalidationEvents.has(name)) {
+          resourceDataWarmupAttempted = false; scheduleVisiblePanelRefresh();
+          return;
+        }
+        // Turn, inventory and settlement events update the visible panel only.
+        // They do not invalidate immutable catalog or country-roster readiness.
+        scheduleVisiblePanelRefresh();
+      };
       try {
         g.addEventListener(name, handler);
         resourceDataRefreshHandlers.push({ name:name, handler:handler });

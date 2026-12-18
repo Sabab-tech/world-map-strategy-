@@ -132,6 +132,15 @@ test('a response released in flight cannot restore a cleared country registry',a
  assert.equal(runtime.getCountryRecord('AAA').identity.name,'Alpha');
 });
 
+test('country profile completion refreshes only its own live placeholder',()=>{
+  const source=readFileSync(new URL('../omega_country_general_data_runtime_v1.js',import.meta.url),'utf8');
+  assert.match(source,/let panelSequence=0/);
+  assert.match(source,/function refreshPanel\(panelId,country\)/);
+  assert.match(source,/getElementById\(panelId\)/);
+  assert.doesNotMatch(source,/querySelectorAll\('\[data-omega-country-general-panel\]'\)/,
+    'finishing one country request must not revisit every old or hidden country panel');
+});
+
 test('country-general service-worker refresh invalidates the shared parsed API response',()=>{
   const source=readFileSync(new URL('../omega_country_general_data_runtime_v1.js',import.meta.url),'utf8');
   assert.ok(source.includes('root.OmegaSharedJsonAssetLoader?.clear?.(url)'),
