@@ -705,9 +705,10 @@ test('world geometry becomes usable before supporting datasets and resumes witho
     bankingRuntime.includes('processPendingTransfers();') &&
     bankingRuntime.includes('reconcileKnownCountry(playerProfile());') &&
     bankingRuntime.includes("g.addEventListener?.('OMEGA_FINANCE_STATE_UPDATED', function (event)") &&
-    bankingRuntime.includes('if (profile) reconcileKnownCountry(profile);') &&
+    bankingRuntime.includes('if (!profile) {') &&
+    bankingRuntime.includes('reconcileKnownCountry(profile);') &&
     !bankingRuntime.includes('revalueOrReconcileAll();'),
-    'bank transfers and country-scoped reconciliation continue while the hidden banking panel stops repainting');
+    'bank transfers and explicit country-only Finance reconciliation continue while hidden banking UI stops repainting');
   assert.ok(transmissionRuntime.includes("registerCountryHandler('omega-economic-transmission'") &&
     transmissionRuntime.includes('stepCountry(countryId, context.turn, context.stepDurationMs)') &&
     !transmissionRuntime.includes("OMEGA_SIMULATION_TURN_COMMITTED',function(event)"),
