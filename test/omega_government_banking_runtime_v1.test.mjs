@@ -140,6 +140,7 @@ function makeRuntime() {
     getPolicy: () => ({ currencyRegime: 'FLOAT', moneySupplyGrowthPct: 4 })
   };
   const dispatchedEvents=[];
+  const eventListeners=new Map();
   class TestCustomEvent {
     constructor(type,init={}){this.type=type;this.detail=init.detail||null;}
   }
@@ -147,6 +148,7 @@ function makeRuntime() {
     console,
     CustomEvent:TestCustomEvent,
     dispatchEvent(event){dispatchedEvents.push(event);return true;},
+    addEventListener(type,listener){if(!eventListeners.has(type))eventListeners.set(type,[]);eventListeners.get(type).push(listener);},
     OmegaGlobalTrade: {
       resolveCurrencyAgreement(buyer, seller, agreementId) {
         if (agreementId !== 'TEST-BILATERAL-FX' || buyer !== 'BGD' || seller !== 'NGA') return null;
@@ -167,7 +169,9 @@ function makeRuntime() {
   context.OmegaFinanceMinistry = finance;
   context.OmegaForexMonetaryEngine = fx;
   vm.runInContext(bankingSource, context, { filename: 'omega_government_banking_runtime_v1.js' });
-  return { context, state, profiles, finance, fx, dispatchedEvents, bank: context.OmegaGovernmentBanking };
+  return { context, state, profiles, finance, fx, dispatchedEvents, eventListeners,
+    fire(type,detail={}){for(const listener of eventListeners.get(type)||[])listener({type,detail});},
+    bank: context.OmegaGovernmentBanking };
 }
 
 test('banking seeds USD clearing balances only from the existing Finance Treasury', async () => {
@@ -737,4 +741,39 @@ test('counter-offer API is restricted to the active borrower country',async()=>{
     annualInterestRatePct:5,termYears:5,graceYears:0});
   assert.equal(denied.ok,false);
   assert.equal(denied.code,'PLAYER_BORROWER_COUNTRY_SCOPE_VIOLATION');
+});
+
+test('Finance updates reconcile only the affected materialized country', async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  for(const code of ['BGD','NGA','USA'])r.bank.getCountryAccount(code);
+  const books=r.state.governmentBanking.accountsByCountry;
+  assert.equal(books.BGD.lastReconciliationTurn,1);
+  assert.equal(books.NGA.lastReconciliationTurn,1);
+  assert.equal(books.USA.lastReconciliationTurn,1);
+  r.state.simulation.turn=2;
+  r.fire('OMEGA_FINANCE_STATE_UPDATED',{countryCode:'NGA',turn:2});
+  assert.equal(books.NGA.lastReconciliationTurn,2,
+    'the changed country account must be reconciled against its updated Finance Treasury');
+  assert.equal(books.BGD.lastReconciliationTurn,1,
+    'an unrelated player-country book must not be rescanned for an NPC update');
+  assert.equal(books.USA.lastReconciliationTurn,1,
+    'an unrelated country book must not be rescanned');
+});
+
+test('banking panel keeps country rankings and central-bank directory lazy after actions',()=>{
+  const refreshStart=bankingSource.indexOf('function refreshPanel()');
+  const refreshEnd=bankingSource.indexOf('function installObserver()',refreshStart);
+  assert.ok(refreshStart>=0&&refreshEnd>refreshStart);
+  const refreshSource=bankingSource.slice(refreshStart,refreshEnd);
+  assert.match(refreshSource,/rankingDirectory&&rankingDirectory\.open/,
+    'all-country ranking work must run only when the ranking directory is expanded');
+  assert.match(refreshSource,/centralRows&&centralDirectory\.open/,
+    'the 197-country central-bank table must not be rebuilt while its directory is closed');
+  assert.match(bankingSource,/data-gbank-ranking-directory/,
+    'the international ranking table must have an explicit lazy-load boundary');
+  assert.match(bankingSource,/if\(details\.matches\('\[data-gbank-ranking-directory\]'\)\)/,
+    'opening the ranking directory must still load the ranking data');
+  assert.match(bankingSource,/function reconcileKnownCountry\(countryValue, options\)/,
+    'Finance state changes must use country-scoped reconciliation');
 });
