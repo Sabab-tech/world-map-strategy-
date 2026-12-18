@@ -1982,3 +1982,82 @@ test('manual day advance does not reload or duplicate-save an already committed 
   assert.equal(loadCalls, 0, 'day advancement must never reload the just-saved game state');
   assert.equal(lifecycle.getDiagnostics().savedTurn, 1);
 });
+
+
+test('player country resolution accepts canonical player identity fields without using a viewed ministry country', () => {
+  const { win, sim, gameState } = createRuntime();
+  sim.configure({ playerCountryResolver: () => null });
+  const session = sim.world.state.simulation.session;
+  delete session.playerCountryId;
+  delete sim.world.state.playerCountryId;
+  delete sim.world.state.playerCountryCode;
+  win.Game.playerCountryId = null;
+  win.Game.playerCountryCode = null;
+  win.Game.playerCountry = null;
+  win.Game.currentActiveCountry = null;
+  win.Game.state.countryCode = null;
+  win.Game.state.countryId = null;
+  win.CountryIOS = null;
+  win.OmegaCabinetUI = { activeCountry: 'IND' };
+
+  const cases = [
+    ['simulation.playerCountryId', () => { sim.world.state.simulation.playerCountryId = 'BGD'; }],
+    ['world playerCountryCode', () => { sim.world.state.simulation.playerCountryId = null; sim.world.state.playerCountryCode = 'BGD'; }],
+    ['Game.playerCountryId', () => { sim.world.state.playerCountryCode = null; win.Game.playerCountryId = 'BGD'; }],
+    ['CountryIOS.playerCountryId', () => { win.Game.playerCountryId = null; win.CountryIOS = { playerCountryId: 'BGD' }; }],
+    ['Game.state.playerCountryCode', () => { win.CountryIOS = null; win.Game.state.playerCountryCode = 'BGD'; }]
+  ];
+  for (const [source, apply] of cases) {
+    sim.world.state.simulation.playerCountryId = null;
+    sim.world.state.playerCountryCode = null;
+    win.Game.playerCountryId = null;
+    win.Game.playerCountryCode = null;
+    win.CountryIOS = null;
+    win.Game.state.playerCountryCode = null;
+    apply();
+    assert.equal(sim.getPlayerCountryId(), 'BGD', source + ' must resolve the selected player country');
+  }
+  assert.equal(gameState.simulation.session.playerCountryId, undefined);
+});
+
+test('clock keeps Play available without a country and enables Run Days when canonical CountryIOS player identity exists', async () => {
+  const { win, sim } = createRuntime();
+  const toggle = {
+    textContent: '', title: '', disabled: false,
+    attributes: new Map([['data-omega-action', 'toggle']]),
+    setAttribute(name, value) { this.attributes.set(name, String(value)); },
+    getAttribute(name) { return this.attributes.get(name) || null; },
+    hasAttribute(name) { return this.attributes.has(name); },
+    closest() { return this; }
+  };
+  const runDays = { disabled: true, classList: { toggle() {} }, getAttribute() { return null; } };
+  const nodes = new Map([['[data-omega-action="toggle"]', toggle]]);
+  const { lifecycle } = attachLifecycle(win, sim, nodes);
+  await lifecycle.restore();
+
+  sim.configure({ playerCountryResolver: () => null });
+  delete sim.world.state.simulation.session.playerCountryId;
+  delete sim.world.state.playerCountryId;
+  delete sim.world.state.playerCountryCode;
+  win.Game.playerCountryId = null;
+  win.Game.playerCountryCode = null;
+  win.Game.playerCountry = null;
+  win.Game.currentActiveCountry = null;
+  win.Game.state.playerCountryId = null;
+  win.Game.state.playerCountryCode = null;
+  win.Game.state.countryCode = null;
+  win.Game.state.countryId = null;
+  win.CountryIOS = null;
+  win.OmegaCabinetUI = null;
+  win.document.querySelectorAll = selector =>
+    selector.includes('data-omega-action="step-day"') ? [runDays] : [];
+
+  lifecycle.updateHud();
+  assert.equal(toggle.disabled, false, 'the primary control must remain usable to report missing country selection');
+  assert.equal(runDays.disabled, true, 'day advancement remains safely blocked until a player country is selected');
+
+  win.CountryIOS = { playerCountryId: 'BGD' };
+  lifecycle.updateHud();
+  assert.equal(toggle.disabled, false);
+  assert.equal(runDays.disabled, false, 'a canonical player-country identity must unlock Run Days');
+});
