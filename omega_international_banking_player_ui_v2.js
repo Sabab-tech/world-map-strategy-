@@ -282,7 +282,7 @@
       if (row.kind === 'institution' && row.status === 'APPROVED_PENDING_ACCEPTANCE') {
         action = '<button type="button" class="ib2-btn ib2-btn--accept" data-ib2-action="accept-institution" data-request-id="' + esc(row.requestId) + '">Accept offer &amp; receive funds</button>';
       } else if (row.kind === 'country' && row.status === 'OFFERED') {
-        action = '<button type="button" class="ib2-btn ib2-btn--accept" data-ib2-action="accept-country" data-request-id="' + esc(row.requestId) + '">Accept offer</button>';
+        action = '<span class="ib2-muted">Review offer below</span>';
       } else if (row.kind === 'world-bank' && row.status === 'APPROVED_AND_POSTED') {
         action = '<span class="ib2-muted">Funds already posted</span>';
       } else {
