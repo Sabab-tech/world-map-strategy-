@@ -3215,7 +3215,53 @@
       '<p class="ofx-note">Other country lenders follow a country-specific 3–7% loan-rate band. The active player can propose and counter terms within 2–18%; a lender may reject or counter outside its own policy.</p>'+
       '</section></div>';
   }
-  function renderBilateralIncomingRequests(){
+function renderBilateralSentRequests(){
+    const player=playerProfile(),playerCode=player?profileId(player):'';
+    const data=player?getCountryBilateralLoans(playerCode):null;
+    const rows=(data&&data.requests||[])
+      .filter(row=>row&&row.borrowerCountryCode===playerCode)
+      .slice(-50).reverse();
+    if(!rows.length)return '<tr><td colspan="6">No sent country-loan requests yet.</td></tr>';
+    const labels={
+      REQUESTED:'Waiting for lender response',
+      OFFERED:'Offer received · acceptance pending',
+      REJECTED:'Lender declined',
+      EXPIRED:'Request expired',
+      DISBURSED:'Loan accepted · funds transferred',
+      ACTIVE:'Loan active',
+      REPAID:'Loan repaid',
+      DEFAULTED:'Loan in default',
+      CANCELLED:'Request cancelled'
+    };
+    return rows.map(row=>{
+      const status=String(row.status||'REQUESTED').toUpperCase();
+      const statusLabel=status==='COUNTERED'
+        ?(row.counteredByCountryCode===playerCode?'Counter-offer sent · lender response pending':'Counter-offer received')
+        :(labels[status]||status.replace(/_/g,' '));
+      const terms=row.counterTerms||row;
+      const offerAmount=num(row.offeredAmountUsd)??num(terms.amountUsd);
+      const rate=num(row.annualInterestRatePct)??num(terms.annualInterestRatePct);
+      const term=num(row.termYears)??num(terms.termYears);
+      const grace=num(row.graceYears)??num(terms.graceYears);
+      const offerText=offerAmount!==null
+        ?money(offerAmount)+(rate===null?'':' · '+qty(rate,2)+'%')+(term===null?'':' · '+term+' years')+(grace===null?'':' · '+grace+' grace')
+        :(status==='COUNTERED'&&row.counterTerms
+          ?money(row.counterTerms.amountUsd)+' · '+qty(row.counterTerms.annualInterestRatePct,2)+'% · '+row.counterTerms.termYears+' years'
+          :'—');
+      const reason=String(row.decisionReason||row.reason||'').trim();
+      const detail=reason?reason.slice(0,180):(status==='REQUESTED'?'The lender has not sent a decision yet.':'No additional decision details.');
+      const statusClass=status==='OFFERED'||status==='DISBURSED'||status==='ACTIVE'||status==='REPAID'
+        ?'is-success':status==='REJECTED'||status==='EXPIRED'||status==='DEFAULTED'?'is-error':'is-pending';
+      return '<tr data-gbank-bilateral-request-id="'+esc(row.requestId)+'" data-gbank-bilateral-request-status="'+esc(status)+'">'+
+        '<td><strong>'+esc(row.lenderCountryName||row.lenderCountryCode)+'</strong><small>'+esc(row.lenderCountryCode)+' · '+esc(row.requestId)+'</small></td>'+
+        '<td>'+esc(money(row.requestedAmountUsd))+'</td>'+
+        '<td><span class="ib-request-status '+statusClass+'">'+esc(statusLabel)+'</span></td>'+
+        '<td>'+esc(offerText)+'</td>'+
+        '<td>'+esc(detail)+'</td>'+
+        '<td>'+esc(row.lastUpdatedTurn??row.createdTurn??'—')+'</td></tr>';
+    }).join('');
+  }
+    function renderBilateralIncomingRequests(){
     const player=playerProfile(),network=bilateralNetwork(false);
     const rows=(network&&network.bilateralRequests||[]).filter(row=>row&&row.lenderCountryCode===profileId(player)&&row.status==='REQUESTED').slice(-20).reverse();
     if(!rows.length)return '<p class="ofx-note">No country-to-country sovereign loan requests are waiting for this country&#39;s decision.</p>';
@@ -3313,12 +3359,23 @@
         '<option value="'+esc(row.id+':'+program.id)+'">'+esc(program.label)+'</option>').join('')+'</optgroup>'
     ).join('');
     return '<section class="ofx-section ib-workspace" data-gbank-institution-workspace>'+
-      '<header class="ib-section-head"><div><h4>International Banking · Institutions</h4><p>Single clearing authority, shared Treasury and one contract ledger. The World Bank loan desk remains connected to its existing credit engine.</p></div>'+
+      '<section class="ib-workspace-panel" data-gbank-workspace-view="overview">'+
+      '<header class="ib-section-head"><div><h4>International Banking</h4><p>Institutions, country lending, banking networks and repayment contracts.</p></div>'+
       '<span class="ib-status">'+esc(centralBankRoster.length)+' / 197 country records</span></header>'+
       '<nav class="ib-negotiation-actions" aria-label="International loan actions">'+
       '<button type="button" class="ofx-secondary" data-gbank-jump="gbank-bilateral-request">Request a country loan</button>'+
       '<button type="button" class="ofx-secondary" data-gbank-jump="gbank-institution-application">Apply to an institution</button>'+
-      '<button type="button" class="ofx-secondary" data-gbank-jump="gbank-incoming-requests">Review incoming loan requests</button></nav>'+
+      '<button type="button" class="ofx-secondary" data-gbank-jump="gbank-incoming-requests">Incoming requests</button>'+
+      '<button type="button" class="ofx-secondary" data-gbank-jump="gbank-sent-requests">Sent request status</button>'+
+      '<button type="button" class="ofx-secondary" data-gbank-jump="gbank-offers-received">Offers received</button></nav></section>'+
+      '<nav class="ib-workspace-tabs" data-gbank-workspace-tabs role="tablist" aria-label="International finance sections">'+
+      '<button type="button" class="ib-workspace-tab is-active" data-gbank-workspace-tab="overview" aria-selected="true">Overview</button>'+
+      '<button type="button" class="ib-workspace-tab" data-gbank-workspace-tab="countries" aria-selected="false">Country profiles</button>'+
+      '<button type="button" class="ib-workspace-tab" data-gbank-workspace-tab="institutions" aria-selected="false">Institutions</button>'+
+      '<button type="button" class="ib-workspace-tab" data-gbank-workspace-tab="bilateral" aria-selected="false">Country lending</button>'+
+      '<button type="button" class="ib-workspace-tab" data-gbank-workspace-tab="domestic" aria-selected="false">Domestic banks</button>'+
+      '<button type="button" class="ib-workspace-tab" data-gbank-workspace-tab="world-bank" aria-selected="false">World Bank</button></nav>'+
+      '<section class="ib-workspace-panel" data-gbank-workspace-view="countries" hidden>'+
       '<details class="ib-country-register" data-gbank-ranking-directory><summary><strong>International banking · country ranking</strong> · donor potential and economic stability</summary>'+
       '<div class="ib-rank-heading ib-global-ranking-title"><h5>INTERNATIONAL BANKING · COUNTRY RANKING</h5><small>197 country identities · sourced economic indicators · credit and donor assessment</small></div>'+
       '<div class="ib-rank-grid">'+
@@ -3333,7 +3390,8 @@
       '<label class="ofx-search">Search by country, ISO code or region<input type="search" data-gbank-economic-search placeholder="e.g. Bangladesh, USA, Asia"></label>'+
       '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Donor rank</th><th>Stability rank</th><th>GDP · USD</th><th>Inflation</th><th>GDP growth</th><th>Central govt debt · USD equivalent (est.)</th><th>Central govt debt / GDP</th><th>Central govt debt · local currency</th><th>Reserves · USD</th><th>Population</th><th>GDP per capita · USD</th><th>Fiscal balance · USD</th><th>Fiscal balance / GDP</th><th>Unemployment</th><th>Exports · USD</th><th>Imports · USD</th><th>Current account · USD</th><th>Investment · USD</th><th>FDI · USD</th><th>External debt · USD</th><th>Debt service · USD</th><th>Tax revenue / GDP</th><th>Manufacturing / GDP</th><th>Gross savings / GDP</th><th>Currency</th><th>Current FX / USD</th><th>Official FX / USD · WDI</th><th>Source / confidence</th></tr></thead>'+
       '<tbody data-gbank-economic-rows><tr><td colspan="29">Open the country board to load sourced country rows.</td></tr></tbody></table></div>'+
-      '<p class="ofx-note">Source: World Bank World Development Indicators (WDI). Each indicator keeps its own observation year; missing values are not inferred. Where WDI central-government debt is reported in local currency, the USD-equivalent estimate uses the matching-year annual-average official exchange rate; it is not a directly reported USD debt stock. A same-year published central-government debt/GDP ratio takes precedence. Credit eligibility requires comparable live or same-year debt/GDP observations; otherwise the table marks credit data incomplete. Official WDI exchange rates and current FX rates are shown separately. Donor capacity reflects the lending capacity available under current country indicators.</p></details>'+
+      '<p class="ofx-note">Each indicator retains its source and observation year. Missing or incomparable values remain unavailable.</p></details></section>'+
+      '<section class="ib-workspace-panel" data-gbank-workspace-view="institutions" hidden>'+
       '<h5>Participating institutions and programmes</h5><div class="ib-institution-grid">'+cards+'</div>'+
       '<h5>Apply for international financing</h5><form class="ofx-form ib-application-form" id="gbank-institution-application" data-gbank-action="institution-request">'+
       '<label>Institution and programme<select name="programKey">'+options+'</select></label>'+
@@ -3342,25 +3400,31 @@
       '<label>Term (years)<input name="termYears" type="number" min="1" max="25" step="1" placeholder="Use programme default"></label>'+
       '<label>Grace period (years)<input name="graceYears" type="number" min="0" max="5" step="1" placeholder="Use programme default"></label>'+
       '<button type="submit">Submit loan application</button></form>'+
-      '<div class="ofx-result" data-gbank-institution-result role="status">Application and credit review are separate from disbursement. Accept an approved offer to post proceeds to the active country Treasury. Requests are routed internally to other countries; their loan requests are not shown as player alerts.</div>'+
+      '<div class="ofx-result" data-gbank-institution-result role="status">No institution applications yet.</div>'+
       '<h5>My applications and offers</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Institution</th><th>Borrower</th><th>Programme</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead><tbody data-gbank-institution-applications>'+renderInstitutionApplicationRows()+'</tbody></table></div>'+
       '<h5>My institutional loan contracts</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Lender</th><th>Country</th><th>Principal</th><th>Accrued interest</th><th>Rate</th><th>Status</th><th>Repayment action</th></tr></thead><tbody data-gbank-institution-contracts>'+renderInstitutionContractRows()+'</tbody></table></div>'+
+      '</section>' +
+      '<section class="ib-workspace-panel" data-gbank-workspace-view="bilateral" hidden>' +
       '<section class="ofx-section ib-bilateral-loans" data-gbank-bilateral-workspace><header class="ib-section-head"><div><h4>Country-to-country sovereign banking</h4><p>Every country acts through its own Treasury, currency, central-bank identity and credit policy. Loan offers are not approved until the lender commits sufficient Treasury liquidity; the borrower must accept before disbursement.</p></div><span class="ib-status">197-country network</span></header>'+
       '<h5>Request a bilateral loan from another country</h5><form class="ofx-form" id="gbank-bilateral-request" data-gbank-action="bilateral-request">'+
       '<label>Lender country<select name="lenderCountryCode">'+profiles.filter(row=>profileId(row)!==profileId(playerProfile())).sort((a,b)=>a.name.localeCompare(b.name)).map(row=>'<option value="'+esc(profileId(row))+'">'+esc(row.name+' ('+profileId(row)+')')+'</option>').join('')+'</select></label>'+
       '<label>Requested amount · USD<input name="amountUsd" type="number" min="0.01" step="0.01" placeholder="Amount requested" required></label>'+
       '<label>Purpose<select name="purpose"><option value="balance-of-payments">Balance of payments</option><option value="infrastructure">Infrastructure</option><option value="energy">Energy and power</option><option value="food-security">Food security</option><option value="trade-finance">Trade finance</option><option value="emergency">Emergency stabilisation</option><option value="industrial-development">Industrial development</option></select></label>'+
       '<button type="submit">Send sovereign loan request</button></form>'+
-      '<div class="ofx-result" data-gbank-bilateral-result role="status">Country requests enter the named lender country inbox. No automatic loan, cash creation or silent player-country borrowing occurs.</div>'+
-      '<h5 id="gbank-incoming-requests">Incoming requests to this country · lender decisions</h5><div data-gbank-bilateral-inbox>'+renderBilateralIncomingRequests()+'</div>'+
-      '<h5>Offers received by this country · borrower acceptance required</h5><div data-gbank-bilateral-offer-rows>'+renderBilateralReceivedOffers()+'</div>'+
+      '<div class="ofx-result" data-gbank-bilateral-result role="status">No outgoing country-loan requests yet.</div>'+
+      '<h5 id="gbank-sent-requests">Sent requests · lender decisions</h5>'+
+      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Lender</th><th>Requested</th><th>Status</th><th>Offer terms</th><th>Decision / details</th><th>Updated turn</th></tr></thead>'+
+      '<tbody data-gbank-bilateral-outbox-rows>'+renderBilateralSentRequests()+'</tbody></table></div>'+
+      '<h5 id="gbank-incoming-requests">Incoming requests · lender decisions</h5><div data-gbank-bilateral-inbox>'+renderBilateralIncomingRequests()+'</div>'+
+      '<h5 id="gbank-offers-received">Offers received · borrower decision</h5><div data-gbank-bilateral-offer-rows>'+renderBilateralReceivedOffers()+'</div>'+
       '<h5>Country-to-country loan contracts · principal, interest and repayments</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Role</th><th>Counterparty</th><th>Principal outstanding</th><th>Accrued interest</th><th>Annual rate</th><th>Status</th><th>Action</th></tr></thead><tbody data-gbank-bilateral-contracts>'+renderBilateralLoanContracts()+'</tbody></table></div>'+
-      '<p class="ofx-note">Bilateral rates offered by other countries stay within 3–7% and reflect borrower risk, debt, inflation and maturity. The active player may propose or counter within 2–18%; a foreign lender can accept, counter or reject outside its own 3–7% policy. Lenders retain at least 10% Treasury liquidity or the higher recorded reserve and cannot lend cash already reserved for payments. Missing or incomparable credit data rejects lending.</p></section>'+
+      '<p class="ofx-note">Lender decisions use borrower risk, available Treasury liquidity and negotiated terms.</p></section></section>'+
+      '<section class="ib-workspace-panel" data-gbank-workspace-view="domestic" hidden>'+
       '<details class="ib-country-register" data-gbank-domestic-bank-directory><summary>Domestic banking systems · central bank, commercial-bank networks and local lending policy · 197 countries</summary>'+
       '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Country</th><th>Central bank</th><th>Domestic commercial / development banks</th><th>Currency</th><th>Policy / deposit rate</th><th>Prime / SME lending rate</th><th>Net interest spread</th><th>Balance-sheet / guidance</th></tr></thead><tbody data-gbank-domestic-bank-rows><tr><td colspan="7">Expand this directory to load country banking profiles.</td></tr></tbody></table></div>'+
-      '</details>'+
-      '<div class="ib-worldbank-embedded" data-gbank-worldbank-host hidden aria-label="World Bank loan desk"></div>' +
-      '<p class="ofx-note">World Bank applications use the existing World Bank credit, liquidity and contract ledger. EU Financial Support provides regional macro-financial assistance. All institutional financing settles in USD through the central clearing authority.</p></section>';
+      '</details></section>'+
+      '<section class="ib-workspace-panel" data-gbank-workspace-view="world-bank" hidden>'+
+      '<div class="ib-worldbank-embedded" data-gbank-worldbank-host hidden aria-label="World Bank loan desk"></div></section></section>';
   }
   function renderCentralBankRow(row) {
     return '<tr data-gbank-central-country="'+esc(row.countryCode)+'"><td><span class="ib-country-identity"><span class="ib-flag">'+countryFlagEmoji(row.iso2)+'</span><span>'+esc(row.countryName)+'<small>'+esc(row.countryCode)+'</small></span></span></td>'+
@@ -3474,7 +3538,7 @@
       '<label>Payment method<select name="paymentMethod"><option value="BANK_TRANSFER">Bank transfer</option></select></label>'+
       '<label>Payment delay (turns)<input name="paymentDelayTurns" type="number" min="0" max="365" step="1" value="0" required></label>'+
       '<button type="submit">Send currency agreement proposal</button></form>'+
-      '<div class="ofx-result" data-gbank-currency-result role="status">Proposal does not change settlement rules until the counterparty accepts and both country ledgers show the same active contract.</div>'+
+      '<div class="ofx-result" data-gbank-currency-result role="status">No pending currency proposals.</div>'+
       '<h5>Incoming proposals requiring your decision</h5><div data-gbank-currency-inbox>'+renderCurrencyAgreementInbox()+'</div>'+
       '<h5>Active bilateral currency agreements</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Counterparty</th><th>Buyer / seller currency</th><th>Buyer / seller rate per USD</th><th>Effective / expiry</th><th>Status</th><th>Agreement ID</th></tr></thead><tbody data-gbank-currency-active-rows>'+renderCurrencyAgreementActiveRows()+'</tbody></table></div>'+
       '<h5>Outgoing proposals</h5><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Counterparty</th><th>Buyer / seller currency</th><th>Buyer / seller rate</th><th>Status</th><th>Expiry</th></tr></thead><tbody data-gbank-currency-outbox-rows>'+renderCurrencyAgreementOutboxRows()+'</tbody></table></div>'+
@@ -3494,13 +3558,24 @@
     const countryOptions = (selected) => profiles.slice().sort((a, b) => a.name.localeCompare(b.name)).map(p =>
       '<option value="' + esc(profileId(p)) + '"' + (profileId(p) === profileId(selected || {}) ? ' selected' : '') + '>' + esc(p.name + ' (' + profileId(p) + ')') + '</option>'
     ).join('');
-    return '<section class="ofx-section" data-gbank-panel>' +
+    return '<section class="ofx-section ib-banking-shell" data-gbank-panel>' +
+      '<nav class="ib-view-tabs" data-gbank-view-tabs role="tablist" aria-label="International Banking sections">' +
+      '<button type="button" class="ib-view-tab is-active" data-gbank-view-tab="overview" aria-selected="true">Overview</button>' +
+      '<button type="button" class="ib-view-tab" data-gbank-view-tab="transfers" aria-selected="false">Transfers &amp; accounts</button>' +
+      '<button type="button" class="ib-view-tab" data-gbank-view-tab="currency" aria-selected="false">Currency agreements</button>' +
+      '<button type="button" class="ib-view-tab" data-gbank-view-tab="policy" aria-selected="false">Banking policy</button>' +
+      '<button type="button" class="ib-view-tab" data-gbank-view-tab="international-finance" aria-selected="false">International loans</button>' +
+      '<button type="button" class="ib-view-tab" data-gbank-view-tab="central-banks" aria-selected="false">Central banks</button>' +
+      '<button type="button" class="ib-view-tab" data-gbank-view-tab="audit-ledger" aria-selected="false">Audit ledger</button>' +
+      '</nav>' +
+      '<section class="ib-view-panel" data-gbank-view-panel="overview" role="tabpanel">' +
       '<div class="ofx-heading"><div><h4>Government Banking · Account &amp; Payment Rail</h4><p>Each country balance is a USD-valued portfolio of currency accounts. Treasury remains denominated in USD; cross-border payments settle through USD and use explicit rates, limits and audit entries.</p></div></div>' +
       '<div class="ofx-kpis">' +
       '<article><span>Player Treasury</span><strong>' + esc(money(accounts.treasuryBalanceUsd)) + '</strong><small>' + esc(accounts.integrity) + ' · holds ' + esc(money(accounts.heldTreasuryUsd)) + '</small></article>' +
       '<article><span>Portfolio valuation</span><strong>' + esc(money(accounts.accountPortfolioUsd)) + '</strong><small>Valued using current OMEGA exchange rates</small></article>' +
       '<article><span>Home currency</span><strong>' + esc(policy.homeCurrencyCode || accounts.homeCurrencyCode || 'N/A') + '</strong><small>Secondary accounts start unfunded</small></article>' +
-      '<article><span>Clearing fees</span><strong>' + esc(money(bankingState(true).feeRevenueUsd)) + '</strong><small>Modeled revenue · USD</small></article></div>' +
+      '<article><span>Clearing fees</span><strong>' + esc(money(bankingState(true).feeRevenueUsd)) + '</strong><small>Modeled revenue · USD</small></article></div></section>' +
+      '<section class="ib-view-panel" data-gbank-view-panel="transfers" role="tabpanel" hidden>' +
       '<section class="ofx-section"><h4>Multi-currency settlement</h4>' +
       '<form class="ofx-form" data-gbank-action="transfer">' +
       '<label>Destination country<select name="destinationCountryId">' + countryOptions(target) + '</select></label>' +
@@ -3511,8 +3586,13 @@
       '<label>Idempotency / payment reference<input name="idempotencyKey" type="text" maxlength="96" placeholder="Optional stable payment key"></label>' +
       '<label>Purpose<input name="reference" type="text" maxlength="160" placeholder="Government import / transfer" required></label>' +
       '<button type="submit">Submit bank transfer</button></form>' +
-      '<div class="ofx-result" data-gbank-transfer-result role="status">Currency accounts are not automatically filled with invented local-currency cash. Convert from the funded USD account first.</div></section>' +
+      '<div class="ofx-result" data-gbank-transfer-result role="status">Ready to submit a bank transfer.</div></section>' +
+      accountBlock +
+      '</section>' +
+      '<section class="ib-view-panel" data-gbank-view-panel="currency" role="tabpanel" hidden>' +
       currencyAgreementWorkspaceUi() +
+      '</section>' +
+      '<section class="ib-view-panel" data-gbank-view-panel="policy" role="tabpanel" hidden>' +
       '<section class="ofx-section"><h4>Player country banking &amp; trade controls</h4>' +
       '<form class="ofx-form" data-gbank-action="policy">' +
       '<label>Import tariff (%)<input name="importTariffPct" type="number" min="0" max="' + Number(rules.maximumImportTariffPct || 80) + '" step="0.1" value="' + esc(String(policy.importTariffPct)) + '" required></label>' +
@@ -3521,15 +3601,18 @@
       '<label>Daily transfer limit (USD)<input name="dailyTransferLimitUsd" type="number" min="1" step="any" value="' + esc(String(policy.dailyTransferLimitUsd)) + '" required></label>' +
       '<label>Counterparty-risk tolerance (0–100)<input name="counterpartyRiskTolerancePct" type="number" min="0" max="100" step="1" value="' + esc(String(policy.counterpartyRiskTolerancePct)) + '" required></label>' +
       '<button type="submit">Save banking policy</button></form>' +
-      '<div class="ofx-result" data-gbank-policy-result role="status">War, sanctions, foreign-exchange availability, counterparty risk and correspondent limits are checked before settlement.</div></section>' +
+      '<div class="ofx-result" data-gbank-policy-result role="status">Banking policy settings for the selected country.</div></section>' +
+      '</section>' +
+      '<section class="ib-view-panel" data-gbank-view-panel="international-finance" role="tabpanel" hidden>' +
       institutionWorkspaceUi() +
+      '</section>' +
+      '<section class="ib-view-panel" data-gbank-view-panel="central-banks" role="tabpanel" hidden>' +
       centralBankDirectoryUi() +
-      '<section class="ofx-section"><h4>Currency accounts</h4><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Currency</th><th>Account balance</th><th>Available</th><th>USD value</th><th>Account source</th><th>Updated turn</th></tr></thead><tbody data-gbank-account-rows>' +
-      accounts.accounts.map(a => '<tr><td>' + esc(a.currencyCode + ' · ' + a.currencyName) + '</td><td>' + esc(qty(a.balance, 4)) + '</td><td>' + esc(qty(a.availableBalance, 4)) + '</td><td>' + esc(money(a.usdValue)) + '</td><td>' + esc(a.source || 'UNKNOWN') + '</td><td>' + esc(a.lastUpdatedTurn) + '</td></tr>').join('') +
-      '</tbody></table></div></section>' +
+      '</section>' +
+      '<section class="ib-view-panel" data-gbank-view-panel="audit-ledger" role="tabpanel" hidden>' +
       '<section class="ofx-section"><h4>Recent Government Banking ledger</h4><div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Turn</th><th>Transaction</th><th>From → To</th><th>Amount</th><th>USD notional</th><th>Fee / tariff</th><th>Status</th></tr></thead><tbody data-gbank-ledger-rows>' +
       renderLedgerRows(12) + '</tbody></table></div></section>' +
-      '<p class="ofx-note">Source accounts draw on the existing Finance Treasury USD balance. FX conversions move value among currency sub-accounts and apply the configured clearing fee. Delayed payments remain reserved until settlement.</p></section>';
+      '</section></section>';
   }
   function renderLedgerRows(maximum) {
     const bank = bankingState(true);
@@ -3552,9 +3635,8 @@
       return { ok:false, code:'INTERNATIONAL_BANKING_INIT_FAILED', message:String(error && error.message || error) };
     }
     if (!initialized) return { ok:false, code:'INTERNATIONAL_BANKING_NOT_READY' };
-    host.setAttribute('data-gbank-panel', '');
     host.setAttribute('data-gbank-international-host', 'true');
-    host.innerHTML = institutionWorkspaceUi();
+    host.innerHTML = policyUi(host);
     bindPanelEvents();
     return { ok:true, countryRosterCount:centralBankRoster.length, institutionCount:getInstitutionCatalog().length };
   }
@@ -3962,6 +4044,8 @@
       }
     }
     if (wants('bilateral')) {
+      const bilateralOutbox = panel.querySelector('[data-gbank-bilateral-outbox-rows]');
+      if (bilateralOutbox) bilateralOutbox.innerHTML = renderBilateralSentRequests();
       const bilateralInbox = panel.querySelector('[data-gbank-bilateral-inbox]');
       if (bilateralInbox) bilateralInbox.innerHTML = renderBilateralIncomingRequests();
       const bilateralOffers = panel.querySelector('[data-gbank-bilateral-offer-rows]');
