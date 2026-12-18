@@ -835,6 +835,20 @@ test('Finance events rebuild only the changed economic-board country row and kee
   r.bank.getInternationalBankingRankings();
   assert.deepEqual(factCalls,[],
     'the passage of a turn alone must not invalidate 197 unchanged country rows');
+
+  factsByCountry.USA={...factsByCountry.USA,inflationPct:12};
+  r.fire('OMEGA_MACRO_STABILITY_TURN_PROCESSED',{
+    turn:4,processed:1,playerCountryCode:'BGD',updatedCountryCodes:['USA']
+  });
+  assert.equal(r.bank.diagnostics().economicBoardDirtyCountryCount,1,
+    'macro scheduler output must dirty only its explicit updatedCountryCodes');
+  factCalls.length=0;
+  r.bank.getInternationalBankingRankings();
+  assert.deepEqual(factCalls,['USA'],
+    'macro stability updates must refresh only the country rows named by the event');
+  r.fire('OMEGA_MACRO_STABILITY_STATE_UPDATED',{countryCode:'BGD',action:'set-controls'});
+  assert.equal(r.bank.diagnostics().economicBoardDirtyCountryCount,1,
+    'a macro policy action must dirty only its country even when the prior row set is clean');
 });
 
 test('banking refreshes are section-scoped and country updates patch only the matching directory row',()=>{
