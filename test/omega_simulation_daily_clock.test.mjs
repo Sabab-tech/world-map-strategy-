@@ -2063,3 +2063,58 @@ test('clock keeps Play available without a country and enables Run Days when can
   assert.equal(toggle.disabled, false);
   assert.equal(runDays.disabled, false, 'a canonical player-country identity must unlock Run Days');
 });
+
+
+test('manual day controls unlock after automatic frame releases its transient busy state', async () => {
+  const { win, sim } = createRuntime();
+  const runDays = { disabled: false, classList: { toggle() {} }, getAttribute() { return null; } };
+  const { lifecycle } = attachLifecycle(win, sim);
+  win.document.querySelectorAll = selector =>
+    selector.includes('[data-omega-action="step-day"]') ? [runDays] : [];
+  await lifecycle.restore();
+  assert.equal(runDays.disabled, false, 'manual controls start enabled for the selected player country');
+
+  let releaseDay, notifyDay;
+  const dayGate = new Promise(resolve => { releaseDay = resolve; });
+  const dayStarted = new Promise(resolve => { notifyDay = resolve; });
+  sim.registerTurnParticipant('test.clock-control-post-frame-refresh', async () => {
+    notifyDay();
+    await dayGate;
+  });
+
+  let completedFrameEvents = 0;
+  win.addEventListener('OMEGA_SIMULATION_FRAME_COMPLETED', () => { completedFrameEvents += 1; });
+  assert.equal(lifecycle.startAllBackgroundRuns(), true);
+  const frame = sim.frame(STEP_MS);
+  await dayStarted;
+
+  lifecycle.updateHud();
+  assert.equal(runDays.disabled, true,
+    'manual controls are locked while the automatic day is actually committing');
+
+  releaseDay();
+  await frame;
+  await new Promise(resolve => setTimeout(resolve, 5));
+
+  assert.equal(sim.frameInProgress, false);
+  assert.equal(sim.stepInProgress, false);
+  assert.equal(runDays.disabled, false,
+    'the post-frame HUD refresh must re-enable RUN DAYS after all busy flags are released');
+  assert.equal(completedFrameEvents, 1,
+    'one post-frame event must be emitted for one scheduled game day');
+  assert.equal(sim.clock.turn, 1);
+});
+
+test('sub-day clock frames do not emit post-frame HUD refresh signals', async () => {
+  const { win, sim } = createRuntime();
+  let completedFrameEvents = 0;
+  win.addEventListener('OMEGA_SIMULATION_FRAME_COMPLETED', () => { completedFrameEvents += 1; });
+  sim.startSession({ playerCountryId: 'BGD' });
+
+  await sim.frame(STEP_MS - 1);
+  assert.equal(completedFrameEvents, 0,
+    'ordinary progress frames must not schedule an additional full HUD repaint');
+  await sim.frame(1);
+  assert.equal(completedFrameEvents, 1,
+    'only a frame that schedules a game day needs the post-frame unlock signal');
+});
