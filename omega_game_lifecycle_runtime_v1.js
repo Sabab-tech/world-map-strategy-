@@ -70,13 +70,25 @@
     sim = sim || runtime();
     var session = sim && sim.world && sim.world.state && sim.world.state.simulation &&
       sim.world.state.simulation.session;
+    var state = sim && sim.world && sim.world.state || (g.Game && g.Game.state) || g.gameState || {};
+    var simulation = state && state.simulation || {};
+    var game = g.Game || {};
     var candidates = [
       session && session.playerCountryId,
+      simulation.playerCountryId,
+      state && state.playerCountryId,
+      state && state.playerCountryCode,
+      game.playerCountryId,
+      game.playerCountryCode,
+      game.playerCountry,
+      g.CountryIOS && g.CountryIOS.playerCountryId,
+      g.currentPlayerCountry,
       sim && typeof sim.getPlayerCountryId === 'function' ? safeCall(function () { return sim.getPlayerCountryId(); }) : null,
+      game.state && game.state.playerCountryId,
+      game.state && game.state.playerCountryCode,
       g.CountryIOS && g.CountryIOS.activeCountry,
-      g.Game && g.Game.currentActiveCountry,
-      g.Game && g.Game.playerCountry,
-      g.Game && g.Game.state && (g.Game.state.playerCountryId || g.Game.state.countryId || g.Game.state.countryCode),
+      game.currentActiveCountry,
+      game.state && (game.state.countryId || game.state.countryCode),
       g.currentActiveCountry
     ];
     for (var i = 0; i < candidates.length; i++) {
@@ -266,8 +278,11 @@
     setText('[data-omega-game-status]', status);
     var manualBusy = manualCommandInFlight || !!(sim && sim.manualAdvanceInProgress);
     var countryReady = !!(sim && playerCountry(sim));
-    var clockUnavailable = status === 'ERROR' ? !recoverableError : !countryReady;
-    var speedUnavailable = manualBusy || clockUnavailable || status === 'ERROR';
+    // Keep the primary Play/Resume control usable so it can explain a missing
+    // player selection instead of becoming a permanently disabled dead end.
+    // Speed selectors and day-run actions remain guarded by countryReady.
+    var clockUnavailable = status === 'ERROR' && !recoverableError;
+    var speedUnavailable = manualBusy || !countryReady || clockUnavailable || status === 'ERROR';
     var clockButtons = g.document.querySelectorAll('[data-omega-speed], .speed-btn');
     for (var c = 0; c < clockButtons.length; c++) {
       clockButtons[c].disabled = speedUnavailable;
