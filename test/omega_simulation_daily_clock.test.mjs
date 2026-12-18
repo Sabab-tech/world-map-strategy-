@@ -2083,7 +2083,14 @@ test('manual day controls unlock after automatic frame releases its transient bu
   });
 
   let completedFrameEvents = 0;
-  win.addEventListener('OMEGA_SIMULATION_FRAME_COMPLETED', () => { completedFrameEvents += 1; });
+  let busyFlagsAtFrameCompletion = null;
+  win.addEventListener('OMEGA_SIMULATION_FRAME_COMPLETED', () => {
+    completedFrameEvents += 1;
+    busyFlagsAtFrameCompletion = {
+      frameInProgress: sim.frameInProgress,
+      stepInProgress: sim.stepInProgress
+    };
+  });
   assert.equal(lifecycle.startAllBackgroundRuns(), true);
   const frame = sim.frame(STEP_MS);
   await dayStarted;
@@ -2102,6 +2109,8 @@ test('manual day controls unlock after automatic frame releases its transient bu
     'the post-frame HUD refresh must re-enable RUN DAYS after all busy flags are released');
   assert.equal(completedFrameEvents, 1,
     'one post-frame event must be emitted for one scheduled game day');
+  assert.deepEqual(busyFlagsAtFrameCompletion, { frameInProgress: false, stepInProgress: false },
+    'the post-frame signal must only run after both transient busy flags are released');
   assert.equal(sim.clock.turn, 1);
 });
 
