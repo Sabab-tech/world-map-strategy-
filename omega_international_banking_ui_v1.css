@@ -108,3 +108,147 @@
   .ib-route .ib-workspace .ib-rank-grid { grid-template-columns:minmax(0,1fr); }
   .ib-route .ib-workspace .ib-application-form { grid-template-columns:minmax(0,1fr) !important; }
 }
+
+
+/* Tabbed International Banking workspace: clear hierarchy, readable controls and compact mobile navigation. */
+.ib-banking-shell,
+.ib-banking-shell * { box-sizing:border-box; }
+.ib-banking-shell [data-gbank-view-panel][hidden],
+.ib-workspace [data-gbank-workspace-view][hidden] { display:none !important; }
+.ib-view-tabs,
+.ib-workspace-tabs {
+  display:flex;
+  flex-wrap:nowrap;
+  align-items:center;
+  gap:6px;
+  max-width:100%;
+  margin:0 0 12px;
+  padding:6px;
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  border:1px solid rgba(104,145,171,.27);
+  border-radius:10px;
+  background:linear-gradient(135deg,rgba(11,30,46,.96),rgba(8,21,35,.96));
+  scrollbar-width:thin;
+}
+.ib-workspace-tabs { margin-top:10px; }
+.ib-view-tab,
+.ib-workspace-tab {
+  flex:0 0 auto;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:38px !important;
+  padding:8px 13px !important;
+  border:1px solid rgba(121,157,180,.28) !important;
+  border-radius:7px !important;
+  background:rgba(20,43,61,.72) !important;
+  color:#c4d5e0 !important;
+  font:600 12px/1.2 Inter,system-ui,sans-serif !important;
+  white-space:nowrap;
+  transition:background .16s ease,border-color .16s ease,color .16s ease;
+  cursor:pointer;
+}
+.ib-view-tab:hover,
+.ib-workspace-tab:hover {
+  border-color:rgba(110,204,193,.58) !important;
+  background:rgba(25,67,78,.76) !important;
+  color:#e8fbf7 !important;
+}
+.ib-view-tab.is-active,
+.ib-workspace-tab.is-active,
+.ib-view-tab[aria-selected="true"],
+.ib-workspace-tab[aria-selected="true"] {
+  border-color:rgba(220,190,122,.72) !important;
+  background:linear-gradient(135deg,rgba(120,91,43,.48),rgba(25,76,82,.62)) !important;
+  color:#fff0c9 !important;
+  box-shadow:inset 0 0 0 1px rgba(230,199,135,.12),0 2px 8px rgba(0,0,0,.18);
+}
+.ib-view-panel,
+.ib-workspace-panel { min-width:0; width:100%; }
+.ib-banking-shell .ofx-heading h4 { color:#f0f5f8; font-size:17px !important; line-height:1.3 !important; }
+.ib-banking-shell .ofx-heading p { color:#b8c9d4; font-size:12px !important; line-height:1.5 !important; }
+.ib-banking-shell h4 { font-size:15px !important; line-height:1.35 !important; }
+.ib-banking-shell h5 { color:#e5eef4; font-size:13px !important; line-height:1.4 !important; }
+.ib-banking-shell p,
+.ib-banking-shell .ofx-note { color:#aebfcb; font-size:11.5px !important; line-height:1.5 !important; }
+.ib-banking-shell label { color:#c7d5df !important; font-size:12px !important; line-height:1.4; }
+.ib-banking-shell input,
+.ib-banking-shell select,
+.ib-banking-shell textarea {
+  min-height:38px !important;
+  padding:8px 10px !important;
+  border:1px solid rgba(133,166,187,.43) !important;
+  border-radius:7px !important;
+  background:#0a1b2a !important;
+  color:#edf5f9 !important;
+  font-size:12px !important;
+}
+.ib-banking-shell button:not(.ib-view-tab):not(.ib-workspace-tab) {
+  min-height:36px !important;
+  padding:8px 12px !important;
+  border:1px solid rgba(109,174,181,.45) !important;
+  border-radius:7px !important;
+  background:linear-gradient(145deg,#174354,#123247) !important;
+  color:#e6f5f5 !important;
+  font:600 12px/1.2 Inter,system-ui,sans-serif !important;
+  cursor:pointer;
+}
+.ib-banking-shell button:not(.ib-view-tab):not(.ib-workspace-tab):hover {
+  border-color:rgba(120,220,204,.72) !important;
+  background:linear-gradient(145deg,#20596a,#164257) !important;
+}
+.ib-banking-shell button.ofx-secondary,
+.ib-banking-shell .ofx-secondary {
+  border-color:rgba(139,160,181,.38) !important;
+  background:rgba(30,48,66,.86) !important;
+  color:#d8e2ea !important;
+}
+.ib-banking-shell button:disabled { opacity:.55; cursor:not-allowed; }
+.ib-banking-shell .ofx-result {
+  margin:8px 0 12px;
+  padding:9px 11px !important;
+  border:1px solid rgba(103,158,179,.27);
+  border-radius:7px;
+  background:rgba(12,34,49,.8);
+  color:#c8dce6;
+  font-size:12px !important;
+  line-height:1.45;
+}
+.ib-banking-shell .ofx-result.is-ok { border-color:rgba(94,187,155,.5); color:#c9f0df; }
+.ib-banking-shell .ofx-result.is-error { border-color:rgba(215,112,112,.5); color:#ffd1d1; }
+.ib-banking-shell .ofx-table { font-size:11.5px !important; line-height:1.4 !important; }
+.ib-banking-shell .ofx-table th { color:#b9cbd6; font-size:10.5px !important; white-space:nowrap; }
+.ib-banking-shell .ofx-table td { color:#d9e4eb; vertical-align:top; }
+.ib-banking-shell .ofx-table td small { display:block; margin-top:3px; color:#91a9b8; font-size:10px; }
+.ib-banking-shell .ofx-section { border-color:rgba(106,147,172,.24); }
+.ib-workspace .ib-section-head h4 { font-size:16px !important; }
+.ib-workspace .ib-section-head p { font-size:12px !important; line-height:1.45 !important; }
+.ib-workspace .ib-negotiation-actions { display:flex; flex-wrap:wrap; gap:7px; }
+.ib-workspace .ib-request-status {
+  display:inline-flex;
+  align-items:center;
+  padding:4px 7px;
+  border:1px solid rgba(129,158,176,.38);
+  border-radius:6px;
+  background:rgba(31,53,68,.75);
+  color:#d8e5ec;
+  font-size:10.5px;
+  font-weight:650;
+  line-height:1.25;
+}
+.ib-workspace .ib-request-status.is-success { border-color:rgba(87,183,148,.45); color:#bcebd7; background:rgba(20,77,59,.35); }
+.ib-workspace .ib-request-status.is-pending { border-color:rgba(211,174,103,.46); color:#f1dba7; background:rgba(91,65,25,.25); }
+.ib-workspace .ib-request-status.is-error { border-color:rgba(208,117,117,.45); color:#f2c2c2; background:rgba(87,35,35,.28); }
+@media(max-width:600px) {
+  .ib-view-tabs,.ib-workspace-tabs { gap:5px; padding:5px; margin-bottom:9px; }
+  .ib-view-tab,.ib-workspace-tab { min-height:35px !important; padding:7px 10px !important; font-size:11px !important; }
+  .ib-banking-shell .ofx-heading h4 { font-size:15px !important; }
+  .ib-banking-shell h5 { font-size:12px !important; }
+  .ib-banking-shell .ofx-table { font-size:10.5px !important; }
+  .ib-workspace .ib-negotiation-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ib-workspace .ib-negotiation-actions button { min-width:0; white-space:normal; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .ib-view-tab,.ib-workspace-tab { transition:none !important; }
+}
