@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const ui = readFileSync(new URL('../omega_international_banking_player_ui_v2.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../omega_international_banking_ui_v1.css', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const ministry = readFileSync(new URL('../omega_ui_v2/screens/ministry-detail.js', import.meta.url), 'utf8');
 
 test('Finance loads the player workflow after the authoritative lending runtimes', () => {
   const bankAt = index.indexOf('omega_government_banking_runtime_v1.js');
@@ -50,6 +51,8 @@ test('the International Banking presentation contains no currency conversion or 
   assert.doesNotMatch(ui, /data-ib2-action="(?:convert|exchange)"/i);
   assert.doesNotMatch(ui, /factory|mine|production|industrial income/i);
   assert.doesNotMatch(ui, /data-ib2-tab/);
+  assert.doesNotMatch(ministry, /central-bank network, currency exchange, institutional and sovereign lending/);
+  assert.match(ministry, /loan applications, lender decisions, sovereign contracts and repayments/);
 });
 
 test('the new visual system uses clear colour, cards and responsive layouts', () => {
