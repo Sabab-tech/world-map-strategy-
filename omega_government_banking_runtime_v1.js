@@ -1697,7 +1697,7 @@
         fiscalBalanceUsd:num(facts&&facts.fiscalBalanceUsd),
         fiscalBalanceToGdpPct:num(facts&&facts.fiscalBalanceToGdpPct),
         unemploymentPct:num(facts&&facts.unemploymentPct),
-        currencyCode:facts&&facts.currencyCode||null,fxRateLocalPerUsd:num(facts&&facts.fxRateLocalPerUsd),
+        currencyCode:facts&&facts.currencyCode||(profile&&currencyCode(profile))||null,fxRateLocalPerUsd:num(facts&&facts.fxRateLocalPerUsd),
         currentAccountUsd:currentAccount,
         exportsUsd:num(tradeData.exports&&tradeData.exports.value),
         importsUsd:num(tradeData.imports&&tradeData.imports.value),
