@@ -44,6 +44,7 @@
   let initPromise = null;
   let panelObserver = null;
   let panelQueued = false;
+  let panelRefreshQueued = false;
   let centralBankRoster = [];
   let centralBankByCode = new Map();
   let centralBankCache = null;
@@ -3102,7 +3103,6 @@
   }
   function institutionWorkspaceUi() {
     const catalog=getInstitutionCatalog().filter(row=>row.id!=='EU_MFA');
-    const rankings=getInternationalBankingRankings();
     const playerCode=playerProfile()?profileId(playerProfile()):'';
     const policyCountryOptions=profiles.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(row=>
       '<option value="'+esc(profileId(row))+'" '+(profileId(row)===playerCode?'selected':'')+'>'+esc(row.name+' ('+profileId(row)+')')+'</option>'
@@ -3124,17 +3124,18 @@
     ).join('');
     return '<section class="ofx-section ib-workspace" data-gbank-institution-workspace>'+
       '<header class="ib-section-head"><div><h4>International Banking · Institutions</h4><p>Single clearing authority, shared Treasury and one contract ledger. The World Bank loan desk remains connected to its existing credit engine.</p></div>'+
-      '<span class="ib-status">'+esc(rankings.countryCount)+' / 197 country records</span></header>'+
+      '<span class="ib-status">'+esc(centralBankRoster.length)+' / 197 country records</span></header>'+
       '<nav class="ib-negotiation-actions" aria-label="International loan actions">'+
       '<button type="button" class="ofx-secondary" data-gbank-jump="gbank-bilateral-request">Request a country loan</button>'+
       '<button type="button" class="ofx-secondary" data-gbank-jump="gbank-institution-application">Apply to an institution</button>'+
       '<button type="button" class="ofx-secondary" data-gbank-jump="gbank-incoming-requests">Review incoming loan requests</button></nav>'+
+      '<details class="ib-country-register" data-gbank-ranking-directory><summary><strong>International banking · country ranking</strong> · donor potential and economic stability</summary>'+
       '<div class="ib-rank-heading ib-global-ranking-title"><h5>INTERNATIONAL BANKING · COUNTRY RANKING</h5><small>197 country identities · sourced economic indicators · credit and donor assessment</small></div>'+
       '<div class="ib-rank-grid">'+
       '<section class="ib-rank-panel"><div class="ib-rank-heading"><h5>Top donor potential</h5><small>Estimated capacity · WDI GDP / reserves / stability</small></div>'+
-      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>#</th><th>Country</th><th>Estimated capacity</th><th>GDP · USD</th><th>Reserves · USD</th><th>Confidence</th></tr></thead><tbody>'+renderDonorRankingRows(rankings.topDonors)+'</tbody></table></div></section>'+
+      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>#</th><th>Country</th><th>Estimated capacity</th><th>GDP · USD</th><th>Reserves · USD</th><th>Confidence</th></tr></thead><tbody data-gbank-donor-ranking><tr><td colspan="6">Expand to calculate donor rankings.</td></tr></tbody></table></div></section>'+
       '<section class="ib-rank-panel"><div class="ib-rank-heading"><h5>Most economically stable</h5><small>IB composite score · sourced indicators only</small></div>'+
-      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>#</th><th>Country</th><th>Stability</th><th>Inflation</th><th>Debt / GDP</th><th>Confidence</th></tr></thead><tbody>'+renderStabilityRankingRows(rankings.mostStable)+'</tbody></table></div></section></div>'+
+      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>#</th><th>Country</th><th>Stability</th><th>Inflation</th><th>Debt / GDP</th><th>Confidence</th></tr></thead><tbody data-gbank-stability-ranking><tr><td colspan="6">Expand to calculate stability rankings.</td></tr></tbody></table></div></section></div></details>'+
       '<section class="ofx-section" data-gbank-loan-policy-advisor><header class="ib-section-head"><div><h4>Country loan and bank-rate policy adviser</h4><p>Inspect country-specific borrower risk, lending capacity, repayment maturity, bank deposit/loan rates and reasons to borrow, lend or avoid new debt.</p></div><span class="ib-status">197-country policy profiles</span></header>'+
       '<label>Country profile<select data-gbank-policy-country>'+policyCountryOptions+'</select></label>'+
       '<div data-gbank-loan-policy-preview>'+renderCountryLoanPolicy(playerCode)+'</div></section>'+
@@ -3522,7 +3523,7 @@
           output.classList.toggle('is-ok', !!result && result.ok === true);
         }
       }
-      refreshPanel();
+      queuePanelRefresh();
     });
     g.document.addEventListener('toggle', function(event){
       const details=event&&event.target;
@@ -3549,7 +3550,14 @@
     g.document.addEventListener('toggle',function(event){
       const details=event.target;
       if(!details||!details.matches||!details.open)return;
-      if(details.matches('[data-gbank-economic-directory]')){
+      if(details.matches('[data-gbank-ranking-directory]')){
+        const rankings=getInternationalBankingRankings();
+        const donorRows=details.querySelector('[data-gbank-donor-ranking]');
+        const stableRows=details.querySelector('[data-gbank-stability-ranking]');
+        if(donorRows)donorRows.innerHTML=renderDonorRankingRows(rankings.topDonors);
+        if(stableRows)stableRows.innerHTML=renderStabilityRankingRows(rankings.mostStable);
+        details.setAttribute('data-loaded','true');
+      }else if(details.matches('[data-gbank-economic-directory]')){
         const rows=details.querySelector('[data-gbank-economic-rows]');
         const search=details.querySelector('[data-gbank-economic-search]');
         if(rows)rows.innerHTML=renderEconomicCountryRows(search&&search.value||'');
@@ -3557,6 +3565,7 @@
         const rows=details.querySelector('[data-gbank-central-rows]');
         const search=details.querySelector('[data-gbank-central-search]');
         if(rows)rows.innerHTML=renderCentralBankRows(search&&search.value||'');
+        if(rows)rows.setAttribute('data-loaded','true');
       }
     },true);
     g.document.addEventListener('click', function (event) {
@@ -3623,6 +3632,17 @@
       }
     });
   }
+  function queuePanelRefresh() {
+    if (panelRefreshQueued) return;
+    panelRefreshQueued = true;
+    const run = function () {
+      panelRefreshQueued = false;
+      refreshPanel();
+    };
+    if (typeof g.requestAnimationFrame === 'function') g.requestAnimationFrame(run);
+    else if (typeof g.setTimeout === 'function') g.setTimeout(run, 0);
+    else run();
+  }
   function refreshPanel() {
     if (g.Game && g.Game.Map && g.Game.Map.__omegaMapUiActive === true) return;
     const content = g.document && g.document.getElementById('ministry-dashboard-content');
@@ -3652,11 +3672,15 @@
     if(bilateralContracts)bilateralContracts.innerHTML=renderBilateralLoanContracts();
     const applications=panel.querySelector('[data-gbank-institution-applications]');
     if(applications)applications.innerHTML=renderInstitutionApplicationRows();
-    const rankings=getInternationalBankingRankings();
-    const donorRows=panel.querySelector('[data-gbank-donor-ranking]');
-    if(donorRows)donorRows.innerHTML=renderDonorRankingRows(rankings.topDonors);
-    const stableRows=panel.querySelector('[data-gbank-stability-ranking]');
-    if(stableRows)stableRows.innerHTML=renderStabilityRankingRows(rankings.mostStable);
+    const rankingDirectory=panel.querySelector('[data-gbank-ranking-directory]');
+    if(rankingDirectory&&rankingDirectory.open){
+      const rankings=getInternationalBankingRankings();
+      const donorRows=panel.querySelector('[data-gbank-donor-ranking]');
+      if(donorRows)donorRows.innerHTML=renderDonorRankingRows(rankings.topDonors);
+      const stableRows=panel.querySelector('[data-gbank-stability-ranking]');
+      if(stableRows)stableRows.innerHTML=renderStabilityRankingRows(rankings.mostStable);
+      rankingDirectory.setAttribute('data-loaded','true');
+    }
     const economicDirectory=panel.querySelector('[data-gbank-economic-directory]');
     const economicRows=panel.querySelector('[data-gbank-economic-rows]');
     const economicSearch=panel.querySelector('[data-gbank-economic-search]');
@@ -3670,9 +3694,13 @@
     if(currencyInbox)currencyInbox.innerHTML=renderCurrencyAgreementInbox();
     const currencyOutbox=panel.querySelector('[data-gbank-currency-outbox-rows]');
     if(currencyOutbox)currencyOutbox.innerHTML=renderCurrencyAgreementOutboxRows();
-    const centralRows=panel.querySelector('[data-gbank-central-rows]');
-    const centralSearch=panel.querySelector('[data-gbank-central-search]');
-    if(centralRows)centralRows.innerHTML=renderCentralBankRows(centralSearch&&centralSearch.value||'');
+    const centralDirectory=panel.querySelector('[data-gbank-central-directory]');
+    const centralRows=centralDirectory&&centralDirectory.querySelector('[data-gbank-central-rows]');
+    const centralSearch=centralDirectory&&centralDirectory.querySelector('[data-gbank-central-search]');
+    if(centralRows&&centralDirectory.open){
+      centralRows.innerHTML=renderCentralBankRows(centralSearch&&centralSearch.value||'');
+      centralRows.setAttribute('data-loaded','true');
+    }
     const centralHeading=panel.querySelector('[data-gbank-central-directory] summary');
     if(centralHeading)centralHeading.textContent='National central bank register · '+centralBankRoster.length+' / 197 countries';
   }
@@ -3685,6 +3713,25 @@
       if (now && now.querySelector('[data-ofx-panel]') && !now.querySelector('[data-gbank-panel]')) queueRender();
     });
     panelObserver.observe(content, { childList: true, subtree: true });
+  }
+  function reconcileKnownCountry(countryValue, options) {
+    const profile = countryValue && typeof countryValue === 'object'
+      ? countryValue : resolveProfile(countryValue);
+    if (!profile) return { ok:false, skipped:true, code:'COUNTRY_NOT_FOUND' };
+    const bank = bankingState(false);
+    const books = bank && bank.accountsByCountry;
+    const id = profileId(profile);
+    // Reconcile only an account book that already exists. Never create every
+    // country's banking state just because one Finance record changed.
+    if (!obj(books && books[id]))
+      return { ok:true, skipped:true, code:'BANK_ACCOUNT_NOT_MATERIALIZED', countryCode:id };
+    return reconcileCountry(profile, options || {});
+  }
+  function invalidateBankingReadCaches() {
+    rankingCache = null;
+    rankingCacheKey = '';
+    centralBankCache = null;
+    centralBankCacheKey = '';
   }
   function revalueOrReconcileAll() {
     const results = [];
@@ -3719,6 +3766,8 @@
       centralBankRegistryReady:centralBankRoster.length===197,
       institutionCount:getInstitutionCatalog().length,
       institutionApplications:(institutionNetwork(false)?.applications||[]).length,
+      reconciliationScope:'AFFECTED_COUNTRY_ONLY',
+      bankingPanelHeavySectionsLazy:true,
       institutionalContracts:(institutionNetwork(false)?.contracts||[]).length,
       institutionNetworkUsesSingleClearingAuthority:true,
       routedNotificationCount:(institutionNetwork(false)?.notificationQueue||[]).length,
@@ -3778,20 +3827,36 @@
         processAutonomousLoanNeeds(event);
         processAutonomousBilateralLoanDecisions(event);
         processBilateralCountryLoanContracts(event);
-        revalueOrReconcileAll();
-        refreshPanel();
+        reconcileKnownCountry(playerProfile());
+        queuePanelRefresh();
       });
       g.addEventListener?.('OMEGA_FX_MARKET_UPDATED', function (event) {
         const d = event && event.detail || {};
         updateFxReference({ provider: 'FRANKFURTER_V2', date: d.referenceRateDate, status: 'SIMULATION_MARKET_UPDATED' });
-        refreshPanel();
+        invalidateBankingReadCaches();
+        queuePanelRefresh();
       });
-      g.addEventListener?.('OMEGA_FINANCE_STATE_UPDATED', function () { rankingCache=null;rankingCacheKey='';centralBankCache=null;centralBankCacheKey='';revalueOrReconcileAll();refreshPanel(); });
-      g.addEventListener?.('OMEGA_WORLD_BANK_LENDING_UPDATED',function(){rankingCache=null;rankingCacheKey='';centralBankCache=null;centralBankCacheKey='';refreshPanel();});
-      g.addEventListener?.('OMEGA_WORLD_BANK_ASSESSMENTS_UPDATED',function(){rankingCache=null;rankingCacheKey='';centralBankCache=null;centralBankCacheKey='';refreshPanel();});
-      g.addEventListener?.('OMEGA_FX_MARKET_UPDATED',function(){centralBankCache=null;centralBankCacheKey='';refreshPanel();});
-      g.addEventListener?.('OMEGA_MONETARY_POLICY_UPDATED',function(){centralBankCache=null;centralBankCacheKey='';refreshPanel();});
-      g.addEventListener?.('OMEGA_FX_INTERVENTION_SETTLED',function(){centralBankCache=null;centralBankCacheKey='';refreshPanel();});
+      g.addEventListener?.('OMEGA_FINANCE_STATE_UPDATED', function (event) {
+        const detail = event && event.detail || {};
+        const profile = resolveProfile(detail.countryCode || detail.countryId);
+        invalidateBankingReadCaches();
+        if (profile) reconcileKnownCountry(profile);
+        const player = playerProfile();
+        if (!profile || (player && profileId(profile) === profileId(player))) queuePanelRefresh();
+      });
+      const onSharedBankingReferenceUpdated = function (event) {
+        const detail = event && event.detail || {};
+        invalidateBankingReadCaches();
+        const profile = resolveProfile(detail.countryCode || detail.countryId);
+        const player = playerProfile();
+        // NPC/reference changes are folded into the next turn refresh; avoid a
+        // global 197-country panel rebuild for an unrelated country event.
+        if (!profile || (player && profileId(profile) === profileId(player))) queuePanelRefresh();
+      };
+      g.addEventListener?.('OMEGA_WORLD_BANK_LENDING_UPDATED', onSharedBankingReferenceUpdated);
+      g.addEventListener?.('OMEGA_WORLD_BANK_ASSESSMENTS_UPDATED', onSharedBankingReferenceUpdated);
+      g.addEventListener?.('OMEGA_MONETARY_POLICY_UPDATED', onSharedBankingReferenceUpdated);
+      g.addEventListener?.('OMEGA_FX_INTERVENTION_SETTLED', onSharedBankingReferenceUpdated);
       g.addEventListener?.('OMEGA_FINANCE_RUNTIME_READY', function () { init().catch(() => {}); });
       g.addEventListener?.('OMEGA_READY', function () { init().catch(() => {}); });
       installObserver(); queueRender();
