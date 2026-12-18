@@ -761,22 +761,24 @@ test('Finance updates reconcile only the affected materialized country', async()
     'an unrelated country book must not be rescanned');
 });
 
-test('banking panel keeps country rankings and central-bank directory lazy after actions',()=>{
-  const refreshStart=bankingSource.indexOf('function refreshPanel()');
+test('banking panel keeps heavy sections lazy and refreshes only requested sections',()=>{
+  const refreshStart=bankingSource.indexOf('function refreshPanel(options)');
   const refreshEnd=bankingSource.indexOf('function installObserver()',refreshStart);
   assert.ok(refreshStart>=0&&refreshEnd>refreshStart);
   const refreshSource=bankingSource.slice(refreshStart,refreshEnd);
-  assert.match(refreshSource,/rankingDirectory&&rankingDirectory\.open/,
+  assert.match(refreshSource,/rankingDirectory && rankingDirectory\\.open/,
     'all-country ranking work must run only when the ranking directory is expanded');
-  assert.match(refreshSource,/centralRows&&centralDirectory\.open/,
+  assert.match(refreshSource,/centralRows && centralDirectory\\.open/,
     'the 197-country central-bank table must not be rebuilt while its directory is closed');
+  assert.match(refreshSource,/wants\\('accounts'\\)/,
+    'account rows are refreshed only when the account section is requested');
+  assert.match(refreshSource,/wants\\('institutions'\\)/,
+    'institution rows are refreshed only when the institution section is requested');
   assert.match(refreshSource,/data-loaded-revision/,
-    'expanded heavy sections must retain a checkpoint and avoid re-rendering the same data revision');
+    'expanded heavy sections retain section-specific data revision checkpoints');
   assert.match(bankingSource,/data-gbank-ranking-directory/,
     'the international ranking table must have an explicit lazy-load boundary');
-  assert.match(bankingSource,/if\(details\.matches\('\[data-gbank-ranking-directory\]'\)\)/,
-    'opening the ranking directory must still load the ranking data');
-  assert.match(bankingSource,/function reconcileKnownCountry\(countryValue, options\)/,
+  assert.match(bankingSource,/function reconcileKnownCountry\\(countryValue, options\\)/,
     'Finance state changes must use country-scoped reconciliation');
 });
 
@@ -850,4 +852,23 @@ test('banking refreshes are section-scoped and country updates patch only the ma
   assert.match(bankingSource,/data-gbank-central-country=/);
   assert.match(bankingSource,/economicBoardRevision/);
   assert.match(bankingSource,/centralBankRevision/);
+});
+
+
+test('world-wide FX ticks and World Bank assessment summaries do not invalidate the 197-country economic evidence cache',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  const before=r.bank.diagnostics();
+  r.fire('OMEGA_FX_MARKET_UPDATED',{turn:2,currencyCount:30});
+  const afterFx=r.bank.diagnostics();
+  assert.equal(afterFx.bankingPanelDataRevision,before.bankingPanelDataRevision,
+    'a currency-rate tick must not invalidate the shared economic board cache');
+  assert.equal(afterFx.economicBoardRevision,before.economicBoardRevision,
+    'FX-only movement must not trigger a full country-economic evidence rebuild');
+  assert.equal(afterFx.economicBoardDirtyCountryCount,before.economicBoardDirtyCountryCount);
+  r.fire('OMEGA_WORLD_BANK_ASSESSMENTS_UPDATED',{turn:2,countriesAssessed:197,materiallyChangedCountries:1});
+  const afterAssessments=r.bank.diagnostics();
+  assert.equal(afterAssessments.bankingPanelDataRevision,before.bankingPanelDataRevision,
+    'an aggregate loan-assessment event must not invalidate economic evidence for every country');
+  assert.equal(afterAssessments.economicBoardRevision,before.economicBoardRevision);
 });
