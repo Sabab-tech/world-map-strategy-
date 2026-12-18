@@ -404,7 +404,7 @@
       '<section class="ib2-section"><div class="ib2-section-title"><div><span class="ib2-step">05</span><h3>Loans &amp; repayments</h3></div><span class="ib2-section-hint">Outstanding amounts and payment actions</span></div>' +
       '<div class="ib2-table-wrap"><table class="ib2-table ib2-contract-table"><thead><tr><th>Loan / lender</th><th>Principal remaining</th><th>Interest due</th><th>Rate &amp; period</th><th>Status</th><th>Repayment</th></tr></thead><tbody>' + contractRows(s) + '</tbody></table></div>' +
       '<p class="ib2-footnote">World Bank repayments follow the existing Treasury debt-service schedule. Other institutional and bilateral repayments can be submitted from this table.</p></section>' +
-      '<footer class="ib2-footer"><span>OMEGA · International Banking</span><span>One banking coordinator · 197 country identities · USD institutional lending</span></footer>' +
+      '<footer class="ib2-footer"><span>USD lending only. For INR or another local trade currency, negotiate directly with the partner country in Trade &amp; Commerce.</span></footer>' +
       '</section>';
     var form = host.querySelector('[data-ib2-form="apply"]');
     if (form) {
