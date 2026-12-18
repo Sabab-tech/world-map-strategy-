@@ -2041,7 +2041,7 @@
       '<label>Direction<select name="direction" required><option value="IMPORT">Import from partner</option><option value="EXPORT">Export to partner</option></select></label>'+
       '<label>Commodity<select name="resourceId" required>'+productOptions+'</select></label>'+
       '<label>Quantity per delivery<input name="quantityPerDelivery" type="number" min="0.000001" step="any" inputmode="decimal" required placeholder="Enter quantity"></label>'+
-      '<label>Offered unit price<input name="unitPrice" type="number" min="0.000001" step="any" inputmode="decimal" required placeholder="Enter unit price"></label>'+
+      '<label>Offered unit price · seller currency<input name="unitPrice" type="number" min="0.000001" step="any" inputmode="decimal" required placeholder="Enter unit price"></label>'+
       '<label>Pricing model<select name="priceModel"><option value="FIXED">Fixed price</option><option value="MARKET_LINKED">Market linked</option></select></label>'+
       '<label>Agreement term<select name="durationMonths"><option value="12">12 months</option><option value="24">24 months</option><option value="60">5 years</option><option value="84">7 years</option><option value="120">10 years</option></select></label>'+
       '<label>Delivery interval<select name="intervalDays"><option value="30">Every 30 days</option><option value="90">Every 90 days</option><option value="180">Every 180 days</option><option value="365">Every 365 days</option></select></label>'+
