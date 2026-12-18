@@ -3091,9 +3091,38 @@
     const live = code ? currencyRateLocalPerUsd(code) : null;
     return live === null ? num(row && row.fxRateLocalPerUsd) : live;
   }
-  function renderEconomicCountryRows(filter) {
+  function refreshEconomicBoardFxRates(panel) {
+    const body = panel && panel.querySelector('[data-gbank-economic-rows]');
+    const cells = body && body.querySelectorAll('[data-gbank-economic-fx-rate]');
+    if (!cells) return;
+    Array.from(cells).forEach(cell => {
+      const code = String(cell.getAttribute('data-gbank-economic-fx-rate') || '').trim().toUpperCase();
+      const value = code ? currencyRateLocalPerUsd(code) : null;
+      const rendered = value === null ? 'তথ্য অনুপস্থিত' : qty(value, 6);
+      if (cell.textContent !== rendered) cell.textContent = rendered;
+    });
+  }
+  function updateEconomicCountryRankCells(panel, rankingSnapshot) {
+    const body = panel && panel.querySelector('[data-gbank-economic-rows]');
+    const nodes = body && body.querySelectorAll('[data-gbank-economic-country]');
+    if (!nodes || !rankingSnapshot) return;
+    const byCountry = new Map(rankingSnapshot.allCountries.map(row => [row.countryCode, row]));
+    Array.from(nodes).forEach(node => {
+      const code = String(node.getAttribute('data-gbank-economic-country') || '');
+      const row = byCountry.get(code);
+      if (!row) return;
+      const donor = node.querySelector('[data-gbank-economic-donor-rank]');
+      const stability = node.querySelector('[data-gbank-economic-stability-rank]');
+      const donorText = row.donorRank === null ? '—' : String(row.donorRank);
+      const stabilityText = row.stabilityRank === null ? '—' : String(row.stabilityRank);
+      if (donor && donor.textContent !== donorText) donor.textContent = donorText;
+      if (stability && stability.textContent !== stabilityText) stability.textContent = stabilityText;
+    });
+  }
+  function renderEconomicCountryRows(filter, rankingSnapshot) {
     const query=norm(filter||'');
-    const rows=getInternationalBankingRankings().allCountries
+    const snapshot = rankingSnapshot || getInternationalBankingRankings();
+    const rows=snapshot.allCountries
       .filter(row=>!query||norm(row.countryName+' '+row.countryCode+' '+row.iso2+' '+row.continent).includes(query))
       .sort((a,b)=>{
         if(a.gdpUsd===null&&b.gdpUsd!==null)return 1;
@@ -3105,7 +3134,7 @@
       ?'<td>তথ্য অনুপস্থিত<small>তথ্য অনুপস্থিত</small></td>'
       :'<td>'+esc(formatted)+'<small>'+esc(source?indicatorProvenance(source,year):(year?'WDI '+year:'তথ্য অনুপস্থিত'))+'</small></td>';
     return rows.map(row=>'<tr data-gbank-economic-country="'+esc(row.countryCode)+'"><td><span class="ib-country-identity"><span class="ib-flag">'+row.flag+'</span><span>'+esc(row.countryName)+'<small>'+esc(row.countryCode)+'</small></span></span></td>'+
-      '<td>'+esc(row.donorRank===null?'—':row.donorRank)+'</td><td>'+esc(row.stabilityRank===null?'—':row.stabilityRank)+'</td>'+
+      '<td data-gbank-economic-donor-rank>'+esc(row.donorRank===null?'—':row.donorRank)+'</td><td data-gbank-economic-stability-rank>'+esc(row.stabilityRank===null?'—':row.stabilityRank)+'</td>'+
       cell(row.gdpUsd,money(row.gdpUsd),row.gdpSource,row.gdpYear)+
       cell(row.inflationPct,qty(row.inflationPct,2)+'%',row.inflationSource,row.inflationYear)+
       cell(row.gdpGrowthPct,qty(row.gdpGrowthPct,2)+'%',row.growthSource,row.growthYear)+
@@ -3128,7 +3157,7 @@
       cell(row.taxRevenuePctGdp,qty(row.taxRevenuePctGdp,2)+'%','WORLD_BANK_WDI_V2',row.taxRevenueYear)+
       cell(row.manufacturingPctGdp,qty(row.manufacturingPctGdp,2)+'%','WORLD_BANK_WDI_V2',row.manufacturingYear)+
       cell(row.grossSavingsPctGdp,qty(row.grossSavingsPctGdp,2)+'%','WORLD_BANK_WDI_V2',row.grossSavingsYear)+
-      '<td>'+esc(row.currencyCode||'তথ্য অনুপস্থিত')+'</td><td>'+esc(currentEconomicFxRate(row)===null?'তথ্য অনুপস্থিত':qty(currentEconomicFxRate(row),6))+'</td>'+
+      '<td>'+esc(row.currencyCode||'তথ্য অনুপস্থিত')+'</td><td data-gbank-economic-fx-rate="'+esc(row.currencyCode||'')+'">'+esc(currentEconomicFxRate(row)===null?'তথ্য অনুপস্থিত':qty(currentEconomicFxRate(row),6))+'</td>'+
       '<td>'+esc(row.officialExchangeRateLocalPerUsd===null?'তথ্য অনুপস্থিত':qty(row.officialExchangeRateLocalPerUsd,6))+'<small>'+esc(indicatorProvenance(row.officialExchangeRateLocalPerUsd===null?null:'WORLD_BANK_WDI_V2',row.officialExchangeRateYear))+'</small></td>'+
       '<td>'+esc(row.dataStatus)+' · '+esc(row.dataConfidencePct.toFixed(0))+'%'+
       ' · '+(row.creditDataComparable?'CREDIT DATA COMPARABLE':'CREDIT DATA INCOMPLETE')+'</td></tr>').join('');
@@ -3846,12 +3875,12 @@
     if (existing) existing.outerHTML = markup;
     else body.insertAdjacentHTML('beforeend', markup);
   }
-  function refreshEconomicCountryRow(panel, countryCode, searchValue) {
+  function refreshEconomicCountryRow(panel, countryCode, searchValue, rankingSnapshot) {
     const body = panel && panel.querySelector('[data-gbank-economic-rows]');
     if (!body || !countryCode) return;
     const safeCode = String(countryCode).replace(/[^A-Z0-9]/g,'');
     const existing = body.querySelector('[data-gbank-economic-country="'+safeCode+'"]');
-    const rankings = getInternationalBankingRankings();
+    const rankings = rankingSnapshot || getInternationalBankingRankings();
     const row = rankings.allCountries.find(item => item && norm(item.countryCode) === safeCode);
     const query = norm(searchValue || '');
     const matches = row && (!query || norm(row.countryName+' '+row.countryCode+' '+row.iso2+' '+row.continent).includes(query));
@@ -3859,7 +3888,7 @@
       if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
       return;
     }
-    const markup = renderEconomicCountryRows(safeCode);
+    const markup = renderEconomicCountryRows(safeCode, rankings);
     if (existing) existing.outerHTML = markup;
     else body.insertAdjacentHTML('beforeend', markup);
   }
@@ -3873,6 +3902,11 @@
     const wants = section => requested.has('*') || requested.has(section);
     const countryCodes = options && Array.isArray(options.countryCodes) ? options.countryCodes : [];
     const globalRefresh = !!(options && options.global);
+    let rankingSnapshot = null;
+    const getRankingSnapshot = function () {
+      if (!rankingSnapshot) rankingSnapshot = getInternationalBankingRankings();
+      return rankingSnapshot;
+    };
     panelRefreshCount += 1;
     panelRefreshLastSections = Array.from(requested);
 
@@ -3922,7 +3956,7 @@
       const rankingDirectory = panel.querySelector('[data-gbank-ranking-directory]');
       if (rankingDirectory && rankingDirectory.open &&
           rankingDirectory.getAttribute('data-loaded-revision') !== String(economicBoardRevision)) {
-        const rankings = getInternationalBankingRankings();
+        const rankings = getRankingSnapshot();
         const donorRows = panel.querySelector('[data-gbank-donor-ranking]');
         if (donorRows) donorRows.innerHTML = renderDonorRankingRows(rankings.topDonors);
         const stableRows = panel.querySelector('[data-gbank-stability-ranking]');
@@ -3936,9 +3970,13 @@
       const economicSearch = panel.querySelector('[data-gbank-economic-search]');
       if (economicDirectory && economicDirectory.open && economicRows) {
         if (globalRefresh || economicDirectory.getAttribute('data-loaded-revision') === null) {
-          economicRows.innerHTML = renderEconomicCountryRows(economicSearch && economicSearch.value || '');
-        } else {
-          countryCodes.forEach(code => refreshEconomicCountryRow(panel, code, economicSearch && economicSearch.value || ''));
+          const rankings = getRankingSnapshot();
+          economicRows.innerHTML = renderEconomicCountryRows(economicSearch && economicSearch.value || '', rankings);
+        } else if (countryCodes.length) {
+          const rankings = getRankingSnapshot();
+          countryCodes.forEach(code => refreshEconomicCountryRow(panel, code,
+            economicSearch && economicSearch.value || '', rankings));
+          updateEconomicCountryRankCells(panel, rankings);
         }
         economicDirectory.setAttribute('data-loaded-revision', String(economicBoardRevision));
       }
@@ -3951,6 +3989,7 @@
       const currencyOutbox = panel.querySelector('[data-gbank-currency-outbox-rows]');
       if (currencyOutbox) currencyOutbox.innerHTML = renderCurrencyAgreementOutboxRows();
     }
+    if (wants('economicFx')) refreshEconomicBoardFxRates(panel);
     if (wants('centralBanks')) {
       const centralDirectory = panel.querySelector('[data-gbank-central-directory]');
       const centralRows = centralDirectory && centralDirectory.querySelector('[data-gbank-central-rows]');
@@ -4109,8 +4148,7 @@
         updateFxReference({ provider: 'FRANKFURTER_V2', date: d.referenceRateDate, status: 'SIMULATION_MARKET_UPDATED' });
         const player = playerProfile();
         const playerCode = player && profileId(player);
-        if (playerCode) markCentralBankCountryDirty(playerCode);
-        queuePanelRefresh(['accounts','currency','centralBanks'], playerCode);
+        queuePanelRefresh(['accounts','currency','centralBanks','economicFx'], playerCode);
       });
       g.addEventListener?.('OMEGA_FINANCE_STATE_UPDATED', function (event) {
         const detail = event && event.detail || {};
