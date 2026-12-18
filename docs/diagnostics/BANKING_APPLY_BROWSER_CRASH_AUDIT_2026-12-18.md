@@ -21,8 +21,8 @@ The browser failure was caused by unrelated, unbounded UI and reconciliation wor
 - Reconcile only the already-materialized account book for the country named in the Finance event. Do not create or traverse unrelated country account books.
 - On committed turns, reconcile the active player's materialized account book; country-specific Finance events reconcile other affected books.
 - Coalesce panel refreshes to one animation frame.
-- Render donor/stability rankings only when their collapsed directory is opened.
-- Render central-bank rows only when that directory is open.
+- Render donor/stability rankings only when their collapsed directory is opened, and keep a data-revision checkpoint so the same ranking is not rebuilt after unrelated Apply actions.
+- Render central-bank, domestic-bank and economic-board rows only when their directories are open; skip rebuilding them while their data revision is unchanged.
 - Skip player-panel refreshes for Finance changes belonging to unrelated NPC countries.
 - Keep existing policy thresholds, application decision flow, request IDs, routing, ledgers, Treasury authority, bilateral-loan behaviour and saved banking state intact.
 
