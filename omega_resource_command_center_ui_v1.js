@@ -3487,7 +3487,31 @@
       '@media(max-width:1120px){.omega-market-toolbar{grid-template-columns:1fr}.omega-market-tools{justify-content:stretch}.omega-market-search{flex:1}.omega-market-layout{grid-template-columns:minmax(285px,.38fr) minmax(0,.62fr)}.omega-market-product-row{grid-template-columns:46px minmax(0,1fr) 60px 12px;gap:6px}.omega-market-product-art{width:43px;height:43px;flex-basis:43px}.omega-market-product-art.is-large{width:68px;height:68px;flex-basis:68px}}' +
       '@media(max-width:880px){.omega-market-layout{grid-template-columns:1fr;min-height:0}.omega-market-list-panel{max-height:330px}.omega-market-product-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}.omega-market-product-row{min-height:62px}.omega-market-detail{overflow:visible}.omega-market-offer-list{grid-template-columns:1fr}.omega-rescc-shell--market>.omega-rescc-content{overflow:auto}}' +
       '@media(max-width:600px){.omega-rescc-shell--market{width:100vw;height:100dvh;max-height:none;border-radius:0;border-left:0;border-right:0}.omega-market-dashboard{padding:0 7px 8px;gap:7px}.omega-market-header{height:64px;min-height:64px;margin:0 -7px}.omega-market-toolbar{gap:7px;padding:6px 0}.omega-market-lanes{gap:4px}.omega-market-lane-tab{min-height:54px;padding:6px}.omega-market-lane-title{font-size:10px;line-height:1.2}.omega-market-tools{gap:5px;flex-wrap:wrap}.omega-market-role-filter{height:36px;min-width:0;flex:1}.omega-market-role-filter select{max-width:none;flex:1}.omega-market-search{height:39px;padding:0 8px;flex:1 1 100%}.omega-market-sort{height:38px}.omega-market-sort span{display:none}.omega-market-sort select{max-width:65px}.omega-market-refresh{width:37px;height:37px;flex-basis:37px}.omega-market-list-heading{height:37px;flex-basis:37px}.omega-market-product-list{grid-template-columns:1fr;max-height:245px}.omega-market-product-row{grid-template-columns:43px minmax(0,1fr) 55px 12px;min-height:56px;padding:5px}.omega-market-product-art{width:40px;height:40px;flex-basis:40px}.omega-market-product-art.is-large{width:52px;height:52px;flex-basis:52px}.omega-market-product-hero{min-height:82px;gap:8px;padding:8px}.omega-market-product-title h2{font-size:21px}.omega-market-market-status{font-size:8px;padding:3px 5px}.omega-market-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.omega-market-metric{min-height:57px;padding:6px;gap:6px}.omega-market-metric-icon{width:28px;height:28px;flex-basis:28px}.omega-market-metric-icon svg{width:21px;height:21px}.omega-market-order-grid{grid-template-columns:1fr;gap:7px}.omega-market-order-panel>header{min-height:37px}.omega-market-order-columns,.omega-market-order-row{padding:6px 8px}.omega-market-history-plot{height:84px}.omega-market-history-foot span:last-child{display:none}.omega-market-integrity-note{font-size:8px}}' +
-      '@media(prefers-reduced-motion:reduce){.omega-market-lane-tab,.omega-market-product-row,.omega-market-close{transition:none}}';
+      '@media(prefers-reduced-motion:reduce){.omega-market-lane-tab,.omega-market-product-row,.omega-market-close{transition:none}}'+
+
+      '.omega-market-currency-workspace{margin:12px 0;padding:13px;border:1px solid #2d8293;border-radius:12px;background:linear-gradient(135deg,rgba(12,51,72,.94),rgba(10,38,54,.96));color:#e4f7ff}' +
+      '.omega-market-currency-workspace>header{margin-bottom:10px}' +
+      '.omega-market-currency-workspace>header>span,.omega-market-currency-form>header>span{display:block;color:#75d9e8;font-size:9px;font-weight:850;letter-spacing:.12em}' +
+      '.omega-market-currency-workspace h3,.omega-market-currency-form h3{margin:3px 0;color:#f1fbff;font-size:15px}' +
+      '.omega-market-currency-workspace h4{margin:8px 0;color:#9ee4ed;font-size:11px}' +
+      '.omega-market-currency-workspace p,.omega-market-currency-form p{color:#b2ccd8;font-size:10px;line-height:1.45}' +
+      '.omega-market-currency-form{padding:12px;border:1px solid rgba(110,209,220,.28);border-radius:10px;background:rgba(4,24,39,.62)}' +
+      '.omega-market-currency-form header{margin-bottom:9px}' +
+      '.omega-market-currency-form .omega-market-negotiation-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}' +
+      '.omega-market-currency-form label{display:flex;flex-direction:column;gap:4px;color:#c5e0e8;font-size:10px;font-weight:700}' +
+      '.omega-market-currency-form input,.omega-market-currency-form select{width:100%;min-width:0;min-height:34px;padding:7px 8px;border:1px solid #36758a;border-radius:7px;color:#f1fbff;background:#102e43;font-size:11px}' +
+      '.omega-market-currency-form button,.omega-market-currency-actions button{margin-top:8px;padding:8px 12px;border:0;border-radius:7px;color:#082c3b;background:linear-gradient(110deg,#72e0d1,#74ccf2);font-size:10px;font-weight:850;cursor:pointer}' +
+      '.omega-market-currency-form button:disabled{opacity:.45;cursor:not-allowed}' +
+      '.omega-market-currency-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}' +
+      '.omega-market-currency-record{margin:6px 0;padding:9px;border:1px solid rgba(101,187,206,.25);border-radius:8px;background:rgba(7,30,47,.68)}' +
+      '.omega-market-currency-record>div:first-child{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}' +
+      '.omega-market-currency-record strong{color:#e4f7ff;font-size:10px}' +
+      '.omega-market-currency-record span{flex:0 0 auto;color:#87e4cd;font-size:8px;font-weight:850}' +
+      '.omega-market-currency-record small{display:block;margin-top:4px;color:#aac5d4;font-size:9px;overflow-wrap:anywhere}' +
+      '.omega-market-currency-actions{display:flex;gap:6px;flex-wrap:wrap}' +
+      '.omega-market-currency-actions button.is-secondary{color:#d8edf5;border:1px solid #4a7086;background:#24445a}' +
+      '@media(max-width:650px){.omega-market-currency-form .omega-market-negotiation-grid,.omega-market-currency-columns{grid-template-columns:1fr}}' +
+      ''; 
   }
   function ensureModal() {
     if (!g.document) return null;
