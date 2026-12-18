@@ -770,6 +770,8 @@ test('banking panel keeps country rankings and central-bank directory lazy after
     'all-country ranking work must run only when the ranking directory is expanded');
   assert.match(refreshSource,/centralRows&&centralDirectory\.open/,
     'the 197-country central-bank table must not be rebuilt while its directory is closed');
+  assert.match(refreshSource,/data-loaded-revision/,
+    'expanded heavy sections must retain a checkpoint and avoid re-rendering the same data revision');
   assert.match(bankingSource,/data-gbank-ranking-directory/,
     'the international ranking table must have an explicit lazy-load boundary');
   assert.match(bankingSource,/if\(details\.matches\('\[data-gbank-ranking-directory\]'\)\)/,
