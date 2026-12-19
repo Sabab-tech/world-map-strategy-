@@ -1800,7 +1800,7 @@
     rankingCache = null;
     rankingCacheKey = '';
   }
-  function ensureEconomicBoardRows() {
+  function ensureEconomicBoardRows(countryCodes) {
     const referenceKey = economicBoardReferenceKey();
     if (economicBoardCacheReferenceKey !== referenceKey) {
       economicBoardRowsByCountry.clear();
@@ -1814,8 +1814,15 @@
       economicBoardCacheReferenceKey = referenceKey;
       economicBoardDirtyCountries = new Set(centralBankRoster.map(row => row.countryCode));
     }
+    // A page request rebuilds only its own dirty country rows. Full ranking
+    // reads still rebuild every remaining dirty row, but are called only after
+    // the UI has yielded through bounded pages.
+    const targets = Array.isArray(countryCodes)
+      ? Array.from(new Set(countryCodes.map(code => norm(code)).filter(Boolean)))
+      : Array.from(economicBoardDirtyCountries);
     const recomputed = [];
-    for (const code of Array.from(economicBoardDirtyCountries)) {
+    for (const code of targets) {
+      if (!economicBoardDirtyCountries.has(code)) continue;
       const identity = centralBankByCode.get(code);
       if (!identity) {
         economicBoardRowsByCountry.delete(code);
@@ -1836,6 +1843,23 @@
     }
     return centralBankRoster.map(identity => economicBoardRowsByCountry.get(identity.countryCode))
       .filter(Boolean);
+  }
+  function getCountryEconomicBoardPage(offsetValue, limitValue) {
+    const offset = Math.max(0, Math.floor(num(offsetValue) ?? 0));
+    const limit = Math.min(25, Math.max(1, Math.floor(num(limitValue) ?? 20)));
+    const identities = centralBankRoster.slice(offset, offset + limit);
+    ensureEconomicBoardRows(identities.map(row => row.countryCode));
+    const wb = worldBankApi();
+    const diagnostic = wb && typeof wb.diagnostics === 'function' ? wb.diagnostics() : {};
+    return {
+      rows: identities.map(identity => economicBoardRowsByCountry.get(identity.countryCode)).filter(Boolean).map(clone),
+      offset, limit, totalCount: centralBankRoster.length,
+      processedCount: economicBoardRowsByCountry.size,
+      pendingCount: economicBoardDirtyCountries.size,
+      referenceProvider: 'WORLD_BANK_WDI_V2',
+      referenceStatus: diagnostic.referenceStatus || 'UNAVAILABLE',
+      referenceUpdatedAt: diagnostic.referenceUpdatedAt || null
+    };
   }
   function rankEconomicBoardRows(rows) {
     rows.forEach(row => { row.stabilityRank = null; row.donorRank = null; });
@@ -4456,6 +4480,7 @@ function renderBilateralSentRequests(){
     getCentralBanks, getCentralBank,
     getInstitutionOutstandingBalance,
     getCountryEconomicBoard:countryEconomicBoard,
+    getCountryEconomicBoardPage,
     getInternationalBankingRankings,
     getCountryInbox,
     requestCountryLoan,respondToCountryLoanRequest,acceptCountryLoanOffer,counterCountryLoanOffer,repayCountryLoan,
