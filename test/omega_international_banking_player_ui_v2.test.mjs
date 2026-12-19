@@ -239,5 +239,6 @@ test('borrowers cannot manually choose an interest rate outside the selected len
   assert.doesNotMatch(ui, /Your proposed annual interest/);
   assert.match(ui, /rate\.value = Number\(defaults\.rate\)\.toFixed\(2\)/);
   assert.match(ui, /if \(rate\) rate\.value = ''/);
+  assert.equal((ui.match(/data-ib2-schedule-note/g) || []).length, 1);
   assert.match(ui, /Submit loan application/);
 });
