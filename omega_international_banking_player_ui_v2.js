@@ -206,14 +206,18 @@
       var assessment = worldBank.assessCountry ? worldBank.assessCountry(snapshot.playerCode) : null;
       var bounds = worldBank.getNegotiationBounds ? worldBank.getNegotiationBounds(snapshot.playerCode, worldBankPurpose(purpose || 'infrastructure')) : null;
       var facility = worldBank.getFacilitySnapshot ? worldBank.getFacilitySnapshot() : null;
+      var worldBankEligible = !!(assessment && ['ELIGIBLE', 'CONDITIONAL'].includes(String(assessment.decision || '').toUpperCase())
+        && (finite(assessment.maxLoanUsd) || 0) > 0);
       return '<div class="ib2-policy-grid">' +
-        policyMetric('Credit assessment', assessment && assessment.eligible === false ? 'Restricted' : 'Review passed', assessment && assessment.eligible === false ? 'bad' : 'good') +
+        policyMetric('Credit assessment', worldBankEligible ? 'Eligible' : 'Not eligible', worldBankEligible ? 'good' : 'bad') +
         policyMetric('Available facility', money(facility && facility.liquidityUsd), '') +
         policyMetric('Your lending ceiling', money(assessment && assessment.maxLoanUsd), '') +
         policyMetric('Automatic rate', pct(bounds && bounds.base && bounds.base.annualInterestRatePct), '') +
         policyMetric('Negotiable rate band', pct(bounds && bounds.minimumRatePct) + ' – ' + pct(bounds && bounds.maximumRatePct), '') +
         policyMetric('Repayment term', number(bounds && bounds.base && bounds.base.termYears, 0) + ' years', '') + '</div>' +
-        '<p class="ib2-policy-note">World Bank approval is assessed immediately. Successful applications are posted to Treasury and become an active loan without a separate offer-acceptance step.</p>';
+        '<p class="ib2-policy-note">' + esc(worldBankEligible
+          ? 'World Bank approval is assessed immediately. Successful applications are posted to Treasury and become an active loan without a separate offer-acceptance step.'
+          : 'Current World Bank credit policy does not support a new loan for this country. Review the credit decision and lending ceiling before applying.') + '</p>';
     }
     var programSelect = null;
     var program = (institution.programs || []).find(function (row) { return row.purpose === (purpose || 'infrastructure'); })
@@ -290,7 +294,9 @@
       if (!bounds || !bounds.base) return null;
       return { rate: bounds.base.annualInterestRatePct, minRate: bounds.minimumRatePct,
         maxRate: bounds.maximumRatePct, term: bounds.base.termYears, grace: bounds.base.graceYears,
-        maxAmount: finite(assessment && assessment.maxLoanUsd), eligible: !(assessment && assessment.eligible === false),
+        maxAmount: finite(assessment && assessment.maxLoanUsd),
+        eligible: !!(assessment && ['ELIGIBLE', 'CONDITIONAL'].includes(String(assessment.decision || '').toUpperCase())
+          && (finite(assessment.maxLoanUsd) || 0) > 0),
         quote: { bounds: bounds, assessment: assessment } };
     }
     var programId = String(programValue || '').split(':')[1];
@@ -314,7 +320,9 @@
     var rate = finite(form.querySelector('[name="annualInterestRatePct"]').value);
     var term = finite(form.querySelector('[name="termYears"]').value);
     var grace = finite(form.querySelector('[name="graceYears"]').value);
-    var lenderKind = String(form.querySelector('[data-ib2-lender]').value || '').split(':')[0];
+    var lenderParts = String(form.querySelector('[data-ib2-lender]').value || '').split(':');
+    var lenderKind = lenderParts[0] === 'institution' && lenderParts[1] === 'WORLD_BANK'
+      ? 'world-bank' : lenderParts[0];
     var result = repaymentBreakdown(amount, rate, term, grace, lenderKind);
     var nodes = {
       total: host.querySelector('[data-ib2-total-return]'),
@@ -391,7 +399,7 @@
         lastUpdatedTurn: row.lastUpdatedTurn });
     });
     rows.sort(function (a, b) { return b.sort - a.sort; });
-    if (!rows.length) return '<tr><td colspan="6" class="ib2-empty">No loan applications or offers yet.</td></tr>';
+    if (!rows.length) return '<tr><td colspan="5" class="ib2-empty">No loan applications or offers yet.</td></tr>';
     return rows.slice(0, 30).map(function (row) {
       var estimate = repaymentBreakdown(row.principal, row.rate, row.term, row.grace, row.kind, row.accruedInterest);
       var action = '<span class="ib2-muted">No action</span>';
