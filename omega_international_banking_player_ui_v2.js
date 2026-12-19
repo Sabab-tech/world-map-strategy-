@@ -904,7 +904,7 @@
         '<div class="ib2-payment-summary ib2-field--wide"><div><small>Total return</small><strong data-ib2-total-return>—</strong></div>' +
         '<div><small>Per year</small><strong data-ib2-annual-payment>—</strong></div><div><small>Per month</small><strong data-ib2-monthly-payment>—</strong></div>' +
         '<div><small>Total interest</small><strong data-ib2-total-interest>—</strong></div></div>' +
-        '<div class="ib2-form-foot"><span data-ib2-schedule-note>Interest rate, term and grace period are determined by the selected lender’s policy. The lender may issue a counter-offer.</span><button type="submit" class="ib2-btn ib2-btn--primary">Submit loan application →</button></div></form>' +
+        '<div class="ib2-form-foot"><span>Interest rate, term and grace period are determined by the selected lender’s policy. The lender may issue a counter-offer.</span><button type="submit" class="ib2-btn ib2-btn--primary">Submit loan application →</button></div></form>' +
         '<aside class="ib2-policy-card"><div class="ib2-policy-head"><span>SELECTED LENDER</span><strong>Eligibility &amp; loan policy</strong></div><div data-ib2-policy-preview>' + selectedTerms(s, 'infrastructure') + '</div></aside></div>' +
         '<p class="ib2-footnote">USD sovereign lending only. Local-currency settlement agreements remain in Trade &amp; Commerce.</p></section>';
     } else if (activeView === 'status') {
