@@ -264,7 +264,7 @@ test('Banking typography uses readable type sizes and strong text contrast', () 
   assert.match(visualLayer, /font-size:\s*18px !important/);
   assert.match(visualLayer, /--ib2-ink:\s*#142238/);
   assert.match(visualLayer, /color:\s*#40536b/);
-  assert.match(visualLayer, /background:#fff/);
+  assert.match(visualLayer, /background:\s*#fff/);
   assert.match(visualLayer, /min-height:\s*43px !important/);
   assert.match(visualLayer, /grid-template-columns: repeat\(3,minmax\(0,1fr\)\)/);
 });
