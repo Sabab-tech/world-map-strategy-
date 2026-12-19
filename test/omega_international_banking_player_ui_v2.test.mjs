@@ -60,6 +60,11 @@ test('loan application, status negotiation and active repayments are separate vi
   assert.match(ui, /data-ib2-total-return/);
   assert.match(ui, /data-ib2-annual-payment/);
   assert.match(ui, /data-ib2-monthly-payment/);
+  assert.match(ui, /Grace period/);
+  assert.match(ui, /Next lender review in/);
+  assert.match(ui, /game days/);
+  assert.match(ui, /type="text" inputmode="decimal" placeholder="e.g. 750M"/);
+  assert.match(ui, /amountUsd: parseAmount\(data.amountUsd\)/);
 });
 
 test('lender quotes, proposed interest and amortized return estimates are wired to the workflow', () => {
@@ -166,5 +171,7 @@ test('the visual system keeps the loan workspace compact and mobile responsive',
   assert.match(css, /\.ib2-status--good\s*\{/);
   assert.match(css, /@media\(max-width:520px\)/);
   assert.match(css, /min-height:31px/);
+  assert.match(css, /box-shadow:0 0 0 1px rgba\(8,124,102,.08\),0 0 7px/);
+  assert.match(css, /box-shadow:0 0 0 1px rgba\(153,99,24,.07\),0 0 7px/);
 });
 
