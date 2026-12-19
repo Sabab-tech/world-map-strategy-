@@ -40,16 +40,37 @@ test('institution, World Bank and country lending use their existing authorities
   assert.match(ui, /repayCountryLoan/);
 });
 
-test('applications, lender decisions, active contracts and repayment states share the same screen', () => {
-  assert.match(ui, /Applications &amp; decisions/);
-  assert.match(ui, /Requests sent to your country/);
-  assert.match(ui, /Offers from other countries/);
-  assert.match(ui, /Loans &amp; repayments/);
+test('loan application, status negotiation and active repayments are separate views', () => {
+  assert.match(ui, /data-ib2-view="apply"/);
+  assert.match(ui, /data-ib2-view="status"/);
+  assert.match(ui, /data-ib2-view="loans"/);
+  assert.match(ui, /activeView === 'apply'/);
+  assert.match(ui, /activeView === 'status'/);
+  assert.match(ui, /activeView === 'loans'/);
+  assert.match(ui, /Applications &amp; negotiations/);
+  assert.match(ui, /Requests received from other countries/);
+  assert.match(ui, /Offers and negotiation replies/);
+  assert.match(ui, /Active loans &amp; repayments/);
   assert.match(ui, /APPROVED_PENDING_ACCEPTANCE/);
   assert.match(ui, /APPROVED_AND_POSTED/);
   assert.match(ui, /Treasury auto-service/);
-  assert.match(ui, /Review offer below/);
-  assert.match(ui, /max="' \+ esc\(decisionMax\)/);
+  assert.match(ui, /responseWindow\(row, row.kind, snapshot.currentTurn\)/);
+  assert.match(ui, /data-ib2-total-return/);
+  assert.match(ui, /data-ib2-annual-payment/);
+  assert.match(ui, /data-ib2-monthly-payment/);
+});
+
+test('lender quotes, proposed interest and amortized return estimates are wired to the workflow', () => {
+  assert.match(ui, /getInstitutionLoanQuote/);
+  assert.match(ui, /getCountryBilateralLoanQuote/);
+  assert.match(ui, /getLenderDefaults/);
+  assert.match(ui, /data-ib2-auto-rate/);
+  assert.match(ui, /annualInterestRatePct: rate/);
+  assert.match(ui, /repaymentBreakdown/);
+  assert.match(ui, /annual \/ 12/);
+  assert.match(ui, /getCurrentTurn/);
+  assert.match(ui, /responseReviewIntervalTurns:5/);
+  assert.match(ui, /requestExpiryTurns:30/);
 });
 
 test('the International Banking presentation contains no currency conversion or industrial asset controls', () => {
@@ -73,7 +94,17 @@ test('local-currency deals are negotiated directly in Trade & Commerce, not in I
   assert.doesNotMatch(ui, /data-market-currency-form|data-market-currency-choice/);
 });
 
-test('the new visual system uses clear colour, cards and responsive layouts', () => {
+test('the visual system keeps the loan workspace compact and mobile responsive', () => {
+  assert.match(css, /\.ib2-hero\s*\{/);
+  assert.match(css, /\.ib2-nav\s*\{/);
+  assert.match(css, /\.ib2-payment-summary\s*\{/);
+  assert.match(css, /\.ib2-policy-card\s*\{/);
+  assert.match(css, /\.ib2-status--good\s*\{/);
+  assert.match(css, /@media\(max-width:520px\)/);
+  assert.match(css, /min-height:31px/);
+});
+
+, () => {
   assert.match(css, /\.ib2-hero\s*\{/);
   assert.match(css, /\.ib2-summary-grid\s*\{/);
   assert.match(css, /\.ib2-policy-card\s*\{/);
