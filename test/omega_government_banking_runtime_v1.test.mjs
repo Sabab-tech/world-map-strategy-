@@ -976,3 +976,50 @@ test('world-wide FX ticks and World Bank assessment summaries do not invalidate 
     'an aggregate loan-assessment event must not invalidate economic evidence for every country');
   assert.equal(afterAssessments.economicBoardRevision,before.economicBoardRevision);
 });
+
+
+test('the economic board API materializes country rows in bounded pages before full ranking', async () => {
+  const r = makeRuntime();
+  await r.bank.init();
+  const factCalls = [];
+  const factsByCountry = {
+    BGD: { gdpUsd: 1000000000, debtUsd: 400000000, debtToGdpPct: 40, inflationPct: 8,
+      gdpGrowthPct: 4, reservesUsd: 30000000000, reservesToGdpPct: 30,
+      fiscalBalanceToGdpPct: -2, currentAccountToGdpPct: -1, reservesDataComparable: true,
+      dataConfidencePct: 90, simulationDataAvailable: true, economicDataAvailable: true,
+      currencyCode: 'BDT', fxRateLocalPerUsd: 100, dataSources: {} },
+    NGA: { gdpUsd: 800000000, debtUsd: 500000000, debtToGdpPct: 62.5, inflationPct: 20,
+      gdpGrowthPct: 2, reservesUsd: 10000000000, reservesToGdpPct: 12.5,
+      fiscalBalanceToGdpPct: -3, currentAccountToGdpPct: 1, reservesDataComparable: true,
+      dataConfidencePct: 90, simulationDataAvailable: true, economicDataAvailable: true,
+      currencyCode: 'NGN', fxRateLocalPerUsd: 1000, dataSources: {} },
+    USA: { gdpUsd: 20000000000, debtUsd: 10000000000, debtToGdpPct: 50, inflationPct: 3,
+      gdpGrowthPct: 2, reservesUsd: 500000000000, reservesToGdpPct: 25,
+      fiscalBalanceToGdpPct: -4, currentAccountToGdpPct: -1, reservesDataComparable: true,
+      dataConfidencePct: 95, simulationDataAvailable: true, economicDataAvailable: true,
+      currencyCode: 'USD', fxRateLocalPerUsd: 1, dataSources: {} }
+  };
+  r.context.OmegaWorldBankLending = {
+    diagnostics: () => ({ referenceUpdatedAt: '2026-12-18', referenceStatus: 'AVAILABLE' }),
+    getCountryFacts(code) { factCalls.push(code); return factsByCountry[code] || null; },
+    getReferenceCountry() { return { data: {} }; }
+  };
+
+  const first = r.bank.getCountryEconomicBoardPage(0, 10);
+  assert.equal(first.totalCount, 197);
+  assert.equal(first.rows.length, 10);
+  assert.equal(first.processedCount, 10);
+  assert.equal(first.pendingCount, 187);
+  assert.ok(factCalls.length <= 10, 'the first page must not query more than its 10 country rows');
+
+  const second = r.bank.getCountryEconomicBoardPage(10, 10);
+  assert.equal(second.rows.length, 10);
+  assert.equal(second.processedCount, 20);
+  assert.equal(second.pendingCount, 177);
+  assert.equal(r.bank.diagnostics().economicBoardCountryRowsRecomputed, 20);
+
+  const complete = r.bank.getInternationalBankingRankings();
+  assert.equal(complete.countryCount, 197);
+  assert.equal(complete.allCountries.length, 197);
+  assert.equal(r.bank.diagnostics().economicBoardCountryRowsRecomputed, 197);
+});
