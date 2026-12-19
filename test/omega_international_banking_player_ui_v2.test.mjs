@@ -198,7 +198,7 @@ test('Banking opens on a clear overview and uses the host page as its only headi
   assert.doesNotMatch(renderer, /<header class=\"ib2-hero/);
   assert.doesNotMatch(renderer, /GOVERNMENT · TREASURY &amp; FINANCE/);
   assert.match(ministry, /CENTRAL BANK · INTERNATIONAL CLEARING/);
-  assert.match(ministry, /data-omega-v2-ministry-section="banking"/);
+  assert.match(ministry, /data-omega-v2-open-international-banking="true"/);
   assert.match(ministry, /data-omega-v2-international-banking-host/);
   assert.match(ministry, /data-omega-v2-back-finance/);
   assert.match(ministry, /ministryId:'treasury_finance', section:'banking'/);
@@ -226,7 +226,7 @@ test('banking forms become single-column and navigation stays legible on phone s
 
 test('Treasury and Finance owns the canonical International Banking entry point', () => {
   assert.match(ministry, /id === 'treasury_finance' && section === 'banking'/);
-  assert.match(ministry, /data-omega-v2-ministry-section="banking"/);
+  assert.match(ministry, /data-omega-v2-open-international-banking="true"/);
   assert.match(ministry, /data-omega-v2-back-finance/);
   assert.match(ministry, /id === 'central_bank' \|\| financeBankingView/);
   assert.match(ministry, /if \(shortcutOptions\.ministryId === 'central_bank'\)/);
