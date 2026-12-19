@@ -5,7 +5,7 @@
 (function (g) {
   'use strict';
 
-  var VERSION = '2.0.0';
+  var VERSION = '2.1.0';
   var bank = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
   if (!bank || typeof bank.renderInternationalBankingPanel !== 'function') return;
   if (bank.__omegaPlayerBankingUiV2) return;
@@ -587,7 +587,7 @@
       policyMetric('Automatic NPC rate band', '3–7%', '') +
       policyMetric('Player negotiation range', '2–18%', '') +
       policyMetric('Risk-based term', '3 / 5 / 8 years', '') +
-      policyMetric('Your maximum borrowing', money(borrower.maximumBorrowingUsd), '') +
+      policyMetric('Your maximum borrowing', money(borrower.maximumLoanUsd), '') +
       policyMetric('Your available lending', money(lender.availableToLendUsd), '') +
       policyMetric('Maximum lending limit', money(lender.maximumLendingUsd), '') + '</div>' +
       '<p class="ib2-policy-note">Recipient countries check their protected Treasury reserves, liquidity, debt load, inflation and credit evidence. They may offer different terms or reject the request. NPC lenders decide within their own 3–7% policy band.</p></section>' +
@@ -660,7 +660,8 @@
       worldBarChart('Economic stability · model score', rows, 'stabilityScore', function (value) { return number(value, 1) + '/100'; }, 'ib2-bar-violet') +
       '</div>';
     return '<section class="ib2-section" data-ib2-world-panel><div class="ib2-section-title"><div><span class="ib2-step">01</span><h3>World economy · 197-country intelligence</h3></div>' +
-      '<span class="ib2-section-hint">Compact country directory · World Bank WDI + live game indicators</span></div>' +
+      '<div class="ib2-world-heading-actions"><span class="ib2-section-hint">Compact directory · World Bank WDI + live game indicators</span>' +
+      '<button type="button" class="ib2-btn ib2-btn--quiet" data-ib2-world-reload>Rebuild ranking</button></div></div>' +
       '<div class="ib2-world-kpis"><div><small>Roster</small><strong>' + esc(number(worldBoardState.totalCount, 0)) + '</strong></div>' +
       '<div><small>Country rows ready</small><strong>' + esc(number(worldBoardState.processedCount, 0)) + '</strong></div>' +
       '<div><small>Reference status</small><strong>' + esc(worldBoardState.referenceStatus) + '</strong></div>' +
@@ -762,7 +763,7 @@
     return '<section class="ib2-section"><div class="ib2-section-title"><div><span class="ib2-step">01</span><h3>Authoritative Finance ledger</h3></div>' +
       '<span class="ib2-section-hint">Read-only statement · Finance Ministry is the source of truth</span></div>' +
       '<div class="ib2-ledger-summary"><div><small>Live Treasury</small><strong>' + esc(money(current)) + '</strong></div>' +
-      '<div><small>Public debt</small><strong>' + esc(money(state.publicDebtUsd ?? state.debt)) + '</strong></div>' +
+      '<div><small>Public debt</small><strong>' + esc(money(snapshot.policy && snapshot.policy.characteristics && snapshot.policy.characteristics.publicDebtUsd)) + '</strong></div>' +
       '<div><small>Last ledger balance</small><strong>' + esc(money(last)) + '</strong></div>' +
       '<div><small>Reconciliation</small><strong>' + esc(reconciliation) + '</strong></div></div>' +
       (difference !== null && Math.abs(difference) > 0.01 ? '<p class="ib2-ledger-warning">Difference from the last posted entry: ' + esc(money(difference)) + '. This may be a later external subsystem cashflow; investigate the transaction references before treating it as an accounting error.</p>' : '') +
@@ -1017,6 +1018,18 @@
       selectedLender = lenderButton.getAttribute('data-ib2-use-lender') || 'institution:IMF';
       activeView = 'apply';
       notice = null;
+      render(hostForUtility);
+      return;
+    }
+    var worldReload = event.target && event.target.closest && event.target.closest('[data-ib2-world-reload]');
+    if (worldReload && hostForUtility) {
+      worldBoardState.rows = [];
+      worldBoardState.rankings = null;
+      worldBoardState.loading = false;
+      worldBoardState.complete = false;
+      worldBoardState.processedCount = 0;
+      worldBoardState.pendingCount = worldBoardState.totalCount || 197;
+      worldBoardState.page = 0;
       render(hostForUtility);
       return;
     }
