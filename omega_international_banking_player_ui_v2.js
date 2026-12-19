@@ -23,8 +23,8 @@
   }
   function parseAmount(value) {
     if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-    var raw = String(value == null ? '' : value).trim().replace(/[,$\\s]/g, '');
-    var match = /^([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))(K|M|B|T)?$/i.exec(raw);
+    var raw = String(value == null ? '' : value).trim().replace(/[,$\s]/g, '');
+    var match = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))(K|M|B|T)?$/i.exec(raw);
     if (!match) return null;
     var multiplier = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[String(match[2] || '').toUpperCase()] || 1;
     var amount = Number(match[1]) * multiplier;
@@ -235,19 +235,38 @@
   function policyMetric(label, value, tone) {
     return '<div class="ib2-policy-metric"><small>' + esc(label) + '</small><strong class="' + (tone ? 'is-' + tone : '') + '">' + esc(value) + '</strong></div>';
   }
-  function repaymentBreakdown(principal, ratePct, termYears, graceYears) {
+  function repaymentBreakdown(principal, ratePct, termYears, graceYears, lenderKind, accruedInterestUsd) {
     var p = Math.max(0, parseAmount(principal) || 0);
     var rate = Math.max(0, finite(ratePct) || 0) / 100;
     var term = Math.max(0, finite(termYears) || 0);
     var grace = Math.max(0, Math.min(term, finite(graceYears) || 0));
+    var accrued = Math.max(0, finite(accruedInterestUsd) || 0);
     var repaymentYears = Math.max(0, term - grace);
-    if (p <= 0 || repaymentYears <= 0) return { annual: 0, monthly: 0, total: 0, interest: 0, repaymentYears: repaymentYears };
-    var capitalised = p * Math.pow(1 + rate, grace);
-    var annual = rate <= 0.0000001 ? capitalised / repaymentYears
-      : capitalised * rate / (1 - Math.pow(1 + rate, -repaymentYears));
-    var total = annual * repaymentYears;
+    var mode = String(lenderKind || 'institution').toLowerCase();
+    if (p <= 0 || repaymentYears <= 0) {
+      return { annual: 0, monthly: 0, total: accrued, interest: accrued,
+        graceAnnual: 0, graceMonthly: 0, repaymentYears: repaymentYears };
+    }
+    var repaymentBase;
+    var graceAnnual = 0;
+    if (mode === 'world-bank') {
+      // World Bank pays interest during grace, then amortises principal.
+      repaymentBase = p;
+      graceAnnual = p * rate;
+    } else if (mode === 'country') {
+      // Bilateral contracts accrue simple interest against outstanding principal.
+      repaymentBase = p + accrued + (p * rate * grace);
+    } else {
+      // Institutional contracts compound accrued interest through grace.
+      repaymentBase = (p + accrued) * Math.pow(1 + rate, grace);
+    }
+    var annual = rate <= 0.0000001 ? repaymentBase / repaymentYears
+      : repaymentBase * rate / (1 - Math.pow(1 + rate, -repaymentYears));
+    var total = annual * repaymentYears + accrued;
+    if (mode === 'world-bank') total += graceAnnual * grace;
     return { annual: annual, monthly: annual / 12, total: total,
-      interest: Math.max(0, total - p), repaymentYears: repaymentYears };
+      interest: Math.max(0, total - p), graceAnnual: graceAnnual,
+      graceMonthly: graceAnnual / 12, repaymentYears: repaymentYears };
   }
   function getLenderDefaults(snapshot, purpose, lenderValue, programValue) {
     var parts = String(lenderValue || selectedLender).split(':');
@@ -295,7 +314,8 @@
     var rate = finite(form.querySelector('[name="annualInterestRatePct"]').value);
     var term = finite(form.querySelector('[name="termYears"]').value);
     var grace = finite(form.querySelector('[name="graceYears"]').value);
-    var result = repaymentBreakdown(amount, rate, term, grace);
+    var lenderKind = String(form.querySelector('[data-ib2-lender]').value || '').split(':')[0];
+    var result = repaymentBreakdown(amount, rate, term, grace, lenderKind);
     var nodes = {
       total: host.querySelector('[data-ib2-total-return]'),
       annual: host.querySelector('[data-ib2-annual-payment]'),
@@ -306,6 +326,19 @@
     if (nodes.annual) nodes.annual.textContent = money(result.annual);
     if (nodes.monthly) nodes.monthly.textContent = money(result.monthly);
     if (nodes.interest) nodes.interest.textContent = money(result.interest);
+    var note = host.querySelector('[data-ib2-schedule-note]');
+    if (note) {
+      var graceYears = Math.max(0, finite(grace) || 0);
+      var graceText = '';
+      if (graceYears > 0 && lenderKind === 'world-bank') {
+        graceText = 'Grace-period interest: ' + money(result.graceAnnual) + ' / year (' +
+          money(result.graceMonthly) + ' / month). ';
+      } else if (graceYears > 0) {
+        graceText = number(graceYears, 0) + '-year grace; interest accrues during grace. ';
+      }
+      note.textContent = graceText + 'After grace: ' + money(result.annual) + ' / year (' +
+        money(result.monthly) + ' / month equivalent) for ' + number(result.repaymentYears, 0) + ' years.';
+    }
   }
   function responseWindow(row, kind, currentTurn) {
     var now = finite(currentTurn) || 0;
@@ -337,7 +370,7 @@
       rows.push({ sort: finite(row.lastUpdatedTurn) || finite(row.createdTurn) || 0,
         lender: row.institutionName, principal: row.amountUsd, rate: row.annualInterestRatePct,
         term: row.termYears, grace: row.graceYears, status: row.status, reason: row.decisionReason,
-        kind: 'institution', requestId: row.requestId, expiresTurn: row.expiresTurn });
+        kind: 'institution', requestId: row.requestId, expiresTurn: row.expiresTurn, accruedInterest: 0 });
     });
     (snapshot.wbApps || []).forEach(function (row) {
       rows.push({ sort: finite(row.turn) || 0, lender: 'World Bank',
@@ -360,7 +393,7 @@
     rows.sort(function (a, b) { return b.sort - a.sort; });
     if (!rows.length) return '<tr><td colspan="6" class="ib2-empty">No loan applications or offers yet.</td></tr>';
     return rows.slice(0, 30).map(function (row) {
-      var estimate = repaymentBreakdown(row.principal, row.rate, row.term, row.grace);
+      var estimate = repaymentBreakdown(row.principal, row.rate, row.term, row.grace, row.kind, row.accruedInterest);
       var action = '<span class="ib2-muted">No action</span>';
       if (row.kind === 'institution' && row.status === 'APPROVED_PENDING_ACCEPTANCE') {
         action = '<button type="button" class="ib2-btn ib2-btn--accept" data-ib2-action="accept-institution" data-request-id="' + esc(row.requestId) + '">Accept</button>';
@@ -449,7 +482,7 @@
     return rows.slice(0, 30).map(function (row) {
       var due = Math.max(0, finite(row.principal) || 0) + Math.max(0, finite(row.interest) || 0);
       var remainingYears = Math.max(1 / 12, (finite(row.term) || 1) - (finite(row.age) || 0));
-      var estimate = repaymentBreakdown(due, row.rate, remainingYears, row.grace);
+      var estimate = repaymentBreakdown(row.principal, row.rate, remainingYears, row.grace, row.kind, row.interest);
       var action = '<span class="ib2-muted">—</span>';
       if (row.borrower && due > 0.01 && row.kind === 'institution') {
         action = '<form class="ib2-inline-pay" data-ib2-form="repay-institution"><input type="hidden" name="contractId" value="' + esc(row.code) + '">' +
