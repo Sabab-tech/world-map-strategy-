@@ -689,7 +689,7 @@
   --ib2-border: #cbd6e4;
   --ib2-blue: #1d4ed8;
   --ib2-teal: #087f8c;
-  color: var(--ib2-ink) !important;
+  color: #142238 !important;
   background: #f2f5f9 !important;
   border: 1px solid #d5deea !important;
   border-radius: 15px !important;
