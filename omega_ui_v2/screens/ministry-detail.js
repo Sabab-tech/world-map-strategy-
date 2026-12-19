@@ -915,16 +915,15 @@
         var internationalBankShortcut = target.closest('[data-omega-v2-open-international-banking]');
         if (internationalBankShortcut && root.contains(internationalBankShortcut) && !internationalBankShortcut.disabled) {
           var shortcutOptions = root.__omegaV2MinistryDetailOptions || {};
-          if (shortcutOptions.ministryId === 'central_bank') {
-            scheduleRender(root, Object.assign({}, shortcutOptions, { ministryId:'treasury_finance', section:'banking' }), 'Opening International Banking in Treasury & Finance');
-          } else if (typeof shortcutOptions.onOpenInternationalBanking === 'function') shortcutOptions.onOpenInternationalBanking();
-          else scheduleRender(root, Object.assign({}, shortcutOptions, { section:'banking' }), 'Opening International Banking');
+          if (typeof shortcutOptions.onOpenInternationalBanking === 'function') shortcutOptions.onOpenInternationalBanking();
+          else scheduleRender(root, Object.assign({}, shortcutOptions, { ministryId:'treasury_finance', section:'banking' }), 'Opening International Banking in Treasury & Finance');
           return;
         }
         var backToFinance = target.closest('[data-omega-v2-back-finance]');
         if (backToFinance && root.contains(backToFinance)) {
           var financeBankingOptions = root.__omegaV2MinistryDetailOptions || {};
-          scheduleRender(root, Object.assign({}, financeBankingOptions, { section:'dashboard' }), 'Returning to Treasury & Finance');
+          if (typeof financeBankingOptions.onOpenFinanceDashboard === 'function') financeBankingOptions.onOpenFinanceDashboard();
+          else scheduleRender(root, Object.assign({}, financeBankingOptions, { ministryId:'treasury_finance', section:'dashboard' }), 'Returning to Treasury & Finance');
           return;
         }
         var backToCentralBank = target.closest('[data-omega-v2-back-central-bank]');
