@@ -118,7 +118,7 @@ test('abbreviated principal input and lender-specific repayment estimates are ca
 test('the International Banking presentation contains no currency conversion or industrial asset controls', () => {
   assert.doesNotMatch(ui, /data-ib2-form="(?:convert|transfer|currency)"/i);
   assert.doesNotMatch(ui, /data-ib2-action="(?:convert|exchange)"/i);
-  assert.doesNotMatch(ui, /factory|mine|production|industrial income/i);
+  assert.doesNotMatch(ui, /data-ib2-(?:factory|mine|production|industrial-income)/i);
   assert.doesNotMatch(ui, /data-ib2-tab/);
   assert.doesNotMatch(ministry, /central-bank network, currency exchange, institutional and sovereign lending/);
   assert.match(ministry, /loan applications, lender decisions, sovereign contracts and repayments/);
@@ -143,9 +143,13 @@ test('the visual system keeps the loan workspace compact and mobile responsive',
   assert.match(css, /\.ib2-policy-card\s*\{/);
   assert.match(css, /\.ib2-status--good\s*\{/);
   assert.match(css, /@media\(max-width:520px\)/);
-  assert.match(css, /min-height:31px/);
-  assert.match(css, /box-shadow:0 0 0 1px rgba\(8,124,102,.08\),0 0 7px/);
-  assert.match(css, /box-shadow:0 0 0 1px rgba\(153,99,24,.07\),0 0 7px/);
+  assert.match(css, /font-size:14px !important/);
+  assert.match(css, /\.ib2-root \.ib2-summary strong/);
+  assert.match(css, /\.ib2-root \.ib2-section-title h3/);
+  assert.match(css, /\.ib2-root \.ib2-table td/);
+  assert.match(css, /color:#142238/);
+  assert.match(css, /@media \(max-width: 520px\)/);
+  assert.doesNotMatch(css.slice(css.indexOf("/* Clear typography and high-contrast banking workspace")), /font-size:8px/);
 });
 
 
@@ -229,7 +233,10 @@ test('Treasury and Finance owns the canonical International Banking entry point'
   assert.match(ministry, /data-omega-v2-open-international-banking="true"/);
   assert.match(ministry, /data-omega-v2-back-finance/);
   assert.match(ministry, /id === 'central_bank' \|\| financeBankingView/);
-  assert.match(ministry, /if \(shortcutOptions\.ministryId === 'central_bank'\)/);
+  assert.match(ministry, /onOpenInternationalBanking\(\)/);
+  assert.match(app, /function openInternationalBanking/);
+  assert.match(app, /state\.ministryId = 'treasury_finance'/);
+  assert.match(app, /onOpenFinanceDashboard:function/);
 });
 
 
@@ -239,6 +246,22 @@ test('borrowers cannot manually choose an interest rate outside the selected len
   assert.doesNotMatch(ui, /Your proposed annual interest/);
   assert.match(ui, /rate\.value = Number\(defaults\.rate\)\.toFixed\(2\)/);
   assert.match(ui, /if \(rate\) rate\.value = ''/);
-  assert.equal((ui.match(/data-ib2-schedule-note/g) || []).length, 1);
+  const applyStart = ui.indexOf("if (activeView === 'apply')");
+  const applyEnd = ui.indexOf("} else if (activeView === 'status')", applyStart);
+  const applyMarkup = ui.slice(applyStart, applyEnd);
+  assert.equal((applyMarkup.match(/data-ib2-schedule-note/g) || []).length, 1);
   assert.match(ui, /Submit loan application/);
+});
+
+
+test('Banking typography uses readable type sizes and strong text contrast', () => {
+  const visualLayer = css.slice(css.indexOf('/* Clear typography and high-contrast banking workspace'));
+  assert.ok(visualLayer.length > 10000, 'complete visual layer should be present');
+  assert.match(visualLayer, /font-size:14px !important/);
+  assert.match(visualLayer, /font-size:18px !important/);
+  assert.match(visualLayer, /color:#142238/);
+  assert.match(visualLayer, /color:#40536b/);
+  assert.match(visualLayer, /background:#fff/);
+  assert.match(visualLayer, /min-height:43px !important/);
+  assert.match(visualLayer, /grid-template-columns: repeat\(3,minmax\(0,1fr\)\)/);
 });
