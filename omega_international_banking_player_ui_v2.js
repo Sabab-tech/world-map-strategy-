@@ -851,7 +851,7 @@
     var borrower = policy.borrower || {};
     var lenderCount = (snapshot.institutions || []).length;
     return '<section class="ib2-section ib2-overview" data-ib2-panel="overview">' +
-      '<div class="ib2-section-title"><div><h3>What would you like to do?</h3></div>' +
+      '<div class="ib2-section-title"><div><h3>Banking workspace</h3></div>' +
       '<span class="ib2-section-hint">Your country’s international borrowing and lending workspace</span></div>' +
       '<div class="ib2-overview-actions">' +
       '<article class="ib2-overview-action ib2-overview-action--primary"><div class="ib2-overview-icon">＋</div><div><strong>Find financing</strong>' +
