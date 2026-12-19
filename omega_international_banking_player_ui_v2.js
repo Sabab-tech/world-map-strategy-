@@ -433,7 +433,7 @@
         '<div class="ib2-request-amount">' + esc(money(row.requestedAmountUsd)) + '</div>' +
         '<p class="ib2-policy-note">' + esc(canLend ? 'Your policy limit: ' + money(ownPolicy.maximumLendingUsd) : (ownPolicy.reasons || []).join(' ')) + '</p>' +
         '<form class="ib2-offer-form" data-ib2-form="lender-decision"><input type="hidden" name="requestId" value="' + esc(row.requestId) + '">' +
-        '<label>Offer amount · USD<input name="amountUsd" type="number" min="0.01" max="' + esc(decisionMax) + '" step="0.01" value="' + esc(defaultAmount || row.requestedAmountUsd) + '" required></label>' +
+        '<label>Offer amount · USD<input name="amountUsd" type="text" inputmode="decimal" placeholder="e.g. 750M" value="' + esc(money(defaultAmount || row.requestedAmountUsd)) + '" required></label>' +
         '<label>Annual interest<input name="annualInterestRatePct" type="number" min="3" max="7" step="0.01" value="5" required></label>' +
         '<label>Term · years<input name="termYears" type="number" min="3" max="8" step="1" value="5" required></label>' +
         '<label>Grace · years<input name="graceYears" type="number" min="0" max="1" step="1" value="0" required></label>' +
@@ -453,7 +453,7 @@
         '<p>' + esc(pct(row.annualInterestRatePct)) + ' annual interest · ' + esc(row.termYears) + ' years · ' + esc(row.graceYears) + ' grace years</p>' +
         '<div class="ib2-actions"><button type="button" class="ib2-btn ib2-btn--accept" data-ib2-action="accept-country" data-request-id="' + esc(row.requestId) + '">Accept and receive loan</button></div>' +
         '<details class="ib2-counter"><summary>Negotiate different terms</summary><form data-ib2-form="counter-offer"><input type="hidden" name="requestId" value="' + esc(row.requestId) + '">' +
-        '<label>Amount · USD<input name="amountUsd" type="number" min="0.01" max="' + esc(row.requestedAmountUsd) + '" step="0.01" value="' + esc(row.offeredAmountUsd) + '" required></label>' +
+        '<label>Amount · USD<input name="amountUsd" type="text" inputmode="decimal" placeholder="e.g. 750M" value="' + esc(money(row.offeredAmountUsd)) + '" required></label>' +
         '<label>Interest %<input name="annualInterestRatePct" type="number" min="2" max="18" step="0.01" value="' + esc(row.annualInterestRatePct) + '" required></label>' +
         '<label>Term · years<input name="termYears" type="number" min="1" max="20" step="1" value="' + esc(row.termYears) + '" required></label>' +
         '<label>Grace · years<input name="graceYears" type="number" min="0" max="5" step="1" value="' + esc(row.graceYears) + '" required></label>' +
@@ -494,11 +494,11 @@
       var action = '<span class="ib2-muted">—</span>';
       if (row.borrower && due > 0.01 && row.kind === 'institution') {
         action = '<form class="ib2-inline-pay" data-ib2-form="repay-institution"><input type="hidden" name="contractId" value="' + esc(row.code) + '">' +
-          '<input aria-label="Repayment amount USD" name="amountUsd" type="number" min="0.01" max="' + esc(due) + '" step="0.01" value="' + esc(Math.min(due, 1000000).toFixed(2)) + '" required>' +
+          '<input aria-label="Repayment amount USD" name="amountUsd" type="text" inputmode="decimal" placeholder="Amount" value="' + esc(money(Math.min(due, 1000000))) + '" required>' +
           '<button class="ib2-btn ib2-btn--pay" type="submit">Pay</button></form>';
       } else if (row.borrower && due > 0.01 && row.kind === 'country') {
         action = '<form class="ib2-inline-pay" data-ib2-form="repay-country"><input type="hidden" name="contractId" value="' + esc(row.code) + '">' +
-          '<input aria-label="Repayment amount USD" name="amountUsd" type="number" min="0.01" max="' + esc(due) + '" step="0.01" value="' + esc(Math.min(due, 1000000).toFixed(2)) + '" required>' +
+          '<input aria-label="Repayment amount USD" name="amountUsd" type="text" inputmode="decimal" placeholder="Amount" value="' + esc(money(Math.min(due, 1000000))) + '" required>' +
           '<button class="ib2-btn ib2-btn--pay" type="submit">Pay</button></form>';
       } else if (row.borrower && due > 0.01 && row.kind === 'world-bank') {
         action = '<span class="ib2-muted">Treasury auto-service</span>';
@@ -699,7 +699,7 @@
     if (type === 'apply') return submitApply(form, host);
     if (type === 'lender-decision') {
       result = bank.respondToCountryLoanRequest({ requestId: data.requestId,
-        decision: data.decision || 'OFFER', amountUsd: finite(data.amountUsd),
+        decision: data.decision || 'OFFER', amountUsd: parseAmount(data.amountUsd),
         annualInterestRatePct: finite(data.annualInterestRatePct),
         termYears: finite(data.termYears), graceYears: finite(data.graceYears) });
       notice = result && result.ok
@@ -707,7 +707,7 @@
         : { ok: false, text: 'Lender decision failed: ' + ((result && result.code) || 'Unknown error') };
       activeView = 'status';
     } else if (type === 'counter-offer') {
-      result = bank.counterCountryLoanOffer({ requestId: data.requestId, amountUsd: finite(data.amountUsd),
+      result = bank.counterCountryLoanOffer({ requestId: data.requestId, amountUsd: parseAmount(data.amountUsd),
         annualInterestRatePct: finite(data.annualInterestRatePct), termYears: finite(data.termYears),
         graceYears: finite(data.graceYears) });
       notice = result && result.ok
@@ -715,13 +715,13 @@
         : { ok: false, text: 'Counter-offer failed: ' + ((result && result.code) || 'Unknown error') };
       activeView = 'status';
     } else if (type === 'repay-institution') {
-      result = bank.repayInstitutionFinance({ contractId: data.contractId, amountUsd: finite(data.amountUsd) });
+      result = bank.repayInstitutionFinance({ contractId: data.contractId, amountUsd: parseAmount(data.amountUsd) });
       notice = result && result.ok
         ? { ok: true, text: 'Repayment recorded. Principal and interest were posted to the Finance ledger.' }
         : { ok: false, text: 'Repayment failed: ' + ((result && result.code) || 'Unknown error') };
       activeView = 'loans';
     } else if (type === 'repay-country') {
-      result = bank.repayCountryLoan({ contractId: data.contractId, amountUsd: finite(data.amountUsd) });
+      result = bank.repayCountryLoan({ contractId: data.contractId, amountUsd: parseAmount(data.amountUsd) });
       notice = result && result.ok
         ? { ok: true, text: 'Country loan repayment recorded in both countries’ Finance ledgers.' }
         : { ok: false, text: 'Repayment failed: ' + ((result && result.code) || 'Unknown error') };
