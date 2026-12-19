@@ -249,7 +249,7 @@
       var countryPolicy = countryQuote.lenderPolicy && countryQuote.lenderPolicy.lender || {};
       return { rate: countryQuote.annualInterestRatePct, minRate: 2, maxRate: 18,
         term: countryQuote.termYears, grace: countryQuote.graceYears,
-        maxAmount: Math.min(finite(countryAssessment.maximumLoanUsd) || Infinity,
+        maxAmount: Math.min(finite(countryAssessment.maximumLoanUsd) === null ? Infinity : finite(countryAssessment.maximumLoanUsd),
           (finite(snapshot.policy && snapshot.policy.characteristics && snapshot.policy.characteristics.gdpUsd) || 0) * 0.05),
         eligible: countryQuote.eligible && countryPolicy.eligible,
         quote: countryQuote, lenderBand: '3–7%' };
@@ -354,7 +354,7 @@
       if (row.kind === 'institution' && row.status === 'APPROVED_PENDING_ACCEPTANCE') {
         action = '<button type="button" class="ib2-btn ib2-btn--accept" data-ib2-action="accept-institution" data-request-id="' + esc(row.requestId) + '">Accept</button>';
       } else if (row.kind === 'country' && row.status === 'OFFERED') {
-        action = '<button type="button" class="ib2-btn ib2-btn--accept" data-ib2-action="accept-country" data-request-id="' + esc(row.requestId) + '">Accept offer</button>';
+        action = '<span class="ib2-muted">Review offer below</span>';
       }
       var terms = row.rate == null ? 'Rate awaiting offer' : pct(row.rate) + ' · ' + number(row.term, 0) + ' years';
       var returnText = row.rate == null || !row.term ? 'Awaiting lender terms' :
