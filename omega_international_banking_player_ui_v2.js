@@ -222,7 +222,8 @@
         policyMetric('Your lending ceiling', money(assessment && assessment.maxLoanUsd), '') +
         policyMetric('Automatic rate', pct(bounds && bounds.base && bounds.base.annualInterestRatePct), '') +
         policyMetric('Negotiable rate band', pct(bounds && bounds.minimumRatePct) + ' – ' + pct(bounds && bounds.maximumRatePct), '') +
-        policyMetric('Repayment term', number(bounds && bounds.base && bounds.base.termYears, 0) + ' years', '') + '</div>' +
+        policyMetric('Repayment term', number(bounds && bounds.base && bounds.base.termYears, 0) + ' years', '') +
+        policyMetric('Grace period', number(bounds && bounds.base && bounds.base.graceYears, 0) + ' years', '') + '</div>' +
         '<p class="ib2-policy-note">' + esc(worldBankEligible
           ? 'World Bank approval is assessed immediately. Successful applications are posted to Treasury and become an active loan without a separate offer-acceptance step.'
           : 'Current World Bank credit policy does not support a new loan for this country. Review the credit decision and lending ceiling before applying.') + '</p>';
