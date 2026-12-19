@@ -156,6 +156,8 @@ test('the player workspace exposes lender rules, global economic data and the au
   assert.match(ui, /data-ib2-view="ledger"/);
   assert.match(ui, /getDomesticBankingSystem/);
   assert.match(ui, /getInstitutionLoanQuote/);
+  assert.match(ui, /return programs\.map\(function \(program\)/);
+  assert.match(ui, /data-ib2-use-purpose/);
   assert.match(ui, /data-ib2-world-search/);
   assert.match(ui, /data-ib2-world-sort/);
   assert.match(ui, /getCountryEconomicBoardPage/);
