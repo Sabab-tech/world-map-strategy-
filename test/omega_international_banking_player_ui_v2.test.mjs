@@ -7,6 +7,7 @@ const ui = readFileSync(new URL('../omega_international_banking_player_ui_v2.js'
 const bankRuntime = readFileSync(new URL('../omega_government_banking_runtime_v1.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../omega_international_banking_ui_v1.css', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const app = readFileSync(new URL('../omega_ui_v2/app.js', import.meta.url), 'utf8');
 const ministry = readFileSync(new URL('../omega_ui_v2/screens/ministry-detail.js', import.meta.url), 'utf8');
 const tradeUi = readFileSync(new URL('../omega_resource_command_center_ui_v1.js', import.meta.url), 'utf8');
 const tradeRuntime = readFileSync(new URL('../omega_global_trade_system.js', import.meta.url), 'utf8');
@@ -205,7 +206,9 @@ test('Banking opens on a clear overview and uses the host page as its only headi
   assert.match(ministry, /data-omega-v2-open-international-banking="true"/);
   assert.match(ministry, /data-omega-v2-international-banking-host/);
   assert.match(ministry, /data-omega-v2-back-finance/);
-  assert.match(ministry, /ministryId:'treasury_finance', section:'banking'/);
+  assert.match(app, /function openInternationalBanking/);
+  assert.match(app, /state\.ministryId = 'treasury_finance'/);
+  assert.match(app, /onOpenFinanceDashboard:function/);
 });
 
 test('active loan contracts have a mobile card layout with the same real repayment actions', () => {
