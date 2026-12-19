@@ -599,3 +599,78 @@
 .ib2-root .ib2-direction { display:inline-block; padding:3px 6px; border-radius:99px; font-size:8px; font-weight:800; letter-spacing:.2px; }
 .ib2-root .ib2-direction--credit { background:#e5f7ee; color:#147348; }
 .ib2-root .ib2-direction--debit { background:#fff0ec; color:#b24c32; }
+
+
+/* Player-first Banking layout: one host-owned heading, a real dashboard and phone-native loan cards. */
+.ib2-root .ib2-summary-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; }
+.ib2-root .ib2-summary { min-width:0; padding:10px 11px; border-radius:10px; }
+.ib2-root .ib2-summary small { font-size:9px; }
+.ib2-root .ib2-summary strong { font-size:16px; }
+.ib2-root .ib2-summary span { font-size:8.5px; line-height:1.35; }
+.ib2-root .ib2-nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; padding:5px; border-radius:10px; }
+.ib2-root .ib2-nav-btn { min-width:0; min-height:38px; padding:7px 8px; border:1px solid transparent; border-radius:7px; color:#45617f; background:transparent; font-size:10px; font-weight:800; line-height:1.2; overflow-wrap:anywhere; }
+.ib2-root .ib2-nav-btn.is-active { color:#fff; background:linear-gradient(110deg,#2464d6,#168f9b); box-shadow:0 2px 7px rgba(35,94,175,.18); }
+.ib2-root .ib2-nav-btn:focus-visible,.ib2-root .ib2-btn:focus-visible { outline:2px solid #2f78d4; outline-offset:2px; }
+.ib2-root .ib2-overview-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.ib2-root .ib2-overview-action { display:grid; grid-template-columns:34px minmax(0,1fr); align-items:start; gap:7px 10px; min-width:0; padding:11px; border:1px solid #e0e8f2; border-radius:10px; background:#fbfdff; }
+.ib2-root .ib2-overview-action--primary { border-color:#c9dbf3; background:linear-gradient(140deg,#f0f6ff,#f2fbfa); }
+.ib2-root .ib2-overview-icon { display:grid; place-items:center; width:32px; height:32px; border-radius:9px; color:#2564bf; background:#eaf2ff; font-size:18px; font-weight:800; }
+.ib2-root .ib2-overview-action strong { display:block; color:#274766; font-size:11px; line-height:1.3; }
+.ib2-root .ib2-overview-action small { display:block; margin-top:4px; color:#75869c; font-size:9px; line-height:1.4; }
+.ib2-root .ib2-overview-action .ib2-btn { grid-column:1/-1; width:100%; min-height:32px; }
+.ib2-root .ib2-overview-outlook { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:10px; }
+.ib2-root .ib2-overview-outlook > div { display:flex; flex-direction:column; gap:4px; min-width:0; padding:9px; border:1px solid #e1e9f3; border-radius:9px; background:#f7faff; }
+.ib2-root .ib2-overview-outlook small { color:#7789a0; font-size:8.5px; font-weight:750; }
+.ib2-root .ib2-overview-outlook strong { color:#1d426b; font-size:13px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.ib2-root .ib2-overview-outlook span { color:#8493a6; font-size:8px; line-height:1.35; }
+.ib2-root .ib2-overview-guide { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:12px; padding-top:11px; border-top:1px solid #e7edf5; }
+.ib2-root .ib2-overview-guide > strong { grid-column:1/-1; color:#294969; font-size:11px; }
+.ib2-root .ib2-overview-guide > div { display:flex; gap:7px; min-width:0; }
+.ib2-root .ib2-overview-guide > div > span { display:grid; place-items:center; flex:0 0 22px; width:22px; height:22px; border-radius:7px; color:#2765bd; background:#eaf2ff; font-size:9px; font-weight:900; }
+.ib2-root .ib2-overview-guide p { min-width:0; margin:0 !important; }
+.ib2-root .ib2-overview-guide b { display:block; color:#395a7c; font-size:9px; }
+.ib2-root .ib2-overview-guide small { display:block; margin-top:3px; color:#8291a5; font-size:8px; line-height:1.4; }
+.ib2-root .ib2-desktop-contracts { display:block; }
+.ib2-root .ib2-contract-cards { display:none; }
+.ib2-root .ib2-contract-card { min-width:0; padding:12px; border:1px solid #dfe8f2; border-radius:10px; background:#fff; box-shadow:0 3px 10px rgba(34,66,112,.045); }
+.ib2-root .ib2-contract-card-head { display:flex; justify-content:space-between; align-items:flex-start; gap:9px; padding-bottom:9px; border-bottom:1px solid #edf1f6; }
+.ib2-root .ib2-contract-card-head strong { display:block; color:#254665; font-size:11px; }
+.ib2-root .ib2-contract-card-head small { display:block; margin-top:3px; color:#8292a7; font-size:9px; }
+.ib2-root .ib2-contract-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; padding:10px 0; }
+.ib2-root .ib2-contract-metrics > div { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.ib2-root .ib2-contract-metrics small { color:#8291a5; font-size:8px; font-weight:700; }
+.ib2-root .ib2-contract-metrics strong { color:#2c4e70; font-size:10px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.ib2-root .ib2-contract-action { padding-top:9px; border-top:1px solid #edf1f6; }
+.ib2-root .ib2-contract-action .ib2-inline-pay { display:flex; align-items:end; gap:8px; }
+.ib2-root .ib2-repay-field { display:flex; flex:1; flex-direction:column; min-width:0; gap:4px; color:#6f8197; font-size:8.5px; font-weight:750; }
+.ib2-root .ib2-repay-field input { width:100%; max-width:none; min-height:34px; font-size:11px; }
+.ib2-root .ib2-contract-action .ib2-btn { min-height:34px; white-space:nowrap; }
+@media(max-width:760px) {
+  .ib2-root .ib2-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ib2-root .ib2-overview-outlook { grid-template-columns:1fr; }
+  .ib2-root .ib2-overview-guide { grid-template-columns:1fr; }
+  .ib2-root .ib2-two-columns { grid-template-columns:1fr; }
+}
+@media(max-width:640px) {
+  .ib2-root .ib2-desktop-contracts { display:none; }
+  .ib2-root .ib2-contract-cards { display:grid; gap:8px; }
+}
+@media(max-width:520px) {
+  .ib2-root { padding:8px; gap:9px; }
+  .ib2-root .ib2-nav { grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+  .ib2-root .ib2-nav-btn { min-height:37px; padding:6px 4px; font-size:9px; line-height:1.15; }
+  .ib2-root .ib2-apply-form,.ib2-root .ib2-compact-form { grid-template-columns:minmax(0,1fr); }
+  .ib2-root .ib2-field--wide { grid-column:1; }
+  .ib2-root .ib2-rate-pair { grid-template-columns:minmax(0,1fr); }
+  .ib2-root .ib2-form-foot { flex-direction:column; align-items:stretch; }
+  .ib2-root .ib2-form-foot > span { max-width:none; }
+  .ib2-root .ib2-form-foot .ib2-btn { width:100%; }
+  .ib2-root .ib2-payment-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ib2-root .ib2-section { padding:10px; }
+  .ib2-root .ib2-overview-actions { grid-template-columns:1fr; }
+  .ib2-root .ib2-contract-card { padding:10px; }
+  .ib2-root .ib2-contract-card-head { flex-wrap:wrap; }
+  .ib2-root .ib2-contract-action .ib2-inline-pay { align-items:stretch; flex-direction:column; }
+  .ib2-root .ib2-contract-action .ib2-btn { width:100%; }
+  .ib2-root .ib2-contract-metrics { gap:8px; }
+}
