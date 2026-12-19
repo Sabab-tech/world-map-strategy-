@@ -151,9 +151,12 @@ test('the visual system keeps the loan workspace compact and mobile responsive',
 
 
 test('the player workspace exposes lender rules, global economic data and the authoritative Finance ledger', () => {
-  assert.match(ui, /data-ib2-view="banks"/);
-  assert.match(ui, /data-ib2-view="world"/);
-  assert.match(ui, /data-ib2-view="ledger"/);
+  assert.match(ui, /\['banks','Institutions & policies'\]/);
+  assert.match(ui, /\['world','World economy'\]/);
+  assert.match(ui, /\['ledger','Account & ledger'\]/);
+  assert.match(ui, /activeView === 'banks'/);
+  assert.match(ui, /activeView === 'world'/);
+  assert.match(ui, /activeView === 'ledger'/);
   assert.match(ui, /getDomesticBankingSystem/);
   assert.match(ui, /getInstitutionLoanQuote/);
   assert.match(ui, /return programs\.map\(function \(program\)/);
@@ -201,15 +204,17 @@ test('active loan contracts have a mobile card layout with the same real repayme
   assert.match(ui, /function contractData\(snapshot\)/);
   assert.match(ui, /function contractCards\(snapshot\)/);
   assert.match(ui, /class="ib2-contract-cards"/);
-  assert.match(ui, /data-ib2-form="repay-institution"/);
-  assert.match(ui, /data-ib2-form="repay-country"/);
-  assert.match(css, /\.ib2-desktop-contracts\s*\{\s*display:none/);
-  assert.match(css, /\.ib2-contract-cards\s*\{\s*display:grid/);
+  assert.match(ui, /var type = row.kind === 'institution' \? 'repay-institution' : 'repay-country'/);
+  assert.match(ui, /data-ib2-form=/);
+  assert.match(ui, /repay-institution/);
+  assert.match(ui, /repay-country/);
+  assert.match(css, /\.ib2-root \.ib2-desktop-contracts\s*\{\s*display:none/);
+  assert.match(css, /\.ib2-root \.ib2-contract-cards\s*\{\s*display:grid/);
 });
 
 test('banking forms become single-column and navigation stays legible on phone screens', () => {
-  assert.match(css, /\.ib2-apply-form,\.ib2-compact-form\s*\{\s*grid-template-columns:minmax\(0,1fr\)/);
-  assert.match(css, /\.ib2-rate-pair\s*\{\s*grid-template-columns:minmax\(0,1fr\)/);
-  assert.match(css, /\.ib2-summary-grid\s*\{\s*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(css, /\.ib2-root \.ib2-apply-form,\.ib2-root \.ib2-compact-form\s*\{\s*grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(css, /\.ib2-root \.ib2-rate-pair\s*\{\s*grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(css, /\.ib2-root \.ib2-summary-grid\s*\{\s*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /\.ib2-nav-btn:focus-visible/);
 });
