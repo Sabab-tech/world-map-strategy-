@@ -836,7 +836,7 @@
           '<strong>' + esc(activeMinisterName) + '</strong></div></div>' +
         '<div class="omega-v2-filterbar omega-v2-finance-tabs" role="tablist" aria-label="Treasury and Finance sections">' +
           '<button type="button" class="omega-v2-button ' + (section === 'dashboard' ? 'omega-v2-button--accent' : 'omega-v2-button--quiet') + '" data-omega-v2-ministry-section="dashboard" aria-selected="' + (section === 'dashboard') + '">Finance overview</button>' +
-          '<button type="button" class="omega-v2-button ' + (section === 'banking' ? 'omega-v2-button--accent' : 'omega-v2-button--quiet') + '" data-omega-v2-ministry-section="banking" aria-selected="' + (section === 'banking') + '">International Banking</button>' +
+          '<button type="button" class="omega-v2-button omega-v2-button--quiet" data-omega-v2-open-international-banking="true">International Banking</button>' +
         '</div>' +
         ministryVisualMarkup(id, row) +
         '<div class="omega-v2-finance-host-shell"><div data-omega-v2-finance-host role="region" aria-label="Finance Ministry">Loading the authoritative Finance Ministry dashboard…</div></div>' +
