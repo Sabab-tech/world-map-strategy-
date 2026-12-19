@@ -195,7 +195,7 @@ test('Banking opens on a clear overview and uses the host page as its only headi
   const overview = ui.slice(overviewStart, overviewEnd);
   assert.match(ui, /var activeView = 'overview'/);
   assert.match(ui, /\['overview','Overview'\]/);
-  assert.match(overview, /What would you like to do\?/);
+  assert.match(overview, /Banking workspace/);
   assert.match(overview, /data-ib2-view=\"apply\"/);
   assert.match(overview, /data-ib2-view=\"status\"/);
   assert.match(overview, /data-ib2-view=\"loans\"/);
@@ -262,9 +262,9 @@ test('Banking typography uses readable type sizes and strong text contrast', () 
   assert.ok(visualLayer.length > 10000, 'complete visual layer should be present');
   assert.match(visualLayer, /font-size:14px !important/);
   assert.match(visualLayer, /font-size:18px !important/);
-  assert.match(visualLayer, /color:#142238/);
+  assert.match(visualLayer, /--ib2-ink:\s*#142238/);
   assert.match(visualLayer, /color:#40536b/);
   assert.match(visualLayer, /background:#fff/);
-  assert.match(visualLayer, /min-height:43px !important/);
+  assert.match(visualLayer, /min-height:\s*43px !important/);
   assert.match(visualLayer, /grid-template-columns: repeat\(3,minmax\(0,1fr\)\)/);
 });
