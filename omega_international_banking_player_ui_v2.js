@@ -94,6 +94,14 @@
     var wbState = worldBank && worldBank.getState ? worldBank.getState() : {};
     var wbApps = (wbState && wbState.applications || []).filter(function (row) {
       return row && row.countryCode === playerCode;
+    }).map(function (row) {
+      var loan = (wbLoans || []).find(function (item) { return item.loanId === row.loanId; });
+      return Object.assign({}, row, loan ? {
+        annualInterestRatePct: loan.annualInterestRatePct,
+        termYears: loan.termYears,
+        graceYears: loan.graceYears,
+        lastUpdatedTurn: loan.issuedTurn
+      } : {});
     });
     var activeInstitution = (institutionNetwork.contracts || []).filter(function (row) {
       return row && !['REPAID', 'CANCELLED'].includes(String(row.status || '').toUpperCase());
@@ -195,7 +203,7 @@
         policyMetric('Available to lend', money(lender.availableToLendUsd), '') +
         policyMetric('Automatic rate', pct(quote.annualInterestRatePct) + ' · bank band 3–7%', '') +
         policyMetric('Repayment term', number(quote.termYears, 0) + ' years', '') +
-        policyMetric('Decision window', 'Review every 5 turns · expires in 30', '') + '</div>' +
+        policyMetric('Decision window', 'Every 5 game days · 30-day request window', '') + '</div>' +
         '<p class="ib2-policy-note">' + esc(quote.eligible && lender.eligible
           ? 'The selected country assesses your credit and its own available Treasury after reserves. Your proposed rate and term are sent as a counter-proposal; no funds move until its offer is accepted.'
           : ((quote.assessment && quote.assessment.reasons || []).concat(lender.reasons || []).join(' ') || 'The selected lender is not eligible to extend a loan now.')) + '</p>';
@@ -356,17 +364,17 @@
         var expiry = Math.max(0, (finite(row.expiresTurn) || now) - now);
         var untilReview = 5 - (now % 5);
         if (untilReview <= 0) untilReview = 5;
-        return 'Next lender review in ' + number(untilReview, 0) + ' turns · expires in ' + number(expiry, 0) + ' turns';
+        return 'Next lender review in ' + number(untilReview, 0) + ' game days · expires in ' + number(expiry, 0) + ' game days';
       }
       if (status === 'OFFERED') {
         var offerExpiry = Math.max(0, (finite(row.offerExpiresTurn) || now) - now);
-        return 'Offer expires in ' + number(offerExpiry, 0) + ' turns';
+        return 'Offer expires in ' + number(offerExpiry, 0) + ' game days';
       }
       return row.lastUpdatedTurn != null ? 'Updated · turn ' + number(row.lastUpdatedTurn, 0) : '—';
     }
     if (status === 'APPROVED_PENDING_ACCEPTANCE') {
       var remaining = Math.max(0, (finite(row.expiresTurn) || now) - now);
-      return 'Accept within ' + number(remaining, 0) + ' turns';
+      return 'Accept within ' + number(remaining, 0) + ' game days';
     }
     if (kind === 'world-bank' && ['APPROVED_AND_POSTED', 'DISBURSED'].includes(status)) return 'Funds posted immediately';
     return row.lastUpdatedTurn != null ? 'Decision · turn ' + number(row.lastUpdatedTurn, 0) : 'Decision at submission';
@@ -666,7 +674,7 @@
         graceYears: grace
       });
       notice = result && result.ok
-        ? { ok: true, text: 'Your rate and repayment proposal was sent to ' + ((result.request && result.request.lenderCountryName) || parts[1]) + '. It is reviewed within the next 5-turn NPC cycle; no funds have moved.' }
+        ? { ok: true, text: 'Your rate and repayment proposal was sent to ' + ((result.request && result.request.lenderCountryName) || parts[1]) + '. It enters the next 5-game-day NPC review cycle; no funds have moved.' }
         : { ok: false, text: 'Request not submitted: ' + ((result && result.code) || 'Unknown error') + '. ' + ((result && result.message) || '') };
     } else if (parts[0] === 'institution' && parts[1] === 'WORLD_BANK') {
       if (!worldBank || typeof worldBank.requestLoan !== 'function') result = { ok: false, code: 'WORLD_BANK_RUNTIME_UNAVAILABLE' };
