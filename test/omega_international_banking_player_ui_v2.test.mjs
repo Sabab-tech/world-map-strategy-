@@ -10,6 +10,7 @@ const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const ministry = readFileSync(new URL('../omega_ui_v2/screens/ministry-detail.js', import.meta.url), 'utf8');
 const tradeUi = readFileSync(new URL('../omega_resource_command_center_ui_v1.js', import.meta.url), 'utf8');
 const tradeRuntime = readFileSync(new URL('../omega_global_trade_system.js', import.meta.url), 'utf8');
+const serviceWorker = readFileSync(new URL('../omega-offline-map-sw.js', import.meta.url), 'utf8');
 
 test('Finance loads the player workflow after the authoritative lending runtimes', () => {
   const bankAt = index.indexOf('omega_government_banking_runtime_v1.js');
@@ -147,3 +148,26 @@ test('the visual system keeps the loan workspace compact and mobile responsive',
   assert.match(css, /box-shadow:0 0 0 1px rgba\(153,99,24,.07\),0 0 7px/);
 });
 
+
+
+test('the player workspace exposes lender rules, global economic data and the authoritative Finance ledger', () => {
+  assert.match(ui, /data-ib2-view="banks"/);
+  assert.match(ui, /data-ib2-view="world"/);
+  assert.match(ui, /data-ib2-view="ledger"/);
+  assert.match(ui, /getDomesticBankingSystem/);
+  assert.match(ui, /getInstitutionLoanQuote/);
+  assert.match(ui, /data-ib2-world-search/);
+  assert.match(ui, /data-ib2-world-sort/);
+  assert.match(ui, /getCountryEconomicBoardPage/);
+  assert.match(ui, /getInternationalBankingRankings/);
+  assert.match(ui, /getFinanceState/);
+  assert.match(ui, /principalPaidUsd/);
+  assert.match(ui, /interestPaidUsd/);
+  assert.match(css, /\.ib2-world-table/);
+  assert.match(css, /\.ib2-ledger-table/);
+});
+
+test('the offline app shell versions and preloads the player banking workflow', () => {
+  assert.match(serviceWorker, /omega-offline-atlas-shell-v186/);
+  assert.match(serviceWorker, /\.\/omega_international_banking_player_ui_v2\.js/);
+});
