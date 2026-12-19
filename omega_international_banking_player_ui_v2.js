@@ -14,7 +14,7 @@
   var worldBank = g.OmegaWorldBankLending || (g.Omega && g.Omega.WorldBankLending);
   var notice = null;
   var selectedLender = 'institution:IMF';
-  var activeView = 'apply';
+  var activeView = 'overview';
   var bound = false;
   var countryDirectoryCache = null;
   var worldBoardState = {
@@ -483,55 +483,95 @@
         '<button type="submit" class="ib2-btn ib2-btn--quiet">Send counter-offer</button></form></details></article>';
     }).join('');
   }
-  function contractRows(snapshot) {
+  function contractData(snapshot) {
     var rows = [];
-    snapshot.institutionNetwork.contracts.forEach(function (row) {
-      rows.push({ type: 'Institution', lender: row.institutionName, code: row.contractId,
-        principal: row.outstandingPrincipalUsd, interest: row.accruedInterestUsd, rate: row.annualInterestRatePct,
-        term: row.termYears, age: row.ageYears, grace: Math.max(0, (finite(row.graceYears) || 0) - (finite(row.ageYears) || 0)),
-        status: row.status, borrower: true, kind: 'institution' });
+    var institutionContracts = snapshot.institutionNetwork && Array.isArray(snapshot.institutionNetwork.contracts)
+      ? snapshot.institutionNetwork.contracts : [];
+    var countryContracts = snapshot.countryLoans && Array.isArray(snapshot.countryLoans.contracts)
+      ? snapshot.countryLoans.contracts : [];
+    var worldBankLoans = Array.isArray(snapshot.wbLoans) ? snapshot.wbLoans : [];
+    institutionContracts.forEach(function (row) {
+      rows.push({ type:'Institution', lender:row.institutionName, code:row.contractId,
+        principal:row.outstandingPrincipalUsd, interest:row.accruedInterestUsd, rate:row.annualInterestRatePct,
+        term:row.termYears, age:row.ageYears, grace:Math.max(0,(finite(row.graceYears)||0)-(finite(row.ageYears)||0)),
+        status:row.status, borrower:true, kind:'institution' });
     });
-    snapshot.countryLoans.contracts.forEach(function (row) {
-      rows.push({ type: row.borrowerCountryCode === snapshot.playerCode ? 'Country loan · borrowed' : 'Country loan · lent',
-        lender: row.borrowerCountryCode === snapshot.playerCode ? row.lenderCountryName : row.borrowerCountryName,
-        code: row.contractId, principal: row.outstandingPrincipalUsd, interest: row.accruedInterestUsd,
-        rate: row.annualInterestRatePct, term: row.termYears, age: row.ageYears,
-        grace: Math.max(0, (finite(row.graceYears) || 0) - (finite(row.ageYears) || 0)),
-        status: row.status, borrower: row.borrowerCountryCode === snapshot.playerCode, kind: 'country' });
+    countryContracts.forEach(function (row) {
+      rows.push({ type:row.borrowerCountryCode===snapshot.playerCode?'Country loan · borrowed':'Country loan · lent',
+        lender:row.borrowerCountryCode===snapshot.playerCode?row.lenderCountryName:row.borrowerCountryName,
+        code:row.contractId, principal:row.outstandingPrincipalUsd, interest:row.accruedInterestUsd,
+        rate:row.annualInterestRatePct, term:row.termYears, age:row.ageYears,
+        grace:Math.max(0,(finite(row.graceYears)||0)-(finite(row.ageYears)||0)),
+        status:row.status, borrower:row.borrowerCountryCode===snapshot.playerCode, kind:'country' });
     });
-    snapshot.wbLoans.forEach(function (row) {
-      rows.push({ type: 'World Bank', lender: 'World Bank Group', code: row.loanId,
-        principal: row.outstandingPrincipalUsd, interest: row.accruedInterestUsd, rate: row.annualInterestRatePct,
-        term: row.termYears, age: row.ageYears, grace: Math.max(0, (finite(row.graceYears) || 0) - (finite(row.ageYears) || 0)),
-        status: row.status, borrower: true, kind: 'world-bank' });
+    worldBankLoans.forEach(function (row) {
+      rows.push({ type:'World Bank', lender:'World Bank Group', code:row.loanId,
+        principal:row.outstandingPrincipalUsd, interest:row.accruedInterestUsd, rate:row.annualInterestRatePct,
+        term:row.termYears, age:row.ageYears,
+        grace:Math.max(0,(finite(row.graceYears)||0)-(finite(row.ageYears)||0)),
+        status:row.status, borrower:true, kind:'world-bank' });
     });
-    rows.sort(function (a, b) {
-      return (['REPAID', 'CANCELLED'].includes(String(a.status).toUpperCase()) ? 1 : 0) -
-        (['REPAID', 'CANCELLED'].includes(String(b.status).toUpperCase()) ? 1 : 0);
+    rows.sort(function (a,b) {
+      return (['REPAID','CANCELLED'].includes(String(a.status).toUpperCase())?1:0) -
+        (['REPAID','CANCELLED'].includes(String(b.status).toUpperCase())?1:0);
     });
+    return rows;
+  }
+
+  function contractActionMarkup(row,due) {
+    if (!row.borrower) return '<span class="ib2-muted">Lender position · borrower services this loan</span>';
+    if (due <= 0.01) return '<span class="ib2-muted">No payment due</span>';
+    if (row.kind === 'world-bank') return '<span class="ib2-muted">Treasury auto-service</span>';
+    var type = row.kind === 'institution' ? 'repay-institution' : 'repay-country';
+    return '<form class="ib2-inline-pay" data-ib2-form="' + type + '"><input type="hidden" name="contractId" value="' + esc(row.code) + '">' +
+      '<label class="ib2-repay-field"><span>Payment amount · USD</span><input aria-label="Repayment amount USD" name="amountUsd" type="text" inputmode="decimal" placeholder="Amount" value="' +
+      esc(money(Math.min(due,1000000))) + '" required></label><button class="ib2-btn ib2-btn--pay" type="submit">Make payment</button></form>';
+  }
+
+  function contractRows(snapshot) {
+    var rows = contractData(snapshot);
     if (!rows.length) return '<tr><td colspan="7" class="ib2-empty">No active or historical loan contracts.</td></tr>';
-    return rows.slice(0, 30).map(function (row) {
-      var due = Math.max(0, finite(row.principal) || 0) + Math.max(0, finite(row.interest) || 0);
-      var remainingYears = Math.max(1 / 12, (finite(row.term) || 1) - (finite(row.age) || 0));
-      var estimate = repaymentBreakdown(row.principal, row.rate, remainingYears, row.grace, row.kind, row.interest);
-      var action = '<span class="ib2-muted">—</span>';
-      if (row.borrower && due > 0.01 && row.kind === 'institution') {
-        action = '<form class="ib2-inline-pay" data-ib2-form="repay-institution"><input type="hidden" name="contractId" value="' + esc(row.code) + '">' +
-          '<input aria-label="Repayment amount USD" name="amountUsd" type="text" inputmode="decimal" placeholder="Amount" value="' + esc(money(Math.min(due, 1000000))) + '" required>' +
-          '<button class="ib2-btn ib2-btn--pay" type="submit">Pay</button></form>';
-      } else if (row.borrower && due > 0.01 && row.kind === 'country') {
-        action = '<form class="ib2-inline-pay" data-ib2-form="repay-country"><input type="hidden" name="contractId" value="' + esc(row.code) + '">' +
-          '<input aria-label="Repayment amount USD" name="amountUsd" type="text" inputmode="decimal" placeholder="Amount" value="' + esc(money(Math.min(due, 1000000))) + '" required>' +
-          '<button class="ib2-btn ib2-btn--pay" type="submit">Pay</button></form>';
-      } else if (row.borrower && due > 0.01 && row.kind === 'world-bank') {
-        action = '<span class="ib2-muted">Treasury auto-service</span>';
-      }
-      return '<tr><td><strong>' + esc(row.type) + '</strong><small>' + esc(row.lender || '') + '</small></td>' +
+    return rows.slice(0,30).map(function (row) {
+      var due = Math.max(0,finite(row.principal)||0) + Math.max(0,finite(row.interest)||0);
+      var remainingYears = Math.max(1/12,(finite(row.term)||1)-(finite(row.age)||0));
+      var estimate = repaymentBreakdown(row.principal,row.rate,remainingYears,row.grace,row.kind,row.interest);
+      return '<tr><td><strong>' + esc(row.type) + '</strong><small>' + esc(row.lender||'') + '</small></td>' +
         '<td>' + esc(money(row.principal)) + '</td><td>' + esc(money(row.interest)) + '</td>' +
-        '<td>' + esc(pct(row.rate)) + '<small>' + esc(number(remainingYears, 1)) + ' years left</small></td>' +
+        '<td>' + esc(pct(row.rate)) + '<small>' + esc(number(remainingYears,1)) + ' years left</small></td>' +
         '<td><strong>' + esc(money(estimate.annual)) + '</strong><small>' + esc(money(estimate.monthly)) + ' / month equivalent</small></td>' +
-        '<td><span class="ib2-status ib2-status--' + statusTone(row.status) + '">' + esc(statusLabel(row.status)) + '</span></td><td>' + action + '</td></tr>';
+        '<td><span class="ib2-status ib2-status--' + statusTone(row.status) + '">' + esc(statusLabel(row.status)) + '</span></td>' +
+        '<td>' + contractActionMarkup(row,due) + '</td></tr>';
     }).join('');
+  }
+
+  function contractCards(snapshot) {
+    var rows = contractData(snapshot);
+    if (!rows.length) return '<div class="ib2-empty-card">No active or historical loan contracts.</div>';
+    return '<div class="ib2-contract-cards">' + rows.slice(0,30).map(function (row) {
+      var due = Math.max(0,finite(row.principal)||0) + Math.max(0,finite(row.interest)||0);
+      var remainingYears = Math.max(1/12,(finite(row.term)||1)-(finite(row.age)||0));
+      var estimate = repaymentBreakdown(row.principal,row.rate,remainingYears,row.grace,row.kind,row.interest);
+      return '<article class="ib2-contract-card"><div class="ib2-contract-card-head"><div><strong>' + esc(row.type) + '</strong>' +
+        '<small>' + esc(row.lender||'') + '</small></div><span class="ib2-status ib2-status--' + statusTone(row.status) + '">' +
+        esc(statusLabel(row.status)) + '</span></div><div class="ib2-contract-metrics">' +
+        '<div><small>Outstanding principal</small><strong>' + esc(money(row.principal)) + '</strong></div>' +
+        '<div><small>Interest due</small><strong>' + esc(money(row.interest)) + '</strong></div>' +
+        '<div><small>Annual interest rate</small><strong>' + esc(pct(row.rate)) + '</strong></div>' +
+        '<div><small>Remaining term</small><strong>' + esc(number(remainingYears,1)) + ' years</strong></div>' +
+        '<div><small>Estimated yearly payment</small><strong>' + esc(money(estimate.annual)) + '</strong></div>' +
+        '<div><small>Monthly equivalent</small><strong>' + esc(money(estimate.monthly)) + '</strong></div></div>' +
+        '<div class="ib2-contract-action">' + contractActionMarkup(row,due) + '</div></article>';
+    }).join('') + '</div>';
+  }
+
+  function estimatedMonthlyDebtService(snapshot) {
+    return contractData(snapshot).filter(function (row) {
+      return row.borrower && !['REPAID','CANCELLED'].includes(String(row.status||'').toUpperCase());
+    }).reduce(function (sum,row) {
+      var remainingYears = Math.max(1/12,(finite(row.term)||1)-(finite(row.age)||0));
+      var estimate = repaymentBreakdown(row.principal,row.rate,remainingYears,row.grace,row.kind,row.interest);
+      return sum + Math.max(0,finite(estimate.monthly)||0);
+    },0);
   }
   function bankPolicyMarkup(snapshot) {
     var rows = (snapshot.institutions || []).map(function (institution) {
@@ -805,6 +845,34 @@
       '<p class="ib2-footnote">Loan disbursements, principal repayment and interest accrual post to the Finance Ministry ledger. Government Banking currency-account entries are a separate operational book; the UI does not create a second cash or debt authority.</p></section>';
   }
 
+  function overviewMarkup(snapshot) {
+    var monthlyService = estimatedMonthlyDebtService(snapshot);
+    var policy = snapshot.policy || {};
+    var borrower = policy.borrower || {};
+    var lenderCount = (snapshot.institutions || []).length;
+    return '<section class="ib2-section ib2-overview" data-ib2-panel="overview">' +
+      '<div class="ib2-section-title"><div><h3>What would you like to do?</h3></div>' +
+      '<span class="ib2-section-hint">Your country’s international borrowing and lending workspace</span></div>' +
+      '<div class="ib2-overview-actions">' +
+      '<article class="ib2-overview-action ib2-overview-action--primary"><div class="ib2-overview-icon">＋</div><div><strong>Find financing</strong>' +
+      '<small>Compare lenders, choose a programme and request a sovereign loan.</small></div><button type="button" class="ib2-btn ib2-btn--primary" data-ib2-view="apply">Explore lenders</button></article>' +
+      '<article class="ib2-overview-action"><div class="ib2-overview-icon">↔</div><div><strong>Applications &amp; offers</strong>' +
+      '<small>Review incoming requests, offers, decisions and counter-offers.</small></div><button type="button" class="ib2-btn ib2-btn--quiet" data-ib2-view="status">Review applications (' +
+      esc(number(snapshot.pendingCount,0)) + ')</button></article>' +
+      '<article class="ib2-overview-action"><div class="ib2-overview-icon">▤</div><div><strong>Active debt &amp; repayments</strong>' +
+      '<small>Track outstanding balances, interest and repayment actions.</small></div><button type="button" class="ib2-btn ib2-btn--quiet" data-ib2-view="loans">Manage loans</button></article>' +
+      '<article class="ib2-overview-action"><div class="ib2-overview-icon">⌂</div><div><strong>Institutions &amp; policies</strong>' +
+      '<small>Compare lending rates, terms, grace periods and eligibility.</small></div><button type="button" class="ib2-btn ib2-btn--quiet" data-ib2-view="banks">Compare policies</button></article>' +
+      '</div><div class="ib2-overview-outlook"><div><small>Estimated monthly debt service</small><strong>' + esc(money(monthlyService)) +
+      '</strong><span>Calculated from active borrower contracts; not a dated instalment notice.</span></div><div><small>Borrowing ceiling · current policy</small><strong>' +
+      esc(money(borrower.maximumLoanUsd)) + '</strong><span>Subject to lender eligibility, available facility and final approval.</span></div><div><small>International institutions</small><strong>' +
+      esc(number(lenderCount,0)) + '</strong><span>Institution profiles and country lenders are available in the directory.</span></div></div>' +
+      '<div class="ib2-overview-guide"><strong>How international borrowing works</strong><div><span>1</span><p><b>Choose a lender</b><small>Review its own interest rate, programme, term and conditions.</small></p></div>' +
+      '<div><span>2</span><p><b>Submit and negotiate</b><small>The lender reviews your country’s financial position and may offer different terms.</small></p></div>' +
+      '<div><span>3</span><p><b>Accept and repay</b><small>Funds enter Treasury only after approval and acceptance. Repayments follow the signed contract.</small></p></div></div>' +
+      '</section>';
+  }
+
   function render(host) {
     var s = getSnapshot();
     var activeLender = String(selectedLender || 'institution:IMF');
@@ -812,19 +880,18 @@
       activeLender = 'institution:IMF';
       selectedLender = activeLender;
     }
-    if (['apply', 'status', 'loans', 'banks', 'world', 'ledger'].indexOf(activeView) < 0) activeView = 'apply';
+    if (['overview', 'apply', 'status', 'loans', 'banks', 'world', 'ledger'].indexOf(activeView) < 0) activeView = 'overview';
     var options = '<optgroup label="International institutions">' + institutionOptionRows(s.institutions) + '</optgroup>' +
       '<optgroup label="Country lenders">' + countryOptionRows(s.countries, s.playerCode) + '</optgroup>';
     var banner = notice ? '<div class="ib2-notice ib2-notice--' + (notice.ok ? 'good' : 'bad') + '" role="status">' + esc(notice.text) + '</div>' : '';
     var tabs = '<nav class="ib2-nav" role="tablist" aria-label="Banking sections">' +
-      '<button type="button" class="ib2-nav-btn' + (activeView === 'apply' ? ' is-active' : '') + '" data-ib2-view="apply" aria-selected="' + (activeView === 'apply') + '">01 · Borrow / Apply</button>' +
-      '<button type="button" class="ib2-nav-btn' + (activeView === 'status' ? ' is-active' : '') + '" data-ib2-view="status" aria-selected="' + (activeView === 'status') + '">02 · Requests &amp; Offers</button>' +
-      '<button type="button" class="ib2-nav-btn' + (activeView === 'loans' ? ' is-active' : '') + '" data-ib2-view="loans" aria-selected="' + (activeView === 'loans') + '">03 · Loan Management</button>' +
-      '<button type="button" class="ib2-nav-btn' + (activeView === 'banks' ? ' is-active' : '') + '" data-ib2-view="banks" aria-selected="' + (activeView === 'banks') + '">04 · Banks &amp; Rules</button>' +
-      '<button type="button" class="ib2-nav-btn' + (activeView === 'world' ? ' is-active' : '') + '" data-ib2-view="world" aria-selected="' + (activeView === 'world') + '">05 · World Economy</button>' +
-      '<button type="button" class="ib2-nav-btn' + (activeView === 'ledger' ? ' is-active' : '') + '" data-ib2-view="ledger" aria-selected="' + (activeView === 'ledger') + '">06 · Account &amp; Ledger</button></nav>';
+      [['overview','Overview'],['apply','Find financing'],['status','Applications'],['loans','Active loans'],['banks','Institutions & policies'],['world','World economy'],['ledger','Account & ledger']].map(function (item) {
+        return '<button type="button" class="ib2-nav-btn' + (activeView===item[0]?' is-active':'') + '" data-ib2-view="' + item[0] + '" role="tab" aria-selected="' + (activeView===item[0]) + '">' + item[1] + '</button>';
+      }).join('') + '</nav>'
     var view = '';
-    if (activeView === 'apply') {
+    if (activeView === 'overview') {
+      view = overviewMarkup(s);
+    } else if (activeView === 'apply') {
       view = '<section class="ib2-section ib2-apply-section" data-ib2-panel="apply"><div class="ib2-section-title"><div><span class="ib2-step">01</span><h3>Loan application</h3></div><span class="ib2-section-hint">Choose lender first · policy loads automatically</span></div>' +
         '<div class="ib2-apply-layout"><form class="ib2-apply-form ib2-compact-form" data-ib2-form="apply">' +
         '<label class="ib2-field ib2-field--wide">Select bank / lender<select name="lender" data-ib2-lender>' + options + '</select></label>' +
@@ -848,8 +915,8 @@
         '<section class="ib2-section ib2-subsection"><div class="ib2-section-title"><h3>Offers and negotiation replies</h3></div>' +
         '<p class="ib2-description">Accept an offer or send a counter-offer. Treasury changes only after acceptance.</p>' + receivedOfferCards(s) + '</section></div></section>';
     } else if (activeView === 'loans') {
-      view = '<section class="ib2-section" data-ib2-panel="loans"><div class="ib2-section-title"><div><span class="ib2-step">03</span><h3>Active loans &amp; repayments</h3></div><span class="ib2-section-hint">Outstanding balance · interest · payment schedule</span></div>' +
-        '<div class="ib2-table-wrap"><table class="ib2-table ib2-contract-table"><thead><tr><th>Loan / lender</th><th>Principal</th><th>Interest due</th><th>Rate / remaining term</th><th>Yearly / monthly payment</th><th>Status</th><th>Repayment</th></tr></thead><tbody>' + contractRows(s) + '</tbody></table></div>' +
+      view = '<section class="ib2-section" data-ib2-panel="loans"><div class="ib2-section-title"><div><h3>Active loans &amp; repayments</h3></div><span class="ib2-section-hint">Outstanding balance · interest · payment schedule</span></div>' +
+        '<div class="ib2-table-wrap ib2-desktop-contracts"><table class="ib2-table ib2-contract-table"><thead><tr><th>Loan / lender</th><th>Principal</th><th>Interest due</th><th>Rate / remaining term</th><th>Yearly / monthly payment</th><th>Status</th><th>Repayment</th></tr></thead><tbody>' + contractRows(s) + '</tbody></table></div>' + contractCards(s) +
         '<p class="ib2-footnote">World Bank debt service follows its Treasury schedule. Institutional and bilateral repayments can be submitted against the selected contract.</p></section>';
     } else if (activeView === 'banks') {
       view = bankPolicyMarkup(s);
@@ -859,13 +926,12 @@
       view = ledgerMarkup(s);
     }
     host.innerHTML = '<section class="ib2-root" data-ib2-root data-gbank-panel>' +
-      '<header class="ib2-hero"><div><span class="ib2-eyebrow">GOVERNMENT · TREASURY &amp; FINANCE</span><h2>International Banking</h2>' +
-      '<p>Borrowing, lender decisions and sovereign debt management.</p></div>' +
-      '<div class="ib2-country-chip"><span class="ib2-country-dot"></span><div><small>PLAYER COUNTRY</small><strong>' +
-      esc(s.account && s.account.countryName || s.playerCode || 'তথ্য অনুপস্থিত') + '</strong></div></div></header>' +
-      '<div class="ib2-mini-summary"><span>Treasury <strong>' + esc(money(s.account && s.account.availableTreasuryUsd)) + '</strong></span>' +
-      '<span>Outstanding debt <strong>' + esc(money(s.outstandingUsd)) + '</strong></span>' +
-      '<span>Active loans <strong>' + esc(number(s.activeCount, 0)) + '</strong></span></div>' + banner + tabs + view + '</section>';
+      '<div class="ib2-summary-grid" aria-label="Current banking position">' +
+      '<article class="ib2-summary ib2-summary--teal"><small>Available Treasury</small><strong>' + esc(money(s.account && s.account.availableTreasuryUsd)) + '</strong><span>Funds available for government payments</span></article>' +
+      '<article class="ib2-summary ib2-summary--blue"><small>Outstanding debt</small><strong>' + esc(money(s.outstandingUsd)) + '</strong><span>Current borrower obligations</span></article>' +
+      '<article class="ib2-summary ib2-summary--violet"><small>Active loans</small><strong>' + esc(number(s.activeCount, 0)) + '</strong><span>Active borrower contracts</span></article>' +
+      '<article class="ib2-summary ib2-summary--amber"><small>Pending decisions</small><strong>' + esc(number(s.pendingCount, 0)) + '</strong><span>Offers awaiting your response</span></article>' +
+      '</div>' + banner + tabs + view + '</section>';
     var form = host.querySelector('[data-ib2-form="apply"]');
     if (form) {
       var lender = form.querySelector('[data-ib2-lender]');
@@ -1039,7 +1105,7 @@
     if (viewButton) {
       var viewHost = viewButton.closest('[data-ib2-root]');
       if (viewHost) {
-        activeView = viewButton.getAttribute('data-ib2-view') || 'apply';
+        activeView = viewButton.getAttribute('data-ib2-view') || 'overview';
         notice = null;
         render(viewHost);
       }
