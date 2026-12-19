@@ -151,9 +151,9 @@ test('the visual system keeps the loan workspace compact and mobile responsive',
 
 
 test('the player workspace exposes lender rules, global economic data and the authoritative Finance ledger', () => {
-  assert.match(ui, /\['banks','Institutions & policies'\]/);
+  assert.match(ui, /\['banks','Lenders'\]/);
   assert.match(ui, /\['world','World economy'\]/);
-  assert.match(ui, /\['ledger','Account & ledger'\]/);
+  assert.match(ui, /\['ledger','Ledger'\]/);
   assert.match(ui, /activeView === 'banks'/);
   assert.match(ui, /activeView === 'world'/);
   assert.match(ui, /activeView === 'ledger'/);
