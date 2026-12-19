@@ -219,7 +219,7 @@
         policyMetric('Repayment term', number(quote.termYears, 0) + ' years', '') +
         policyMetric('Decision window', 'Every 5 game days · 30-day request window', '') + '</div>' +
         '<p class="ib2-policy-note">' + esc(quote.eligible && lender.eligible
-          ? 'The selected country assesses your credit and its own available Treasury after reserves. Your proposed rate and term are sent as a counter-proposal; no funds move until its offer is accepted.'
+          ? 'The selected country assesses your credit and its own available Treasury after reserves. The displayed rate is this lender’s policy quote; final terms may be counter-offered. No funds move until an offer is accepted.'
           : ((quote.assessment && quote.assessment.reasons || []).concat(lender.reasons || []).join(' ') || 'The selected lender is not eligible to extend a loan now.')) + '</p>';
     }
     var institution = getInstitution(snapshot, parts[1]);
@@ -898,13 +898,13 @@
         '<label class="ib2-field">Loan purpose<select name="purpose" data-ib2-purpose>' + purposeOptions() + '</select></label>' +
         '<label class="ib2-field">Principal requested · USD<input name="amountUsd" data-ib2-principal type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 2.5B, 750M or 1.2T" required></label>' +
         '<div class="ib2-field ib2-program-field"><label>Institution programme<select name="programKey" data-ib2-program></select></label></div>' +
-        '<div class="ib2-rate-pair ib2-field--wide"><div class="ib2-auto-rate"><small>Automatic policy rate</small><strong data-ib2-auto-rate>—</strong></div>' +
-        '<label class="ib2-field">Your proposed annual interest · %<input name="annualInterestRatePct" data-ib2-rate type="number" min="0" max="18" step="0.01" required></label></div>' +
-        '<input type="hidden" name="termYears" data-ib2-term><input type="hidden" name="graceYears" data-ib2-grace>' +
+        '<div class="ib2-rate-pair ib2-field--wide"><div class="ib2-auto-rate"><small>Annual interest · lender policy</small><strong data-ib2-auto-rate>—</strong></div>' +
+        '<div class="ib2-auto-rate"><small>Repayment conditions</small><strong data-ib2-schedule-note>Loading lender terms…</strong></div></div>' +
+        '<input type="hidden" name="annualInterestRatePct" data-ib2-rate required><input type="hidden" name="termYears" data-ib2-term><input type="hidden" name="graceYears" data-ib2-grace>' +
         '<div class="ib2-payment-summary ib2-field--wide"><div><small>Total return</small><strong data-ib2-total-return>—</strong></div>' +
         '<div><small>Per year</small><strong data-ib2-annual-payment>—</strong></div><div><small>Per month</small><strong data-ib2-monthly-payment>—</strong></div>' +
         '<div><small>Total interest</small><strong data-ib2-total-interest>—</strong></div></div>' +
-        '<div class="ib2-form-foot"><span data-ib2-schedule-note>Repayment schedule updates automatically from principal, rate and term.</span><button type="submit" class="ib2-btn ib2-btn--primary">Submit loan proposal →</button></div></form>' +
+        '<div class="ib2-form-foot"><span data-ib2-schedule-note>Interest rate, term and grace period are determined by the selected lender’s policy. The lender may issue a counter-offer.</span><button type="submit" class="ib2-btn ib2-btn--primary">Submit loan application →</button></div></form>' +
         '<aside class="ib2-policy-card"><div class="ib2-policy-head"><span>SELECTED LENDER</span><strong>Eligibility &amp; loan policy</strong></div><div data-ib2-policy-preview>' + selectedTerms(s, 'infrastructure') + '</div></aside></div>' +
         '<p class="ib2-footnote">USD sovereign lending only. Local-currency settlement agreements remain in Trade &amp; Commerce.</p></section>';
     } else if (activeView === 'status') {
@@ -967,9 +967,7 @@
     var scheduleNote = host.querySelector('[data-ib2-schedule-note]');
     if (defaults) {
       if (rate) {
-        rate.min = defaults.minRate;
-        rate.max = defaults.maxRate;
-        if (resetDefaults || rate.value === '') rate.value = Number(defaults.rate).toFixed(2);
+        rate.value = Number(defaults.rate).toFixed(2);
       }
       if (term) term.value = String(defaults.term);
       if (grace) grace.value = String(defaults.grace);
@@ -980,6 +978,9 @@
         ? 'Current credit or liquidity policy blocks this application.'
         : 'Policy term: ' + number(defaults.term, 0) + ' years · grace: ' + number(defaults.grace, 0) + ' years.';
     } else {
+      if (rate) rate.value = '';
+      if (term) term.value = '';
+      if (grace) grace.value = '';
       if (autoRate) autoRate.textContent = 'Policy unavailable';
       if (scheduleNote) scheduleNote.textContent = 'The selected lender policy is unavailable. No application can be estimated.';
     }
@@ -1037,7 +1038,7 @@
         graceYears: grace
       });
       notice = result && result.ok
-        ? { ok: true, text: 'Your rate and repayment proposal was sent to ' + ((result.request && result.request.lenderCountryName) || parts[1]) + '. It enters the next 5-game-day NPC review cycle; no funds have moved.' }
+        ? { ok: true, text: 'Your loan request with the lender-policy rate was sent to ' + ((result.request && result.request.lenderCountryName) || parts[1]) + '. It enters the next 5-game-day NPC review cycle; no funds have moved.' }
         : { ok: false, text: 'Request not submitted: ' + ((result && result.code) || 'Unknown error') + '. ' + ((result && result.message) || '') };
     } else if (parts[0] === 'institution' && parts[1] === 'WORLD_BANK') {
       if (!worldBank || typeof worldBank.requestLoan !== 'function') result = { ok: false, code: 'WORLD_BANK_RUNTIME_UNAVAILABLE' };
