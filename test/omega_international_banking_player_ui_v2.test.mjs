@@ -163,6 +163,9 @@ test('the player workspace exposes lender rules, global economic data and the au
   assert.match(ui, /getCountryEconomicBoardPage/);
   assert.match(ui, /getInternationalBankingRankings/);
   assert.match(ui, /getFinanceState/);
+  assert.match(ui, /bankEntries/);
+  assert.match(ui, /Bank clearing transactions/);
+  assert.match(ui, /Finance Ministry · Treasury &amp; public-debt ledger/);
   assert.match(ui, /principalPaidUsd/);
   assert.match(ui, /interestPaidUsd/);
   assert.match(css, /\.ib2-world-table/);
