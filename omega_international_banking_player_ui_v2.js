@@ -885,7 +885,7 @@
       '<optgroup label="Country lenders">' + countryOptionRows(s.countries, s.playerCode) + '</optgroup>';
     var banner = notice ? '<div class="ib2-notice ib2-notice--' + (notice.ok ? 'good' : 'bad') + '" role="status">' + esc(notice.text) + '</div>' : '';
     var tabs = '<nav class="ib2-nav" role="tablist" aria-label="Banking sections">' +
-      [['overview','Overview'],['apply','Find financing'],['status','Applications'],['loans','Active loans'],['banks','Institutions & policies'],['world','World economy'],['ledger','Account & ledger']].map(function (item) {
+      [['overview','Overview'],['apply','Borrow'],['status','Applications'],['loans','My loans'],['banks','Lenders'],['world','World economy'],['ledger','Ledger']].map(function (item) {
         return '<button type="button" class="ib2-nav-btn' + (activeView===item[0]?' is-active':'') + '" data-ib2-view="' + item[0] + '" role="tab" aria-selected="' + (activeView===item[0]) + '">' + item[1] + '</button>';
       }).join('') + '</nav>'
     var view = '';
