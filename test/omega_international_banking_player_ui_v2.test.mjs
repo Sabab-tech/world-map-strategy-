@@ -25,8 +25,8 @@ test('the player has one universal application form and lender-specific policy p
   assert.match(ui, /getCentralBanks/);
   assert.match(ui, /availableFacilityUsd/);
   assert.match(ui, /maximumLendingUsd/);
-  assert.match(ui, /lenderTerms\.npcRateMinPct/);
-  assert.match(ui, /borrowerTerms\.recommendedTermYears/);
+  assert.match(ui, /getCountryBilateralLoanQuote/);
+  assert.match(ui, /getInstitutionLoanQuote/);
 });
 
 test('institution, World Bank and country lending use their existing authorities', () => {
@@ -104,10 +104,3 @@ test('the visual system keeps the loan workspace compact and mobile responsive',
   assert.match(css, /min-height:31px/);
 });
 
-, () => {
-  assert.match(css, /\.ib2-hero\s*\{/);
-  assert.match(css, /\.ib2-summary-grid\s*\{/);
-  assert.match(css, /\.ib2-policy-card\s*\{/);
-  assert.match(css, /\.ib2-status--good\s*\{/);
-  assert.match(css, /@media\(max-width:620px\)/);
-});
