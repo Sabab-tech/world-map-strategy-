@@ -56,8 +56,8 @@
   }
   function statusTone(status) {
     var s = String(status || '').toUpperCase();
-    if (['ACTIVE', 'APPROVED_AND_DISBURSED', 'APPROVED_AND_POSTED', 'REPAID', 'OFFERED'].indexOf(s) >= 0) return 'good';
-    if (['REJECTED', 'DEFAULTED', 'EXPIRED', 'CANCELLED', 'ARREARS'].indexOf(s) >= 0) return 'bad';
+    if (['ACTIVE', 'APPROVED_AND_DISBURSED', 'APPROVED_AND_POSTED', 'DISBURSED', 'REPAID'].indexOf(s) >= 0) return 'good';
+    if (['REJECTED', 'DEFAULTED', 'EXPIRED', 'CANCELLED', 'ARREARS', 'RECONCILIATION_REQUIRED'].indexOf(s) >= 0) return 'bad';
     return 'wait';
   }
   function statusLabel(status) {
