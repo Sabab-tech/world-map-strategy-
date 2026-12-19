@@ -144,11 +144,11 @@ test('the visual system keeps the loan workspace compact and mobile responsive',
   assert.match(css, /\.ib2-policy-card\s*\{/);
   assert.match(css, /\.ib2-status--good\s*\{/);
   assert.match(css, /@media\(max-width:520px\)/);
-  assert.match(css, /font-size:14px !important/);
+  assert.match(css, /font-size:\s*14px !important/);
   assert.match(css, /\.ib2-root \.ib2-summary strong/);
   assert.match(css, /\.ib2-root \.ib2-section-title h3/);
   assert.match(css, /\.ib2-root \.ib2-table td/);
-  assert.match(css, /color:#142238/);
+  assert.match(css, /color:\s*#142238/);
   assert.match(css, /@media \(max-width: 520px\)/);
   assert.doesNotMatch(css.slice(css.indexOf("/* Clear typography and high-contrast banking workspace")), /font-size:8px/);
 });
@@ -260,10 +260,10 @@ test('borrowers cannot manually choose an interest rate outside the selected len
 test('Banking typography uses readable type sizes and strong text contrast', () => {
   const visualLayer = css.slice(css.indexOf('/* Clear typography and high-contrast banking workspace'));
   assert.ok(visualLayer.length > 10000, 'complete visual layer should be present');
-  assert.match(visualLayer, /font-size:14px !important/);
-  assert.match(visualLayer, /font-size:18px !important/);
+  assert.match(visualLayer, /font-size:\s*14px !important/);
+  assert.match(visualLayer, /font-size:\s*18px !important/);
   assert.match(visualLayer, /--ib2-ink:\s*#142238/);
-  assert.match(visualLayer, /color:#40536b/);
+  assert.match(visualLayer, /color:\s*#40536b/);
   assert.match(visualLayer, /background:#fff/);
   assert.match(visualLayer, /min-height:\s*43px !important/);
   assert.match(visualLayer, /grid-template-columns: repeat\(3,minmax\(0,1fr\)\)/);
