@@ -21,6 +21,15 @@
     var n = typeof value === 'number' ? value : (value == null || value === '' ? NaN : Number(value));
     return Number.isFinite(n) ? n : null;
   }
+  function parseAmount(value) {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    var raw = String(value == null ? '' : value).trim().replace(/[,$\\s]/g, '');
+    var match = /^([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))(K|M|B|T)?$/i.exec(raw);
+    if (!match) return null;
+    var multiplier = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[String(match[2] || '').toUpperCase()] || 1;
+    var amount = Number(match[1]) * multiplier;
+    return Number.isFinite(amount) ? amount : null;
+  }
   function esc(value) {
     return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -227,7 +236,7 @@
     return '<div class="ib2-policy-metric"><small>' + esc(label) + '</small><strong class="' + (tone ? 'is-' + tone : '') + '">' + esc(value) + '</strong></div>';
   }
   function repaymentBreakdown(principal, ratePct, termYears, graceYears) {
-    var p = Math.max(0, finite(principal) || 0);
+    var p = Math.max(0, parseAmount(principal) || 0);
     var rate = Math.max(0, finite(ratePct) || 0) / 100;
     var term = Math.max(0, finite(termYears) || 0);
     var grace = Math.max(0, Math.min(term, finite(graceYears) || 0));
@@ -282,7 +291,7 @@
   function updateRepaymentPreview(host) {
     var form = host.querySelector('[data-ib2-form="apply"]');
     if (!form) return;
-    var amount = finite(form.querySelector('[name="amountUsd"]').value) || 0;
+    var amount = parseAmount(form.querySelector('[name="amountUsd"]').value) || 0;
     var rate = finite(form.querySelector('[name="annualInterestRatePct"]').value);
     var term = finite(form.querySelector('[name="termYears"]').value);
     var grace = finite(form.querySelector('[name="graceYears"]').value);
@@ -304,7 +313,9 @@
     if (kind === 'country') {
       if (status === 'REQUESTED' || status === 'COUNTERED') {
         var expiry = Math.max(0, (finite(row.expiresTurn) || now) - now);
-        return 'NPC review: every 5 turns · expires in ' + number(expiry, 0) + ' turns';
+        var untilReview = 5 - (now % 5);
+        if (untilReview <= 0) untilReview = 5;
+        return 'Next lender review in ' + number(untilReview, 0) + ' turns · expires in ' + number(expiry, 0) + ' turns';
       }
       if (status === 'OFFERED') {
         var offerExpiry = Math.max(0, (finite(row.offerExpiresTurn) || now) - now);
@@ -479,7 +490,7 @@
         '<div class="ib2-apply-layout"><form class="ib2-apply-form ib2-compact-form" data-ib2-form="apply">' +
         '<label class="ib2-field ib2-field--wide">Select bank / lender<select name="lender" data-ib2-lender>' + options + '</select></label>' +
         '<label class="ib2-field">Loan purpose<select name="purpose" data-ib2-purpose>' + purposeOptions() + '</select></label>' +
-        '<label class="ib2-field">Principal requested · USD<input name="amountUsd" data-ib2-principal type="number" min="0.01" step="0.01" placeholder="e.g. 2.5B" required></label>' +
+        '<label class="ib2-field">Principal requested · USD<input name="amountUsd" data-ib2-principal type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 2.5B, 750M or 1.2T" required></label>' +
         '<div class="ib2-field ib2-program-field"><label>Institution programme<select name="programKey" data-ib2-program></select></label></div>' +
         '<div class="ib2-rate-pair ib2-field--wide"><div class="ib2-auto-rate"><small>Automatic policy rate</small><strong data-ib2-auto-rate>—</strong></div>' +
         '<label class="ib2-field">Your proposed annual interest · %<input name="annualInterestRatePct" data-ib2-rate type="number" min="0" max="18" step="0.01" required></label></div>' +
@@ -550,8 +561,8 @@
       }
       if (term) term.value = String(defaults.term);
       if (grace) grace.value = String(defaults.grace);
-      if (amount && finite(defaults.maxAmount) !== null) amount.max = String(defaults.maxAmount);
-      else if (amount) amount.removeAttribute('max');
+      if (amount && finite(defaults.maxAmount) !== null) amount.setAttribute('data-max-usd', String(defaults.maxAmount));
+      else if (amount) amount.removeAttribute('data-max-usd');
       if (autoRate) autoRate.textContent = pct(defaults.rate) + (defaults.lenderBand ? ' · ' + defaults.lenderBand : '');
       if (scheduleNote) scheduleNote.textContent = defaults.eligible === false
         ? 'Current credit or liquidity policy blocks this application.'
@@ -575,16 +586,33 @@
   function submitApply(form, host) {
     var data = formValues(form);
     var s = getSnapshot();
-    var amount = finite(data.amountUsd);
+    var amount = parseAmount(data.amountUsd);
     var rate = finite(data.annualInterestRatePct);
     var term = finite(data.termYears);
     var grace = finite(data.graceYears);
+    var lenderValue = String(data.lender || selectedLender);
+    var defaults = getLenderDefaults(s, data.purpose || 'infrastructure', lenderValue, data.programKey);
     if (amount === null || amount <= 0 || rate === null || term === null || grace === null) {
-      notice = { ok: false, text: 'Enter a valid principal and review the lender policy terms.' };
+      notice = { ok: false, text: 'Enter a valid principal (for example 2.5B) and review the lender policy terms.' };
       render(host);
       return;
     }
-    var parts = String(data.lender || selectedLender).split(':');
+    if (!defaults || defaults.eligible !== true) {
+      notice = { ok: false, text: 'The selected lender is not eligible to approve this loan under its current credit or liquidity policy.' };
+      render(host);
+      return;
+    }
+    if (finite(defaults.maxAmount) !== null && amount > defaults.maxAmount + 0.01) {
+      notice = { ok: false, text: 'Requested principal exceeds this lender’s current maximum of ' + money(defaults.maxAmount) + '.' };
+      render(host);
+      return;
+    }
+    if (rate < defaults.minRate - 0.0001 || rate > defaults.maxRate + 0.0001) {
+      notice = { ok: false, text: 'Proposed interest must remain within this lender’s allowed ' + pct(defaults.minRate) + '–' + pct(defaults.maxRate) + ' range.' };
+      render(host);
+      return;
+    }
+    var parts = lenderValue.split(':');
     var result;
     if (parts[0] === 'country') {
       result = bank.requestCountryLoan({
@@ -713,7 +741,7 @@
       var snapshot = getSnapshot();
       var form = host.querySelector('[data-ib2-form="apply"]');
       var purpose = form && form.querySelector('[data-ib2-purpose]').value || 'infrastructure';
-      updateApplyPolicy(host, snapshot, purpose, true);
+      updateApplyPolicy(host, snapshot, purpose, field.matches('[data-ib2-lender], [data-ib2-purpose]'));
     }
   }
   function handleInput(event) {
