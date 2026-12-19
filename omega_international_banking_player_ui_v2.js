@@ -814,7 +814,7 @@
         '<p class="ib2-description">Review the borrower’s credit limit, set the offer amount and send a decision.</p>' + incomingRequestCards(s) + '</section>' +
         '<section class="ib2-section ib2-subsection"><div class="ib2-section-title"><h3>Offers and negotiation replies</h3></div>' +
         '<p class="ib2-description">Accept an offer or send a counter-offer. Treasury changes only after acceptance.</p>' + receivedOfferCards(s) + '</section></div></section>';
-    } else {
+    } else if (activeView === 'loans') {
       view = '<section class="ib2-section" data-ib2-panel="loans"><div class="ib2-section-title"><div><span class="ib2-step">03</span><h3>Active loans &amp; repayments</h3></div><span class="ib2-section-hint">Outstanding balance · interest · payment schedule</span></div>' +
         '<div class="ib2-table-wrap"><table class="ib2-table ib2-contract-table"><thead><tr><th>Loan / lender</th><th>Principal</th><th>Interest due</th><th>Rate / remaining term</th><th>Yearly / monthly payment</th><th>Status</th><th>Repayment</th></tr></thead><tbody>' + contractRows(s) + '</tbody></table></div>' +
         '<p class="ib2-footnote">World Bank debt service follows its Treasury schedule. Institutional and bilateral repayments can be submitted against the selected contract.</p></section>';
