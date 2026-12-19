@@ -231,3 +231,13 @@ test('Treasury and Finance owns the canonical International Banking entry point'
   assert.match(ministry, /id === 'central_bank' \|\| financeBankingView/);
   assert.match(ministry, /if \(shortcutOptions\.ministryId === 'central_bank'\)/);
 });
+
+
+test('borrowers cannot manually choose an interest rate outside the selected lender policy', () => {
+  assert.match(ui, /Annual interest · lender policy/);
+  assert.match(ui, /type="hidden" name="annualInterestRatePct" data-ib2-rate required/);
+  assert.doesNotMatch(ui, /Your proposed annual interest/);
+  assert.match(ui, /rate\.value = Number\(defaults\.rate\)\.toFixed\(2\)/);
+  assert.match(ui, /if \(rate\) rate\.value = ''/);
+  assert.match(ui, /Submit loan application/);
+});
