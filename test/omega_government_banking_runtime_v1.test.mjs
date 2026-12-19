@@ -687,6 +687,50 @@ test('player borrower can counter an NPC offer and receives a deterministic coun
   assert.equal(r.state.finance.NGA.available,openingLenderCash-returned.offeredAmountUsd);
 });
 
+test('player loan applications carry a negotiated rate proposal and lender quote deadlines without moving Treasury funds',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  const openingBorrower=r.state.finance.BGD.available;
+  const openingLender=r.state.finance.NGA.available;
+  const quote=r.bank.getCountryBilateralLoanQuote('BGD','NGA',5);
+  assert.equal(quote.ok,true);
+  assert.ok(quote.annualInterestRatePct>=3&&quote.annualInterestRatePct<=7);
+  assert.equal(quote.responseReviewIntervalTurns,5);
+  assert.equal(quote.requestExpiryTurns,30);
+  assert.equal(r.bank.getCurrentTurn(),1);
+
+  const proposal={borrowerCountryCode:'BGD',lenderCountryCode:'NGA',amountUsd:100,
+    purpose:'infrastructure',annualInterestRatePct:4.25,termYears:5,graceYears:0,
+    requestId:'PLAYER-INITIAL-PROPOSAL-BGD-NGA'};
+  const sent=r.bank.requestCountryLoan(proposal);
+  assert.equal(sent.ok,true,JSON.stringify(sent));
+  assert.equal(sent.request.status,'COUNTERED');
+  assert.equal(sent.request.counterTerms.amountUsd,100);
+  assert.equal(sent.request.counterTerms.annualInterestRatePct,4.25);
+  assert.equal(sent.request.counterTerms.termYears,5);
+  assert.equal(sent.request.counterTerms.graceYears,0);
+  assert.equal(sent.request.expiresTurn,31);
+  assert.equal(r.bank.getCountryInbox('NGA').find(row=>row.requestId===proposal.requestId).requestStatus,'COUNTERED');
+  assert.equal(r.state.finance.BGD.available,openingBorrower);
+  assert.equal(r.state.finance.NGA.available,openingLender,
+    'a submitted proposed rate and maturity must not disburse or reserve Treasury cash');
+
+  const duplicate=r.bank.requestCountryLoan(proposal);
+  assert.equal(duplicate.ok,true);
+  assert.equal(duplicate.duplicate,true);
+  const changed=r.bank.requestCountryLoan({...proposal,annualInterestRatePct:4.5});
+  assert.equal(changed.ok,false);
+  assert.equal(changed.code,'BILATERAL_REQUEST_IDEMPOTENCY_CONFLICT');
+
+  const institution=r.bank.getInstitutions().find(row=>row.id==='ADB');
+  assert.ok(institution&&institution.programs.length>0);
+  const institutionalQuote=r.bank.getInstitutionLoanQuote('BGD','ADB',institution.programs[0].id);
+  assert.equal(institutionalQuote.ok,true);
+  assert.equal(institutionalQuote.institutionId,'ADB');
+  assert.ok(Number.isFinite(institutionalQuote.annualInterestRatePct));
+  assert.ok(Number.isFinite(institutionalQuote.amountLimitUsd));
+});
+
 test('every country exposes borrower, lender and bank-rate education without inventing bank balance sheets',async()=>{
   const r=makeRuntime();
   await r.bank.init();

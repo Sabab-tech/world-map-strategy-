@@ -842,7 +842,7 @@
     } else if (id === 'central_bank' && section === 'banking') {
       root.innerHTML = '<section class="omega-v2-shell omega-v2-ministry-detail omega-v2-central-bank-page omega-v2-international-banking-page" data-omega-v2-central-bank-banking-page="true">' +
         '<header class="omega-v2-heading"><div><div class="omega-v2-eyebrow">CENTRAL BANK · INTERNATIONAL CLEARING</div>' +
-          '<h1 class="omega-v2-title">International Banking</h1><p class="omega-v2-subtitle">Country ' + esc(country || 'Not recorded') + ' · central-bank network, currency exchange, institutional and sovereign lending</p></div>' +
+          '<h1 class="omega-v2-title">International Banking</h1><p class="omega-v2-subtitle">Country ' + esc(country || 'Not recorded') + ' · loan applications, lender decisions, sovereign contracts and repayments</p></div>' +
           '<button type="button" class="omega-v2-button omega-v2-button--quiet" data-omega-v2-back-central-bank>← Central Bank</button></header>' +
         content +
         '<p class="omega-v2-source">Banking operations use the single Government Banking ledger. Treasury balances are posted through the existing Finance authority; no duplicate cash or loan ledger is created.</p></section>';

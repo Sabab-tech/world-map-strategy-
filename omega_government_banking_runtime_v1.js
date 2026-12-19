@@ -2009,6 +2009,21 @@
   function npcBilateralRateQuote(borrower,lender,termYears){
     return Math.round(clamp(bilateralRateQuote(borrower,lender,termYears),3,7)*100)/100;
   }
+  function getCountryBilateralLoanQuote(borrowerValue,lenderValue,termYears){
+    const borrower=resolveProfile(borrowerValue||playerProfile()),lender=resolveProfile(lenderValue);
+    if(!borrower||!lender)return{ok:false,code:'COUNTRY_NOT_FOUND'};
+    if(profileId(borrower)===profileId(lender))return{ok:false,code:'SAME_COUNTRY_LOAN'};
+    const borrowerRisk=num(riskScore(borrower)&&riskScore(borrower).score)??50;
+    const term=Number.isInteger(num(termYears))?num(termYears):(borrowerRisk>=55?3:borrowerRisk>=35?5:8);
+    if(term<3||term>8)return{ok:false,code:'BILATERAL_COUNTER_TERM_OUT_OF_RANGE'};
+    const assessment=assessBilateralCountryLoan(borrower,lender,1);
+    const lenderPolicy=getCountryLoanPolicy(profileId(lender));
+    const rate=npcBilateralRateQuote(borrower,lender,term);
+    return{ok:true,eligible:assessment.eligible,assessment:clone(assessment),
+      lenderPolicy:clone(lenderPolicy),annualInterestRatePct:rate,minimumRatePct:2,maximumRatePct:18,
+      lenderRateFloorPct:3,lenderRateCeilingPct:7,termYears:term,graceYears:term>=7?1:0,
+      responseReviewIntervalTurns:5,requestExpiryTurns:30};
+  }
   function updateBilateralInboxStatus(request,status,extra){
     const network=bilateralNetwork(true);
     const rows=network.inboxByCountry&&network.inboxByCountry[request.lenderCountryCode];
@@ -2018,7 +2033,7 @@
       if(extra)Object.assign(row,clone(extra));
     }
   }
-  function createBilateralCountryLoanRequest(borrower,lender,amountUsd,purpose,source,requestId){
+  function createBilateralCountryLoanRequest(borrower,lender,amountUsd,purpose,source,requestId,requestedTerms){
     const network=bilateralNetwork(true);
     const amount=num(amountUsd);
     if(!borrower||!lender||amount===null||amount<=0)return{ok:false,code:'BILATERAL_REQUEST_INVALID'};
@@ -2026,7 +2041,12 @@
     const borrowerIdentity=centralBankByCode.get(profileId(borrower)),lenderIdentity=centralBankByCode.get(profileId(lender));
     if(!borrowerIdentity||!lenderIdentity)return{ok:false,code:'IB_COUNTRY_ROSTER_UNAVAILABLE'};
     const id=String(requestId||('CBL-'+profileId(borrower)+'-'+profileId(lender)+'-'+turn()+'-'+network.nextSequence++)).trim().slice(0,140);
-    const fingerprint=JSON.stringify({borrower:profileId(borrower),lender:profileId(lender),amountUsd:Math.round(amount*100)/100,purpose:String(purpose||'general-development')});
+    const fingerprintPayload={borrower:profileId(borrower),lender:profileId(lender),
+      amountUsd:Math.round(amount*100)/100,purpose:String(purpose||'general-development')};
+    if(requestedTerms)fingerprintPayload.requestedTerms={
+      annualInterestRatePct:Math.round(Number(requestedTerms.annualInterestRatePct)*100)/100,
+      termYears:Number(requestedTerms.termYears),graceYears:Number(requestedTerms.graceYears)};
+    const fingerprint=JSON.stringify(fingerprintPayload);
     const prior=network.bilateralRequestIndex[id];
     if(prior){
       if(prior.fingerprint!==fingerprint)return{ok:false,code:'BILATERAL_REQUEST_IDEMPOTENCY_CONFLICT'};
@@ -2036,9 +2056,22 @@
     const request={requestId:id,borrowerCountryCode:profileId(borrower),borrowerCountryName:borrower.name,
       lenderCountryCode:profileId(lender),lenderCountryName:lender.name,requestedAmountUsd:Math.round(amount*100)/100,
       purpose:String(purpose||'general-development').slice(0,80),source:String(source||'PLAYER_BILATERAL_LOAN_REQUEST'),
-      status:'REQUESTED',createdTurn:turn(),lastUpdatedTurn:turn(),expiresTurn:turn()+30,
+      status:requestedTerms?'COUNTERED':'REQUESTED',createdTurn:turn(),lastUpdatedTurn:turn(),expiresTurn:turn()+30,
       borrowerCurrencyCode:currencyCode(borrower)||USD,lenderCurrencyCode:currencyCode(lender)||USD,
-      decisionReason:'The lender must review its Treasury liquidity, protected reserves and the borrower credit evidence.'};
+      decisionReason:requestedTerms
+        ?'The borrower submitted a proposed rate and repayment schedule. The lender must review the terms; no funds have moved.'
+        :'The lender must review its Treasury liquidity, protected reserves and the borrower credit evidence.'};
+    if(requestedTerms){
+      request.counterTerms={amountUsd:request.requestedAmountUsd,
+        annualInterestRatePct:Math.round(Number(requestedTerms.annualInterestRatePct)*100)/100,
+        termYears:Number(requestedTerms.termYears),graceYears:Number(requestedTerms.graceYears)};
+      request.negotiationRounds=1;
+      request.counteredByCountryCode=request.borrowerCountryCode;
+      request.counteredTurn=turn();
+      request.negotiationHistory=[{turn:turn(),party:'PLAYER_BORROWER',action:'INITIAL_PROPOSAL',
+        amountUsd:request.counterTerms.amountUsd,annualInterestRatePct:request.counterTerms.annualInterestRatePct,
+        termYears:request.counterTerms.termYears,graceYears:request.counterTerms.graceYears,round:1}];
+    }
     network.bilateralRequests.push(request);
     network.bilateralRequests=network.bilateralRequests.slice(-2048);
     network.bilateralRequestIndex[id]={fingerprint,requestId:id};
@@ -2048,7 +2081,7 @@
       borrowerCountryCode:request.borrowerCountryCode,borrowerCountryName:request.borrowerCountryName,
       lenderCountryCode:request.lenderCountryCode,lenderCountryName:request.lenderCountryName,
       amountUsd:request.requestedAmountUsd,purpose:request.purpose,source:request.source,
-      createdTurn:turn(),lastUpdatedTurn:turn(),requestStatus:'REQUESTED',read:false
+      createdTurn:turn(),lastUpdatedTurn:turn(),requestStatus:request.status,read:false
     });
     network.inboxByCountry[lenderIdentity.countryCode]=network.inboxByCountry[lenderIdentity.countryCode].slice(-64);
     dispatch('OMEGA_IB_BILATERAL_LOAN_REQUEST_RECEIVED',{requestId:id,borrowerCountryCode:request.borrowerCountryCode,
@@ -2056,7 +2089,14 @@
     emitLedgerEvent('OMEGA_BILATERAL_SOVEREIGN_LOAN_REQUESTED',{requestId:id,
       borrowerCountryCode:request.borrowerCountryCode,lenderCountryCode:request.lenderCountryCode,
       amountUsd:request.requestedAmountUsd,purpose:request.purpose});
-    return{ok:true,code:'BILATERAL_LOAN_REQUEST_SENT',request:clone(request)};
+    if(requestedTerms){
+      updateBilateralInboxStatus(request,'COUNTERED',{counterTerms:clone(request.counterTerms),
+        negotiationRounds:request.negotiationRounds});
+      emitLedgerEvent('OMEGA_BILATERAL_SOVEREIGN_LOAN_COUNTERED',{requestId:id,
+        borrowerCountryCode:request.borrowerCountryCode,lenderCountryCode:request.lenderCountryCode,
+        counterTerms:clone(request.counterTerms),negotiationRounds:request.negotiationRounds});
+    }
+    return{ok:true,code:requestedTerms?'BILATERAL_LOAN_INITIAL_PROPOSAL_SENT':'BILATERAL_LOAN_REQUEST_SENT',request:clone(request)};
   }
   function requestCountryLoan(input){
     input=obj(input)?input:{};
@@ -2070,7 +2110,22 @@
     const macro=creditMacro(borrower),gdp=num(macro&&macro.gdpUsd);
     if(gdp===null||gdp<=0)return{ok:false,code:'BORROWER_GDP_UNAVAILABLE'};
     if(amount>gdp*0.05)return{ok:false,code:'BILATERAL_REQUEST_EXCEEDS_APPLICATION_LIMIT',maximumRequestUsd:gdp*0.05};
-    return createBilateralCountryLoanRequest(borrower,lender,amount,input.purpose,'PLAYER_BILATERAL_LOAN_REQUEST',input.requestId);
+    let requestedTerms=null;
+    if(input.annualInterestRatePct!==undefined&&input.annualInterestRatePct!==null&&input.annualInterestRatePct!==''){
+      const borrowerRisk=num(riskScore(borrower)&&riskScore(borrower).score)??50;
+      const term=num(input.termYears)??(borrowerRisk>=55?3:borrowerRisk>=35?5:8);
+      const grace=num(input.graceYears)??(term>=7?1:0);
+      const rate=num(input.annualInterestRatePct);
+      if(rate===null||rate<2||rate>18)
+        return{ok:false,code:'BILATERAL_COUNTER_RATE_OUT_OF_RANGE',minimumPct:2,maximumPct:18};
+      if(!Number.isInteger(term)||term<3||term>8)
+        return{ok:false,code:'BILATERAL_COUNTER_TERM_OUT_OF_RANGE',minimumYears:3,maximumYears:8};
+      if(!Number.isInteger(grace)||grace<0||grace>Math.min(1,term-1))
+        return{ok:false,code:'BILATERAL_COUNTER_GRACE_OUT_OF_RANGE',maximumGraceYears:1};
+      requestedTerms={annualInterestRatePct:rate,termYears:term,graceYears:grace};
+    }
+    return createBilateralCountryLoanRequest(borrower,lender,amount,input.purpose,
+      'PLAYER_BILATERAL_LOAN_REQUEST',input.requestId,requestedTerms);
   }
   function respondToCountryLoanRequest(input){
     input=obj(input)?input:{};
@@ -2741,6 +2796,27 @@
     return{ratePct:Math.round(ratePct*100)/100,basis,baseRatePct:base,
       sovereignRiskPremiumPct:Math.round(riskPremium*100)/100,durationPremiumPct:Math.round(durationPremium*100)/100,
       serviceFeePct:id==='IMF'?0.5:0};
+  }
+  function getInstitutionLoanQuote(countryValue,institutionId,programId,termYears){
+    const profile=resolveProfile(countryValue||playerProfile());
+    if(!profile)return{ok:false,code:'COUNTRY_NOT_FOUND'};
+    const definition=INSTITUTION_CATALOG.find(row=>row.id===String(institutionId||'').trim().toUpperCase());
+    if(!definition)return{ok:false,code:'INSTITUTION_NOT_FOUND'};
+    const program=definition.programs.find(row=>row.id===String(programId||'').trim().toUpperCase())
+      ||definition.programs[0];
+    if(!program)return{ok:false,code:'INSTITUTION_PROGRAM_INVALID'};
+    const term=num(termYears)??definition.defaultTermYears;
+    if(!Number.isInteger(term)||term<1||term>definition.maximumTermYears)
+      return{ok:false,code:'INSTITUTION_TERM_OUT_OF_RANGE',maximumTermYears:definition.maximumTermYears};
+    const assessment=institutionAssessment(profile,definition);
+    const rateQuote=institutionRateQuote(profile,definition,program,term);
+    const rate=num(rateQuote&&rateQuote.ratePct);
+    return{ok:rate!==null&&rateQuote.eligible!==false,eligible:assessment.eligible&&rate!==null&&rateQuote.eligible!==false,
+      institutionId:definition.id,institutionName:definition.name,programId:program.id,programLabel:program.label,
+      amountLimitUsd:assessment.maximumLoanUsd,availableFacilityUsd:assessment.availableFacilityUsd,
+      assessment:clone(assessment),rateQuote:clone(rateQuote),annualInterestRatePct:rate,
+      minimumRatePct:rate,maximumRatePct:18,termYears:term,
+      graceYears:Math.min(definition.defaultGraceYears,Math.max(0,term-1))};
   }
   function requestInstitutionFinance(input) {
     input = obj(input)?input:{};
@@ -4383,13 +4459,13 @@ function renderBilateralSentRequests(){
     getInternationalBankingRankings,
     getCountryInbox,
     requestCountryLoan,respondToCountryLoanRequest,acceptCountryLoanOffer,counterCountryLoanOffer,repayCountryLoan,
-    getCountryBilateralLoans,processAutonomousBilateralLoanDecisions,processBilateralCountryLoanContracts,
-    getCountryLoanPolicy,getDomesticBankingSystem,getDomesticBankingDirectory,
+    getCountryBilateralLoans,getCountryBilateralLoanQuote,processAutonomousBilateralLoanDecisions,processBilateralCountryLoanContracts,
+    getCountryLoanPolicy,getDomesticBankingSystem,getDomesticBankingDirectory,getCurrentTurn:turn,
     routeFinancingRequest,
     processAutonomousLoanNeeds,
     getInstitutionOutstandingBalance,
     applyCentralBankPolicy, interveneCentralBank,
-    getInstitutions:getInstitutionCatalog, getInstitutionNetwork,
+    getInstitutions:getInstitutionCatalog, getInstitutionNetwork,getInstitutionLoanQuote,
     requestInstitutionFinance, acceptInstitutionOffer, repayInstitutionFinance,
     processInstitutionContracts,
     getCountryAccount: countryValue => accountSummary(countryValue),

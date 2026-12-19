@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+
+const ui = readFileSync(new URL('../omega_international_banking_player_ui_v2.js', import.meta.url), 'utf8');
+const bankRuntime = readFileSync(new URL('../omega_government_banking_runtime_v1.js', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../omega_international_banking_ui_v1.css', import.meta.url), 'utf8');
+const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const ministry = readFileSync(new URL('../omega_ui_v2/screens/ministry-detail.js', import.meta.url), 'utf8');
+const tradeUi = readFileSync(new URL('../omega_resource_command_center_ui_v1.js', import.meta.url), 'utf8');
+const tradeRuntime = readFileSync(new URL('../omega_global_trade_system.js', import.meta.url), 'utf8');
+
+test('Finance loads the player workflow after the authoritative lending runtimes', () => {
+  const bankAt = index.indexOf('omega_government_banking_runtime_v1.js');
+  const worldBankAt = index.indexOf('omega_world_bank_lending_runtime_v1.js');
+  const uiAt = index.indexOf('omega_international_banking_player_ui_v2.js');
+  assert.ok(bankAt >= 0 && worldBankAt > bankAt && uiAt > worldBankAt);
+});
+
+test('the player has one universal application form and lender-specific policy preview', () => {
+  assert.match(ui, /data-ib2-form="apply"/);
+  assert.match(ui, /data-ib2-lender/);
+  assert.match(ui, /data-ib2-policy-preview/);
+  assert.match(ui, /getCountryLoanPolicy/);
+  assert.match(ui, /getInstitutions/);
+  assert.match(ui, /getCentralBanks/);
+  assert.match(ui, /availableFacilityUsd/);
+  assert.match(ui, /maximumLendingUsd/);
+  assert.match(ui, /getCountryBilateralLoanQuote/);
+  assert.match(ui, /getInstitutionLoanQuote/);
+});
+
+test('institution, World Bank and country lending use their existing authorities', () => {
+  assert.match(ui, /requestInstitutionFinance/);
+  assert.match(ui, /acceptInstitutionOffer/);
+  assert.match(ui, /repayInstitutionFinance/);
+  assert.match(ui, /worldBank\.requestLoan/);
+  assert.match(ui, /requestCountryLoan/);
+  assert.match(ui, /respondToCountryLoanRequest/);
+  assert.match(ui, /acceptCountryLoanOffer/);
+  assert.match(ui, /repayCountryLoan/);
+});
+
+test('loan application, status negotiation and active repayments are separate views', () => {
+  assert.match(ui, /data-ib2-view="apply"/);
+  assert.match(ui, /data-ib2-view="status"/);
+  assert.match(ui, /data-ib2-view="loans"/);
+  assert.match(ui, /activeView === 'apply'/);
+  assert.match(ui, /activeView === 'status'/);
+  assert.match(ui, /activeView === 'loans'/);
+  assert.match(ui, /Applications &amp; negotiations/);
+  assert.match(ui, /Requests received from other countries/);
+  assert.match(ui, /Offers and negotiation replies/);
+  assert.match(ui, /Active loans &amp; repayments/);
+  assert.match(ui, /APPROVED_PENDING_ACCEPTANCE/);
+  assert.match(ui, /APPROVED_AND_POSTED/);
+  assert.match(ui, /Treasury auto-service/);
+  assert.match(ui, /responseWindow\(row, row.kind, snapshot.currentTurn\)/);
+  assert.match(ui, /data-ib2-total-return/);
+  assert.match(ui, /data-ib2-annual-payment/);
+  assert.match(ui, /data-ib2-monthly-payment/);
+  assert.match(ui, /Grace period/);
+  assert.match(ui, /Next lender review in/);
+  assert.match(ui, /game days/);
+  assert.match(ui, /type="text" inputmode="decimal" placeholder="e.g. 750M"/);
+  assert.match(ui, /amountUsd: parseAmount\(data.amountUsd\)/);
+  assert.match(ui, /\['ACTIVE', 'APPROVED_AND_DISBURSED', 'APPROVED_AND_POSTED', 'DISBURSED', 'REPAID'\]/);
+  assert.match(ui, /'OFFERED'/);
+  assert.match(ui, /'RECONCILIATION_REQUIRED'/);
+});
+
+test('lender quotes, proposed interest and amortized return estimates are wired to the workflow', () => {
+  assert.match(ui, /getInstitutionLoanQuote/);
+  assert.match(ui, /getCountryBilateralLoanQuote/);
+  assert.match(ui, /getLenderDefaults/);
+  assert.match(ui, /data-ib2-auto-rate/);
+  assert.match(ui, /annualInterestRatePct: rate/);
+  assert.match(ui, /repaymentBreakdown/);
+  assert.match(ui, /annual \/ 12/);
+  assert.match(ui, /getCurrentTurn/);
+  assert.match(bankRuntime, /responseReviewIntervalTurns:5/);
+  assert.match(bankRuntime, /requestExpiryTurns:30/);
+});
+
+
+test('abbreviated principal input and lender-specific repayment estimates are calculated correctly', () => {
+  const finiteStart = ui.indexOf('  function finite(value) {');
+  const parserEnd = ui.indexOf('  function esc(value) {', finiteStart);
+  const scheduleStart = ui.indexOf('  function repaymentBreakdown(', parserEnd);
+  const lenderDefaultsStart = ui.indexOf('  function getLenderDefaults(', scheduleStart);
+  assert.ok(finiteStart >= 0 && parserEnd > finiteStart && scheduleStart > parserEnd && lenderDefaultsStart > scheduleStart);
+  const helpers = ui.slice(finiteStart, parserEnd) + ui.slice(scheduleStart, lenderDefaultsStart) +
+    '\nreturn { parseAmount, repaymentBreakdown };';
+  const math = runInNewContext('(function () {\n' + helpers + '\n})()');
+
+  assert.equal(math.parseAmount('2.5B'), 2_500_000_000);
+  assert.equal(math.parseAmount('$750M'), 750_000_000);
+  assert.equal(math.parseAmount('1.2T'), 1_200_000_000_000);
+  assert.equal(math.parseAmount('1,250,000'), 1_250_000);
+  assert.equal(math.parseAmount('2.5BB'), null);
+
+  const worldBank = math.repaymentBreakdown(100, 10, 5, 2, 'world-bank');
+  const country = math.repaymentBreakdown(100, 10, 5, 2, 'country');
+  const institution = math.repaymentBreakdown(100, 10, 5, 2, 'institution');
+  const annualPayment = (principal, rate, years) =>
+    principal * rate / (1 - Math.pow(1 + rate, -years));
+  assert.ok(Math.abs(worldBank.graceAnnual - 10) < 1e-9);
+  assert.ok(Math.abs(worldBank.graceMonthly - (10 / 12)) < 1e-9);
+  assert.ok(Math.abs(worldBank.total - (annualPayment(100, 0.1, 3) * 3 + 20)) < 1e-8);
+  assert.ok(Math.abs(country.total - annualPayment(120, 0.1, 3) * 3) < 1e-8);
+  assert.ok(Math.abs(institution.total - annualPayment(121, 0.1, 3) * 3) < 1e-8);
+  assert.notEqual(worldBank.total, country.total);
+  assert.notEqual(country.total, institution.total);
+});
+
+test('the International Banking presentation contains no currency conversion or industrial asset controls', () => {
+  assert.doesNotMatch(ui, /data-ib2-form="(?:convert|transfer|currency)"/i);
+  assert.doesNotMatch(ui, /data-ib2-action="(?:convert|exchange)"/i);
+  assert.doesNotMatch(ui, /factory|mine|production|industrial income/i);
+  assert.doesNotMatch(ui, /data-ib2-tab/);
+  assert.doesNotMatch(ministry, /central-bank network, currency exchange, institutional and sovereign lending/);
+  assert.match(ministry, /loan applications, lender decisions, sovereign contracts and repayments/);
+});
+
+test('local-currency deals are negotiated directly in Trade & Commerce, not in International Banking', () => {
+  assert.match(tradeUi, /data-market-currency-form/);
+  assert.match(tradeUi, /proposeCurrencyAgreement/);
+  assert.match(tradeUi, /acceptCurrencyAgreement/);
+  assert.match(tradeUi, /rejectCurrencyAgreement/);
+  assert.match(tradeUi, /data-market-currency-choice/);
+  assert.match(tradeUi, /currencyAgreementId:valueOf\('currencyAgreementId'\)\|\|null/);
+  assert.match(tradeRuntime, /resolveCurrencyAgreement\?\.\(buyer,seller,request\.currencyAgreementId\)/);
+  assert.match(ui, /USD sovereign lending only/);
+  assert.doesNotMatch(ui, /data-market-currency-form|data-market-currency-choice/);
+});
+
+test('the visual system keeps the loan workspace compact and mobile responsive', () => {
+  assert.match(css, /\.ib2-hero\s*\{/);
+  assert.match(css, /\.ib2-nav\s*\{/);
+  assert.match(css, /\.ib2-payment-summary\s*\{/);
+  assert.match(css, /\.ib2-policy-card\s*\{/);
+  assert.match(css, /\.ib2-status--good\s*\{/);
+  assert.match(css, /@media\(max-width:520px\)/);
+  assert.match(css, /min-height:31px/);
+  assert.match(css, /box-shadow:0 0 0 1px rgba\(8,124,102,.08\),0 0 7px/);
+  assert.match(css, /box-shadow:0 0 0 1px rgba\(153,99,24,.07\),0 0 7px/);
+});
+
