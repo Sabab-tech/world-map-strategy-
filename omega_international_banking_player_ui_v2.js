@@ -536,41 +536,45 @@
   function bankPolicyMarkup(snapshot) {
     var rows = (snapshot.institutions || []).map(function (institution) {
       if (!institution) return '';
-      var program = (institution.programs || [])[0] || null;
-      var quote = null;
-      var rate = finite(institution.defaultRatePct);
-      var term = finite(institution.defaultTermYears);
-      var grace = finite(institution.defaultGraceYears);
-      var maximum = null, facility = finite(institution.availableFacilityUsd);
-      var eligible = 'Policy preview';
-      var programLabel = program && program.label || 'General financing';
-      if (institution.id === 'WORLD_BANK' && worldBank) {
-        var bounds = worldBank.getNegotiationBounds && worldBank.getNegotiationBounds(snapshot.playerCode, 'infrastructure');
-        var assessment = worldBank.assessCountry && worldBank.assessCountry(snapshot.playerCode);
-        var capacity = worldBank.getFacilitySnapshot && worldBank.getFacilitySnapshot();
-        rate = finite(bounds && bounds.base && bounds.base.annualInterestRatePct);
-        term = finite(bounds && bounds.base && bounds.base.termYears);
-        grace = finite(bounds && bounds.base && bounds.base.graceYears);
-        maximum = finite(assessment && assessment.maxLoanUsd);
-        facility = finite(capacity && capacity.liquidityUsd);
-        eligible = assessment && ['ELIGIBLE', 'CONDITIONAL'].includes(String(assessment.decision || '').toUpperCase())
-          ? 'Eligible' : 'Restricted';
-      } else if (program && bank.getInstitutionLoanQuote) {
-        quote = bank.getInstitutionLoanQuote(snapshot.playerCode, institution.id, program.id);
-        rate = finite(quote && quote.annualInterestRatePct) ?? rate;
-        term = finite(quote && quote.termYears) ?? term;
-        grace = finite(quote && quote.graceYears) ?? grace;
-        maximum = finite(quote && quote.amountLimitUsd);
-        facility = finite(quote && quote.availableFacilityUsd) ?? facility;
-        eligible = quote && quote.eligible ? 'Eligible' : 'Restricted';
-        programLabel = quote && quote.programLabel || programLabel;
-      }
-      return '<tr><td><strong>' + esc(institution.name) + '</strong><small>' + esc(programLabel) + '</small></td>' +
-        '<td><strong class="ib2-policy-rate">' + esc(pct(rate)) + '</strong><small>annual · model quote</small></td>' +
-        '<td>' + esc(number(term, 0)) + ' years<small>' + esc(number(grace, 0)) + ' years grace</small></td>' +
-        '<td>' + esc(money(maximum)) + '</td><td>' + esc(money(facility)) + '</td>' +
-        '<td><span class="ib2-status ib2-status--' + (eligible === 'Eligible' ? 'good' : 'wait') + '">' + esc(eligible) + '</span></td>' +
-        '<td><button type="button" class="ib2-btn ib2-btn--quiet" data-ib2-use-lender="institution:' + esc(institution.id) + '">Apply</button></td></tr>';
+      var programs = institution.programs && institution.programs.length ? institution.programs : [null];
+      return programs.map(function (program) {
+        var quote = null;
+        var rate = finite(institution.defaultRatePct);
+        var term = finite(institution.defaultTermYears);
+        var grace = finite(institution.defaultGraceYears);
+        var maximum = null, facility = finite(institution.availableFacilityUsd);
+        var eligible = 'Policy preview';
+        var programLabel = program && program.label || 'General financing';
+        if (institution.id === 'WORLD_BANK' && worldBank) {
+          var purpose = worldBankPurpose(program && program.purpose || 'development');
+          var bounds = worldBank.getNegotiationBounds && worldBank.getNegotiationBounds(snapshot.playerCode, purpose);
+          var assessment = worldBank.assessCountry && worldBank.assessCountry(snapshot.playerCode);
+          var capacity = worldBank.getFacilitySnapshot && worldBank.getFacilitySnapshot();
+          rate = finite(bounds && bounds.base && bounds.base.annualInterestRatePct);
+          term = finite(bounds && bounds.base && bounds.base.termYears);
+          grace = finite(bounds && bounds.base && bounds.base.graceYears);
+          maximum = finite(assessment && assessment.maxLoanUsd);
+          facility = finite(capacity && capacity.liquidityUsd);
+          eligible = assessment && ['ELIGIBLE', 'CONDITIONAL'].includes(String(assessment.decision || '').toUpperCase())
+            ? 'Eligible' : 'Restricted';
+        } else if (program && bank.getInstitutionLoanQuote) {
+          quote = bank.getInstitutionLoanQuote(snapshot.playerCode, institution.id, program.id);
+          rate = finite(quote && quote.annualInterestRatePct) ?? rate;
+          term = finite(quote && quote.termYears) ?? term;
+          grace = finite(quote && quote.graceYears) ?? grace;
+          maximum = finite(quote && quote.amountLimitUsd);
+          facility = finite(quote && quote.availableFacilityUsd) ?? facility;
+          eligible = quote && quote.eligible ? 'Eligible' : 'Restricted';
+          programLabel = quote && quote.programLabel || programLabel;
+        }
+        return '<tr><td><strong>' + esc(institution.name) + '</strong><small>' + esc(programLabel) + '</small></td>' +
+          '<td><strong class="ib2-policy-rate">' + esc(pct(rate)) + '</strong><small>annual · programme quote</small></td>' +
+          '<td>' + esc(number(term, 0)) + ' years<small>' + esc(number(grace, 0)) + ' years grace</small></td>' +
+          '<td>' + esc(money(maximum)) + '</td><td>' + esc(money(facility)) + '</td>' +
+          '<td><span class="ib2-status ib2-status--' + (eligible === 'Eligible' ? 'good' : 'wait') + '">' + esc(eligible) + '</span></td>' +
+          '<td><button type="button" class="ib2-btn ib2-btn--quiet" data-ib2-use-lender="institution:' + esc(institution.id) +
+          '" data-ib2-use-purpose="' + esc(program && program.purpose || 'infrastructure') + '">' + 'Apply</button></td></tr>';
+      }).join('');
     }).join('');
     var domestic = bank.getDomesticBankingSystem ? bank.getDomesticBankingSystem(snapshot.playerCode) : null;
     var rates = domestic && domestic.modeledRates || {};
@@ -578,7 +582,7 @@
     var borrower = policy.borrower || {};
     var lender = policy.lender || {};
     return '<section class="ib2-section"><div class="ib2-section-title"><div><span class="ib2-step">01</span><h3>International lender rules</h3></div>' +
-      '<span class="ib2-section-hint">Quotes are recalculated for the active country</span></div>' +
+      '<span class="ib2-section-hint">Every available programme · quotes for the active country</span></div>' +
       '<div class="ib2-table-wrap"><table class="ib2-table ib2-policy-table"><thead><tr><th>Institution / programme</th><th>Annual rate</th><th>Term / grace</th><th>Maximum loan</th><th>Available facility</th><th>Eligibility</th><th>Action</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="7" class="ib2-empty">No lender programmes are available.</td></tr>') + '</tbody></table></div>' +
       '<p class="ib2-description">A quote is based on the active country\'s credit evidence, programme funding cost, risk premium, term and remaining facility. A proposal does not move Treasury funds; disbursement follows the lender\'s approval and acceptance rules.</p></section>' +
@@ -590,7 +594,7 @@
       policyMetric('Your maximum borrowing', money(borrower.maximumLoanUsd), '') +
       policyMetric('Your available lending', money(lender.availableToLendUsd), '') +
       policyMetric('Maximum lending limit', money(lender.maximumLendingUsd), '') + '</div>' +
-      '<p class="ib2-policy-note">Recipient countries check their protected Treasury reserves, liquidity, debt load, inflation and credit evidence. They may offer different terms or reject the request. NPC lenders decide within their own 3–7% policy band.</p></section>' +
+      '<p class="ib2-policy-note">Recipient countries check protected Treasury reserves, liquidity, debt load, inflation and credit evidence. They may offer different terms or reject the request. NPC lenders decide within their own 3–7% policy band.</p></section>' +
       '<section class="ib2-section ib2-subsection"><div class="ib2-section-title"><h3>Domestic central-bank rate framework</h3></div>' +
       '<div class="ib2-policy-grid">' +
       policyMetric('Policy rate', pct(rates.policyRatePct), '') +
@@ -1016,9 +1020,18 @@
     var lenderButton = event.target && event.target.closest && event.target.closest('[data-ib2-use-lender]');
     if (lenderButton && hostForUtility) {
       selectedLender = lenderButton.getAttribute('data-ib2-use-lender') || 'institution:IMF';
+      var proposedPurpose = lenderButton.getAttribute('data-ib2-use-purpose');
       activeView = 'apply';
       notice = null;
       render(hostForUtility);
+      var form = hostForUtility.querySelector('[data-ib2-form="apply"]');
+      if (form && proposedPurpose) {
+        var purposeSelect = form.querySelector('[data-ib2-purpose]');
+        if (purposeSelect) {
+          purposeSelect.value = proposedPurpose;
+          updateApplyPolicy(hostForUtility, getSnapshot(), proposedPurpose, true);
+        }
+      }
       return;
     }
     var worldReload = event.target && event.target.closest && event.target.closest('[data-ib2-world-reload]');
