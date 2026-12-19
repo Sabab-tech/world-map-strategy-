@@ -766,7 +766,7 @@
     var row = getMinistry(id, country);
     var domain = domainRecord(country, id);
     var allowedSections = id === 'trade' ? ['dashboard','settlement','market'] :
-      id === 'central_bank' ? ['dashboard','banking'] :
+      id === 'central_bank' || id === 'treasury_finance' ? ['dashboard','banking'] :
       SECTIONS.filter(function (key) { return key !== 'market' && key !== 'settlement'; });
     var section = allowedSections.indexOf(options.section) >= 0 ? options.section : 'dashboard';
     var marketTab = options.marketTab === 'black-market' ? 'black-market' : options.marketTab === 'transactions' ? 'transactions' : options.marketTab === 'negotiate' ? 'negotiate' : 'commodities';
@@ -775,6 +775,8 @@
     var content;
     if (!row) {
       content = '<div class="omega-v2-empty">The selected ID is not present in the current ministry directory. No substitute ministry was created.</div>';
+    } else if (id === 'treasury_finance' && section === 'banking') {
+      content = '<div class="omega-v2-international-banking-host" data-omega-v2-international-banking-host role="region" aria-label="International Banking">Loading the authoritative international banking workspace…</div>';
     } else if (id === 'treasury_finance') {
       content = '<div class="omega-v2-finance-host" data-omega-v2-finance-host role="region" aria-label="Finance Ministry">Loading the authoritative Finance Ministry dashboard…</div>';
     } else if (id === 'taxes') {
@@ -816,7 +818,14 @@
     var activeMinisterName = row && row.ministerName || 'Minister not recorded';
     var portraitSlot = row && g.OmegaUIV2Government && typeof g.OmegaUIV2Government.renderMinisterPortrait === 'function' ? g.OmegaUIV2Government.renderMinisterPortrait(row) : '';
     var visibleSections = allowedSections;
-    if (id === 'treasury_finance') {
+    if (id === 'treasury_finance' && section === 'banking') {
+      root.innerHTML = '<section class="omega-v2-shell omega-v2-ministry-detail omega-v2-finance-ministry-page omega-v2-finance-banking-page" data-omega-v2-finance-banking-page="true">' +
+        '<header class="omega-v2-heading"><div><div class="omega-v2-eyebrow">TREASURY &amp; FINANCE · INTERNATIONAL LENDING</div>' +
+          '<h1 class="omega-v2-title">International Banking</h1><p class="omega-v2-subtitle">Country ' + esc(country || 'Not recorded') + ' · sovereign borrowing, lender decisions, loan contracts and repayments</p></div>' +
+          '<button type="button" class="omega-v2-button omega-v2-button--quiet" data-omega-v2-back-finance>← Treasury &amp; Finance</button></header>' +
+        content +
+        '<p class="omega-v2-source">International lending uses the single Government Banking service and the existing Finance Ministry Treasury and public-debt ledger. No duplicate cash or debt authority is created.</p></section>';
+    } else if (id === 'treasury_finance') {
       root.innerHTML = '<section class="omega-v2-shell omega-v2-ministry-detail omega-v2-finance-ministry-page" data-omega-v2-finance-ministry-page="true">' +
         '<header class="omega-v2-heading"><div class="omega-v2-ministry-detail-mark">' + emblem +
           '<div><div class="omega-v2-eyebrow">ALL MINISTRIES · PUBLIC FINANCE</div><h1 class="omega-v2-title">Treasury &amp; Finance</h1>' +
@@ -825,9 +834,13 @@
         '<div class="omega-v2-card omega-v2-ministry-appointed-minister"><h2 class="omega-v2-card-title">Minister</h2><div class="omega-v2-minister-table-person">' +
           (portraitSlot || '<div class="omega-v2-minister-portrait" data-omega-v2-minister-portrait-slot><span class="omega-v2-minister-portrait-placeholder">MINISTER PORTRAIT</span><small>Image pending</small></div>') +
           '<strong>' + esc(activeMinisterName) + '</strong></div></div>' +
+        '<div class="omega-v2-filterbar omega-v2-finance-tabs" role="tablist" aria-label="Treasury and Finance sections">' +
+          '<button type="button" class="omega-v2-button ' + (section === 'dashboard' ? 'omega-v2-button--accent' : 'omega-v2-button--quiet') + '" data-omega-v2-ministry-section="dashboard" aria-selected="' + (section === 'dashboard') + '">Finance overview</button>' +
+          '<button type="button" class="omega-v2-button omega-v2-button--quiet" data-omega-v2-open-international-banking="true">International Banking</button>' +
+        '</div>' +
         ministryVisualMarkup(id, row) +
         '<div class="omega-v2-finance-host-shell"><div data-omega-v2-finance-host role="region" aria-label="Finance Ministry">Loading the authoritative Finance Ministry dashboard…</div></div>' +
-        '<p class="omega-v2-source">Treasury &amp; Finance owns the budget plan, public-sector cashflow and sovereign debt. Tax-rate policy is controlled by Tax &amp; Revenue; banking and international clearing are managed separately by Central Bank.</p></section>';
+        '<p class="omega-v2-source">Treasury &amp; Finance owns the budget plan, public-sector cashflow and sovereign debt. International Banking uses this same Treasury authority; Tax &amp; Revenue remains responsible for tax policy.</p></section>';
     } else if (id === 'taxes') {
       root.innerHTML = '<section class="omega-v2-shell omega-v2-ministry-detail omega-v2-tax-revenue-page" data-omega-v2-tax-revenue-page="true">' +
         '<header class="omega-v2-heading"><div class="omega-v2-ministry-detail-mark">' + emblem +
@@ -903,7 +916,14 @@
         if (internationalBankShortcut && root.contains(internationalBankShortcut) && !internationalBankShortcut.disabled) {
           var shortcutOptions = root.__omegaV2MinistryDetailOptions || {};
           if (typeof shortcutOptions.onOpenInternationalBanking === 'function') shortcutOptions.onOpenInternationalBanking();
-          else scheduleRender(root, Object.assign({}, shortcutOptions, { section:'banking' }), 'Opening International Banking');
+          else scheduleRender(root, Object.assign({}, shortcutOptions, { ministryId:'treasury_finance', section:'banking' }), 'Opening International Banking in Treasury & Finance');
+          return;
+        }
+        var backToFinance = target.closest('[data-omega-v2-back-finance]');
+        if (backToFinance && root.contains(backToFinance)) {
+          var financeBankingOptions = root.__omegaV2MinistryDetailOptions || {};
+          if (typeof financeBankingOptions.onOpenFinanceDashboard === 'function') financeBankingOptions.onOpenFinanceDashboard();
+          else scheduleRender(root, Object.assign({}, financeBankingOptions, { ministryId:'treasury_finance', section:'dashboard' }), 'Returning to Treasury & Finance');
           return;
         }
         var backToCentralBank = target.closest('[data-omega-v2-back-central-bank]');
@@ -965,7 +985,7 @@
     }
     root.__omegaV2MinistryDetailOptions = options;
     var financeMountScheduled = false;
-    if (id === 'treasury_finance') {
+    if (id === 'treasury_finance' && section !== 'banking') {
       var financeApi = g.OmegaFinanceMinistry || (g.Omega && g.Omega.FinanceMinistry);
       var financeHost = typeof root.querySelector === 'function' ? root.querySelector('[data-omega-v2-finance-host]') : null;
       var financeRequestId = (Number(root.__omegaV2FinanceRequestId) || 0) + 1;
@@ -992,7 +1012,8 @@
     var centralBankMounted = false;
     var centralBankMountScheduled = false;
     var internationalBankingMounted = false;
-    if (id === 'central_bank') {
+    var financeBankingView = id === 'treasury_finance' && section === 'banking';
+    if (id === 'central_bank' || financeBankingView) {
       var banking = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
       var isBankingView = section === 'banking';
       var bankHost = typeof root.querySelector === 'function'

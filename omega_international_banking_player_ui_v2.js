@@ -5,7 +5,7 @@
 (function (g) {
   'use strict';
 
-  var VERSION = '2.0.0';
+  var VERSION = '2.1.0';
   var bank = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
   if (!bank || typeof bank.renderInternationalBankingPanel !== 'function') return;
   if (bank.__omegaPlayerBankingUiV2) return;
@@ -14,8 +14,15 @@
   var worldBank = g.OmegaWorldBankLending || (g.Omega && g.Omega.WorldBankLending);
   var notice = null;
   var selectedLender = 'institution:IMF';
-  var activeView = 'apply';
+  var activeView = 'overview';
   var bound = false;
+  var countryDirectoryCache = null;
+  var worldBoardState = {
+    rows: [], rankings: null, loading: false, complete: false,
+    page: 0, pageSize: 20, search: '', sort: 'gdpUsd',
+    referenceUpdatedAt: null, referenceStatus: 'UNAVAILABLE',
+    processedCount: 0, pendingCount: 197, totalCount: 197
+  };
 
   function finite(value) {
     var n = typeof value === 'number' ? value : (value == null || value === '' ? NaN : Number(value));
@@ -88,10 +95,16 @@
       ? bank.getCountryBilateralLoans(playerCode) : { requests: [], incomingRequests: [], offersReceived: [], contracts: [] };
     var institutionNetwork = bank.getInstitutionNetwork ? bank.getInstitutionNetwork() : { institutions: [], applications: [], contracts: [] };
     var institutions = bank.getInstitutions ? bank.getInstitutions() : [];
-    var countries = bank.getCentralBanks ? bank.getCentralBanks() : [];
+    // The 197-country directory is materialized once, only for the loan form.
+    // Switching tabs or submitting a form reuses the cached list.
+    var countries = activeView === 'apply'
+      ? (countryDirectoryCache || (countryDirectoryCache = bank.getCentralBanks ? bank.getCentralBanks() : [])) : [];
     var policy = playerCode && bank.getCountryLoanPolicy ? bank.getCountryLoanPolicy(playerCode) : null;
     var wbLoans = worldBank && playerCode && worldBank.getLoans ? worldBank.getLoans(playerCode) : [];
     var wbState = worldBank && worldBank.getState ? worldBank.getState() : {};
+    var financeRuntime = g.OmegaFinanceMinistry || (g.Omega && g.Omega.FinanceMinistry);
+    var financeState = activeView === 'ledger' && financeRuntime && playerCode &&
+      typeof financeRuntime.getFinanceState === 'function' ? financeRuntime.getFinanceState(playerCode) : null;
     var wbApps = (wbState && wbState.applications || []).filter(function (row) {
       return row && row.countryCode === playerCode;
     }).map(function (row) {
@@ -130,6 +143,7 @@
       institutions: institutions,
       countries: countries,
       policy: policy,
+      financeState: financeState,
       wbLoans: wbLoans || [],
       wbApps: wbApps,
       activeInstitution: activeInstitution,
@@ -205,7 +219,7 @@
         policyMetric('Repayment term', number(quote.termYears, 0) + ' years', '') +
         policyMetric('Decision window', 'Every 5 game days · 30-day request window', '') + '</div>' +
         '<p class="ib2-policy-note">' + esc(quote.eligible && lender.eligible
-          ? 'The selected country assesses your credit and its own available Treasury after reserves. Your proposed rate and term are sent as a counter-proposal; no funds move until its offer is accepted.'
+          ? 'The selected country assesses your credit and its own available Treasury after reserves. The displayed rate is this lender’s policy quote; final terms may be counter-offered. No funds move until an offer is accepted.'
           : ((quote.assessment && quote.assessment.reasons || []).concat(lender.reasons || []).join(' ') || 'The selected lender is not eligible to extend a loan now.')) + '</p>';
     }
     var institution = getInstitution(snapshot, parts[1]);
@@ -469,56 +483,396 @@
         '<button type="submit" class="ib2-btn ib2-btn--quiet">Send counter-offer</button></form></details></article>';
     }).join('');
   }
-  function contractRows(snapshot) {
+  function contractData(snapshot) {
     var rows = [];
-    snapshot.institutionNetwork.contracts.forEach(function (row) {
-      rows.push({ type: 'Institution', lender: row.institutionName, code: row.contractId,
-        principal: row.outstandingPrincipalUsd, interest: row.accruedInterestUsd, rate: row.annualInterestRatePct,
-        term: row.termYears, age: row.ageYears, grace: Math.max(0, (finite(row.graceYears) || 0) - (finite(row.ageYears) || 0)),
-        status: row.status, borrower: true, kind: 'institution' });
+    var institutionContracts = snapshot.institutionNetwork && Array.isArray(snapshot.institutionNetwork.contracts)
+      ? snapshot.institutionNetwork.contracts : [];
+    var countryContracts = snapshot.countryLoans && Array.isArray(snapshot.countryLoans.contracts)
+      ? snapshot.countryLoans.contracts : [];
+    var worldBankLoans = Array.isArray(snapshot.wbLoans) ? snapshot.wbLoans : [];
+    institutionContracts.forEach(function (row) {
+      rows.push({ type:'Institution', lender:row.institutionName, code:row.contractId,
+        principal:row.outstandingPrincipalUsd, interest:row.accruedInterestUsd, rate:row.annualInterestRatePct,
+        term:row.termYears, age:row.ageYears, grace:Math.max(0,(finite(row.graceYears)||0)-(finite(row.ageYears)||0)),
+        status:row.status, borrower:true, kind:'institution' });
     });
-    snapshot.countryLoans.contracts.forEach(function (row) {
-      rows.push({ type: row.borrowerCountryCode === snapshot.playerCode ? 'Country loan · borrowed' : 'Country loan · lent',
-        lender: row.borrowerCountryCode === snapshot.playerCode ? row.lenderCountryName : row.borrowerCountryName,
-        code: row.contractId, principal: row.outstandingPrincipalUsd, interest: row.accruedInterestUsd,
-        rate: row.annualInterestRatePct, term: row.termYears, age: row.ageYears,
-        grace: Math.max(0, (finite(row.graceYears) || 0) - (finite(row.ageYears) || 0)),
-        status: row.status, borrower: row.borrowerCountryCode === snapshot.playerCode, kind: 'country' });
+    countryContracts.forEach(function (row) {
+      rows.push({ type:row.borrowerCountryCode===snapshot.playerCode?'Country loan · borrowed':'Country loan · lent',
+        lender:row.borrowerCountryCode===snapshot.playerCode?row.lenderCountryName:row.borrowerCountryName,
+        code:row.contractId, principal:row.outstandingPrincipalUsd, interest:row.accruedInterestUsd,
+        rate:row.annualInterestRatePct, term:row.termYears, age:row.ageYears,
+        grace:Math.max(0,(finite(row.graceYears)||0)-(finite(row.ageYears)||0)),
+        status:row.status, borrower:row.borrowerCountryCode===snapshot.playerCode, kind:'country' });
     });
-    snapshot.wbLoans.forEach(function (row) {
-      rows.push({ type: 'World Bank', lender: 'World Bank Group', code: row.loanId,
-        principal: row.outstandingPrincipalUsd, interest: row.accruedInterestUsd, rate: row.annualInterestRatePct,
-        term: row.termYears, age: row.ageYears, grace: Math.max(0, (finite(row.graceYears) || 0) - (finite(row.ageYears) || 0)),
-        status: row.status, borrower: true, kind: 'world-bank' });
+    worldBankLoans.forEach(function (row) {
+      rows.push({ type:'World Bank', lender:'World Bank Group', code:row.loanId,
+        principal:row.outstandingPrincipalUsd, interest:row.accruedInterestUsd, rate:row.annualInterestRatePct,
+        term:row.termYears, age:row.ageYears,
+        grace:Math.max(0,(finite(row.graceYears)||0)-(finite(row.ageYears)||0)),
+        status:row.status, borrower:true, kind:'world-bank' });
     });
-    rows.sort(function (a, b) {
-      return (['REPAID', 'CANCELLED'].includes(String(a.status).toUpperCase()) ? 1 : 0) -
-        (['REPAID', 'CANCELLED'].includes(String(b.status).toUpperCase()) ? 1 : 0);
+    rows.sort(function (a,b) {
+      return (['REPAID','CANCELLED'].includes(String(a.status).toUpperCase())?1:0) -
+        (['REPAID','CANCELLED'].includes(String(b.status).toUpperCase())?1:0);
     });
+    return rows;
+  }
+
+  function contractActionMarkup(row,due) {
+    if (!row.borrower) return '<span class="ib2-muted">Lender position · borrower services this loan</span>';
+    if (due <= 0.01) return '<span class="ib2-muted">No payment due</span>';
+    if (row.kind === 'world-bank') return '<span class="ib2-muted">Treasury auto-service</span>';
+    var type = row.kind === 'institution' ? 'repay-institution' : 'repay-country';
+    return '<form class="ib2-inline-pay" data-ib2-form="' + type + '"><input type="hidden" name="contractId" value="' + esc(row.code) + '">' +
+      '<label class="ib2-repay-field"><span>Payment amount · USD</span><input aria-label="Repayment amount USD" name="amountUsd" type="text" inputmode="decimal" placeholder="Amount" value="' +
+      esc(money(Math.min(due,1000000))) + '" required></label><button class="ib2-btn ib2-btn--pay" type="submit">Make payment</button></form>';
+  }
+
+  function contractRows(snapshot) {
+    var rows = contractData(snapshot);
     if (!rows.length) return '<tr><td colspan="7" class="ib2-empty">No active or historical loan contracts.</td></tr>';
-    return rows.slice(0, 30).map(function (row) {
-      var due = Math.max(0, finite(row.principal) || 0) + Math.max(0, finite(row.interest) || 0);
-      var remainingYears = Math.max(1 / 12, (finite(row.term) || 1) - (finite(row.age) || 0));
-      var estimate = repaymentBreakdown(row.principal, row.rate, remainingYears, row.grace, row.kind, row.interest);
-      var action = '<span class="ib2-muted">—</span>';
-      if (row.borrower && due > 0.01 && row.kind === 'institution') {
-        action = '<form class="ib2-inline-pay" data-ib2-form="repay-institution"><input type="hidden" name="contractId" value="' + esc(row.code) + '">' +
-          '<input aria-label="Repayment amount USD" name="amountUsd" type="text" inputmode="decimal" placeholder="Amount" value="' + esc(money(Math.min(due, 1000000))) + '" required>' +
-          '<button class="ib2-btn ib2-btn--pay" type="submit">Pay</button></form>';
-      } else if (row.borrower && due > 0.01 && row.kind === 'country') {
-        action = '<form class="ib2-inline-pay" data-ib2-form="repay-country"><input type="hidden" name="contractId" value="' + esc(row.code) + '">' +
-          '<input aria-label="Repayment amount USD" name="amountUsd" type="text" inputmode="decimal" placeholder="Amount" value="' + esc(money(Math.min(due, 1000000))) + '" required>' +
-          '<button class="ib2-btn ib2-btn--pay" type="submit">Pay</button></form>';
-      } else if (row.borrower && due > 0.01 && row.kind === 'world-bank') {
-        action = '<span class="ib2-muted">Treasury auto-service</span>';
-      }
-      return '<tr><td><strong>' + esc(row.type) + '</strong><small>' + esc(row.lender || '') + '</small></td>' +
+    return rows.slice(0,30).map(function (row) {
+      var due = Math.max(0,finite(row.principal)||0) + Math.max(0,finite(row.interest)||0);
+      var remainingYears = Math.max(1/12,(finite(row.term)||1)-(finite(row.age)||0));
+      var estimate = repaymentBreakdown(row.principal,row.rate,remainingYears,row.grace,row.kind,row.interest);
+      return '<tr><td><strong>' + esc(row.type) + '</strong><small>' + esc(row.lender||'') + '</small></td>' +
         '<td>' + esc(money(row.principal)) + '</td><td>' + esc(money(row.interest)) + '</td>' +
-        '<td>' + esc(pct(row.rate)) + '<small>' + esc(number(remainingYears, 1)) + ' years left</small></td>' +
+        '<td>' + esc(pct(row.rate)) + '<small>' + esc(number(remainingYears,1)) + ' years left</small></td>' +
         '<td><strong>' + esc(money(estimate.annual)) + '</strong><small>' + esc(money(estimate.monthly)) + ' / month equivalent</small></td>' +
-        '<td><span class="ib2-status ib2-status--' + statusTone(row.status) + '">' + esc(statusLabel(row.status)) + '</span></td><td>' + action + '</td></tr>';
+        '<td><span class="ib2-status ib2-status--' + statusTone(row.status) + '">' + esc(statusLabel(row.status)) + '</span></td>' +
+        '<td>' + contractActionMarkup(row,due) + '</td></tr>';
     }).join('');
   }
+
+  function contractCards(snapshot) {
+    var rows = contractData(snapshot);
+    if (!rows.length) return '<div class="ib2-empty-card">No active or historical loan contracts.</div>';
+    return '<div class="ib2-contract-cards">' + rows.slice(0,30).map(function (row) {
+      var due = Math.max(0,finite(row.principal)||0) + Math.max(0,finite(row.interest)||0);
+      var remainingYears = Math.max(1/12,(finite(row.term)||1)-(finite(row.age)||0));
+      var estimate = repaymentBreakdown(row.principal,row.rate,remainingYears,row.grace,row.kind,row.interest);
+      return '<article class="ib2-contract-card"><div class="ib2-contract-card-head"><div><strong>' + esc(row.type) + '</strong>' +
+        '<small>' + esc(row.lender||'') + '</small></div><span class="ib2-status ib2-status--' + statusTone(row.status) + '">' +
+        esc(statusLabel(row.status)) + '</span></div><div class="ib2-contract-metrics">' +
+        '<div><small>Outstanding principal</small><strong>' + esc(money(row.principal)) + '</strong></div>' +
+        '<div><small>Interest due</small><strong>' + esc(money(row.interest)) + '</strong></div>' +
+        '<div><small>Annual interest rate</small><strong>' + esc(pct(row.rate)) + '</strong></div>' +
+        '<div><small>Remaining term</small><strong>' + esc(number(remainingYears,1)) + ' years</strong></div>' +
+        '<div><small>Estimated yearly payment</small><strong>' + esc(money(estimate.annual)) + '</strong></div>' +
+        '<div><small>Monthly equivalent</small><strong>' + esc(money(estimate.monthly)) + '</strong></div></div>' +
+        '<div class="ib2-contract-action">' + contractActionMarkup(row,due) + '</div></article>';
+    }).join('') + '</div>';
+  }
+
+  function estimatedMonthlyDebtService(snapshot) {
+    return contractData(snapshot).filter(function (row) {
+      return row.borrower && !['REPAID','CANCELLED'].includes(String(row.status||'').toUpperCase());
+    }).reduce(function (sum,row) {
+      var remainingYears = Math.max(1/12,(finite(row.term)||1)-(finite(row.age)||0));
+      var estimate = repaymentBreakdown(row.principal,row.rate,remainingYears,row.grace,row.kind,row.interest);
+      return sum + Math.max(0,finite(estimate.monthly)||0);
+    },0);
+  }
+  function bankPolicyMarkup(snapshot) {
+    var rows = (snapshot.institutions || []).map(function (institution) {
+      if (!institution) return '';
+      var programs = institution.programs && institution.programs.length ? institution.programs : [null];
+      return programs.map(function (program) {
+        var quote = null;
+        var rate = finite(institution.defaultRatePct);
+        var term = finite(institution.defaultTermYears);
+        var grace = finite(institution.defaultGraceYears);
+        var maximum = null, facility = finite(institution.availableFacilityUsd);
+        var eligible = 'Policy preview';
+        var programLabel = program && program.label || 'General financing';
+        if (institution.id === 'WORLD_BANK' && worldBank) {
+          var purpose = worldBankPurpose(program && program.purpose || 'development');
+          var bounds = worldBank.getNegotiationBounds && worldBank.getNegotiationBounds(snapshot.playerCode, purpose);
+          var assessment = worldBank.assessCountry && worldBank.assessCountry(snapshot.playerCode);
+          var capacity = worldBank.getFacilitySnapshot && worldBank.getFacilitySnapshot();
+          rate = finite(bounds && bounds.base && bounds.base.annualInterestRatePct);
+          term = finite(bounds && bounds.base && bounds.base.termYears);
+          grace = finite(bounds && bounds.base && bounds.base.graceYears);
+          maximum = finite(assessment && assessment.maxLoanUsd);
+          facility = finite(capacity && capacity.liquidityUsd);
+          eligible = assessment && ['ELIGIBLE', 'CONDITIONAL'].includes(String(assessment.decision || '').toUpperCase())
+            ? 'Eligible' : 'Restricted';
+        } else if (program && bank.getInstitutionLoanQuote) {
+          quote = bank.getInstitutionLoanQuote(snapshot.playerCode, institution.id, program.id);
+          rate = finite(quote && quote.annualInterestRatePct) ?? rate;
+          term = finite(quote && quote.termYears) ?? term;
+          grace = finite(quote && quote.graceYears) ?? grace;
+          maximum = finite(quote && quote.amountLimitUsd);
+          facility = finite(quote && quote.availableFacilityUsd) ?? facility;
+          eligible = quote && quote.eligible ? 'Eligible' : 'Restricted';
+          programLabel = quote && quote.programLabel || programLabel;
+        }
+        return '<tr><td><strong>' + esc(institution.name) + '</strong><small>' + esc(programLabel) + '</small></td>' +
+          '<td><strong class="ib2-policy-rate">' + esc(pct(rate)) + '</strong><small>annual · programme quote</small></td>' +
+          '<td>' + esc(number(term, 0)) + ' years<small>' + esc(number(grace, 0)) + ' years grace</small></td>' +
+          '<td>' + esc(money(maximum)) + '</td><td>' + esc(money(facility)) + '</td>' +
+          '<td><span class="ib2-status ib2-status--' + (eligible === 'Eligible' ? 'good' : 'wait') + '">' + esc(eligible) + '</span></td>' +
+          '<td><button type="button" class="ib2-btn ib2-btn--quiet" data-ib2-use-lender="institution:' + esc(institution.id) +
+          '" data-ib2-use-purpose="' + esc(program && program.purpose || 'infrastructure') + '">' + 'Apply</button></td></tr>';
+      }).join('');
+    }).join('');
+    var domestic = bank.getDomesticBankingSystem ? bank.getDomesticBankingSystem(snapshot.playerCode) : null;
+    var rates = domestic && domestic.modeledRates || {};
+    var policy = snapshot.policy || {};
+    var borrower = policy.borrower || {};
+    var lender = policy.lender || {};
+    return '<section class="ib2-section"><div class="ib2-section-title"><div><span class="ib2-step">01</span><h3>International lender rules</h3></div>' +
+      '<span class="ib2-section-hint">Every available programme · quotes for the active country</span></div>' +
+      '<div class="ib2-table-wrap"><table class="ib2-table ib2-policy-table"><thead><tr><th>Institution / programme</th><th>Annual rate</th><th>Term / grace</th><th>Maximum loan</th><th>Available facility</th><th>Eligibility</th><th>Action</th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="7" class="ib2-empty">No lender programmes are available.</td></tr>') + '</tbody></table></div>' +
+      '<p class="ib2-description">A quote is based on the active country\'s credit evidence, programme funding cost, risk premium, term and remaining facility. A proposal does not move Treasury funds; disbursement follows the lender\'s approval and acceptance rules.</p></section>' +
+      '<div class="ib2-two-columns"><section class="ib2-section ib2-subsection"><div class="ib2-section-title"><h3>Country-to-country sovereign lending</h3></div>' +
+      '<div class="ib2-policy-grid">' +
+      policyMetric('Automatic NPC rate band', '3–7%', '') +
+      policyMetric('Player negotiation range', '2–18%', '') +
+      policyMetric('Risk-based term', '3 / 5 / 8 years', '') +
+      policyMetric('Your maximum borrowing', money(borrower.maximumLoanUsd), '') +
+      policyMetric('Your available lending', money(lender.availableToLendUsd), '') +
+      policyMetric('Maximum lending limit', money(lender.maximumLendingUsd), '') + '</div>' +
+      '<p class="ib2-policy-note">Recipient countries check protected Treasury reserves, liquidity, debt load, inflation and credit evidence. They may offer different terms or reject the request. NPC lenders decide within their own 3–7% policy band.</p></section>' +
+      '<section class="ib2-section ib2-subsection"><div class="ib2-section-title"><h3>Domestic central-bank rate framework</h3></div>' +
+      '<div class="ib2-policy-grid">' +
+      policyMetric('Policy rate', pct(rates.policyRatePct), '') +
+      policyMetric('Deposit rate', pct(rates.depositRatePct), '') +
+      policyMetric('Prime lending rate', pct(rates.primeLendingRatePct), '') +
+      policyMetric('Small-business rate', pct(rates.smallBusinessRatePct), '') +
+      policyMetric('Household credit rate', pct(rates.householdCreditRatePct), '') +
+      policyMetric('Net interest spread', pct(domestic && domestic.rateGuidance && domestic.rateGuidance.netInterestSpreadPct), '') + '</div>' +
+      '<p class="ib2-policy-note">These are simulation policy estimates. Actual commercial-bank deposits, capital and non-performing loan balances are not available from the current authoritative citizen/company account model, so no opening balances are invented.</p></section></div>';
+  }
+
+  function worldBarChart(title, rows, key, formatter, colorClass) {
+    var values = (rows || []).filter(function (row) { return finite(row[key]) !== null && finite(row[key]) >= 0; })
+      .sort(function (a, b) { return (finite(b[key]) || 0) - (finite(a[key]) || 0); }).slice(0, 5);
+    if (!values.length) return '<section class="ib2-world-chart"><strong>' + esc(title) + '</strong><p class="ib2-muted">Data not available</p></section>';
+    var max = Math.max(1, ...values.map(function (row) { return finite(row[key]) || 0; }));
+    return '<section class="ib2-world-chart"><strong>' + esc(title) + '</strong>' +
+      values.map(function (row, index) {
+        var value = finite(row[key]) || 0;
+        var width = Math.max(2, Math.min(100, value / max * 100));
+        return '<div class="ib2-bar-row"><div class="ib2-bar-label"><span>' + esc(row.flag || '') + ' ' + esc(row.countryName) +
+          '</span><b>' + esc(formatter(value)) + '</b></div><span class="ib2-bar-track"><i class="' + esc(colorClass || '') + '" style="width:' + width.toFixed(1) + '%"></i></span></div>';
+      }).join('') + '</section>';
+  }
+
+  function worldBoardMarkup() {
+    var rows = (worldBoardState.rows || []).slice();
+    var query = String(worldBoardState.search || '').trim().toLowerCase();
+    if (query) rows = rows.filter(function (row) {
+      return String(row.countryName || '').toLowerCase().includes(query) ||
+        String(row.countryCode || '').toLowerCase().includes(query) ||
+        String(row.iso2 || '').toLowerCase().includes(query);
+    });
+    var sort = worldBoardState.sort || 'gdpUsd';
+    rows.sort(function (a, b) {
+      var av = finite(a[sort]), bv = finite(b[sort]);
+      if (av === null && bv === null) return String(a.countryName).localeCompare(String(b.countryName));
+      if (av === null) return 1;
+      if (bv === null) return -1;
+      if (sort === 'inflationPct' || sort === 'debtToGdpPct') return av - bv;
+      return bv - av;
+    });
+    var total = rows.length;
+    var pages = Math.max(1, Math.ceil(total / worldBoardState.pageSize));
+    worldBoardState.page = Math.min(Math.max(0, worldBoardState.page), pages - 1);
+    var start = worldBoardState.page * worldBoardState.pageSize;
+    var shown = rows.slice(start, start + worldBoardState.pageSize);
+    var tableRows = shown.map(function (row, index) {
+      var rank = start + index + 1;
+      if (worldBoardState.complete && sort === 'donorPotentialScore' && row.donorRank) rank = row.donorRank;
+      if (worldBoardState.complete && sort === 'stabilityScore' && row.stabilityRank) rank = row.stabilityRank;
+      return '<tr><td class="ib2-world-rank">' + esc(String(rank)) + '</td><td><span class="ib2-world-country"><span class="ib2-world-flag">' +
+        esc(row.flag || '🏳️') + '</span><span><strong>' + esc(row.countryName) + '</strong><small>' +
+        esc(row.countryCode || '') + ' · ' + esc(row.continent || 'Region unavailable') + '</small></span></span></td>' +
+        '<td class="ib2-number">' + esc(money(row.gdpUsd)) + '</td><td class="ib2-number">' + esc(pct(row.gdpGrowthPct)) +
+        '</td><td class="ib2-number">' + esc(pct(row.inflationPct)) + '</td><td class="ib2-number">' +
+        esc(pct(row.debtToGdpPct)) + '</td><td class="ib2-number">' + esc(money(row.reservesUsd)) +
+        '</td><td><span class="ib2-world-confidence">' + esc(row.dataConfidencePct == null ? 'N/A' : number(row.dataConfidencePct, 0) + '%') + '</span></td></tr>';
+    }).join('');
+    var progress = worldBoardState.complete ? 'All ' + worldBoardState.totalCount + ' country records cached' :
+      'Loading country evidence in batches · ' + number(worldBoardState.processedCount, 0) + ' / ' + number(worldBoardState.totalCount, 0);
+    var updated = worldBoardState.referenceUpdatedAt
+      ? new Date(worldBoardState.referenceUpdatedAt).toLocaleString() : 'Not recorded';
+    var charts = '<div class="ib2-world-charts">' +
+      worldBarChart('Largest economies · GDP', rows, 'gdpUsd', money, 'ib2-bar-blue') +
+      worldBarChart('Top donor potential · model estimate', rows, 'estimatedDonorCapacityUsd', money, 'ib2-bar-teal') +
+      worldBarChart('Economic stability · model score', rows, 'stabilityScore', function (value) { return number(value, 1) + '/100'; }, 'ib2-bar-violet') +
+      '</div>';
+    return '<section class="ib2-section" data-ib2-world-panel><div class="ib2-section-title"><div><span class="ib2-step">01</span><h3>World economy · 197-country intelligence</h3></div>' +
+      '<div class="ib2-world-heading-actions"><span class="ib2-section-hint">Compact directory · World Bank WDI + live game indicators</span>' +
+      '<button type="button" class="ib2-btn ib2-btn--quiet" data-ib2-world-reload>Rebuild ranking</button></div></div>' +
+      '<div class="ib2-world-kpis"><div><small>Roster</small><strong>' + esc(number(worldBoardState.totalCount, 0)) + '</strong></div>' +
+      '<div><small>Country rows ready</small><strong>' + esc(number(worldBoardState.processedCount, 0)) + '</strong></div>' +
+      '<div><small>Reference status</small><strong>' + esc(worldBoardState.referenceStatus) + '</strong></div>' +
+      '<div><small>Last reference update</small><strong>' + esc(updated) + '</strong></div></div>' +
+      '<div class="ib2-world-progress"><span>' + esc(progress) + '</span><span class="ib2-world-progress-track"><i style="width:' +
+      Math.min(100, worldBoardState.totalCount ? worldBoardState.processedCount / worldBoardState.totalCount * 100 : 0).toFixed(1) + '%"></i></span></div>' +
+      charts +
+      '<div class="ib2-world-controls"><label>Search country<input type="search" data-ib2-world-search placeholder="Country name or ISO code" value="' + esc(worldBoardState.search) + '"></label>' +
+      '<label>Sort by<select data-ib2-world-sort><option value="gdpUsd"' + (sort === 'gdpUsd' ? ' selected' : '') + '>Nominal GDP</option>' +
+      '<option value="gdpPerCapitaUsd"' + (sort === 'gdpPerCapitaUsd' ? ' selected' : '') + '>GDP per capita</option>' +
+      '<option value="gdpGrowthPct"' + (sort === 'gdpGrowthPct' ? ' selected' : '') + '>GDP growth</option>' +
+      '<option value="inflationPct"' + (sort === 'inflationPct' ? ' selected' : '') + '>Lowest inflation</option>' +
+      '<option value="debtToGdpPct"' + (sort === 'debtToGdpPct' ? ' selected' : '') + '>Lowest debt / GDP</option>' +
+      '<option value="reservesUsd"' + (sort === 'reservesUsd' ? ' selected' : '') + '>Foreign reserves</option>' +
+      '<option value="donorPotentialScore"' + (sort === 'donorPotentialScore' ? ' selected' : '') + '>Donor potential</option>' +
+      '<option value="stabilityScore"' + (sort === 'stabilityScore' ? ' selected' : '') + '>Stability score</option></select></label>' +
+      '<span class="ib2-world-count">Showing ' + (total ? start + 1 : 0) + '–' + Math.min(total, start + worldBoardState.pageSize) + ' of ' + total + '</span></div>' +
+      '<div class="ib2-table-wrap"><table class="ib2-table ib2-world-table"><thead><tr><th>Rank</th><th>Country</th><th>GDP · USD</th><th>Growth</th><th>Inflation</th><th>Debt / GDP</th><th>Reserves · USD</th><th>Data confidence</th></tr></thead><tbody>' +
+      (tableRows || '<tr><td colspan="8" class="ib2-empty">No country evidence matches this filter.</td></tr>') + '</tbody></table></div>' +
+      '<div class="ib2-world-pagination"><button type="button" class="ib2-btn ib2-btn--quiet" data-ib2-world-page="-1"' + (worldBoardState.page <= 0 ? ' disabled' : '') + '>← Previous</button>' +
+      '<span>Page ' + (worldBoardState.page + 1) + ' / ' + pages + '</span>' +
+      '<button type="button" class="ib2-btn ib2-btn--quiet" data-ib2-world-page="1"' + (worldBoardState.page >= pages - 1 ? ' disabled' : '') + '>Next →</button></div>' +
+      '<p class="ib2-footnote">Donor potential and stability are OMEGA model estimates, not official World Bank rankings. Missing values remain blank rather than being invented. Data confidence is shown to flag incomplete observations.</p></section>';
+  }
+
+  function renderWorldBoardPanel(host) {
+    var panel = host && host.querySelector && host.querySelector('[data-ib2-world-panel]');
+    if (panel) panel.outerHTML = worldBoardMarkup();
+  }
+
+  function startWorldBoardLoad(host) {
+    if (worldBoardState.complete || worldBoardState.loading ||
+        typeof bank.getCountryEconomicBoardPage !== 'function') return;
+    worldBoardState.loading = true;
+    var offset = 0;
+    function loadNextBatch() {
+      if (activeView !== 'world' || !host.querySelector('[data-ib2-world-panel]')) {
+        worldBoardState.loading = false;
+        return;
+      }
+      try {
+        var result = bank.getCountryEconomicBoardPage(offset, 20);
+        if (result && Array.isArray(result.rows)) {
+          var known = new Map(worldBoardState.rows.map(function (row) { return [row.countryCode, row]; }));
+          result.rows.forEach(function (row) { known.set(row.countryCode, row); });
+          worldBoardState.rows = Array.from(known.values());
+          worldBoardState.totalCount = result.totalCount || 197;
+          worldBoardState.processedCount = result.processedCount || worldBoardState.rows.length;
+          worldBoardState.pendingCount = result.pendingCount || 0;
+          worldBoardState.referenceUpdatedAt = result.referenceUpdatedAt || null;
+          worldBoardState.referenceStatus = result.referenceStatus || 'UNAVAILABLE';
+          renderWorldBoardPanel(host);
+          if (worldBoardState.pendingCount > 0) {
+            offset = (offset + 20) % Math.max(1, worldBoardState.totalCount);
+            g.setTimeout(loadNextBatch, 24);
+            return;
+          }
+          worldBoardState.loading = false;
+          worldBoardState.complete = true;
+          worldBoardState.rankings = bank.getInternationalBankingRankings
+            ? bank.getInternationalBankingRankings() : null;
+          if (worldBoardState.rankings && Array.isArray(worldBoardState.rankings.allCountries))
+            worldBoardState.rows = worldBoardState.rankings.allCountries;
+          renderWorldBoardPanel(host);
+        } else {
+          worldBoardState.loading = false;
+          worldBoardState.referenceStatus = 'UNAVAILABLE';
+          renderWorldBoardPanel(host);
+        }
+      } catch (error) {
+        worldBoardState.loading = false;
+        worldBoardState.referenceStatus = 'ERROR';
+        worldBoardState.error = String(error && error.message || error);
+        renderWorldBoardPanel(host);
+      }
+    }
+    loadNextBatch();
+  }
+
+  function ledgerMarkup(snapshot) {
+    var state = snapshot.financeState || {};
+    var account = snapshot.account || {};
+    var entries = Array.isArray(state.ledger) ? state.ledger.slice().reverse().slice(0, 40) : [];
+    var bankEntries = Array.isArray(account.ledger) ? account.ledger.slice(0, 30) : [];
+    var bankAccounts = Array.isArray(account.accounts) ? account.accounts : [];
+    var current = finite(state.treasuryBalanceUsd);
+    var last = entries.length ? finite(entries[0].balanceAfterUsd) : null;
+    var difference = current !== null && last !== null ? current - last : null;
+    var reconciliation = difference === null ? 'No comparable ledger balance' :
+      Math.abs(difference) <= 0.01 ? 'Matches last posted entry' : 'Treasury changed after last recorded entry';
+    var bankAccountRows = bankAccounts.map(function (row) {
+      return '<tr><td><strong>' + esc(row.currencyCode || '—') + '</strong><small>' + esc(row.currencyName || '') + '</small></td>' +
+        '<td>' + esc(number(row.balance, 2)) + '</td><td>' + esc(number(row.availableBalance, 2)) + '</td>' +
+        '<td>' + esc(money(row.usdValue)) + '</td><td>' + esc(row.source || '—') + '</td></tr>';
+    }).join('');
+    var bankEntryRows = bankEntries.map(function (row) {
+      var direction = String(row.direction || '').toUpperCase();
+      var amountLabel = number(row.amount, 2) + ' ' + String(row.currencyCode || '');
+      return '<tr><td><strong>' + esc(row.type || 'BANKING ENTRY') + '</strong><small>' + esc(row.reference || row.category || '') + '</small></td>' +
+        '<td><span class="ib2-direction ib2-direction--' + (direction === 'CREDIT' ? 'credit' : 'debit') + '">' + esc(direction || 'POSTED') + '</span></td>' +
+        '<td>' + esc(amountLabel) + '</td><td>' + esc(money(row.amountUsd)) + '</td>' +
+        '<td>' + esc(row.counterpartyCountryCode || '—') + '</td><td>' + esc(number(row.turn, 0)) + '</td>' +
+        '<td class="ib2-ledger-id">' + esc(row.transactionId || 'No transaction ID') + '</td></tr>';
+    }).join('');
+    var entryRows = entries.map(function (row) {
+      var type = row.action || row.type || 'FINANCE_ENTRY';
+      var principal = finite(row.principalPaidUsd), interest = finite(row.interestPaidUsd);
+      var split = principal !== null || interest !== null
+        ? money(principal || 0) + ' principal · ' + money(interest || 0) + ' interest'
+        : (row.category || '—');
+      return '<tr><td><strong>' + esc(type.replace(/_/g, ' ')) + '</strong><small>' + esc(row.description || row.category || '') + '</small></td>' +
+        '<td>' + esc(money(row.amountUsd)) + '</td><td>' + esc(split) + '</td>' +
+        '<td>' + esc(money(row.balanceAfterUsd)) + '</td><td>' + esc(number(row.turn, 0)) + '</td>' +
+        '<td class="ib2-ledger-id">' + esc(row.transactionId || 'No transaction ID') + '</td></tr>';
+    }).join('');
+    return '<section class="ib2-section"><div class="ib2-section-title"><div><span class="ib2-step">01</span><h3>Government Banking · currency accounts</h3></div>' +
+      '<span class="ib2-section-hint">Country account book · balances and available cash</span></div>' +
+      '<div class="ib2-ledger-summary"><div><small>Account portfolio · USD</small><strong>' + esc(money(account.accountPortfolioUsd)) + '</strong></div>' +
+      '<div><small>Available Treasury</small><strong>' + esc(money(account.availableTreasuryUsd)) + '</strong></div>' +
+      '<div><small>Held for settlement</small><strong>' + esc(money(account.heldTreasuryUsd)) + '</strong></div>' +
+      '<div><small>Account integrity</small><strong>' + esc(account.integrity || 'NOT CHECKED') + '</strong></div></div>' +
+      '<div class="ib2-table-wrap"><table class="ib2-table ib2-ledger-table"><thead><tr><th>Currency account</th><th>Balance</th><th>Available</th><th>USD equivalent</th><th>Source</th></tr></thead><tbody>' +
+      (bankAccountRows || '<tr><td colspan="5" class="ib2-empty">No currency accounts are materialized for this country.</td></tr>') + '</tbody></table></div>' +
+      '<h4 class="ib2-ledger-subtitle">Bank clearing transactions</h4>' +
+      '<div class="ib2-table-wrap"><table class="ib2-table ib2-ledger-table"><thead><tr><th>Transaction</th><th>Direction</th><th>Amount</th><th>USD notional</th><th>Counterparty</th><th>Turn</th><th>Transaction ID</th></tr></thead><tbody>' +
+      (bankEntryRows || '<tr><td colspan="7" class="ib2-empty">No Government Banking account entries have been posted yet.</td></tr>') + '</tbody></table></div>' +
+      '<p class="ib2-footnote">This book records currency-account credits/debits and clearing. It is not the sovereign loan ledger. Shared transaction IDs pair the sending and receiving sides; do not add the paired legs together as separate trade volume.</p></section>' +
+      '<section class="ib2-section"><div class="ib2-section-title"><div><span class="ib2-step">02</span><h3>Finance Ministry · Treasury &amp; public-debt ledger</h3></div>' +
+      '<span class="ib2-section-hint">Read-only sovereign statement · Finance Ministry is the source of truth</span></div>' +
+      '<div class="ib2-ledger-summary"><div><small>Live Treasury</small><strong>' + esc(money(current)) + '</strong></div>' +
+      '<div><small>Public debt</small><strong>' + esc(money(snapshot.policy && snapshot.policy.characteristics && snapshot.policy.characteristics.publicDebtUsd)) + '</strong></div>' +
+      '<div><small>Last ledger balance</small><strong>' + esc(money(last)) + '</strong></div>' +
+      '<div><small>Reconciliation</small><strong>' + esc(reconciliation) + '</strong></div></div>' +
+      (difference !== null && Math.abs(difference) > 0.01 ? '<p class="ib2-ledger-warning">Difference from the last posted Finance entry: ' + esc(money(difference)) + '. Later external cashflows can explain this gap, but each difference should be traceable to a source transaction.</p>' : '') +
+      '<div class="ib2-table-wrap"><table class="ib2-table ib2-ledger-table"><thead><tr><th>Action / description</th><th>Amount</th><th>Principal / interest split</th><th>Treasury after</th><th>Turn</th><th>Transaction ID</th></tr></thead><tbody>' +
+      (entryRows || '<tr><td colspan="6" class="ib2-empty">No Finance ledger entries have been posted yet.</td></tr>') + '</tbody></table></div>' +
+      '<p class="ib2-footnote">Loan disbursements, principal repayment and interest accrual post to the Finance Ministry ledger. Government Banking currency-account entries are a separate operational book; the UI does not create a second cash or debt authority.</p></section>';
+  }
+
+  function overviewMarkup(snapshot) {
+    var monthlyService = estimatedMonthlyDebtService(snapshot);
+    var policy = snapshot.policy || {};
+    var borrower = policy.borrower || {};
+    var lenderCount = (snapshot.institutions || []).length;
+    return '<section class="ib2-section ib2-overview" data-ib2-panel="overview">' +
+      '<div class="ib2-section-title"><div><h3>Banking workspace</h3></div>' +
+      '<span class="ib2-section-hint">Your country’s international borrowing and lending workspace</span></div>' +
+      '<div class="ib2-overview-actions">' +
+      '<article class="ib2-overview-action ib2-overview-action--primary"><div class="ib2-overview-icon">＋</div><div><strong>Find financing</strong>' +
+      '<small>Compare lenders, choose a programme and request a sovereign loan.</small></div><button type="button" class="ib2-btn ib2-btn--primary" data-ib2-view="apply">Explore lenders</button></article>' +
+      '<article class="ib2-overview-action"><div class="ib2-overview-icon">↔</div><div><strong>Applications &amp; offers</strong>' +
+      '<small>Review incoming requests, offers, decisions and counter-offers.</small></div><button type="button" class="ib2-btn ib2-btn--quiet" data-ib2-view="status">Review applications (' +
+      esc(number(snapshot.pendingCount,0)) + ')</button></article>' +
+      '<article class="ib2-overview-action"><div class="ib2-overview-icon">▤</div><div><strong>Active debt &amp; repayments</strong>' +
+      '<small>Track outstanding balances, interest and repayment actions.</small></div><button type="button" class="ib2-btn ib2-btn--quiet" data-ib2-view="loans">Manage loans</button></article>' +
+      '<article class="ib2-overview-action"><div class="ib2-overview-icon">⌂</div><div><strong>Institutions &amp; policies</strong>' +
+      '<small>Compare lending rates, terms, grace periods and eligibility.</small></div><button type="button" class="ib2-btn ib2-btn--quiet" data-ib2-view="banks">Compare policies</button></article>' +
+      '</div><div class="ib2-overview-outlook"><div><small>Estimated monthly debt service</small><strong>' + esc(money(monthlyService)) +
+      '</strong><span>Calculated from active borrower contracts; not a dated instalment notice.</span></div><div><small>Borrowing ceiling · current policy</small><strong>' +
+      esc(money(borrower.maximumLoanUsd)) + '</strong><span>Subject to lender eligibility, available facility and final approval.</span></div><div><small>International institutions</small><strong>' +
+      esc(number(lenderCount,0)) + '</strong><span>Institution profiles and country lenders are available in the directory.</span></div></div>' +
+      '<div class="ib2-overview-guide"><strong>How international borrowing works</strong><div><span>1</span><p><b>Choose a lender</b><small>Review its own interest rate, programme, term and conditions.</small></p></div>' +
+      '<div><span>2</span><p><b>Submit and negotiate</b><small>The lender reviews your country’s financial position and may offer different terms.</small></p></div>' +
+      '<div><span>3</span><p><b>Accept and repay</b><small>Funds enter Treasury only after approval and acceptance. Repayments follow the signed contract.</small></p></div></div>' +
+      '</section>';
+  }
+
   function render(host) {
     var s = getSnapshot();
     var activeLender = String(selectedLender || 'institution:IMF');
@@ -526,29 +880,31 @@
       activeLender = 'institution:IMF';
       selectedLender = activeLender;
     }
-    if (['apply', 'status', 'loans'].indexOf(activeView) < 0) activeView = 'apply';
+    if (['overview', 'apply', 'status', 'loans', 'banks', 'world', 'ledger'].indexOf(activeView) < 0) activeView = 'overview';
     var options = '<optgroup label="International institutions">' + institutionOptionRows(s.institutions) + '</optgroup>' +
       '<optgroup label="Country lenders">' + countryOptionRows(s.countries, s.playerCode) + '</optgroup>';
     var banner = notice ? '<div class="ib2-notice ib2-notice--' + (notice.ok ? 'good' : 'bad') + '" role="status">' + esc(notice.text) + '</div>' : '';
     var tabs = '<nav class="ib2-nav" role="tablist" aria-label="Banking sections">' +
-      '<button type="button" class="ib2-nav-btn' + (activeView === 'apply' ? ' is-active' : '') + '" data-ib2-view="apply" aria-selected="' + (activeView === 'apply') + '">01 · Loan application</button>' +
-      '<button type="button" class="ib2-nav-btn' + (activeView === 'status' ? ' is-active' : '') + '" data-ib2-view="status" aria-selected="' + (activeView === 'status') + '">02 · Applications &amp; negotiations</button>' +
-      '<button type="button" class="ib2-nav-btn' + (activeView === 'loans' ? ' is-active' : '') + '" data-ib2-view="loans" aria-selected="' + (activeView === 'loans') + '">03 · Active loans &amp; repayments</button></nav>';
+      [['overview','Overview'],['apply','Borrow'],['status','Applications'],['loans','My loans'],['banks','Lenders'],['world','World economy'],['ledger','Ledger']].map(function (item) {
+        return '<button type="button" class="ib2-nav-btn' + (activeView===item[0]?' is-active':'') + '" data-ib2-view="' + item[0] + '" role="tab" aria-selected="' + (activeView===item[0]) + '">' + item[1] + '</button>';
+      }).join('') + '</nav>'
     var view = '';
-    if (activeView === 'apply') {
+    if (activeView === 'overview') {
+      view = overviewMarkup(s);
+    } else if (activeView === 'apply') {
       view = '<section class="ib2-section ib2-apply-section" data-ib2-panel="apply"><div class="ib2-section-title"><div><span class="ib2-step">01</span><h3>Loan application</h3></div><span class="ib2-section-hint">Choose lender first · policy loads automatically</span></div>' +
         '<div class="ib2-apply-layout"><form class="ib2-apply-form ib2-compact-form" data-ib2-form="apply">' +
         '<label class="ib2-field ib2-field--wide">Select bank / lender<select name="lender" data-ib2-lender>' + options + '</select></label>' +
         '<label class="ib2-field">Loan purpose<select name="purpose" data-ib2-purpose>' + purposeOptions() + '</select></label>' +
         '<label class="ib2-field">Principal requested · USD<input name="amountUsd" data-ib2-principal type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 2.5B, 750M or 1.2T" required></label>' +
         '<div class="ib2-field ib2-program-field"><label>Institution programme<select name="programKey" data-ib2-program></select></label></div>' +
-        '<div class="ib2-rate-pair ib2-field--wide"><div class="ib2-auto-rate"><small>Automatic policy rate</small><strong data-ib2-auto-rate>—</strong></div>' +
-        '<label class="ib2-field">Your proposed annual interest · %<input name="annualInterestRatePct" data-ib2-rate type="number" min="0" max="18" step="0.01" required></label></div>' +
-        '<input type="hidden" name="termYears" data-ib2-term><input type="hidden" name="graceYears" data-ib2-grace>' +
+        '<div class="ib2-rate-pair ib2-field--wide"><div class="ib2-auto-rate"><small>Annual interest · lender policy</small><strong data-ib2-auto-rate>—</strong></div>' +
+        '<div class="ib2-auto-rate"><small>Repayment conditions</small><strong data-ib2-schedule-note>Loading lender terms…</strong></div></div>' +
+        '<input type="hidden" name="annualInterestRatePct" data-ib2-rate required><input type="hidden" name="termYears" data-ib2-term><input type="hidden" name="graceYears" data-ib2-grace>' +
         '<div class="ib2-payment-summary ib2-field--wide"><div><small>Total return</small><strong data-ib2-total-return>—</strong></div>' +
         '<div><small>Per year</small><strong data-ib2-annual-payment>—</strong></div><div><small>Per month</small><strong data-ib2-monthly-payment>—</strong></div>' +
         '<div><small>Total interest</small><strong data-ib2-total-interest>—</strong></div></div>' +
-        '<div class="ib2-form-foot"><span data-ib2-schedule-note>Repayment schedule updates automatically from principal, rate and term.</span><button type="submit" class="ib2-btn ib2-btn--primary">Submit loan proposal →</button></div></form>' +
+        '<div class="ib2-form-foot"><span>Interest rate, term and grace period are determined by the selected lender’s policy. The lender may issue a counter-offer.</span><button type="submit" class="ib2-btn ib2-btn--primary">Submit loan application →</button></div></form>' +
         '<aside class="ib2-policy-card"><div class="ib2-policy-head"><span>SELECTED LENDER</span><strong>Eligibility &amp; loan policy</strong></div><div data-ib2-policy-preview>' + selectedTerms(s, 'infrastructure') + '</div></aside></div>' +
         '<p class="ib2-footnote">USD sovereign lending only. Local-currency settlement agreements remain in Trade &amp; Commerce.</p></section>';
     } else if (activeView === 'status') {
@@ -558,19 +914,24 @@
         '<p class="ib2-description">Review the borrower’s credit limit, set the offer amount and send a decision.</p>' + incomingRequestCards(s) + '</section>' +
         '<section class="ib2-section ib2-subsection"><div class="ib2-section-title"><h3>Offers and negotiation replies</h3></div>' +
         '<p class="ib2-description">Accept an offer or send a counter-offer. Treasury changes only after acceptance.</p>' + receivedOfferCards(s) + '</section></div></section>';
-    } else {
-      view = '<section class="ib2-section" data-ib2-panel="loans"><div class="ib2-section-title"><div><span class="ib2-step">03</span><h3>Active loans &amp; repayments</h3></div><span class="ib2-section-hint">Outstanding balance · interest · payment schedule</span></div>' +
-        '<div class="ib2-table-wrap"><table class="ib2-table ib2-contract-table"><thead><tr><th>Loan / lender</th><th>Principal</th><th>Interest due</th><th>Rate / remaining term</th><th>Yearly / monthly payment</th><th>Status</th><th>Repayment</th></tr></thead><tbody>' + contractRows(s) + '</tbody></table></div>' +
+    } else if (activeView === 'loans') {
+      view = '<section class="ib2-section" data-ib2-panel="loans"><div class="ib2-section-title"><div><h3>Active loans &amp; repayments</h3></div><span class="ib2-section-hint">Outstanding balance · interest · payment schedule</span></div>' +
+        '<div class="ib2-table-wrap ib2-desktop-contracts"><table class="ib2-table ib2-contract-table"><thead><tr><th>Loan / lender</th><th>Principal</th><th>Interest due</th><th>Rate / remaining term</th><th>Yearly / monthly payment</th><th>Status</th><th>Repayment</th></tr></thead><tbody>' + contractRows(s) + '</tbody></table></div>' + contractCards(s) +
         '<p class="ib2-footnote">World Bank debt service follows its Treasury schedule. Institutional and bilateral repayments can be submitted against the selected contract.</p></section>';
+    } else if (activeView === 'banks') {
+      view = bankPolicyMarkup(s);
+    } else if (activeView === 'world') {
+      view = worldBoardMarkup();
+    } else {
+      view = ledgerMarkup(s);
     }
     host.innerHTML = '<section class="ib2-root" data-ib2-root data-gbank-panel>' +
-      '<header class="ib2-hero"><div><span class="ib2-eyebrow">GOVERNMENT · TREASURY &amp; FINANCE</span><h2>International Banking</h2>' +
-      '<p>Borrowing, lender decisions and sovereign debt management.</p></div>' +
-      '<div class="ib2-country-chip"><span class="ib2-country-dot"></span><div><small>PLAYER COUNTRY</small><strong>' +
-      esc(s.account && s.account.countryName || s.playerCode || 'তথ্য অনুপস্থিত') + '</strong></div></div></header>' +
-      '<div class="ib2-mini-summary"><span>Treasury <strong>' + esc(money(s.account && s.account.availableTreasuryUsd)) + '</strong></span>' +
-      '<span>Outstanding debt <strong>' + esc(money(s.outstandingUsd)) + '</strong></span>' +
-      '<span>Active loans <strong>' + esc(number(s.activeCount, 0)) + '</strong></span></div>' + banner + tabs + view + '</section>';
+      '<div class="ib2-summary-grid" aria-label="Current banking position">' +
+      '<article class="ib2-summary ib2-summary--teal"><small>Available Treasury</small><strong>' + esc(money(s.account && s.account.availableTreasuryUsd)) + '</strong><span>Funds available for government payments</span></article>' +
+      '<article class="ib2-summary ib2-summary--blue"><small>Outstanding debt</small><strong>' + esc(money(s.outstandingUsd)) + '</strong><span>Current borrower obligations</span></article>' +
+      '<article class="ib2-summary ib2-summary--violet"><small>Active loans</small><strong>' + esc(number(s.activeCount, 0)) + '</strong><span>Active borrower contracts</span></article>' +
+      '<article class="ib2-summary ib2-summary--amber"><small>Pending decisions</small><strong>' + esc(number(s.pendingCount, 0)) + '</strong><span>Offers awaiting your response</span></article>' +
+      '</div>' + banner + tabs + view + '</section>';
     var form = host.querySelector('[data-ib2-form="apply"]');
     if (form) {
       var lender = form.querySelector('[data-ib2-lender]');
@@ -579,6 +940,7 @@
       updateApplyPolicy(host, s, purpose, true);
       updateRepaymentPreview(host);
     }
+    if (activeView === 'world') startWorldBoardLoad(host);
   }
   function updateApplyPolicy(host, snapshot, purpose, resetDefaults) {
     var form = host.querySelector('[data-ib2-form="apply"]');
@@ -605,9 +967,7 @@
     var scheduleNote = host.querySelector('[data-ib2-schedule-note]');
     if (defaults) {
       if (rate) {
-        rate.min = defaults.minRate;
-        rate.max = defaults.maxRate;
-        if (resetDefaults || rate.value === '') rate.value = Number(defaults.rate).toFixed(2);
+        rate.value = Number(defaults.rate).toFixed(2);
       }
       if (term) term.value = String(defaults.term);
       if (grace) grace.value = String(defaults.grace);
@@ -618,6 +978,9 @@
         ? 'Current credit or liquidity policy blocks this application.'
         : 'Policy term: ' + number(defaults.term, 0) + ' years · grace: ' + number(defaults.grace, 0) + ' years.';
     } else {
+      if (rate) rate.value = '';
+      if (term) term.value = '';
+      if (grace) grace.value = '';
       if (autoRate) autoRate.textContent = 'Policy unavailable';
       if (scheduleNote) scheduleNote.textContent = 'The selected lender policy is unavailable. No application can be estimated.';
     }
@@ -675,7 +1038,7 @@
         graceYears: grace
       });
       notice = result && result.ok
-        ? { ok: true, text: 'Your rate and repayment proposal was sent to ' + ((result.request && result.request.lenderCountryName) || parts[1]) + '. It enters the next 5-game-day NPC review cycle; no funds have moved.' }
+        ? { ok: true, text: 'Your loan request with the lender-policy rate was sent to ' + ((result.request && result.request.lenderCountryName) || parts[1]) + '. It enters the next 5-game-day NPC review cycle; no funds have moved.' }
         : { ok: false, text: 'Request not submitted: ' + ((result && result.code) || 'Unknown error') + '. ' + ((result && result.message) || '') };
     } else if (parts[0] === 'institution' && parts[1] === 'WORLD_BANK') {
       if (!worldBank || typeof worldBank.requestLoan !== 'function') result = { ok: false, code: 'WORLD_BANK_RUNTIME_UNAVAILABLE' };
@@ -743,10 +1106,46 @@
     if (viewButton) {
       var viewHost = viewButton.closest('[data-ib2-root]');
       if (viewHost) {
-        activeView = viewButton.getAttribute('data-ib2-view') || 'apply';
+        activeView = viewButton.getAttribute('data-ib2-view') || 'overview';
         notice = null;
         render(viewHost);
       }
+      return;
+    }
+    var hostForUtility = event.target && event.target.closest && event.target.closest('[data-ib2-root]');
+    var lenderButton = event.target && event.target.closest && event.target.closest('[data-ib2-use-lender]');
+    if (lenderButton && hostForUtility) {
+      selectedLender = lenderButton.getAttribute('data-ib2-use-lender') || 'institution:IMF';
+      var proposedPurpose = lenderButton.getAttribute('data-ib2-use-purpose');
+      activeView = 'apply';
+      notice = null;
+      render(hostForUtility);
+      var form = hostForUtility.querySelector('[data-ib2-form="apply"]');
+      if (form && proposedPurpose) {
+        var purposeSelect = form.querySelector('[data-ib2-purpose]');
+        if (purposeSelect) {
+          purposeSelect.value = proposedPurpose;
+          updateApplyPolicy(hostForUtility, getSnapshot(), proposedPurpose, true);
+        }
+      }
+      return;
+    }
+    var worldReload = event.target && event.target.closest && event.target.closest('[data-ib2-world-reload]');
+    if (worldReload && hostForUtility) {
+      worldBoardState.rows = [];
+      worldBoardState.rankings = null;
+      worldBoardState.loading = false;
+      worldBoardState.complete = false;
+      worldBoardState.processedCount = 0;
+      worldBoardState.pendingCount = worldBoardState.totalCount || 197;
+      worldBoardState.page = 0;
+      render(hostForUtility);
+      return;
+    }
+    var worldPager = event.target && event.target.closest && event.target.closest('[data-ib2-world-page]');
+    if (worldPager && hostForUtility) {
+      worldBoardState.page += Number(worldPager.getAttribute('data-ib2-world-page') || 0);
+      renderWorldBoardPanel(hostForUtility);
       return;
     }
     var button = event.target && event.target.closest && event.target.closest('[data-ib2-action]');
@@ -787,6 +1186,12 @@
     if (!field || !field.closest) return;
     var host = field.closest('[data-ib2-root]');
     if (!host) return;
+    if (field.matches('[data-ib2-world-sort]')) {
+      worldBoardState.sort = field.value || 'gdpUsd';
+      worldBoardState.page = 0;
+      renderWorldBoardPanel(host);
+      return;
+    }
     if (field.matches('[data-ib2-lender], [data-ib2-purpose], [data-ib2-program]')) {
       var snapshot = getSnapshot();
       var form = host.querySelector('[data-ib2-form="apply"]');
@@ -799,6 +1204,12 @@
     if (!field || !field.closest) return;
     var host = field.closest('[data-ib2-root]');
     if (!host) return;
+    if (field.matches('[data-ib2-world-search]')) {
+      worldBoardState.search = field.value || '';
+      worldBoardState.page = 0;
+      renderWorldBoardPanel(host);
+      return;
+    }
     if (field.matches('[data-ib2-principal], [data-ib2-rate]')) updateRepaymentPreview(host);
   }
   function bind() {

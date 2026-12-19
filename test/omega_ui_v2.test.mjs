@@ -314,11 +314,17 @@ test('factory catalogue renders all types at once with a consistent Build action
   assert.match(source, /data-omega-v2-factory-build-details[\s\S]{0,500}>Build<\/button>/);
 });
 
-test('Central Bank owns a separate International Banking screen which replaces its overview', async () => {
-  const previous={OmegaCabinetUI:globalThis.OmegaCabinetUI,OmegaGovernmentBanking:globalThis.OmegaGovernmentBanking};
-  const centralHost={innerHTML:''},bankingHost={innerHTML:'',attributes:{},setAttribute(name,value){this.attributes[name]=String(value);}};
+test('Central Bank shortcut opens the canonical International Banking screen in Treasury & Finance', async () => {
+  const previous={OmegaCabinetUI:globalThis.OmegaCabinetUI,OmegaGovernmentBanking:globalThis.OmegaGovernmentBanking,
+    OmegaFinanceMinistry:globalThis.OmegaFinanceMinistry};
+  const centralHost={innerHTML:''};
+  const financeHost={innerHTML:''};
+  const bankingHost={innerHTML:'',attributes:{},setAttribute(name,value){this.attributes[name]=String(value);}};
   let internationalMounts=0;
-  globalThis.OmegaCabinetUI={activeCountry:'BGD',ministriesDatabase:{central_bank:{id:'central_bank',title:'Central Bank',category:'finance',ministerName:'Governor Test'}}};
+  globalThis.OmegaCabinetUI={activeCountry:'BGD',ministriesDatabase:{
+    central_bank:{id:'central_bank',title:'Central Bank',category:'finance',ministerName:'Governor Test'},
+    treasury_finance:{id:'treasury_finance',title:'Treasury & Finance',category:'finance',ministerName:'Finance Minister Test'}
+  }};
   globalThis.OmegaGovernmentBanking={
     init:()=>Promise.resolve({initialized:true}),
     diagnostics:()=>({centralBankRosterCount:197}),
@@ -330,10 +336,12 @@ test('Central Bank owns a separate International Banking screen which replaces i
       return Promise.resolve({ok:true,countryRosterCount:197});
     }
   };
+  delete globalThis.OmegaFinanceMinistry;
   const root={
     classList:{add(){}},addEventListener(type,handler){if(type==='click')this.clickHandler=handler;},contains(){return true;},
     querySelector(selector){
       if(selector==='[data-omega-v2-central-bank-summary]')return centralHost;
+      if(selector==='[data-omega-v2-finance-host]')return financeHost;
       if(selector==='[data-omega-v2-international-banking-host]')return bankingHost;
       return null;
     },innerHTML:''
@@ -341,20 +349,28 @@ test('Central Bank owns a separate International Banking screen which replaces i
   try{
     const appSource=readFileSync(new URL('../omega_ui_v2/app.js',import.meta.url),'utf8');
     assert.match(appSource,/function openCentralBankDashboard/);
-    assert.match(appSource,/onOpenCentralBank:function/);
-    const viewState={section:'dashboard'};
-    const viewOptions={
-      ministryId:'central_bank',countryId:'BGD',
-      onOpenInternationalBanking(){
-        viewState.section='banking';
-        return globalThis.OmegaUIV2MinistryDetail.render(root,Object.assign({},viewOptions,{section:viewState.section}));
-      },
-      onOpenCentralBank(){
-        viewState.section='dashboard';
-        return globalThis.OmegaUIV2MinistryDetail.render(root,Object.assign({},viewOptions,{section:viewState.section}));
-      }
-    };
-    globalThis.OmegaUIV2MinistryDetail.render(root,viewOptions);
+    assert.match(appSource,/function openInternationalBanking/);
+    assert.match(appSource,/function openFinanceDashboard/);
+    assert.match(appSource,/state\.ministryId = 'treasury_finance'/);
+    assert.match(appSource,/onOpenFinanceDashboard:function/);
+    const viewState={ministryId:'central_bank',section:'dashboard'};
+    const viewOptions={countryId:'BGD'};
+    function renderActiveView(){
+      return globalThis.OmegaUIV2MinistryDetail.render(root,Object.assign({},viewOptions,{
+        ministryId:viewState.ministryId,section:viewState.section,
+        onOpenInternationalBanking(){
+          viewState.ministryId='treasury_finance';
+          viewState.section='banking';
+          return renderActiveView();
+        },
+        onOpenFinanceDashboard(){
+          viewState.ministryId='treasury_finance';
+          viewState.section='dashboard';
+          return renderActiveView();
+        }
+      }));
+    }
+    renderActiveView();
     assert.match(root.innerHTML,/Central Bank/);
     assert.match(root.innerHTML,/data-omega-v2-central-bank-summary/);
     assert.match(root.innerHTML,/data-omega-v2-open-international-banking="true"/);
@@ -362,24 +378,28 @@ test('Central Bank owns a separate International Banking screen which replaces i
     assert.match(centralHost.innerHTML,/Bangladesh Bank/);
     const openButton={disabled:false};
     root.clickHandler({target:{closest(selector){return selector==='[data-omega-v2-open-international-banking]'?openButton:null;}}});
+    assert.equal(viewState.ministryId,'treasury_finance','the canonical route must change to Treasury & Finance');
     assert.equal(viewState.section,'banking','the app route state must change with the Banking screen');
     assert.match(root.innerHTML,/International Banking/);
-    assert.match(root.innerHTML,/data-omega-v2-back-central-bank/);
+    assert.match(root.innerHTML,/data-omega-v2-back-finance/);
+    assert.doesNotMatch(root.innerHTML,/data-omega-v2-back-central-bank/);
     assert.doesNotMatch(root.innerHTML,/data-omega-v2-central-bank-summary/);
     await new Promise(resolve=>setImmediate(resolve));
     assert.match(bankingHost.innerHTML,/International Banking/);
     assert.equal(bankingHost.attributes['data-mount-status'],'ready');
     assert.equal(internationalMounts,1);
     const backButton={};
-    root.clickHandler({target:{closest(selector){return selector==='[data-omega-v2-back-central-bank]'?backButton:null;}}});
-    assert.equal(viewState.section,'dashboard','the Back action must restore the Central Bank route state');
-    assert.match(root.innerHTML,/data-omega-v2-central-bank-summary/);
-    assert.doesNotMatch(root.innerHTML,/data-omega-v2-international-banking-host/);
-    await new Promise(resolve=>setImmediate(resolve));
-    assert.match(centralHost.innerHTML,/Bangladesh Bank/);
+    root.clickHandler({target:{closest(selector){return selector==='[data-omega-v2-back-finance]'?backButton:null;}}});
+    assert.equal(viewState.ministryId,'treasury_finance','Back must remain inside Treasury & Finance');
+    assert.equal(viewState.section,'dashboard','Back must restore the Finance overview');
+    assert.match(root.innerHTML,/Treasury &amp; Finance/);
+    assert.match(root.innerHTML,/data-omega-v2-finance-host/);
+    assert.match(root.innerHTML,/data-omega-v2-open-international-banking="true"/);
+    assert.match(root.innerHTML,/International Banking/);
   }finally{
     if(previous.OmegaCabinetUI===undefined)delete globalThis.OmegaCabinetUI;else globalThis.OmegaCabinetUI=previous.OmegaCabinetUI;
     if(previous.OmegaGovernmentBanking===undefined)delete globalThis.OmegaGovernmentBanking;else globalThis.OmegaGovernmentBanking=previous.OmegaGovernmentBanking;
+    if(previous.OmegaFinanceMinistry===undefined)delete globalThis.OmegaFinanceMinistry;else globalThis.OmegaFinanceMinistry=previous.OmegaFinanceMinistry;
   }
 });
 

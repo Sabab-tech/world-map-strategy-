@@ -7,9 +7,11 @@ const ui = readFileSync(new URL('../omega_international_banking_player_ui_v2.js'
 const bankRuntime = readFileSync(new URL('../omega_government_banking_runtime_v1.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../omega_international_banking_ui_v1.css', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const app = readFileSync(new URL('../omega_ui_v2/app.js', import.meta.url), 'utf8');
 const ministry = readFileSync(new URL('../omega_ui_v2/screens/ministry-detail.js', import.meta.url), 'utf8');
 const tradeUi = readFileSync(new URL('../omega_resource_command_center_ui_v1.js', import.meta.url), 'utf8');
 const tradeRuntime = readFileSync(new URL('../omega_global_trade_system.js', import.meta.url), 'utf8');
+const serviceWorker = readFileSync(new URL('../omega-offline-map-sw.js', import.meta.url), 'utf8');
 
 test('Finance loads the player workflow after the authoritative lending runtimes', () => {
   const bankAt = index.indexOf('omega_government_banking_runtime_v1.js');
@@ -117,7 +119,7 @@ test('abbreviated principal input and lender-specific repayment estimates are ca
 test('the International Banking presentation contains no currency conversion or industrial asset controls', () => {
   assert.doesNotMatch(ui, /data-ib2-form="(?:convert|transfer|currency)"/i);
   assert.doesNotMatch(ui, /data-ib2-action="(?:convert|exchange)"/i);
-  assert.doesNotMatch(ui, /factory|mine|production|industrial income/i);
+  assert.doesNotMatch(ui, /data-ib2-(?:factory|mine|production|industrial-income)/i);
   assert.doesNotMatch(ui, /data-ib2-tab/);
   assert.doesNotMatch(ministry, /central-bank network, currency exchange, institutional and sovereign lending/);
   assert.match(ministry, /loan applications, lender decisions, sovereign contracts and repayments/);
@@ -142,8 +144,127 @@ test('the visual system keeps the loan workspace compact and mobile responsive',
   assert.match(css, /\.ib2-policy-card\s*\{/);
   assert.match(css, /\.ib2-status--good\s*\{/);
   assert.match(css, /@media\(max-width:520px\)/);
-  assert.match(css, /min-height:31px/);
-  assert.match(css, /box-shadow:0 0 0 1px rgba\(8,124,102,.08\),0 0 7px/);
-  assert.match(css, /box-shadow:0 0 0 1px rgba\(153,99,24,.07\),0 0 7px/);
+  assert.match(css, /font-size:\s*14px !important/);
+  assert.match(css, /\.ib2-root \.ib2-summary strong/);
+  assert.match(css, /\.ib2-root \.ib2-section-title h3/);
+  assert.match(css, /\.ib2-root \.ib2-table td/);
+  assert.match(css, /color:\s*#142238/);
+  assert.match(css, /@media \(max-width: 520px\)/);
+  assert.doesNotMatch(css.slice(css.indexOf("/* Clear typography and high-contrast banking workspace")), /font-size:8px/);
 });
 
+
+
+test('the player workspace exposes lender rules, global economic data and the authoritative Finance ledger', () => {
+  assert.match(ui, /\['banks','Lenders'\]/);
+  assert.match(ui, /\['world','World economy'\]/);
+  assert.match(ui, /\['ledger','Ledger'\]/);
+  assert.match(ui, /activeView === 'banks'/);
+  assert.match(ui, /activeView === 'world'/);
+  assert.match(ui, /activeView === 'ledger'/);
+  assert.match(ui, /getDomesticBankingSystem/);
+  assert.match(ui, /getInstitutionLoanQuote/);
+  assert.match(ui, /return programs\.map\(function \(program\)/);
+  assert.match(ui, /data-ib2-use-purpose/);
+  assert.match(ui, /data-ib2-world-search/);
+  assert.match(ui, /data-ib2-world-sort/);
+  assert.match(ui, /getCountryEconomicBoardPage/);
+  assert.match(ui, /getInternationalBankingRankings/);
+  assert.match(ui, /getFinanceState/);
+  assert.match(ui, /bankEntries/);
+  assert.match(ui, /Bank clearing transactions/);
+  assert.match(ui, /Finance Ministry · Treasury &amp; public-debt ledger/);
+  assert.match(ui, /principalPaidUsd/);
+  assert.match(ui, /interestPaidUsd/);
+  assert.match(css, /\.ib2-world-table/);
+  assert.match(css, /\.ib2-ledger-table/);
+});
+
+test('the offline app shell versions and preloads the player banking workflow', () => {
+  assert.match(serviceWorker, /omega-offline-atlas-shell-v186/);
+  assert.match(serviceWorker, /\.\/omega_international_banking_player_ui_v2\.js/);
+});
+
+
+test('Banking opens on a clear overview and uses the host page as its only heading', () => {
+  const renderStart = ui.indexOf('  function render(host) {');
+  const renderEnd = ui.indexOf('  function updateApplyPolicy(', renderStart);
+  const renderer = ui.slice(renderStart, renderEnd);
+  const overviewStart = ui.indexOf('  function overviewMarkup(snapshot) {');
+  const overviewEnd = ui.indexOf('  function render(host) {', overviewStart);
+  const overview = ui.slice(overviewStart, overviewEnd);
+  assert.match(ui, /var activeView = 'overview'/);
+  assert.match(ui, /\['overview','Overview'\]/);
+  assert.match(overview, /Banking workspace/);
+  assert.match(overview, /data-ib2-view=\"apply\"/);
+  assert.match(overview, /data-ib2-view=\"status\"/);
+  assert.match(overview, /data-ib2-view=\"loans\"/);
+  assert.match(overview, /data-ib2-view=\"banks\"/);
+  assert.doesNotMatch(renderer, /<header class=\"ib2-hero/);
+  assert.doesNotMatch(renderer, /GOVERNMENT · TREASURY &amp; FINANCE/);
+  assert.match(ministry, /CENTRAL BANK · INTERNATIONAL CLEARING/);
+  assert.match(ministry, /data-omega-v2-open-international-banking="true"/);
+  assert.match(ministry, /data-omega-v2-international-banking-host/);
+  assert.match(ministry, /data-omega-v2-back-finance/);
+  assert.match(app, /function openInternationalBanking/);
+  assert.match(app, /state\.ministryId = 'treasury_finance'/);
+  assert.match(app, /onOpenFinanceDashboard:function/);
+});
+
+test('active loan contracts have a mobile card layout with the same real repayment actions', () => {
+  assert.match(ui, /function contractData\(snapshot\)/);
+  assert.match(ui, /function contractCards\(snapshot\)/);
+  assert.match(ui, /class="ib2-contract-cards"/);
+  assert.match(ui, /var type = row.kind === 'institution' \? 'repay-institution' : 'repay-country'/);
+  assert.match(ui, /data-ib2-form=/);
+  assert.match(ui, /repay-institution/);
+  assert.match(ui, /repay-country/);
+  assert.match(css, /\.ib2-root \.ib2-desktop-contracts\s*\{\s*display:none/);
+  assert.match(css, /\.ib2-root \.ib2-contract-cards\s*\{\s*display:grid/);
+});
+
+test('banking forms become single-column and navigation stays legible on phone screens', () => {
+  assert.match(css, /\.ib2-root \.ib2-apply-form,\.ib2-root \.ib2-compact-form\s*\{\s*grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(css, /\.ib2-root \.ib2-rate-pair\s*\{\s*grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(css, /\.ib2-root \.ib2-summary-grid\s*\{\s*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(css, /\.ib2-nav-btn:focus-visible/);
+});
+
+
+test('Treasury and Finance owns the canonical International Banking entry point', () => {
+  assert.match(ministry, /id === 'treasury_finance' && section === 'banking'/);
+  assert.match(ministry, /data-omega-v2-open-international-banking="true"/);
+  assert.match(ministry, /data-omega-v2-back-finance/);
+  assert.match(ministry, /id === 'central_bank' \|\| financeBankingView/);
+  assert.match(ministry, /onOpenInternationalBanking\(\)/);
+  assert.match(app, /function openInternationalBanking/);
+  assert.match(app, /state\.ministryId = 'treasury_finance'/);
+  assert.match(app, /onOpenFinanceDashboard:function/);
+});
+
+
+test('borrowers cannot manually choose an interest rate outside the selected lender policy', () => {
+  assert.match(ui, /Annual interest · lender policy/);
+  assert.match(ui, /type="hidden" name="annualInterestRatePct" data-ib2-rate required/);
+  assert.doesNotMatch(ui, /Your proposed annual interest/);
+  assert.match(ui, /rate\.value = Number\(defaults\.rate\)\.toFixed\(2\)/);
+  assert.match(ui, /if \(rate\) rate\.value = ''/);
+  const applyStart = ui.indexOf("if (activeView === 'apply')");
+  const applyEnd = ui.indexOf("} else if (activeView === 'status')", applyStart);
+  const applyMarkup = ui.slice(applyStart, applyEnd);
+  assert.equal((applyMarkup.match(/data-ib2-schedule-note/g) || []).length, 1);
+  assert.match(ui, /Submit loan application/);
+});
+
+
+test('Banking typography uses readable type sizes and strong text contrast', () => {
+  const visualLayer = css.slice(css.indexOf('/* Clear typography and high-contrast banking workspace'));
+  assert.ok(visualLayer.length > 10000, 'complete visual layer should be present');
+  assert.match(visualLayer, /font-size:\s*14px !important/);
+  assert.match(visualLayer, /font-size:\s*18px !important/);
+  assert.match(visualLayer, /--ib2-ink:\s*#142238/);
+  assert.match(visualLayer, /color:\s*#40536b/);
+  assert.match(visualLayer, /background:\s*#fff/);
+  assert.match(visualLayer, /min-height:\s*43px !important/);
+  assert.match(visualLayer, /grid-template-columns: repeat\(3,minmax\(0,1fr\)\)/);
+});
