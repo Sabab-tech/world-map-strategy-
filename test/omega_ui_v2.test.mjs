@@ -394,6 +394,7 @@ test('Central Bank shortcut opens the canonical International Banking screen in 
     assert.equal(viewState.section,'dashboard','Back must restore the Finance overview');
     assert.match(root.innerHTML,/Treasury &amp; Finance/);
     assert.match(root.innerHTML,/data-omega-v2-finance-host/);
+    assert.match(root.innerHTML,/data-omega-v2-open-international-banking="true"/);
     assert.match(root.innerHTML,/International Banking/);
   }finally{
     if(previous.OmegaCabinetUI===undefined)delete globalThis.OmegaCabinetUI;else globalThis.OmegaCabinetUI=previous.OmegaCabinetUI;
