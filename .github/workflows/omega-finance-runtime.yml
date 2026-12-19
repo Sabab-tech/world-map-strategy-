@@ -43,8 +43,8 @@ jobs:
         run: node --test test/omega_forex_monetary_engine_v1.test.mjs
       - name: Government Banking runtime and test syntax
         run: node --check omega_government_banking_runtime_v1.js && node --check test/omega_government_banking_runtime_v1.test.mjs
-      - name: Multi-currency clearing, escrow and trade tests
-        run: node --test test/omega_government_banking_runtime_v1.test.mjs
+      - name: Government Banking runtime and player-facing loan workflow tests
+        run: npm run test:finance-banking
       - name: Economic transmission runtime and test syntax
         run: node --check omega_economic_transmission_runtime_v1.js && node --check test/omega_economic_transmission_runtime_v1.test.mjs
       - name: Real wages, producer costs and macro stress tests
