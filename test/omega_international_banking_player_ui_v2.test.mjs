@@ -198,6 +198,10 @@ test('Banking opens on a clear overview and uses the host page as its only headi
   assert.doesNotMatch(renderer, /<header class=\"ib2-hero/);
   assert.doesNotMatch(renderer, /GOVERNMENT · TREASURY &amp; FINANCE/);
   assert.match(ministry, /CENTRAL BANK · INTERNATIONAL CLEARING/);
+  assert.match(ministry, /data-omega-v2-ministry-section="banking"/);
+  assert.match(ministry, /data-omega-v2-international-banking-host/);
+  assert.match(ministry, /data-omega-v2-back-finance/);
+  assert.match(ministry, /ministryId:'treasury_finance', section:'banking'/);
 });
 
 test('active loan contracts have a mobile card layout with the same real repayment actions', () => {
@@ -217,4 +221,13 @@ test('banking forms become single-column and navigation stays legible on phone s
   assert.match(css, /\.ib2-root \.ib2-rate-pair\s*\{\s*grid-template-columns:minmax\(0,1fr\)/);
   assert.match(css, /\.ib2-root \.ib2-summary-grid\s*\{\s*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /\.ib2-nav-btn:focus-visible/);
+});
+
+
+test('Treasury and Finance owns the canonical International Banking entry point', () => {
+  assert.match(ministry, /id === 'treasury_finance' && section === 'banking'/);
+  assert.match(ministry, /data-omega-v2-ministry-section="banking"/);
+  assert.match(ministry, /data-omega-v2-back-finance/);
+  assert.match(ministry, /id === 'central_bank' \|\| financeBankingView/);
+  assert.match(ministry, /if \(shortcutOptions\.ministryId === 'central_bank'\)/);
 });
