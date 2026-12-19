@@ -114,37 +114,6 @@ test('abbreviated principal input and lender-specific repayment estimates are ca
   assert.notEqual(country.total, institution.total);
 });
 
-
-test('abbreviated principal input and lender-specific repayment estimates are calculated correctly', () => {
-  const finiteStart = ui.indexOf('  function finite(value) {');
-  const parserEnd = ui.indexOf('  function esc(value) {', finiteStart);
-  const scheduleStart = ui.indexOf('  function repaymentBreakdown(', parserEnd);
-  const lenderDefaultsStart = ui.indexOf('  function getLenderDefaults(', scheduleStart);
-  assert.ok(finiteStart >= 0 && parserEnd > finiteStart && scheduleStart > parserEnd && lenderDefaultsStart > scheduleStart);
-  const helpers = ui.slice(finiteStart, parserEnd) + ui.slice(scheduleStart, lenderDefaultsStart) +
-    '\nreturn { parseAmount, repaymentBreakdown };';
-  const math = runInNewContext('(function () {\n' + helpers + '\n})()');
-
-  assert.equal(math.parseAmount('2.5B'), 2_500_000_000);
-  assert.equal(math.parseAmount('$750M'), 750_000_000);
-  assert.equal(math.parseAmount('1.2T'), 1_200_000_000_000);
-  assert.equal(math.parseAmount('1,250,000'), 1_250_000);
-  assert.equal(math.parseAmount('2.5BB'), null);
-
-  const worldBank = math.repaymentBreakdown(100, 10, 5, 2, 'world-bank');
-  const country = math.repaymentBreakdown(100, 10, 5, 2, 'country');
-  const institution = math.repaymentBreakdown(100, 10, 5, 2, 'institution');
-  const annualPayment = (principal, rate, years) =>
-    principal * rate / (1 - Math.pow(1 + rate, -years));
-  assert.ok(Math.abs(worldBank.graceAnnual - 10) < 1e-9);
-  assert.ok(Math.abs(worldBank.graceMonthly - (10 / 12)) < 1e-9);
-  assert.ok(Math.abs(worldBank.total - (annualPayment(100, 0.1, 3) * 3 + 20)) < 1e-8);
-  assert.ok(Math.abs(country.total - annualPayment(120, 0.1, 3) * 3) < 1e-8);
-  assert.ok(Math.abs(institution.total - annualPayment(121, 0.1, 3) * 3) < 1e-8);
-  assert.notEqual(worldBank.total, country.total);
-  assert.notEqual(country.total, institution.total);
-});
-
 test('the International Banking presentation contains no currency conversion or industrial asset controls', () => {
   assert.doesNotMatch(ui, /data-ib2-form="(?:convert|transfer|currency)"/i);
   assert.doesNotMatch(ui, /data-ib2-action="(?:convert|exchange)"/i);
@@ -162,7 +131,7 @@ test('local-currency deals are negotiated directly in Trade & Commerce, not in I
   assert.match(tradeUi, /data-market-currency-choice/);
   assert.match(tradeUi, /currencyAgreementId:valueOf\('currencyAgreementId'\)\|\|null/);
   assert.match(tradeRuntime, /resolveCurrencyAgreement\?\.\(buyer,seller,request\.currencyAgreementId\)/);
-  assert.match(ui, /USD lending only/);
+  assert.match(ui, /USD sovereign lending only/);
   assert.doesNotMatch(ui, /data-market-currency-form|data-market-currency-choice/);
 });
 
