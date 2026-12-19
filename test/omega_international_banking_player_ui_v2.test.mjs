@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { runInNewContext } from 'node:vm';
 
 const ui = readFileSync(new URL('../omega_international_banking_player_ui_v2.js', import.meta.url), 'utf8');
+const bankRuntime = readFileSync(new URL('../omega_government_banking_runtime_v1.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../omega_international_banking_ui_v1.css', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const ministry = readFileSync(new URL('../omega_ui_v2/screens/ministry-detail.js', import.meta.url), 'utf8');
@@ -65,6 +66,9 @@ test('loan application, status negotiation and active repayments are separate vi
   assert.match(ui, /game days/);
   assert.match(ui, /type="text" inputmode="decimal" placeholder="e.g. 750M"/);
   assert.match(ui, /amountUsd: parseAmount\(data.amountUsd\)/);
+  assert.match(ui, /\['ACTIVE', 'APPROVED_AND_DISBURSED', 'APPROVED_AND_POSTED', 'DISBURSED', 'REPAID'\]/);
+  assert.match(ui, /'OFFERED'/);
+  assert.match(ui, /'RECONCILIATION_REQUIRED'/);
 });
 
 test('lender quotes, proposed interest and amortized return estimates are wired to the workflow', () => {
@@ -76,8 +80,8 @@ test('lender quotes, proposed interest and amortized return estimates are wired 
   assert.match(ui, /repaymentBreakdown/);
   assert.match(ui, /annual \/ 12/);
   assert.match(ui, /getCurrentTurn/);
-  assert.match(ui, /responseReviewIntervalTurns:5/);
-  assert.match(ui, /requestExpiryTurns:30/);
+  assert.match(bankRuntime, /responseReviewIntervalTurns:5/);
+  assert.match(bankRuntime, /requestExpiryTurns:30/);
 });
 
 
