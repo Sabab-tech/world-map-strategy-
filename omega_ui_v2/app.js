@@ -174,11 +174,25 @@
   function openInternationalBanking(root, deferRender) {
     var state = stateFor(root);
     if (!state) return false;
-    if (state.route === 'ministry-detail' && state.ministryId === 'central_bank' && state.section === 'banking') return true;
+    if (state.route === 'ministry-detail' && state.ministryId === 'treasury_finance' && state.section === 'banking') return true;
     state.history.push(historySnapshot(state));
     state.route = 'ministry-detail';
-    state.ministryId = 'central_bank';
+    state.ministryId = 'treasury_finance';
     state.section = 'banking';
+    state.marketTab = 'commodities';
+    state.resourceSiteId = null;
+    refreshAfterStateChange(root, deferRender);
+    return true;
+  }
+  function openFinanceDashboard(root, deferRender) {
+    var state = stateFor(root);
+    if (!state) return false;
+    if (state.route !== 'ministry-detail' || state.ministryId !== 'treasury_finance') {
+      state.history.push(historySnapshot(state));
+      state.route = 'ministry-detail';
+      state.ministryId = 'treasury_finance';
+    }
+    state.section = 'dashboard';
     state.marketTab = 'commodities';
     state.resourceSiteId = null;
     refreshAfterStateChange(root, deferRender);
@@ -493,6 +507,9 @@
           onNavigate:function (destination) { return navigate(root, destination, true); },
           onOpenInternationalBanking:function () {
             return openInternationalBanking(root, true);
+          },
+          onOpenFinanceDashboard:function () {
+            return openFinanceDashboard(root, true);
           },
           onOpenCentralBank:function () {
             return openCentralBankDashboard(root, true);
@@ -1272,7 +1289,7 @@
   }
 
   g.OmegaUIV2App = Object.freeze({
-    version:'1.1.0', mount:mount, render:render, navigate:navigate, back:back, openMinistry:openMinistry,
+    version:'1.1.0', mount:mount, render:render, navigate:navigate, back:back, openMinistry:openMinistry, openInternationalBanking:openInternationalBanking, openFinanceDashboard:openFinanceDashboard,
     openCentralBankDashboard:openCentralBankDashboard,
     getActiveContext:getActiveContext, unmount:unmount, destinations:ROUTES.slice(),
     liveRefreshEventNames:LIVE_REFRESH_EVENT_NAMES,
