@@ -747,12 +747,29 @@
 
   function ledgerMarkup(snapshot) {
     var state = snapshot.financeState || {};
+    var account = snapshot.account || {};
     var entries = Array.isArray(state.ledger) ? state.ledger.slice().reverse().slice(0, 40) : [];
+    var bankEntries = Array.isArray(account.ledger) ? account.ledger.slice(0, 30) : [];
+    var bankAccounts = Array.isArray(account.accounts) ? account.accounts : [];
     var current = finite(state.treasuryBalanceUsd);
     var last = entries.length ? finite(entries[0].balanceAfterUsd) : null;
     var difference = current !== null && last !== null ? current - last : null;
     var reconciliation = difference === null ? 'No comparable ledger balance' :
       Math.abs(difference) <= 0.01 ? 'Matches last posted entry' : 'Treasury changed after last recorded entry';
+    var bankAccountRows = bankAccounts.map(function (row) {
+      return '<tr><td><strong>' + esc(row.currencyCode || '—') + '</strong><small>' + esc(row.currencyName || '') + '</small></td>' +
+        '<td>' + esc(number(row.balance, 2)) + '</td><td>' + esc(number(row.availableBalance, 2)) + '</td>' +
+        '<td>' + esc(money(row.usdValue)) + '</td><td>' + esc(row.source || '—') + '</td></tr>';
+    }).join('');
+    var bankEntryRows = bankEntries.map(function (row) {
+      var direction = String(row.direction || '').toUpperCase();
+      var amountLabel = number(row.amount, 2) + ' ' + String(row.currencyCode || '');
+      return '<tr><td><strong>' + esc(row.type || 'BANKING ENTRY') + '</strong><small>' + esc(row.reference || row.category || '') + '</small></td>' +
+        '<td><span class="ib2-direction ib2-direction--' + (direction === 'CREDIT' ? 'credit' : 'debit') + '">' + esc(direction || 'POSTED') + '</span></td>' +
+        '<td>' + esc(amountLabel) + '</td><td>' + esc(money(row.amountUsd)) + '</td>' +
+        '<td>' + esc(row.counterpartyCountryCode || '—') + '</td><td>' + esc(number(row.turn, 0)) + '</td>' +
+        '<td class="ib2-ledger-id">' + esc(row.transactionId || 'No transaction ID') + '</td></tr>';
+    }).join('');
     var entryRows = entries.map(function (row) {
       var type = row.action || row.type || 'FINANCE_ENTRY';
       var principal = finite(row.principalPaidUsd), interest = finite(row.interestPaidUsd);
@@ -764,16 +781,28 @@
         '<td>' + esc(money(row.balanceAfterUsd)) + '</td><td>' + esc(number(row.turn, 0)) + '</td>' +
         '<td class="ib2-ledger-id">' + esc(row.transactionId || 'No transaction ID') + '</td></tr>';
     }).join('');
-    return '<section class="ib2-section"><div class="ib2-section-title"><div><span class="ib2-step">01</span><h3>Authoritative Finance ledger</h3></div>' +
-      '<span class="ib2-section-hint">Read-only statement · Finance Ministry is the source of truth</span></div>' +
+    return '<section class="ib2-section"><div class="ib2-section-title"><div><span class="ib2-step">01</span><h3>Government Banking · currency accounts</h3></div>' +
+      '<span class="ib2-section-hint">Country account book · balances and available cash</span></div>' +
+      '<div class="ib2-ledger-summary"><div><small>Account portfolio · USD</small><strong>' + esc(money(account.accountPortfolioUsd)) + '</strong></div>' +
+      '<div><small>Available Treasury</small><strong>' + esc(money(account.availableTreasuryUsd)) + '</strong></div>' +
+      '<div><small>Held for settlement</small><strong>' + esc(money(account.heldTreasuryUsd)) + '</strong></div>' +
+      '<div><small>Account integrity</small><strong>' + esc(account.integrity || 'NOT CHECKED') + '</strong></div></div>' +
+      '<div class="ib2-table-wrap"><table class="ib2-table ib2-ledger-table"><thead><tr><th>Currency account</th><th>Balance</th><th>Available</th><th>USD equivalent</th><th>Source</th></tr></thead><tbody>' +
+      (bankAccountRows || '<tr><td colspan="5" class="ib2-empty">No currency accounts are materialized for this country.</td></tr>') + '</tbody></table></div>' +
+      '<h4 class="ib2-ledger-subtitle">Bank clearing transactions</h4>' +
+      '<div class="ib2-table-wrap"><table class="ib2-table ib2-ledger-table"><thead><tr><th>Transaction</th><th>Direction</th><th>Amount</th><th>USD notional</th><th>Counterparty</th><th>Turn</th><th>Transaction ID</th></tr></thead><tbody>' +
+      (bankEntryRows || '<tr><td colspan="7" class="ib2-empty">No Government Banking account entries have been posted yet.</td></tr>') + '</tbody></table></div>' +
+      '<p class="ib2-footnote">This book records currency-account credits/debits and clearing. It is not the sovereign loan ledger. Shared transaction IDs pair the sending and receiving sides; do not add the paired legs together as separate trade volume.</p></section>' +
+      '<section class="ib2-section"><div class="ib2-section-title"><div><span class="ib2-step">02</span><h3>Finance Ministry · Treasury &amp; public-debt ledger</h3></div>' +
+      '<span class="ib2-section-hint">Read-only sovereign statement · Finance Ministry is the source of truth</span></div>' +
       '<div class="ib2-ledger-summary"><div><small>Live Treasury</small><strong>' + esc(money(current)) + '</strong></div>' +
       '<div><small>Public debt</small><strong>' + esc(money(snapshot.policy && snapshot.policy.characteristics && snapshot.policy.characteristics.publicDebtUsd)) + '</strong></div>' +
       '<div><small>Last ledger balance</small><strong>' + esc(money(last)) + '</strong></div>' +
       '<div><small>Reconciliation</small><strong>' + esc(reconciliation) + '</strong></div></div>' +
-      (difference !== null && Math.abs(difference) > 0.01 ? '<p class="ib2-ledger-warning">Difference from the last posted entry: ' + esc(money(difference)) + '. This may be a later external subsystem cashflow; investigate the transaction references before treating it as an accounting error.</p>' : '') +
+      (difference !== null && Math.abs(difference) > 0.01 ? '<p class="ib2-ledger-warning">Difference from the last posted Finance entry: ' + esc(money(difference)) + '. Later external cashflows can explain this gap, but each difference should be traceable to a source transaction.</p>' : '') +
       '<div class="ib2-table-wrap"><table class="ib2-table ib2-ledger-table"><thead><tr><th>Action / description</th><th>Amount</th><th>Principal / interest split</th><th>Treasury after</th><th>Turn</th><th>Transaction ID</th></tr></thead><tbody>' +
       (entryRows || '<tr><td colspan="6" class="ib2-empty">No Finance ledger entries have been posted yet.</td></tr>') + '</tbody></table></div>' +
-      '<p class="ib2-footnote">Loan disbursements, principal repayment and interest accrual must post once to the Finance Ministry ledger. This page does not create a second cash or debt ledger.</p></section>';
+      '<p class="ib2-footnote">Loan disbursements, principal repayment and interest accrual post to the Finance Ministry ledger. Government Banking currency-account entries are a separate operational book; the UI does not create a second cash or debt authority.</p></section>';
   }
 
   function render(host) {
