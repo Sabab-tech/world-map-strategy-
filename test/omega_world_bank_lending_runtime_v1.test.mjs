@@ -186,7 +186,11 @@ test('country macro history fetches annual WDI observations without inventing mi
         { countryiso3code:'BGD', date:'2019', indicator:{id:'NY.GDP.MKTP.CD'}, value:110 },
         { countryiso3code:'BGD', date:'2019', indicator:{id:'PA.NUS.FCRF'}, value:90 },
         { countryiso3code:'BGD', date:'2019', indicator:{id:'FI.RES.TOTL.CD'}, value:22 },
+        { countryiso3code:'BGD', date:'2019', indicator:{id:'FM.LBL.BMNY.CN'}, value:8800 },
         { countryiso3code:'BGD', date:'2019', indicator:{id:'FP.CPI.TOTL.ZG'}, value:6 },
+        { countryiso3code:'BGD', date:'2020', indicator:{id:'NY.GDP.MKTP.CD'}, value:120 },
+        { countryiso3code:'BGD', date:'2020', indicator:{id:'FM.LBL.BMNY.CN'}, value:9000 },
+        { countryiso3code:'BGD', date:'2020', indicator:{id:'FI.RES.TOTL.CD'}, value:24 },
         { countryiso3code:'USA', date:'2019', indicator:{id:'NY.GDP.MKTP.CD'}, value:999 }
       ]]
     };
@@ -194,16 +198,20 @@ test('country macro history fetches annual WDI observations without inventing mi
   const refreshed = await api.fetchCountryEconomicHistory('BGD', true);
   assert.equal(refreshed.ok, true);
   assert.match(requestedUrl, /country\/BGD\/indicator\//);
-  assert.match(requestedUrl, /date=2015:2025/);
+  assert.match(requestedUrl, /date=2014:2025/);
   const history = api.getCountryEconomicHistory('BGD');
-  assert.deepEqual(history.history.map(point => point.year), [2018, 2019]);
+  assert.deepEqual(history.history.map(point => point.year), [2018, 2019, 2020]);
   assert.equal(history.history[0].values.gdpUsd, 100);
   assert.equal(history.history[1].values.gdpUsd, 110);
   assert.equal(history.history[0].values.domesticMoneySupplyUsd, 100);
-  assert.equal(history.history[1].values.domesticMoneySupplyUsd, undefined,
-    'local broad money is not converted when the same year has no local-currency broad-money observation');
+  assert.equal(history.history[1].values.domesticMoneySupplyUsd, 8800 / 90);
+  assert.equal(history.history[1].values.moneySupplyGrowthPct, 10);
+  assert.equal(history.history[2].values.domesticMoneySupplyUsd, undefined,
+    'local broad money is not converted when the same year has no official exchange-rate observation');
+  assert.equal(history.history[2].values.moneySupplyGrowthPct, 9000 / 8800 * 100 - 100);
   assert.equal(history.history[0].values.reservesToGdpPct, 20);
   assert.equal(history.history[1].values.reservesToGdpPct, 20);
+  assert.equal(history.history[2].values.reservesToGdpPct, 20);
   assert.equal(history.history[0].sources.gdpUsd.source, 'WORLD_BANK_WDI_V2_HISTORICAL');
   assert.equal(state.governmentBanking.worldBankLending.reference.historicalByCountry.BGD.status, 'OK');
  });
