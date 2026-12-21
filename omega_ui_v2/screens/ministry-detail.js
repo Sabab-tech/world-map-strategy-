@@ -735,15 +735,34 @@
     if (previous === null || current === null) return { direction:'START', text:'No month-to-month comparison', tone:'neutral', delta:null, rows:rows };
     var delta = current - previous;
     var threshold = Math.max(Math.abs(previous) * 0.0005, metric.format === 'money' ? 1 : 0.0001);
+    var periodGap = Math.max(1, (Number(rows[rows.length - 1].monthIndex) || 0) -
+      (Number(rows[rows.length - 2].monthIndex) || 0));
     var direction = Math.abs(delta) <= threshold ? 'FLAT' : delta > 0 ? 'UP' : 'DOWN';
-    var tone = direction === 'FLAT' ? 'neutral' : 'change';
-    var symbol = direction === 'UP' ? '↑' : direction === 'DOWN' ? '↓' : '→';
+    var recent = rows.slice(-4), signs = [];
+    for (var i = 1; i < recent.length; i += 1) {
+      var before = pickNumber(recent[i - 1].values[metric.key]);
+      var after = pickNumber(recent[i].values[metric.key]);
+      var beforeMonth = Number(recent[i - 1].monthIndex), afterMonth = Number(recent[i].monthIndex);
+      if (before === null || after === null || !Number.isFinite(beforeMonth) ||
+          !Number.isFinite(afterMonth) || afterMonth !== beforeMonth + 1) continue;
+      var change = after - before;
+      var band = Math.max(Math.abs(before) * 0.0005, metric.format === 'money' ? 1 : 0.0001);
+      if (Math.abs(change) > band) signs.push(change > 0 ? 1 : -1);
+    }
+    var reversals = 0;
+    for (var j = 1; j < signs.length; j += 1) if (signs[j] !== signs[j - 1]) reversals += 1;
+    var volatile = signs.length >= 3 && reversals >= 2;
+    if (volatile) direction = 'VOLATILE';
+    var tone = direction === 'VOLATILE' ? 'volatile' : direction === 'FLAT' ? 'neutral' : 'change';
+    var symbol = direction === 'UP' ? '↑' : direction === 'DOWN' ? '↓' : direction === 'VOLATILE' ? '↕' : '→';
     var movement = metric.format === 'money'
       ? centralBankCompactNumber(Math.abs(delta), 'money')
       : (Math.abs(delta).toLocaleString('en-US',{maximumFractionDigits:2}) + (metric.format === 'rate' ? '' : ' pp'));
-    var text = direction === 'FLAT' ? 'Stable vs previous month' :
-      symbol + ' ' + movement + ' vs previous month';
-    return { direction:direction, text:text, tone:tone, delta:delta, previous:previous, current:current, rows:rows };
+    var periodLabel = periodGap === 1 ? 'previous month' : 'last recorded point';
+    var text = direction === 'VOLATILE' ? '↕ Unstable across recent months' :
+      direction === 'FLAT' ? 'Stable vs ' + periodLabel : symbol + ' ' + movement + ' vs ' + periodLabel;
+    return { direction:direction, text:text, tone:tone, delta:delta, previous:previous,
+      current:current, periodGap:periodGap, rows:rows };
   }
   function centralBankSparklineMarkup(history, metric) {
     var rows = centralBankMetricPoints(history, metric.key);
@@ -762,6 +781,7 @@
       '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="3.1" fill="' + metric.color + '"/></svg>';
   }
   function centralBankTrendInsight(metric, trend) {
+    if (trend.direction === 'VOLATILE') return 'This indicator has repeatedly changed direction over the latest recorded months. The pattern is unstable, not a simple rise or fall.';
     if (trend.direction === 'START') return 'The next 30-day snapshot will establish a trend.';
     var rising = trend.direction === 'UP';
     if (metric.key === 'inflationPct') return rising ? 'Price pressure is rising.' : 'Price pressure is easing.';
@@ -843,7 +863,7 @@
         '<strong class="omega-v2-central-bank-trend" data-tone="' + esc(trend.tone) + '">' + esc(trend.text) + '</strong>' +
         '<p>' + esc(centralBankTrendInsight(metric,trend)) + '</p>' +
         '<div class="omega-v2-central-bank-reading-row"><span>Latest reading</span><b>' + esc(centralBankCompactNumber(latest,metric.format)) + '</b></div>' +
-        '<div class="omega-v2-central-bank-reading-row"><span>Month-on-month move</span><b>' + esc(previousText) + '</b></div>' +
+        '<div class="omega-v2-central-bank-reading-row"><span>' + esc(trend.periodGap === 1 ? 'Month-on-month move' : 'Change since last record') + '</span><b>' + esc(previousText) + '</b></div>' +
         '<div class="omega-v2-central-bank-reading-row"><span>Last sample</span><b>' + esc(lastPoint ? lastPoint.monthLabel + ' · turn ' + lastPoint.turn : 'Not recorded') + '</b></div>' +
         '<div class="omega-v2-central-bank-reading-row"><span>Evidence source</span><b>' + esc(centralBankSourceLabel(source.source) + (source.year ? ' · ' + source.year : '')) + '</b></div>' +
       '</aside></section>';
@@ -920,7 +940,7 @@
           '<span class="omega-v2-central-bank-kpi-top"><span class="omega-v2-central-bank-kpi-label">' + esc(metric.label) +
           '</span><span class="omega-v2-central-bank-kpi-dot"></span></span>' +
           '<strong class="omega-v2-central-bank-kpi-value">' + esc(value) + '</strong>' +
-          '<span class="omega-v2-central-bank-kpi-change" data-tone="' + esc(trend.direction === 'UP' ? 'up' : trend.direction === 'DOWN' ? 'down' : 'neutral') + '">' + esc(trend.text) + '</span>' +
+          '<span class="omega-v2-central-bank-kpi-change" data-tone="' + esc(trend.direction === 'UP' ? 'up' : trend.direction === 'DOWN' ? 'down' : trend.direction === 'VOLATILE' ? 'volatile' : 'neutral') + '">' + esc(trend.text) + '</span>' +
           '<span class="omega-v2-central-bank-kpi-bottom">' + centralBankSparklineMarkup(history,metric) +
           '<span class="omega-v2-central-bank-kpi-meta"><small>' + esc(metric.key === 'domesticMoneySupplyUsd' && record.moneySupplySource === 'UNTRACKED' ? 'M2 / currency-in-circulation ledger is not recorded' : metric.note) + '</small><small>' + esc(sourceText + sourceYear) + '</small></span></span></button>';
       }).join('') + '</div>' +
