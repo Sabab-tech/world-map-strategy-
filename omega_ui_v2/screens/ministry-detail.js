@@ -897,7 +897,7 @@
       ['Data status', record.dataStatus || 'তথ্য অনুপস্থিত']
     ];
     return '<section class="omega-v2-central-bank-overview" data-omega-v2-central-bank-overview data-omega-cb-country="' + esc(record.countryCode || country) + '">' +
-      '<header class="omega-v2-card-header omega-v2-central-bank-overview-header"><div><span class="omega-v2-central-bank-overline">MONETARY AUTHORITY · LIVE GAME ECONOMY</span>' +
+      '<header class="omega-v2-card-header omega-v2-central-bank-overview-header"><div><span class="omega-v2-central-bank-overline">CENTRAL BANK · LIVE GAME ECONOMY</span>' +
         '<h2 class="omega-v2-card-title">' + esc(record.countryName || country) + ' Central Bank</h2>' +
         '<p class="omega-v2-card-meta">' + esc(record.countryCode || country) + ' · ' +
         (record.sharedCurrencyPolicy ? 'shared currency policy' : 'national monetary authority') +
