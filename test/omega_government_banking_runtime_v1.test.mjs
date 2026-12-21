@@ -1101,6 +1101,15 @@ test('Central Bank analytics persists live save observations by 30-day month wit
   assert.equal(history.history[0].values.domesticMoneySupplyUsd,null,
     'an absent money-stock ledger must remain unavailable, never become zero');
   assert.equal(history.history[0].values.inflationPct,8);
+  assert.equal(history.history[0].dayInMonth,1);
+
+  r.state.simulation.turn=30;
+  r.state.economy.BANGLADESH.gdp=1_100_000_000;
+  r.fire('OMEGA_SIMULATION_TURN_COMMITTED',{turn:30});
+  history=r.bank.getCentralBankAnalytics('BGD');
+  assert.equal(history.sampleCount,1,'the first 30 simulation days belong to the same month');
+  assert.equal(history.history[0].dayInMonth,30);
+  assert.equal(history.history[0].values.gdpUsd,1_100_000_000);
 
   r.state.simulation.turn=31;
   r.state.economy.BANGLADESH.gdp=1_250_000_000;
