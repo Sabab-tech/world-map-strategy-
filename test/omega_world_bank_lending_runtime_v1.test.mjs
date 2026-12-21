@@ -168,7 +168,47 @@ function makeRuntime() {
   return { context, state, finance, profiles };
 }
 
-test('country assessments use source facts, lower confidence for missing fields and calculate separate country limits', async () => {
+test('country macro history fetches annual WDI observations without inventing missing values', async () => {
+  const { context, state } = makeRuntime();
+  const api = context.OmegaWorldBankLending;
+  await api.init();
+  let requestedUrl = '';
+  context.fetch = async url => {
+    requestedUrl = String(url);
+    return {
+      ok: true,
+      json: async () => [{ page: 1, pages: 1, total: 10 }, [
+        { countryiso3code:'BGD', date:'2018', indicator:{id:'NY.GDP.MKTP.CD'}, value:100 },
+        { countryiso3code:'BGD', date:'2018', indicator:{id:'PA.NUS.FCRF'}, value:80 },
+        { countryiso3code:'BGD', date:'2018', indicator:{id:'FM.LBL.BMNY.CN'}, value:8000 },
+        { countryiso3code:'BGD', date:'2018', indicator:{id:'FI.RES.TOTL.CD'}, value:20 },
+        { countryiso3code:'BGD', date:'2018', indicator:{id:'FP.CPI.TOTL.ZG'}, value:5 },
+        { countryiso3code:'BGD', date:'2019', indicator:{id:'NY.GDP.MKTP.CD'}, value:110 },
+        { countryiso3code:'BGD', date:'2019', indicator:{id:'PA.NUS.FCRF'}, value:90 },
+        { countryiso3code:'BGD', date:'2019', indicator:{id:'FI.RES.TOTL.CD'}, value:22 },
+        { countryiso3code:'BGD', date:'2019', indicator:{id:'FP.CPI.TOTL.ZG'}, value:6 },
+        { countryiso3code:'USA', date:'2019', indicator:{id:'NY.GDP.MKTP.CD'}, value:999 }
+      ]]
+    };
+  };
+  const refreshed = await api.fetchCountryEconomicHistory('BGD', true);
+  assert.equal(refreshed.ok, true);
+  assert.match(requestedUrl, /country\\/BGD\\/indicator\\//);
+  assert.match(requestedUrl, /date=2015:2025/);
+  const history = api.getCountryEconomicHistory('BGD');
+  assert.deepEqual(history.history.map(point => point.year), [2018, 2019]);
+  assert.equal(history.history[0].values.gdpUsd, 100);
+  assert.equal(history.history[1].values.gdpUsd, 110);
+  assert.equal(history.history[0].values.domesticMoneySupplyUsd, 100);
+  assert.equal(history.history[1].values.domesticMoneySupplyUsd, undefined,
+    'local broad money is not converted when the same year has no local-currency broad-money observation');
+  assert.equal(history.history[0].values.reservesToGdpPct, 20);
+  assert.equal(history.history[1].values.reservesToGdpPct, 20);
+  assert.equal(history.history[0].sources.gdpUsd.source, 'WORLD_BANK_WDI_V2_HISTORICAL');
+  assert.equal(state.governmentBanking.worldBankLending.reference.historicalByCountry.BGD.status, 'OK');
+ });
+ 
+ test('country assessments use source facts, lower confidence for missing fields and calculate separate country limits', async () => {
   const { context } = makeRuntime();
   const ready = await context.OmegaWorldBankLending.init();
   assert.equal(ready.initialized, true);
