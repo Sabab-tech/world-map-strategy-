@@ -878,13 +878,13 @@
         '<header class="omega-v2-heading"><div class="omega-v2-ministry-detail-mark">' + emblem +
           '<div><div class="omega-v2-eyebrow">ALL MINISTRIES · CENTRAL BANKING</div><h1 class="omega-v2-title">Central Bank</h1>' +
           '<p class="omega-v2-subtitle">Country ' + esc(country || 'Not recorded') + ' · monetary authority, currency and reserve policy</p></div></div>' +
-          '<span class="omega-v2-status" data-state="operational">MONETARY AUTHORITY</span></header>' +
+          '<div class="omega-v2-central-bank-quick-actions"><span class="omega-v2-status" data-state="operational">MONETARY AUTHORITY</span>' +
+          '<button type="button" class="omega-v2-button omega-v2-button--primary" data-omega-v2-open-international-banking="true">International Banking</button></div></header>' +
         '<div class="omega-v2-card omega-v2-ministry-appointed-minister"><h2 class="omega-v2-card-title">Minister / Governor</h2><div class="omega-v2-minister-table-person">' +
           (portraitSlot || '<div class="omega-v2-minister-portrait" data-omega-v2-minister-portrait-slot><span class="omega-v2-minister-portrait-placeholder">MINISTER PORTRAIT</span><small>Image pending</small></div>') +
           '<strong>' + esc(activeMinisterName) + '</strong></div></div>' +
         ministryVisualMarkup(id, row) +
         '<div class="omega-v2-section-title">Country monetary authority</div>' + content +
-        '<div class="omega-v2-actions"><button type="button" class="omega-v2-button omega-v2-button--primary" data-omega-v2-open-international-banking="true">Open International Banking</button></div>' +
         '<p class="omega-v2-source">Central Bank owns currency, monetary policy, reserves and the international banking network. Government borrowing and the national budget remain in Treasury &amp; Finance.</p></section>';
     } else if (id === 'trade') {
       var tradePageTitle = section === 'dashboard' ? 'Overview'
