@@ -2040,15 +2040,16 @@
   }
   function bilateralIncomeTier(profile){
     const macro=creditMacro(profile),perCapita=num(macro.gdpPerCapitaUsd);
-    if(perCapita===null||perCapita<0)return{tier:'UNRATED',minimumRatePct:4.0,perCapitaUsd:null,source:'INCOME_DATA_UNAVAILABLE'};
-    if(perCapita<1500)return{tier:'LOW_INCOME',minimumRatePct:3.0,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
-    if(perCapita<4500)return{tier:'LOWER_MIDDLE_INCOME',minimumRatePct:3.75,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
-    if(perCapita<15000)return{tier:'UPPER_MIDDLE_INCOME',minimumRatePct:4.5,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
-    return{tier:'HIGH_INCOME',minimumRatePct:5.5,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
+    if(perCapita===null||perCapita<0)return{tier:'UNRATED',minimumRatePct:4.0,ratePremiumPct:0.25,perCapitaUsd:null,source:'INCOME_DATA_UNAVAILABLE'};
+    if(perCapita<1500)return{tier:'LOW_INCOME',minimumRatePct:3.0,ratePremiumPct:0,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
+    if(perCapita<4500)return{tier:'LOWER_MIDDLE_INCOME',minimumRatePct:3.75,ratePremiumPct:0.25,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
+    if(perCapita<15000)return{tier:'UPPER_MIDDLE_INCOME',minimumRatePct:4.5,ratePremiumPct:0.6,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
+    return{tier:'HIGH_INCOME',minimumRatePct:5.5,ratePremiumPct:1.0,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
   }
   function npcBilateralRateQuote(borrower,lender,termYears){
     const income=bilateralIncomeTier(borrower);
-    return Math.round(clamp(bilateralRateQuote(borrower,lender,termYears),income.minimumRatePct,7)*100)/100;
+    const riskRate=bilateralRateQuote(borrower,lender,termYears);
+    return Math.round(clamp(riskRate+income.ratePremiumPct,income.minimumRatePct,7)*100)/100;
   }
   function getCountryBilateralLoanQuote(borrowerValue,lenderValue,termYears){
     const borrower=resolveProfile(borrowerValue||playerProfile()),lender=resolveProfile(lenderValue);
@@ -2063,6 +2064,7 @@
     const rate=npcBilateralRateQuote(borrower,lender,term);
     return{ok:true,eligible:assessment.eligible,assessment:clone(assessment),
       lenderPolicy:clone(lenderPolicy),borrowerIncomeTier:clone(borrowerIncomeTier),
+      incomeTierPremiumPct:borrowerIncomeTier.ratePremiumPct,
       annualInterestRatePct:rate,minimumRatePct:borrowerIncomeTier.minimumRatePct,maximumRatePct:18,
       lenderRateFloorPct:borrowerIncomeTier.minimumRatePct,lenderRateCeilingPct:7,termYears:term,graceYears:term>=7?1:0,
       responseReviewIntervalTurns:5,requestExpiryTurns:30};
