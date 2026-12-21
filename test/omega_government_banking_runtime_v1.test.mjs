@@ -1144,7 +1144,7 @@ test('Central Bank analytics persists live save observations by 30-day month wit
   const selectedCountryCapture=r.bank.captureCentralBankAnalyticsSnapshot('NGA','CENTRAL_BANK_DASHBOARD_VIEWED');
   assert.equal(selectedCountryCapture.ok,true);
   assert.equal(r.bank.getCentralBankAnalytics('NGA').sampleCount,1,
-    'opening a country's dashboard begins its history from that country's real current save values');
+    "opening a country's dashboard begins its history from that country's real current save values");
   assert.equal(r.bank.getCentralBankAnalytics('NGA').history[0].values.gdpUsd,800_000_000);
 
   r.state.simulation.turn=91;
