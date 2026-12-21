@@ -169,9 +169,12 @@ test('Central Bank page uses compact economic KPI cards and places International
   const centralEnd=markup.indexOf('function taxRevenueMarkup(country)',centralStart);
   assert.ok(centralStart>=0&&centralEnd>centralStart);
   const central=markup.slice(centralStart,centralEnd);
+  const metricConfigStart=markup.indexOf('var CENTRAL_BANK_ANALYTIC_METRICS');
+  const metricConfig=metricConfigStart>=0?markup.slice(metricConfigStart,centralStart):'';
+  const centralContent=metricConfig+central;
   for(const label of ['GDP','GDP growth','Inflation','Foreign-exchange reserves','Reserves / GDP',
     'Domestic money stock','Money-supply growth policy','Public debt / GDP']) {
-    assert.ok(central.includes(label),'missing Central Bank KPI: '+label);
+    assert.ok(centralContent.includes(label),'missing Central Bank KPI: '+label);
   }
   assert.match(central,/তথ্য অনুপস্থিত/);
   assert.match(central,/M2 \/ currency-in-circulation ledger is not recorded/);
