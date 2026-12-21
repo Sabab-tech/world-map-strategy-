@@ -398,6 +398,7 @@
       creditDataComparable: liveDebtComparable,
       inflationPct: inflation, tradeBalanceUsd: trade,
       gdpGrowthPct:num(economy.gdp_growth)??num(indicators.gdpGrowthPct),
+      domesticMoneySupplyUsd:num(economy.moneySupplyUsd??economy.money_supply_usd??economy.broadMoneyUsd??economy.m2Usd??economy.monetaryBaseUsd),
       population:num(economy.population)??num(indicators.population)??num(indicators.population2015),
       gdpPerCapitaUsd:gdp>0&&((num(economy.population)??num(indicators.population)??num(indicators.population2015))>0)
         ?gdp/(num(economy.population)??num(indicators.population)??num(indicators.population2015))
@@ -1548,8 +1549,7 @@
     const rateValue = code ? rate(code, 'SIMULATION') : null;
     const commonAuthority = code === 'EUR' ? 'European Central Bank · shared euro monetary policy'
       : code === 'USD' ? 'Shared USD monetary policy · one common currency rate' : null;
-    const economy=liveMacro.economy||{};
-    const domesticMoneySupplyUsd=num(economy.moneySupplyUsd??economy.money_supply_usd??economy.broadMoneyUsd??economy.m2Usd??economy.monetaryBaseUsd);
+    const domesticMoneySupplyUsd=num(liveMacro.domesticMoneySupplyUsd);
     return {
       countryCode:identity.countryCode, countryName:identity.countryName, iso2:identity.iso2,
       continent:identity.continent, subregion:identity.subregion,
