@@ -2350,6 +2350,10 @@
       contract.outstandingPrincipalUsd=0;contract.accruedInterestUsd=0;contract.status='REPAID';
       contract.repaidTurn=turn();contract.daysPastDue=0;
     }else if(contract.arrearsUsd<=0.01)contract.status='ACTIVE';
+    const clearing=recordCentralBankLoanSettlement({transactionId:posted.transactionId||String(input.transactionId||('CBL-REPAY-'+contractId+'-'+turn())),
+      borrowerCountryCode:contract.borrowerCountryCode,lenderType:'COUNTRY_CENTRAL_BANK',lenderId:contract.lenderCountryCode,
+      lenderCountryCode:contract.lenderCountryCode,contractId,amountUsd:payment,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid});
+    if(clearing.ok)contract.lastClearingSettlementId=clearing.settlementId;else{contract.status='RECONCILIATION_REQUIRED';contract.lastError=clearing.code||'CENTRAL_BANK_CLEARING_FAILED';}
     emitLedgerEvent('OMEGA_BILATERAL_SOVEREIGN_LOAN_REPAID',{contractId,
       borrowerCountryCode:contract.borrowerCountryCode,lenderCountryCode:contract.lenderCountryCode,
       amountUsd:payment,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid});
@@ -3088,6 +3092,9 @@
       contract.outstandingPrincipalUsd=0;contract.accruedInterestUsd=0;contract.status='REPAID';contract.arrearsUsd=0;contract.daysPastDue=0;
       contract.repaidTurn=turn();
     }else if(contract.arrearsUsd<=0.01)contract.status='ACTIVE';
+    const clearing=recordCentralBankLoanSettlement({transactionId:posted.transactionId||transactionId,borrowerCountryCode:contract.countryCode,lenderType:'INSTITUTION',lenderId:contract.institutionId,
+      contractId,amountUsd:payment,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid});
+    if(clearing.ok)contract.lastClearingSettlementId=clearing.settlementId;else{contract.status='RECONCILIATION_REQUIRED';contract.lastServiceError=clearing.code||'CENTRAL_BANK_CLEARING_FAILED';}
     emitLedgerEvent('OMEGA_INSTITUTION_FINANCE_REPAYMENT_POSTED',{
       contractId,institutionId:contract.institutionId,countryCode:contract.countryCode,
       amountUsd:payment,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid
