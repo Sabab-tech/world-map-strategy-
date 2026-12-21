@@ -3125,11 +3125,13 @@
       const age=Math.max(0,num(contract.ageYears)||0)+years;
       const term=Math.max(1/365,num(contract.termYears)||1);
       const remaining=Math.max(1/365,term-age);
-      let due=age<=Math.max(0,num(contract.graceYears)||0)
-        ?Math.max(0,num(contract.arrearsUsd)||0)
-        :annualInstallment(principal+nextInterest,ratePct,remaining)*years+Math.max(0,num(contract.arrearsUsd)||0);
-      if(age>=term)due=principal+nextInterest+Math.max(0,num(contract.arrearsUsd)||0);
-      due=Math.max(0,Math.min(principal+nextInterest,due));
+      const graceYears=Math.max(0,num(contract.graceYears)||0),arrearsBefore=Math.max(0,num(contract.arrearsUsd)||0);
+      const ageDays=age*365,previousPaymentAgeDays=num(contract.paymentAgeDays)??Math.max(0,(age-years)*365);
+      const dueMonths=Math.max(0,Math.floor(Math.max(0,ageDays-graceYears*365)/30)-Math.floor(Math.max(0,previousPaymentAgeDays-graceYears*365)/30));
+      contract.paymentAgeDays=ageDays;
+      let due=age<=graceYears?arrearsBefore:(dueMonths>0?Math.max(monthlyInstallment(principal,ratePct,Math.max(1,Math.ceil(remaining*12)))*dueMonths,nextInterest)+arrearsBefore:arrearsBefore);
+      if(age>=term)due=principal+nextInterest+arrearsBefore;
+      due=Math.max(0,Math.min(principal+nextInterest+arrearsBefore,due));
       if(interestToPost>0.000001){
         const accrual=finance&&typeof finance.applyAction==='function'?finance.applyAction({
           type:'institution-interest-accrual',countryId:contract.countryCode,amountUsd:interestToPost,
@@ -3141,7 +3143,7 @@
           contract.unsyncedInterestUsd=interestToPost;
           contract.status='RECONCILIATION_REQUIRED';
           contract.lastServiceError=accrual&&accrual.code||'INSTITUTION_INTEREST_POST_FAILED';
-          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;
+          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;contract.arrearsUsd=Math.max(0,due);
           failures++;processed++;continue;
         }
       }
@@ -3156,7 +3158,7 @@
       }catch(_){}
       const availableCash=cash===null?0:Math.max(0,cash-reserveFloor);
       const payment=Math.min(due,availableCash);
-      let principalPaid=0,interestPaid=0;
+      let principalPaid=0,interestPaid=0,clearingPending=false;
       if(payment>0.01){
         interestPaid=Math.min(nextInterest,payment);
         principalPaid=Math.min(principal,Math.max(0,payment-interestPaid));
@@ -3169,8 +3171,11 @@
         }):{ok:false,code:'FINANCE_RUNTIME_UNAVAILABLE'};
         if(!posted||posted.ok!==true){
           contract.status='RECONCILIATION_REQUIRED';contract.lastServiceError=posted&&posted.code||'FINANCE_POST_FAILED';
-          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;failures++;processed++;continue;
+          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;contract.arrearsUsd=Math.max(0,due);failures++;processed++;continue;
         }
+        const clearing=recordCentralBankLoanSettlement({transactionId:'IFN-SERVICE-'+contract.contractId+'-TURN-'+currentTurnValue,borrowerCountryCode:contract.countryCode,lenderType:'INSTITUTION',lenderId:contract.institutionId,
+          contractId:contract.contractId,amountUsd:payment,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid});
+        if(clearing.ok)contract.lastClearingSettlementId=clearing.settlementId;else{clearingPending=true;contract.lastServiceError=clearing.code||'CENTRAL_BANK_CLEARING_FAILED';failures++;}
         contract.totalPrincipalPaidUsd=(num(contract.totalPrincipalPaidUsd)||0)+principalPaid;
         contract.totalInterestPaidUsd=(num(contract.totalInterestPaidUsd)||0)+interestPaid;
         contract.outstandingPrincipalUsd=Math.max(0,principal-principalPaid);
@@ -3190,6 +3195,7 @@
         contract.outstandingPrincipalUsd=0;contract.accruedInterestUsd=0;contract.status='REPAID';contract.repaidTurn=currentTurnValue;
         contract.daysPastDue=0;
       }else{contract.status='ACTIVE';contract.daysPastDue=0;}
+      if(clearingPending)contract.status='RECONCILIATION_REQUIRED';
       processed++;
     }
     network.lastProcessedTurn=currentTurnValue;
