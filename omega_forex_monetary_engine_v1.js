@@ -148,6 +148,7 @@
       fx.referenceHistory = isObject(fx.referenceHistory) ? fx.referenceHistory : {};
       fx.simulationHistory = isObject(fx.simulationHistory) ? fx.simulationHistory : {};
       fx.policies = isObject(fx.policies) ? fx.policies : {};
+      fx.openingRates = isObject(fx.openingRates) ? fx.openingRates : {};
       fx.countries = isObject(fx.countries) ? fx.countries : {};
       fx.ledger = Array.isArray(fx.ledger) ? fx.ledger : [];
       fx.nextTransactionId = finite(fx.nextTransactionId) || 1;
@@ -167,6 +168,7 @@
       fx.referenceHistory = isObject(fx.referenceHistory) ? fx.referenceHistory : {};
       fx.simulationHistory = isObject(fx.simulationHistory) ? fx.simulationHistory : {};
       fx.policies = isObject(fx.policies) ? fx.policies : {};
+      fx.openingRates = isObject(fx.openingRates) ? fx.openingRates : {};
       fx.countries = isObject(fx.countries) ? fx.countries : {};
       fx.ledger = Array.isArray(fx.ledger) ? fx.ledger : [];
     }
@@ -433,10 +435,15 @@
     currencies.forEach(function (_, code) {
       if (code === 'USD') {
         source.USD = { localPerUsd: 1, source: 'USD_NUMERAIRE', updatedTurn: 0, annualDriftPct: 0 };
+        if (finite(state.openingRates.USD) === null || state.openingRates.USD <= 0) state.openingRates.USD = 1;
         return;
       }
       const current = source[code];
-      if (finite(isObject(current) ? current.localPerUsd : current) > 0) return;
+      const currentRate = finite(isObject(current) ? current.localPerUsd : current);
+      if (currentRate !== null && currentRate > 0) {
+        if (finite(state.openingRates[code]) === null || state.openingRates[code] <= 0) state.openingRates[code] = currentRate;
+        return;
+      }
       const anchor = anchorByCurrency.get(code);
       const p = anchor && anchor.profile;
       const macro = p ? getMacro(p) : {};
@@ -444,6 +451,7 @@
       const reference = rateValue(state.referenceRates, code);
       const start = baseline !== null && baseline > 0 ? baseline : reference;
       if (start !== null && start > 0) {
+        if (finite(state.openingRates[code]) === null || state.openingRates[code] <= 0) state.openingRates[code] = start;
         source[code] = {
           localPerUsd: start,
           source: baseline !== null && baseline > 0 ? 'GAME_BASELINE_2015' : 'LIVE_RATE_SEED',
@@ -1075,6 +1083,101 @@
       };
     });
   }
+  function calculateCurrencyStrengthIndex(openingLocalPerUsd, currentLocalPerUsd) {
+    const opening = finite(openingLocalPerUsd);
+    const current = finite(currentLocalPerUsd);
+    if (opening === null || opening <= 0 || current === null || current <= 0) return null;
+    return Number((opening / current * 100).toFixed(2));
+  }
+  function getCurrencyStrengthBoard() {
+    if (!state || !currencies.size) return [];
+    const player = getPlayerProfile();
+    const playerCurrency = player ? getCountryCurrency(player) : null;
+    const rows = Array.from(currencies.values()).map(function (currency) {
+      const code = normalizeCode(currency.code);
+      const opening = finite(state.openingRates && state.openingRates[code]);
+      const current = rateFor(code, 'SIMULATION');
+      const usedBy = profiles.filter(function (profile) { return getCountryCurrency(profile) === code; });
+      const strength = code === 'USD' ? null : calculateCurrencyStrengthIndex(opening, current);
+      const anchor = anchorByCurrency.get(code);
+      return {
+        currencyCode: code,
+        currencyName: currency.name || (anchor && getCountryCurrencyName(anchor.profile, code)) || code,
+        countryCount: usedBy.length || Number(currency.countryCount) || 0,
+        countries: usedBy.slice(0, 12).map(function (profile) { return profile.name || profile.iso3 || profile.countryCode; }),
+        openingLocalPerUsd: opening,
+        currentLocalPerUsd: current,
+        strengthIndex: strength,
+        changePct: strength === null ? null : Number((strength - 100).toFixed(2)),
+        source: state.simulationRates[code] && state.simulationRates[code].source || null,
+        lastUpdatedTurn: finite(state.simulationRates[code] && state.simulationRates[code].updatedTurn),
+        isPlayerCurrency: !!playerCurrency && playerCurrency === code
+      };
+    });
+    // USD is the numeraire. Its relative strength is calculated against an
+    // equal-weighted basket of distinct non-USD market rates, not USD/USD.
+    const usdBasket = rows.filter(function (row) {
+      return row.currencyCode !== 'USD' && row.openingLocalPerUsd > 0 &&
+        row.currentLocalPerUsd > 0 && effectiveRateCode(row.currencyCode) === row.currencyCode;
+    });
+    let usdStrength = null;
+    if (usdBasket.length) {
+      const logAverage = usdBasket.reduce(function (sum, row) {
+        return sum + Math.log(row.currentLocalPerUsd / row.openingLocalPerUsd);
+      }, 0) / usdBasket.length;
+      usdStrength = Number((Math.exp(logAverage) * 100).toFixed(2));
+    }
+    const usd = rows.find(function (row) { return row.currencyCode === 'USD'; });
+    if (usd) {
+      usd.strengthIndex = usdStrength;
+      usd.changePct = usdStrength === null ? null : Number((usdStrength - 100).toFixed(2));
+      usd.openingLocalPerUsd = 1;
+      usd.currentLocalPerUsd = 1;
+      usd.source = 'EQUAL_WEIGHTED_GLOBAL_CURRENCY_BASKET_PROXY';
+      usd.isPlayerCurrency = playerCurrency === 'USD';
+    }
+    rows.sort(function (a, b) {
+      if (a.strengthIndex === null && b.strengthIndex === null) return a.currencyCode.localeCompare(b.currencyCode);
+      if (a.strengthIndex === null) return 1;
+      if (b.strengthIndex === null) return -1;
+      return b.strengthIndex - a.strengthIndex || a.currencyCode.localeCompare(b.currencyCode);
+    });
+    rows.forEach(function (row, index) { row.rank = row.strengthIndex === null ? null : index + 1; });
+    return rows;
+  }
+  function getPlayerCurrencyStrength() {
+    const player = getPlayerProfile();
+    const code = player ? getCountryCurrency(player) : null;
+    return code ? getCurrencyStrengthBoard().find(function (row) { return row.currencyCode === code; }) || null : null;
+  }
+  function renderCurrencyStrengthBoard() {
+    const board = getCurrencyStrengthBoard();
+    const playerRow = board.find(function (row) { return row.isPlayerCurrency; }) || getPlayerCurrencyStrength();
+    const top = board.filter(function (row) { return row.strengthIndex !== null; }).slice(0, 10);
+    if (playerRow && playerRow.rank && !top.some(function (row) { return row.currencyCode === playerRow.currencyCode; })) top.push(playerRow);
+    const fmt = function (value) { return value === null || value === undefined ? 'N/A' : Number(value).toFixed(2); };
+    const change = function (value) { return value === null || value === undefined ? 'N/A' : (value > 0 ? '+' : '') + Number(value).toFixed(2) + '%'; };
+    const playerRank = playerRow && playerRow.rank ? '#' + playerRow.rank + ' / ' + board.filter(function (row) { return row.strengthIndex !== null; }).length : 'N/A';
+    const table = top.map(function (row) {
+      const selected = row.isPlayerCurrency ? ' class="ofx-strength-player"' : '';
+      return '<tr' + selected + '><td>' + (row.rank ? '#' + row.rank : '—') + '</td><td><strong>' +
+        escapeHTML(row.currencyCode) + '</strong><small>' + escapeHTML(row.currencyName) + '</small></td><td>' +
+        escapeHTML(fmt(row.strengthIndex)) + '</td><td>' + escapeHTML(change(row.changePct)) + '</td><td>' +
+        escapeHTML(String(row.countryCount)) + '</td></tr>';
+    }).join('');
+    const title = playerRow ? escapeHTML(playerRow.currencyCode + ' · ' + playerRow.currencyName) : 'Player currency not recorded';
+    return '<section class="ofx-section ofx-strength-board" data-ofx-strength-board><div class="ofx-heading"><div><h4>Global Currency Strength League</h4>' +
+      '<p>Strength index compares currencies with their own opening USD rate. Higher than 100 means appreciation; below 100 means depreciation.</p></div></div>' +
+      '<div class="ofx-kpis"><article><span>Your currency</span><strong>' + title + '</strong><small>' +
+      escapeHTML(playerRow ? playerRank : 'No player currency') + '</small></article><article><span>Strength index</span><strong>' +
+      escapeHTML(playerRow ? fmt(playerRow.strengthIndex) : 'N/A') + '</strong><small>' +
+      escapeHTML(playerRow ? change(playerRow.changePct) + ' vs opening value' : 'Opening rate not available') +
+      '</small></article><article><span>Target</span><strong>' + (playerRow && playerRow.strengthIndex !== null ? '100 → 105+' : 'Build a valid baseline') +
+      '</strong><small>Maintain stability, productivity and confidence</small></article></div>' +
+      '<div class="ofx-table-scroll"><table class="ofx-table"><thead><tr><th>Rank</th><th>Currency</th><th>Strength index</th><th>Change</th><th>Countries / areas</th></tr></thead>' +
+      '<tbody>' + (table || '<tr><td colspan="5">No comparable opening and current rates are available yet.</td></tr>') + '</tbody></table></div>' +
+      '<p class="ofx-note">USD is measured against an equal-weighted basket proxy of other distinct currencies, not against itself. This is an in-game index, not the official US Dollar Index. Shared currency zones use one common rate; a missing rate is not ranked.</p></section>';
+  }
   function countryRateCoverage(mode) {
     const rows = getCountryQuotes(mode);
     const applicable = rows.filter(function (row) { return !!row.currencyCode; });
@@ -1170,6 +1273,7 @@
       + '<article><span>USD per local unit</span><strong data-ofx-live="usd-per-local">' + escapeHTML(rate ? fmtRate(1 / rate) : 'N/A') + '</strong><small>Reciprocal FX quote</small></article>'
       + '<article><span>Known currency codes</span><strong data-ofx-live="currency-count">' + escapeHTML(String(currencies.size)) + '</strong><small>Shared currency zones use one rate</small></article>'
       + '</div>'
+      + renderCurrencyStrengthBoard()
       + '<section class="ofx-section ofx-country-quick-lookup"><div class="ofx-heading"><div><h4>Country currency lookup</h4><p>Find the recorded currency and the available game/reference USD quote. Unobserved rates remain unavailable.</p></div></div>'
       + '<label class="ofx-search">Country, ISO code or currency<input type="search" data-ofx-country-lookup value="' + escapeHTML(player && player.name || '') + '" placeholder="Bangladesh, BGD, BDT..." autocomplete="off"></label>'
       + '<div data-ofx-country-lookup-result>' + renderCountryLookup(player && player.name || '', mode) + '</div>'
@@ -1266,6 +1370,8 @@
       const key = node.getAttribute('data-ofx-live');
       if (own(values, key)) node.textContent = values[key];
     });
+    const strengthBoard = panel.querySelector('[data-ofx-strength-board]');
+    if (strengthBoard) strengthBoard.outerHTML = renderCurrencyStrengthBoard();
     const marketTbody = panel.querySelector('[data-ofx-currency-table]');
     if (marketTbody) marketTbody.innerHTML = renderCurrencyMarketTable(mode);
     const bankDetails = panel.querySelector('[data-ofx-banking-details]');
@@ -1700,6 +1806,8 @@
     getRate: rateFor,
     getRates: allRateValues,
     getCountryQuotes: getCountryQuotes,
+    getCurrencyStrengthBoard: getCurrencyStrengthBoard,
+    getPlayerCurrencyStrength: getPlayerCurrencyStrength,
     getCurrencyCode: getCountryCurrency,
     getPolicy: function (code) { return safeCopy(currencyPolicy(normalizeCode(code))); },
     applyMonetaryPolicy: applyMonetaryPolicy,
@@ -1711,6 +1819,7 @@
       computeAnnualDrift: computeAnnualDrift,
       evolveInflation: evolveInflation,
       appendHistoryPoint: appendHistoryPoint,
+      calculateCurrencyStrengthIndex: calculateCurrencyStrengthIndex,
       getCountryCurrency: getCountryCurrency,
       getCountryCurrencyName: getCountryCurrencyName,
       effectiveRateCode: effectiveRateCode
