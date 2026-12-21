@@ -277,13 +277,15 @@ test('contract interest accrues once per turn and scheduled debt service reduces
   assert.equal(api.accrueInterest('BGD', 1 / 365, 2), 0, 'same turn must not accrue interest twice');
   const early = api.serviceDebt('BGD', 1 / 365, 1e9, 100e9, 2);
   assert.equal(early.ok, true);
-  assert.ok(early.paidUsd > 0);
+  assert.equal(early.paidUsd, 0,
+    'a one-day simulation turn accrues interest but must not trigger a monthly instalment');
   const loan = api.getLoans('BGD')[0];
-  assert.ok(loan.accruedInterestUsd < accrued + 1e-3);
+  assert.ok(loan.accruedInterestUsd >= accrued - 1e-3,
+    'interest remains accrued until the monthly due date');
   const priorPrincipal = loan.outstandingPrincipalUsd;
   const priorAvailableCapacity = api.getFacilitySnapshot().availableCapacityUsd;
-  api.accrueInterest('BGD', 6, 3);
-  const regular = api.serviceDebt('BGD', 3, 10e9, 100e9, 3);
+  api.accrueInterest('BGD', 29 / 365, 3);
+  const regular = api.serviceDebt('BGD', 29 / 365, 10e9, 100e9, 3);
   assert.equal(regular.ok, true);
   assert.ok(regular.paidUsd > 0);
   const updatedLoan = api.getLoans('BGD')[0];
@@ -372,7 +374,7 @@ test('committed game turns automatically service World Bank contracts once and s
   const treasuryBefore = state.finance.BGD.omegaFinance.treasuryBalanceUsd;
   const debtBefore = state.economy.BANGLADESH.debt;
   context.dispatchEvent(new context.CustomEvent('OMEGA_SIMULATION_TURN_COMMITTED', {
-    detail: { turn: 2, simulationTurn: 2, stepDurationMs: 86400000 }
+    detail: { turn: 2, simulationTurn: 2, stepDurationMs: 30 * 86400000 }
   }));
 
   const settled = bank.ledger.filter(row => row.type === 'WORLD_BANK_DEBT_SERVICE_SETTLED' && row.turn === 2);
@@ -386,7 +388,7 @@ test('committed game turns automatically service World Bank contracts once and s
   const afterDebt = state.economy.BANGLADESH.debt;
   const afterTreasury = state.finance.BGD.omegaFinance.treasuryBalanceUsd;
   context.dispatchEvent(new context.CustomEvent('OMEGA_SIMULATION_TURN_COMMITTED', {
-    detail: { turn: 2, simulationTurn: 2, stepDurationMs: 86400000 }
+    detail: { turn: 2, simulationTurn: 2, stepDurationMs: 30 * 86400000 }
   }));
   assert.equal(state.economy.BANGLADESH.debt, afterDebt, 'a duplicate event cannot settle the same turn twice');
   assert.equal(state.finance.BGD.omegaFinance.treasuryBalanceUsd, afterTreasury);
