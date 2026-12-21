@@ -15,6 +15,13 @@ test('FX extension exposes its public API without requiring a browser DOM', () =
   assert.equal(typeof engine.convert, 'function');
   assert.equal(typeof engine.simulationTick, 'function');
   assert.equal(typeof engine.syncGovernmentBanking, 'function');
+  assert.equal(typeof engine.getCurrencyStrengthBoard, 'function');
+  assert.equal(typeof engine.getPlayerCurrencyStrength, 'function');
+  assert.equal(engine.math.calculateCurrencyStrengthIndex(120, 110), 109.09);
+  assert.equal(engine.math.calculateCurrencyStrengthIndex(120, 130), 92.31);
+  assert.equal(engine.math.calculateCurrencyStrengthIndex(null, 100), null);
+  assert.equal(engine.math.calculateCurrencyStrengthIndex(0, 100), null);
+
 });
 
 test('cross-currency settlement routes source and destination through USD', () => {
@@ -326,6 +333,12 @@ test('runtime syncs country finance into Government Banking and settles FX with 
   assert.equal(intervention.ok, true);
   assert.ok(intervention.transaction.newLocalPerUsd < intervention.transaction.oldLocalPerUsd);
   assert.equal(context.gameState.governmentBanking.forex.ledger.length, 2);
+});
+
+test('currency strength index measures appreciation independently of face-value denomination', () => {
+  assert.equal(engine.math.calculateCurrencyStrengthIndex(1000, 900), 111.11);
+  assert.equal(engine.math.calculateCurrencyStrengthIndex(0.01, 0.012), 83.33);
+  assert.equal(engine.math.calculateCurrencyStrengthIndex(100, null), null);
 });
 
 test('FX panel mounts only inside the dedicated Finance FX tab host',()=>{
