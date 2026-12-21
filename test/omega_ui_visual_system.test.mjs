@@ -213,6 +213,8 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
   assert.match(markup,/centralBankChartSvg\(history,metric\)/);
   assert.match(markup,/centralBankMetricTrend\(history,metric\)/);
   assert.match(markup,/getCentralBankAnalytics\(record\.countryCode/);
+  assert.match(markup,/captureCentralBankAnalyticsSnapshot\(record\.countryCode/);
+  assert.match(runtime,/captureCentralBankAnalyticsSnapshot:recordCentralBankAnalyticsSnapshot/);
   assert.match(markup,/Month-on-month move/);
   assert.match(markup,/WHAT IS HAPPENING/);
   assert.match(markup,/Unstable across recent months/);
