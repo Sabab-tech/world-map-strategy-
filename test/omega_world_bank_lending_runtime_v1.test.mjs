@@ -193,7 +193,7 @@ test('country macro history fetches annual WDI observations without inventing mi
   };
   const refreshed = await api.fetchCountryEconomicHistory('BGD', true);
   assert.equal(refreshed.ok, true);
-  assert.match(requestedUrl, /country\\/BGD\\/indicator\\//);
+  assert.match(requestedUrl, /country\/BGD\/indicator\//);
   assert.match(requestedUrl, /date=2015:2025/);
   const history = api.getCountryEconomicHistory('BGD');
   assert.deepEqual(history.history.map(point => point.year), [2018, 2019]);
