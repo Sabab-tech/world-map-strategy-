@@ -3124,7 +3124,7 @@
           contract.unsyncedInterestUsd=interestToPost;
           contract.status='RECONCILIATION_REQUIRED';
           contract.lastServiceError=accrual&&accrual.code||'INSTITUTION_INTEREST_POST_FAILED';
-          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;
+          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;contract.arrearsUsd=Math.max(0,due);
           failures++;processed++;continue;
         }
       }
@@ -3152,7 +3152,8 @@
         }):{ok:false,code:'FINANCE_RUNTIME_UNAVAILABLE'};
         if(!posted||posted.ok!==true){
           contract.status='RECONCILIATION_REQUIRED';contract.lastServiceError=posted&&posted.code||'FINANCE_POST_FAILED';
-          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;failures++;processed++;continue;
+          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;contract.arrearsUsd=Math.max(0,due);
+          failures++;processed++;continue;
         }
         const clearing=recordCentralBankLoanSettlement({transactionId:'IFN-SERVICE-'+contract.contractId+'-TURN-'+currentTurnValue,
           borrowerCountryCode:contract.countryCode,lenderType:'INSTITUTION',lenderId:contract.institutionId,
