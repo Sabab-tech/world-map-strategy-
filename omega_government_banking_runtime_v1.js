@@ -1660,13 +1660,17 @@
     const analytics = bankingState(false);
     const history = analytics && analytics.centralBankAnalytics && analytics.centralBankAnalytics.historyByCountry;
     const rows = history && Array.isArray(history[code]) ? history[code] : [];
+    const wb = worldBankApi();
+    const referenceHistory = wb && typeof wb.getCountryEconomicHistory === 'function'
+      ? wb.getCountryEconomicHistory(code) : null;
     return {
       countryCode:code, countryName:profile.name || code,
       intervalDays:30, maximumPoints:MAX_CENTRAL_BANK_ANALYTICS_POINTS,
       sampleCount:rows.length,
       firstTurn:rows.length ? num(rows[0].turn) : null,
       lastTurn:rows.length ? num(rows[rows.length - 1].turn) : null,
-      history:clone(rows)
+      history:clone(rows),
+      referenceHistory:referenceHistory ? clone(referenceHistory) : null
     };
   }
   function recordCentralBankAnalyticsForTurn(event) {
