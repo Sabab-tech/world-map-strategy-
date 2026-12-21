@@ -219,11 +219,11 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
   assert.match(markup,/No historical observations yet/);
   assert.match(markup,/pickNumber\(row\.values\[metric\.key\]\) !== null/,
     'missing observations must be skipped rather than charted as zero');
-  assert.match(markup,/analyticsTrigger\.setAttribute\('aria-pressed'/);
+  assert.match(markup,/button\.setAttribute\('aria-pressed'/);
   assert.match(markup,/existingOverview\.replaceWith\(replacementNode\)/);
   assert.match(runtime,/recordCentralBankAnalyticsSnapshot/);
   assert.match(runtime,/MAX_CENTRAL_BANK_ANALYTICS_POINTS = 180/);
-  assert.match(runtime,/Math\.floor\(currentTurn \/ 30\)/);
+  assert.match(runtime,/Math\.floor\(elapsedDays \/ 30\)/);
   assert.match(runtime,/OMEGA_SIMULATION_TURN_COMMITTED/);
   for(const selector of ['.omega-v2-central-bank-kpi.is-active',
     '.omega-v2-central-bank-kpi-change[data-tone="up"]',
