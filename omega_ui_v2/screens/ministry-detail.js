@@ -686,58 +686,258 @@
     return render(root, options);
   }
 
+  var CENTRAL_BANK_ANALYTIC_METRICS = [
+    { key:'gdpUsd', label:'GDP', format:'money', color:'#51d6f5', note:'National output · USD' },
+    { key:'gdpGrowthPct', label:'GDP growth', format:'percent', color:'#64d89a', note:'Growth rate' },
+    { key:'inflationPct', label:'Inflation', format:'percent', color:'#ffb45f', note:'Price pressure' },
+    { key:'reservesUsd', label:'Foreign-exchange reserves', format:'money', color:'#63a6ff', note:'External reserve assets' },
+    { key:'reservesToGdpPct', label:'Reserves / GDP', format:'percent', color:'#b69aff', note:'Reserve coverage' },
+    { key:'domesticMoneySupplyUsd', label:'Domestic money stock', format:'money', color:'#50d2c0', note:'Recorded money balance' },
+    { key:'moneySupplyGrowthPct', label:'Money-supply growth policy', format:'percent', color:'#e9cf73', note:'Policy target · not money stock' },
+    { key:'debtToGdpPct', label:'Public debt / GDP', format:'percent', color:'#ff8291', note:'Sovereign debt burden' },
+    { key:'exchangeRateLocalPerUsd', label:'Exchange rate', format:'rate', color:'#7db7ff', note:'Local currency per USD' }
+  ];
+  function centralBankCompactNumber(value, format) {
+    var n = pickNumber(value);
+    if (n === null) return 'তথ্য অনুপস্থিত';
+    if (format === 'money') {
+      var abs = Math.abs(n), scale = abs >= 1e12 ? {value:1e12,label:'T'} :
+        abs >= 1e9 ? {value:1e9,label:'B'} : abs >= 1e6 ? {value:1e6,label:'M'} :
+        abs >= 1e3 ? {value:1e3,label:'K'} : null;
+      if (scale) return (n < 0 ? '−$' : '$') + (abs / scale.value).toLocaleString('en-US',{maximumFractionDigits:2}) + scale.label;
+      return (n < 0 ? '−$' : '$') + abs.toLocaleString('en-US',{maximumFractionDigits:0});
+    }
+    if (format === 'rate') return n.toLocaleString('en-US',{maximumFractionDigits:4});
+    return n.toLocaleString('en-US',{maximumFractionDigits:2}) + '%';
+  }
+  function centralBankSourceLabel(source) {
+    var value = String(source || '').toUpperCase();
+    if (value.indexOf('OMEGA_LIVE_GAME_STATE_DERIVED') === 0) return 'LIVE GAME · DERIVED';
+    if (value.indexOf('OMEGA_LIVE_GAME_STATE') === 0) return 'LIVE GAME';
+    if (value.indexOf('WORLD_BANK_WDI') === 0) return 'WORLD BANK REFERENCE';
+    if (value.indexOf('OMEGA_COUNTRY_PROFILE_BASELINE') === 0) return 'COUNTRY BASELINE';
+    if (value === 'SIMULATION_MONETARY_POLICY') return 'POLICY SETTING';
+    if (value === 'SIMULATION_FX_MARKET') return 'GAME FX MARKET';
+    if (value === 'UNAVAILABLE') return 'NOT RECORDED';
+    return value ? value.replace(/_/g,' ') : 'SOURCE NOT RECORDED';
+  }
+  function centralBankMetricPoints(history, key) {
+    return (Array.isArray(history) ? history : []).filter(function (point) {
+      return point && point.values && pickNumber(point.values[key]) !== null;
+    }).slice(-180);
+  }
+  function centralBankMetricTrend(history, metric) {
+    var rows = centralBankMetricPoints(history, metric.key);
+    if (rows.length < 2) return { direction:'START', text:rows.length ? 'Tracking started' : 'No history yet', tone:'neutral', delta:null, rows:rows };
+    var previous = pickNumber(rows[rows.length - 2].values[metric.key]);
+    var current = pickNumber(rows[rows.length - 1].values[metric.key]);
+    if (previous === null || current === null) return { direction:'START', text:'No month-to-month comparison', tone:'neutral', delta:null, rows:rows };
+    var delta = current - previous;
+    var threshold = Math.max(Math.abs(previous) * 0.0005, metric.format === 'money' ? 1 : 0.0001);
+    var direction = Math.abs(delta) <= threshold ? 'FLAT' : delta > 0 ? 'UP' : 'DOWN';
+    var tone = direction === 'FLAT' ? 'neutral' : 'change';
+    var symbol = direction === 'UP' ? '↑' : direction === 'DOWN' ? '↓' : '→';
+    var movement = metric.format === 'money'
+      ? centralBankCompactNumber(Math.abs(delta), 'money')
+      : (Math.abs(delta).toLocaleString('en-US',{maximumFractionDigits:2}) + (metric.format === 'rate' ? '' : ' pp'));
+    var text = direction === 'FLAT' ? 'Stable vs previous month' :
+      symbol + ' ' + movement + ' vs previous month';
+    return { direction:direction, text:text, tone:tone, delta:delta, previous:previous, current:current, rows:rows };
+  }
+  function centralBankSparklineMarkup(history, metric) {
+    var rows = centralBankMetricPoints(history, metric.key);
+    if (!rows.length) return '<span class="omega-v2-central-bank-spark-empty">NO HISTORY</span>';
+    var values = rows.map(function (row) { return pickNumber(row.values[metric.key]); });
+    var min = Math.min.apply(Math, values), max = Math.max.apply(Math, values);
+    var spread = max - min || Math.max(Math.abs(max) * 0.04, 1);
+    var coords = values.map(function (value, index) {
+      var x = rows.length === 1 ? 92 : 4 + index * 88 / (rows.length - 1);
+      var y = 25 - ((value - min) / spread) * 19;
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    var last = coords.split(' ').pop().split(',');
+    return '<svg class="omega-v2-central-bank-sparkline" viewBox="0 0 96 28" aria-hidden="true">' +
+      (rows.length > 1 ? '<polyline points="' + coords + '" fill="none" stroke="' + metric.color + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' : '') +
+      '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="3.1" fill="' + metric.color + '"/></svg>';
+  }
+  function centralBankTrendInsight(metric, trend) {
+    if (trend.direction === 'START') return 'The next 30-day snapshot will establish a trend.';
+    var rising = trend.direction === 'UP';
+    if (metric.key === 'inflationPct') return rising ? 'Price pressure is rising.' : 'Price pressure is easing.';
+    if (metric.key === 'debtToGdpPct') return rising ? 'The public-debt burden is increasing.' : 'The debt ratio is improving.';
+    if (metric.key === 'reservesUsd' || metric.key === 'reservesToGdpPct') return rising ? 'The external buffer is strengthening.' : 'The reserve buffer is declining.';
+    if (metric.key === 'gdpUsd' || metric.key === 'gdpGrowthPct') return rising ? 'Economic output momentum is improving.' : 'Economic momentum is slowing.';
+    if (metric.key === 'exchangeRateLocalPerUsd') return rising ? 'More local currency is required per US dollar.' : 'Fewer local currency units are required per US dollar.';
+    if (metric.key === 'domesticMoneySupplyUsd' || metric.key === 'moneySupplyGrowthPct') return rising ? 'The recorded monetary measure is expanding.' : 'The recorded monetary measure is contracting.';
+    return 'Compare the latest reading with the previous recorded month.';
+  }
+  function centralBankChartSvg(history, metric) {
+    var rows = centralBankMetricPoints(history, metric.key).slice(-24);
+    if (!rows.length) return '<div class="omega-v2-central-bank-chart-empty"><strong>No historical observations yet</strong><span>This indicator has no recorded value in this game save. It will not be plotted as zero.</span></div>';
+    var values = rows.map(function (row) { return pickNumber(row.values[metric.key]); });
+    var min = Math.min.apply(Math, values), max = Math.max.apply(Math, values);
+    var rawRange = max - min;
+    var padding = rawRange > 0 ? rawRange * 0.12 : Math.max(Math.abs(max) * 0.06, metric.format === 'money' ? 1 : 0.1);
+    var low = min - padding, high = max + padding;
+    if (low === high) { low -= 1; high += 1; }
+    var left = 56, right = 704, top = 18, bottom = 174;
+    var coords = values.map(function (value, index) {
+      var x = rows.length === 1 ? (left + right) / 2 : left + index * (right - left) / (rows.length - 1);
+      var y = bottom - ((value - low) / (high - low)) * (bottom - top);
+      return {x:x,y:y,value:value,row:rows[index]};
+    });
+    var path = coords.map(function (point,index) { return (index ? 'L' : 'M') + point.x.toFixed(1) + ',' + point.y.toFixed(1); }).join(' ');
+    var area = path + ' L' + coords[coords.length - 1].x.toFixed(1) + ',' + bottom + ' L' + coords[0].x.toFixed(1) + ',' + bottom + ' Z';
+    var grid = [0,1,2,3].map(function (step) {
+      var y = top + step * (bottom - top) / 3;
+      var value = high - step * (high - low) / 3;
+      return '<line x1="' + left + '" y1="' + y.toFixed(1) + '" x2="' + right + '" y2="' + y.toFixed(1) + '" stroke="#294055" stroke-width="1" stroke-dasharray="3 5"/>' +
+        '<text x="2" y="' + (y + 4).toFixed(1) + '" fill="#91a9bd" font-size="10">' + esc(centralBankCompactNumber(value,metric.format)) + '</text>';
+    }).join('');
+    var labels = [];
+    var labelCount = Math.min(5, rows.length);
+    for (var i = 0; i < labelCount; i += 1) {
+      var index = labelCount === 1 ? 0 : Math.round(i * (rows.length - 1) / (labelCount - 1));
+      if (labels.some(function (item) { return item.index === index; })) continue;
+      labels.push({index:index,point:coords[index]});
+    }
+    var xLabels = labels.map(function (item) {
+      return '<text x="' + item.point.x.toFixed(1) + '" y="198" text-anchor="middle" fill="#9bb1c4" font-size="10">' +
+        esc(rows[item.index].monthLabel || ('M' + ((Number(rows[item.index].monthIndex) || 0) + 1))) + '</text>';
+    }).join('');
+    var markers = coords.map(function (point) {
+      return '<circle cx="' + point.x.toFixed(1) + '" cy="' + point.y.toFixed(1) + '" r="3.2" fill="' + metric.color + '" stroke="#0b1a29" stroke-width="1.5"><title>' +
+        esc(point.row.monthLabel || 'Month') + ' · ' + esc(centralBankCompactNumber(point.value,metric.format)) +
+        ' · Turn ' + esc(point.row.turn) + '</title></circle>';
+    }).join('');
+    var line = rows.length > 1 ? '<path d="' + path + '" fill="none" stroke="' + metric.color + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' : '';
+    var fill = rows.length > 1 ? '<path d="' + area + '" fill="url(#omega-cb-chart-fill)" opacity=".24"/>' : '';
+    return '<svg class="omega-v2-central-bank-chart-svg" viewBox="0 0 720 210" role="img" aria-label="' +
+      esc(metric.label + ' monthly in-game history') + '">' +
+      '<defs><linearGradient id="omega-cb-chart-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="' + metric.color + '"/><stop offset="100%" stop-color="' + metric.color + '" stop-opacity="0"/></linearGradient></defs>' +
+      grid + fill + line + markers + xLabels + '</svg>' +
+      (rows.length === 1 ? '<div class="omega-v2-central-bank-chart-hint">One genuine game snapshot is recorded. A trend line appears after the next 30-day simulation period.</div>' : '');
+  }
+  function centralBankMetricChartMarkup(record, analytics, metricKey) {
+    var metric = CENTRAL_BANK_ANALYTIC_METRICS.find(function (row) { return row.key === metricKey; }) || CENTRAL_BANK_ANALYTIC_METRICS[0];
+    var history = analytics && Array.isArray(analytics.history) ? analytics.history : [];
+    var trend = centralBankMetricTrend(history, metric);
+    var latest = pickNumber(record && record[metric.key]);
+    if (latest === null && trend.rows.length) latest = pickNumber(trend.rows[trend.rows.length - 1].values[metric.key]);
+    var lastPoint = trend.rows.length ? trend.rows[trend.rows.length - 1] : null;
+    var source = lastPoint && lastPoint.sources && lastPoint.sources[metric.key]
+      ? lastPoint.sources[metric.key] : record && record.metricSources && record.metricSources[metric.key] || {};
+    var previousText = trend.delta === null ? 'Waiting for another monthly observation'
+      : (trend.delta > 0 ? '+' : trend.delta < 0 ? '−' : '') +
+        centralBankCompactNumber(Math.abs(trend.delta), metric.format === 'percent' ? 'number' : metric.format) +
+        (metric.format === 'percent' ? ' percentage points' : '');
+    return '<section class="omega-v2-central-bank-analytics" data-omega-cb-analytics-panel data-omega-cb-selected="' + esc(metric.key) + '">' +
+      '<div class="omega-v2-central-bank-chart-column"><div class="omega-v2-central-bank-chart-heading">' +
+        '<div><span class="omega-v2-central-bank-overline">ECONOMIC PULSE · MONTHLY HISTORY</span><h3>' + esc(metric.label) + '</h3>' +
+        '<p>One observation per 30 simulation days · last 24 recorded months</p></div>' +
+        '<strong class="omega-v2-central-bank-chart-latest" style="--cb-accent:' + metric.color + '">' + esc(centralBankCompactNumber(latest,metric.format)) + '</strong></div>' +
+        centralBankChartSvg(history,metric) +
+        '<div class="omega-v2-central-bank-chart-foot"><span>EARLIEST → LATEST</span><span>' + esc(trend.rows.length) + ' observations · game turns</span></div>' +
+      '</div><aside class="omega-v2-central-bank-reading"><span class="omega-v2-central-bank-overline">WHAT IS HAPPENING</span>' +
+        '<strong class="omega-v2-central-bank-trend" data-tone="' + esc(trend.tone) + '">' + esc(trend.text) + '</strong>' +
+        '<p>' + esc(centralBankTrendInsight(metric,trend)) + '</p>' +
+        '<div class="omega-v2-central-bank-reading-row"><span>Latest reading</span><b>' + esc(centralBankCompactNumber(latest,metric.format)) + '</b></div>' +
+        '<div class="omega-v2-central-bank-reading-row"><span>Month-on-month move</span><b>' + esc(previousText) + '</b></div>' +
+        '<div class="omega-v2-central-bank-reading-row"><span>Last sample</span><b>' + esc(lastPoint ? lastPoint.monthLabel + ' · turn ' + lastPoint.turn : 'Not recorded') + '</b></div>' +
+        '<div class="omega-v2-central-bank-reading-row"><span>Evidence source</span><b>' + esc(centralBankSourceLabel(source.source) + (source.year ? ' · ' + source.year : '')) + '</b></div>' +
+      '</aside></section>';
+  }
+  function centralBankSignalMarkup(record, key, label, kind) {
+    var value = pickNumber(record && record[key]);
+    if (value === null) return '<article class="omega-v2-central-bank-signal" data-tone="unknown"><span>' + esc(label) +
+      '</span><strong>তথ্য অনুপস্থিত</strong><small>No recorded indicator</small></article>';
+    var status = 'Moderate', tone = 'watch', detail = '';
+    if (kind === 'inflation') {
+      status = value > 15 ? 'Severe' : value > 8 ? 'High' : value > 5 ? 'Watch' : 'Contained';
+      tone = value > 15 ? 'critical' : value > 8 ? 'high' : value > 5 ? 'watch' : 'good';
+      detail = 'Game monitor band · ' + value.toFixed(1) + '%';
+    } else if (kind === 'growth') {
+      status = value < 0 ? 'Contracting' : value < 2 ? 'Weak' : value < 5 ? 'Expanding' : 'Strong';
+      tone = value < 0 ? 'critical' : value < 2 ? 'watch' : 'good';
+      detail = 'Annual GDP growth · ' + value.toFixed(1) + '%';
+    } else if (kind === 'reserves') {
+      status = value < 5 ? 'Thin buffer' : value < 10 ? 'Watch' : value < 20 ? 'Adequate' : 'Strong';
+      tone = value < 5 ? 'critical' : value < 10 ? 'watch' : 'good';
+      detail = 'Reserves / GDP · ' + value.toFixed(1) + '%';
+    } else {
+      status = value > 100 ? 'Severe burden' : value > 70 ? 'Elevated' : value > 50 ? 'Watch' : 'Contained';
+      tone = value > 100 ? 'critical' : value > 70 ? 'high' : value > 50 ? 'watch' : 'good';
+      detail = 'Public debt / GDP · ' + value.toFixed(1) + '%';
+    }
+    return '<article class="omega-v2-central-bank-signal" data-tone="' + tone + '"><span>' + esc(label) +
+      '</span><strong>' + esc(status) + '</strong><small>' + esc(detail) + '</small></article>';
+  }
   function centralBankOverviewMarkup(country) {
     var banking = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
     var record = banking && typeof banking.getCentralBank === 'function' ? banking.getCentralBank(country) : null;
     if (!record) {
       return '<div class="omega-v2-empty" role="status">Central Bank data are not ready for this country. No economic or monetary values have been guessed.</div>';
     }
-    function shown(value, suffix) {
-      return value === null || value === undefined || value === '' || !Number.isFinite(Number(value))
-        ? 'তথ্য অনুপস্থিত' : String(Number(value).toLocaleString('en-US', { maximumFractionDigits:2 })) + (suffix || '');
-    }
-    function money(value) {
-      return value === null || value === undefined || !Number.isFinite(Number(value))
-        ? 'তথ্য অনুপস্থিত' : 'USD ' + Number(value).toLocaleString('en-US', { maximumFractionDigits:0 });
-    }
     var diagnostics = banking && typeof banking.diagnostics === 'function' ? banking.diagnostics() : {};
     var rosterCount = banking && typeof banking.getCentralBanks === 'function' ? banking.getCentralBanks().length : Number(diagnostics.centralBankRosterCount) || 0;
-    var moneySupplyValue = record.domesticMoneySupplyUsd === null || record.domesticMoneySupplyUsd === undefined
-      ? 'তথ্য অনুপস্থিত' : money(record.domesticMoneySupplyUsd);
-    var metrics = [
-      ['GDP', money(record.gdpUsd), 'Current country GDP · USD'],
-      ['GDP growth', shown(record.gdpGrowthPct, '%'), 'Annual growth rate'],
-      ['Inflation', shown(record.inflationPct, '%'), 'Current recorded inflation'],
-      ['Foreign-exchange reserves', money(record.reservesUsd), 'International currency reserves'],
-      ['Reserves / GDP', shown(record.reservesToGdpPct, '%'), 'Reserve adequacy ratio'],
-      ['Domestic money stock', moneySupplyValue, record.moneySupplySource === 'UNTRACKED'
-        ? 'M2 / currency-in-circulation ledger is not recorded' : 'Recorded domestic money balance'],
-      ['Money-supply growth policy', shown(record.moneySupplyGrowthPct, '%'), 'Annual policy target · not the money stock'],
-      ['Public debt / GDP', shown(record.debtToGdpPct, '%'), 'Sovereign debt ratio']
-    ];
+    var analytics = banking && typeof banking.getCentralBankAnalytics === 'function'
+      ? banking.getCentralBankAnalytics(record.countryCode || country) : null;
+    var history = analytics && Array.isArray(analytics.history) ? analytics.history : [];
+    var availableMetrics = CENTRAL_BANK_ANALYTIC_METRICS.filter(function (metric) {
+      return pickNumber(record[metric.key]) !== null;
+    }).length;
+    var totalMetrics = CENTRAL_BANK_ANALYTIC_METRICS.length;
+    var coverage = totalMetrics ? availableMetrics / totalMetrics : 0;
+    var circumference = 150.8;
     var identity = [
       ['Currency', record.currencyCode || 'তথ্য অনুপস্থিত'],
-      ['Exchange rate', shown(record.exchangeRateLocalPerUsd, ' local / USD')],
+      ['Exchange rate', centralBankCompactNumber(record.exchangeRateLocalPerUsd,'rate') + ' local / USD'],
       ['Monetary authority', record.monetaryPolicyAuthority || 'তথ্য অনুপস্থিত'],
       ['Data status', record.dataStatus || 'তথ্য অনুপস্থিত']
     ];
-    return '<section class="omega-v2-central-bank-overview" data-omega-v2-central-bank-overview>' +
-      '<header class="omega-v2-card-header"><div><h2 class="omega-v2-card-title">' + esc(record.countryName || country) + ' Central Bank</h2>' +
-      '<p class="omega-v2-card-meta">Country-specific monetary identity · ' + esc(record.countryCode || country) +
-      (record.sharedCurrencyPolicy ? ' · shared currency policy' : ' · national monetary authority') + '</p></div>' +
-      '<span class="omega-v2-status" data-state="' + (record.profileAvailable ? 'operational' : 'unknown') + '">' +
-      esc(record.profileAvailable ? 'PROFILE AVAILABLE' : 'PARTIAL DATA') + '</span></header>' +
-      '<div class="omega-v2-central-bank-kpis">' + metrics.map(function (item) {
-        return '<article class="omega-v2-central-bank-kpi"><span class="omega-v2-central-bank-kpi-label">' + esc(item[0]) +
-          '</span><strong class="omega-v2-central-bank-kpi-value">' + esc(item[1]) +
-          '</strong><small class="omega-v2-central-bank-kpi-note">' + esc(item[2]) + '</small></article>';
+    return '<section class="omega-v2-central-bank-overview" data-omega-v2-central-bank-overview data-omega-cb-country="' + esc(record.countryCode || country) + '">' +
+      '<header class="omega-v2-card-header omega-v2-central-bank-overview-header"><div><span class="omega-v2-central-bank-overline">MONETARY AUTHORITY · LIVE GAME ECONOMY</span>' +
+        '<h2 class="omega-v2-card-title">' + esc(record.countryName || country) + ' Central Bank</h2>' +
+        '<p class="omega-v2-card-meta">' + esc(record.countryCode || country) + ' · ' +
+        (record.sharedCurrencyPolicy ? 'shared currency policy' : 'national monetary authority') +
+        ' · one snapshot per 30 simulation days</p></div><div class="omega-v2-central-bank-coverage" aria-label="' +
+        esc(availableMetrics + ' of ' + totalMetrics + ' indicators available') + '"><svg viewBox="0 0 60 60" role="img" aria-label="Indicator data coverage">' +
+        '<circle cx="30" cy="30" r="24" fill="none" stroke="#263e53" stroke-width="6"/>' +
+        '<circle cx="30" cy="30" r="24" fill="none" stroke="#58c8e8" stroke-width="6" stroke-linecap="round" stroke-dasharray="' +
+        (circumference * coverage).toFixed(1) + ' ' + (circumference * (1 - coverage)).toFixed(1) + '" transform="rotate(-90 30 30)"/>' +
+        '<text x="30" y="33" text-anchor="middle" fill="#eef7ff" font-size="12" font-weight="800">' + Math.round(coverage * 100) + '%</text></svg>' +
+        '<span><b>Data coverage</b><small>' + availableMetrics + ' / ' + totalMetrics + ' indicators</small></span></div></header>' +
+      '<div class="omega-v2-central-bank-kpis">' + CENTRAL_BANK_ANALYTIC_METRICS.map(function (metric,index) {
+        var value = centralBankCompactNumber(record[metric.key],metric.format);
+        var trend = centralBankMetricTrend(history,metric);
+        var source = record.metricSources && record.metricSources[metric.key] || {};
+        var sourceText = centralBankSourceLabel(source.source);
+        var sourceYear = source.year ? ' · ' + source.year : '';
+        return '<button type="button" class="omega-v2-central-bank-kpi' + (index === 0 ? ' is-active' : '') +
+          '" style="--cb-accent:' + metric.color + '" data-omega-cb-metric="' + esc(metric.key) +
+          '" data-omega-cb-country="' + esc(record.countryCode || country) + '" aria-pressed="' + (index === 0 ? 'true' : 'false') + '">' +
+          '<span class="omega-v2-central-bank-kpi-top"><span class="omega-v2-central-bank-kpi-label">' + esc(metric.label) +
+          '</span><span class="omega-v2-central-bank-kpi-dot"></span></span>' +
+          '<strong class="omega-v2-central-bank-kpi-value">' + esc(value) + '</strong>' +
+          '<span class="omega-v2-central-bank-kpi-change" data-tone="' + esc(trend.direction === 'UP' ? 'up' : trend.direction === 'DOWN' ? 'down' : 'neutral') + '">' + esc(trend.text) + '</span>' +
+          '<span class="omega-v2-central-bank-kpi-bottom">' + centralBankSparklineMarkup(history,metric) +
+          '<small>' + esc(sourceText + sourceYear) + '</small></span></button>';
       }).join('') + '</div>' +
+      centralBankMetricChartMarkup(record,analytics,'gdpUsd') +
+      '<section class="omega-v2-central-bank-condition"><header><div><span class="omega-v2-central-bank-overline">CONDITION MONITOR</span>' +
+        '<h3>What the indicators are saying</h3></div><small>Transparent in-game monitoring bands · not a real-world credit rating</small></header>' +
+        '<div class="omega-v2-central-bank-signal-grid">' +
+        centralBankSignalMarkup(record,'inflationPct','Price stability','inflation') +
+        centralBankSignalMarkup(record,'gdpGrowthPct','Economic activity','growth') +
+        centralBankSignalMarkup(record,'reservesToGdpPct','External buffer','reserves') +
+        centralBankSignalMarkup(record,'debtToGdpPct','Debt sustainability','debt') +
+        '</div></section>' +
       '<div class="omega-v2-central-bank-identity-grid">' + identity.map(function (item) {
         return '<article class="omega-v2-central-bank-identity"><span>' + esc(item[0]) +
           '</span><strong>' + esc(item[1]) + '</strong></article>';
       }).join('') + '</div>' +
-      '<p class="omega-v2-source">Central-bank roster: ' + esc(rosterCount) +
-      ' / 197 country identities. Values come from the active game record or labelled reference data. Unrecorded values remain “তথ্য অনুপস্থিত”; money-supply growth is not presented as the current money stock.</p>' +
+      '<p class="omega-v2-source">History is saved inside this game state, not invented. Existing saves begin with a real starting snapshot; later points update from live simulation data. World Bank/profile observations are labelled as references, not presented as past in-game months. Central-bank roster: ' +
+      esc(rosterCount) + ' / 197.</p>' +
       '</section>';
   }
 
@@ -922,10 +1122,54 @@
         '<div class="omega-v2-section-title">' + esc(SECTION_LABELS[section]) + '</div>' + content +
         '<p class="omega-v2-source">The current panel is read-only. Procurement, recruitment, resource transfers and project execution must route through an authoritative handler and display a result only after game state confirms it.</p></section>';
     }
+    if (!root.__omegaV2CentralBankAnalyticsBound && typeof g.addEventListener === 'function') {
+      var refreshCentralBankAnalytics = function (event) {
+        var currentOptions = root.__omegaV2MinistryDetailOptions || options || {};
+        if (String(currentOptions.ministryId || currentOptions.id || '') !== 'central_bank' ||
+            String(currentOptions.section || 'dashboard') === 'banking') return;
+        var existingOverview = root.querySelector && root.querySelector('[data-omega-v2-central-bank-overview]');
+        if (!existingOverview || !g.document || typeof g.document.createElement !== 'function') return;
+        var activeCountry = existingOverview.getAttribute('data-omega-cb-country');
+        var detail = event && event.detail || {};
+        var changed = Array.isArray(detail.updatedCountryCodes) ? detail.updatedCountryCodes
+          : [detail.countryCode || detail.countryId || detail.playerCountryCode].filter(Boolean);
+        if (changed.length && activeCountry && changed.map(String).map(function (v) { return v.toUpperCase(); }).indexOf(String(activeCountry).toUpperCase()) < 0 &&
+            String(event && event.type || '') !== 'OMEGA_SIMULATION_TURN_COMMITTED') return;
+        var container = g.document.createElement('div');
+        container.innerHTML = centralBankOverviewMarkup(activeCountry);
+        var replacementNode = container.firstElementChild;
+        if (replacementNode) existingOverview.replaceWith(replacementNode);
+      };
+      ['OMEGA_SIMULATION_TURN_COMMITTED','OMEGA_FINANCE_STATE_UPDATED',
+        'OMEGA_MACRO_STABILITY_STATE_UPDATED','OMEGA_MACRO_STABILITY_TURN_PROCESSED',
+        'OMEGA_MONETARY_POLICY_UPDATED','OMEGA_FX_MARKET_UPDATED'].forEach(function (eventName) {
+          g.addEventListener(eventName,refreshCentralBankAnalytics);
+        });
+      root.__omegaV2CentralBankAnalyticsBound = true;
+    }
     if (!root.__omegaV2MinistryDetailBound && typeof root.addEventListener === 'function') {
       root.addEventListener('click', function (event) {
         var target = event && event.target;
         if (!target || typeof target.closest !== 'function') return;
+        var analyticsTrigger = target.closest('[data-omega-cb-metric]');
+        if (analyticsTrigger && root.contains(analyticsTrigger)) {
+          var analyticsBanking = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
+          var analyticsCountry = analyticsTrigger.getAttribute('data-omega-cb-country') ||
+            (root.querySelector('[data-omega-v2-central-bank-overview]') || {}).getAttribute('data-omega-cb-country');
+          var analyticsKey = analyticsTrigger.getAttribute('data-omega-cb-metric');
+          var analyticsRecord = analyticsBanking && typeof analyticsBanking.getCentralBank === 'function'
+            ? analyticsBanking.getCentralBank(analyticsCountry) : null;
+          var analyticsHistory = analyticsBanking && typeof analyticsBanking.getCentralBankAnalytics === 'function'
+            ? analyticsBanking.getCentralBankAnalytics(analyticsCountry) : null;
+          Array.prototype.forEach.call(root.querySelectorAll('[data-omega-cb-metric]'), function (button) {
+            var active = button === analyticsTrigger;
+            button.classList.toggle('is-active',active);
+            button.setAttribute('aria-pressed',active ? 'true' : 'false');
+          });
+          var analyticsPanel = root.querySelector('[data-omega-cb-analytics-panel]');
+          if (analyticsPanel && analyticsRecord) analyticsPanel.outerHTML = centralBankMetricChartMarkup(analyticsRecord,analyticsHistory,analyticsKey);
+          return;
+        }
         var internationalBankShortcut = target.closest('[data-omega-v2-open-international-banking]');
         if (internationalBankShortcut && root.contains(internationalBankShortcut) && !internationalBankShortcut.disabled) {
           var shortcutOptions = root.__omegaV2MinistryDetailOptions || {};
