@@ -1023,3 +1023,98 @@ test('the economic board API materializes country rows in bounded pages before f
   assert.equal(complete.allCountries.length, 197);
   assert.equal(r.bank.diagnostics().economicBoardCountryRowsRecomputed, 197);
 });
+
+test('sovereign loan pricing separates low-income and high-income borrowers and gates IMF concessional finance', async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  r.profiles.find(row=>row.iso3==='BGD').indicators.population=200_000_000;
+  r.profiles.find(row=>row.iso3==='NGA').indicators.population=200_000_000;
+  r.profiles.find(row=>row.iso3==='USA').indicators.population=100_000;
+  const lowIncome=r.bank.getCountryBilateralLoanQuote('BGD','NGA',5);
+  const highIncome=r.bank.getCountryBilateralLoanQuote('USA','NGA',5);
+  assert.equal(lowIncome.borrowerIncomeTier.tier,'LOW_INCOME');
+  assert.equal(highIncome.borrowerIncomeTier.tier,'HIGH_INCOME');
+  assert.equal(lowIncome.minimumRatePct,3);
+  assert.equal(highIncome.minimumRatePct,5.5);
+  assert.ok(highIncome.annualInterestRatePct>lowIncome.annualInterestRatePct,
+    'a high-income borrower must not inherit the low-income concessional rate floor');
+
+  const imf=r.bank.getInstitutions().find(row=>row.id==='IMF');
+  assert.ok(imf.programs.some(row=>row.id==='PRGT_CONCESSIONAL'));
+  const poorPrgt=r.bank.getInstitutionLoanQuote('BGD','IMF','PRGT_CONCESSIONAL',5);
+  const richPrgt=r.bank.getInstitutionLoanQuote('USA','IMF','PRGT_CONCESSIONAL',5);
+  assert.equal(poorPrgt.rateQuote.eligible,true);
+  assert.equal(richPrgt.rateQuote.eligible,false);
+  assert.equal(richPrgt.rateQuote.basis,'IMF_PRGT_LOW_INCOME_PROXY_NOT_ELIGIBLE');
+});
+
+test('Central Bank clearing records Treasury-to-lender routing once and blocks replay payload changes', async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  const input={transactionId:'CLEARING-ADB-BGD-001',borrowerCountryCode:'BGD',
+    lenderType:'INSTITUTION',lenderId:'ADB',contractId:'ADB-BGD-CLEARING-1',
+    amountUsd:125,principalPaidUsd:100,interestPaidUsd:25};
+  const first=r.bank.recordCentralBankLoanSettlement(input);
+  assert.equal(first.ok,true);
+  assert.equal(first.settlement.status,'SETTLED');
+  assert.deepEqual(first.settlement.route.map(row=>row.from),
+    ['NATIONAL_TREASURY','CENTRAL_BANK_DOMESTIC_CLEARING','OMEGA_INTERNATIONAL_CLEARING_HOUSE']);
+  assert.equal(first.settlement.route[2].to,'INSTITUTION_SETTLEMENT_ACCOUNT');
+  const duplicate=r.bank.recordCentralBankLoanSettlement(input);
+  assert.equal(duplicate.ok,true);
+  assert.equal(duplicate.duplicate,true);
+  const conflict=r.bank.recordCentralBankLoanSettlement({...input,amountUsd:130,principalPaidUsd:105});
+  assert.equal(conflict.ok,false);
+  assert.equal(conflict.code,'CENTRAL_BANK_CLEARING_IDEMPOTENCY_CONFLICT');
+  const ledger=r.bank.getCentralBankClearingLedger('BGD');
+  assert.equal(ledger.length,1);
+  assert.equal(ledger[0].settlementId,first.settlement.settlementId);
+  const receipt=r.bank.getInstitutionNetwork().receiptsByInstitution.$ADB;
+  assert.equal(receipt.totalReceivedUsd,125);
+  assert.equal(receipt.principalReceivedUsd,100);
+  assert.equal(receipt.interestReceivedUsd,25);
+});
+
+test('Central Bank exposes country GDP, growth, inflation, FX reserves and only recorded money stock', async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  r.state.economy.BANGLADESH.moneySupplyUsd=987_654_321;
+  const row=r.bank.getCentralBank('BGD');
+  assert.equal(row.gdpUsd,1_000_000_000);
+  assert.equal(row.gdpGrowthPct,4);
+  assert.equal(row.inflationPct,8);
+  assert.equal(row.reservesUsd,30_000_000_000);
+  assert.equal(row.domesticMoneySupplyUsd,987_654_321);
+  assert.equal(row.moneySupplySource,'RECORDED_GAME_ECONOMY');
+  assert.equal(row.moneySupplyGrowthPct,4);
+  const noStock=r.bank.getCentralBank('NGA');
+  assert.equal(noStock.domesticMoneySupplyUsd,null);
+  assert.equal(noStock.moneySupplySource,'UNTRACKED');
+});
+
+test('institutional loan servicing waits for a monthly due date and posts through Central Bank clearing', async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  const application=r.bank.requestInstitutionFinance({countryId:'BGD',institutionId:'ADB',
+    programId:'INFRASTRUCTURE',amountUsd:5_000_000,termYears:5,graceYears:0,
+    requestId:'ADB-BGD-MONTHLY-CLEARING'});
+  assert.equal(application.ok,true);
+  const issue=r.bank.acceptInstitutionOffer({requestId:'ADB-BGD-MONTHLY-CLEARING'});
+  assert.equal(issue.ok,true);
+  r.state.finance.BGD.available=50_000_000;
+  const cashBefore=r.state.finance.BGD.available;
+  const daily=r.bank.processInstitutionContracts({detail:{turn:2,stepDurationMs:86400000}});
+  assert.equal(daily.ok,true);
+  assert.equal(r.bank.getCentralBankClearingLedger('BGD').length,0,
+    'a one-day turn accrues interest but must not debit an instalment');
+  r.state.simulation.turn=3;
+  const monthly=r.bank.processInstitutionContracts({detail:{turn:3,stepDurationMs:29*86400000}});
+  assert.equal(monthly.ok,true);
+  assert.ok(monthly.repaymentsUsd>0);
+  assert.ok(r.state.finance.BGD.available<cashBefore);
+  const ledger=r.bank.getCentralBankClearingLedger('BGD');
+  assert.equal(ledger.length,1);
+  assert.equal(ledger[0].lenderId,'ADB');
+  assert.equal(ledger[0].status,'SETTLED');
+  assert.ok(ledger[0].amountUsd>0);
+});
