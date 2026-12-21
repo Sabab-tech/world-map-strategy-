@@ -2549,7 +2549,7 @@
         (dueMonths>0?Math.max(monthlyInstallment(principal,num(contract.annualInterestRatePct)||0,Math.max(1,Math.ceil(remaining*12)))*dueMonths,contract.accruedInterestUsd)+arrearsBefore:arrearsBefore);
       if(age>=term)scheduledDue=principal+contract.accruedInterestUsd+arrearsBefore;
       const due=Math.max(0,Math.min(principal+contract.accruedInterestUsd+arrearsBefore,scheduledDue));
-      let contractPayment=0;
+      let contractPayment=0,clearingPending=false;
       if(due>0.01){
         const borrower=resolveProfile(contract.borrowerCountryCode);
         const snapshot=bilateralFinanceSnapshot(borrower);
@@ -2567,14 +2567,14 @@
               borrowerCountryCode:contract.borrowerCountryCode,lenderType:'COUNTRY_CENTRAL_BANK',
               lenderId:contract.lenderCountryCode,lenderCountryCode:contract.lenderCountryCode,
               contractId:contract.contractId,amountUsd:payment,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid});
-            if(!clearing.ok){contract.status='RECONCILIATION_REQUIRED';contract.lastError=clearing.code||'CENTRAL_BANK_CLEARING_FAILED';failures++;continue;}
-            contract.lastClearingSettlementId=clearing.settlementId;
+            if(!clearing.ok){clearingPending=true;contract.lastError=clearing.code||'CENTRAL_BANK_CLEARING_FAILED';failures++;}
+            else contract.lastClearingSettlementId=clearing.settlementId;
             contract.outstandingPrincipalUsd=Math.max(0,principal-principalPaid);
             contract.accruedInterestUsd=Math.max(0,contract.accruedInterestUsd-interestPaid);
             contract.totalPrincipalPaidUsd=(num(contract.totalPrincipalPaidUsd)||0)+principalPaid;
             contract.totalInterestPaidUsd=(num(contract.totalInterestPaidUsd)||0)+interestPaid;
             contract.lastServiceTurn=currentTurnValue;paidUsd+=payment;contractPayment=payment;
-          }else{contract.status='RECONCILIATION_REQUIRED';contract.lastError=posted&&posted.code||'REPAYMENT_POST_FAILED';failures++;continue;}
+          }else{contract.status='RECONCILIATION_REQUIRED';contract.lastError=posted&&posted.code||'REPAYMENT_POST_FAILED';contract.arrearsUsd=Math.max(0,due);failures++;continue;}
         }
       }
       const unpaidDue=Math.max(0,due-contractPayment);
@@ -2591,6 +2591,7 @@
         contract.status=age<=grace?'ACTIVE':'PAYMENT_DUE';
         contract.daysPastDue=0;
       }
+      if(clearingPending)contract.status='RECONCILIATION_REQUIRED';
       contract.lastAccruedTurn=currentTurnValue;processed++;
     }
     if(processed||failures)emitLedgerEvent('OMEGA_BILATERAL_SOVEREIGN_CONTRACTS_PROCESSED',{
