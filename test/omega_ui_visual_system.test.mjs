@@ -162,3 +162,97 @@ test('Atlas Command refinement establishes compact typography, layered surfaces 
   assert.ok(serviceWorker.includes('"./omega_ui_unified_visual_system_v1.css"'), 'the refined design layer remains in the offline shell');
 });
 
+test('Central Bank page uses compact economic KPI cards and places International Banking at the top',()=>{
+  const markup=read('omega_ui_v2/screens/ministry-detail.js');
+  const css=read('omega_ui_unified_visual_system_v1.css');
+  const centralStart=markup.indexOf('function centralBankOverviewMarkup(country)');
+  const centralEnd=markup.indexOf('function taxRevenueMarkup(country)',centralStart);
+  assert.ok(centralStart>=0&&centralEnd>centralStart);
+  const central=markup.slice(centralStart,centralEnd);
+  const metricConfigStart=markup.indexOf('var CENTRAL_BANK_ANALYTIC_METRICS');
+  const metricConfig=metricConfigStart>=0?markup.slice(metricConfigStart,centralStart):'';
+  const centralContent=metricConfig+central;
+  for(const label of ['GDP','GDP growth','Inflation','Foreign-exchange reserves','Reserves / GDP',
+    'Domestic money stock','Money-supply growth policy','Public debt / GDP']) {
+    assert.ok(centralContent.includes(label),'missing Central Bank KPI: '+label);
+  }
+  assert.match(central,/তথ্য অনুপস্থিত/);
+  assert.match(central,/M2 \/ currency-in-circulation ledger is not recorded/);
+  const authority=markup.indexOf('MONETARY AUTHORITY');
+  const shortcut=markup.indexOf('data-omega-v2-open-international-banking="true"',authority);
+  assert.ok(shortcut>authority&&shortcut-authority<500,
+    'International Banking must be next to the Central Bank heading, not below the dashboard');
+  assert.match(markup.slice(authority-250,shortcut+200),/omega-v2-central-bank-quick-actions/);
+  assert.match(css,/\.omega-v2-central-bank-kpis/);
+  assert.match(css,/\.omega-v2-central-bank-kpi-value/);
+});
+
+test('selected Banking controls retain readable dark text on a contrasting selected surface',()=>{
+  const css=read('omega_ui_unified_visual_system_v1.css');
+  assert.match(css,/button\[aria-pressed="true"\]/);
+  assert.match(css,/button\[aria-selected="true"\]/);
+  assert.match(css,/\.ib2-nav-btn\.is-active/);
+  assert.match(css,/color:#17283a !important;/);
+  assert.match(css,/background:#dfc98f !important;/);
+});
+
+
+test('Central Bank Economic Pulse binds selectable KPI cards to persistent live monthly charts',()=>{
+  const markup=read('omega_ui_v2/screens/ministry-detail.js');
+  const runtime=read('omega_government_banking_runtime_v1.js');
+  const css=read('omega_ui_unified_visual_system_v1.css');
+  const serviceWorker=read('omega-offline-map-sw.js');
+  for(const key of ['gdpUsd','gdpGrowthPct','inflationPct','reservesUsd','reservesToGdpPct',
+    'domesticMoneySupplyUsd','moneySupplyGrowthPct','debtToGdpPct','exchangeRateLocalPerUsd']) {
+    assert.ok(markup.includes("key:'"+key+"'"),'Central Bank should expose a selectable '+key+' indicator');
+    assert.ok(runtime.includes("'"+key+"'"),'the persisted history should track '+key);
+  }
+  assert.match(markup,/data-omega-cb-metric=/);
+  assert.match(markup,/data-omega-cb-analytics-panel/);
+  assert.match(markup,/data-omega-cb-selected/);
+  assert.match(markup,/centralBankChartSvg\(history,metric\)/);
+  assert.match(markup,/centralBankMetricTrend\(history,metric\)/);
+  assert.match(markup,/getCentralBankAnalytics\(record\.countryCode/);
+  assert.match(markup,/captureCentralBankAnalyticsSnapshot\(record\.countryCode/);
+  assert.match(runtime,/captureCentralBankAnalyticsSnapshot:recordCentralBankAnalyticsSnapshot/);
+  assert.match(markup,/Month-on-month move/);
+  assert.match(markup,/WHAT IS HAPPENING/);
+  assert.match(markup,/Unstable across recent months/);
+  assert.match(markup,/Change since last record/);
+  assert.match(markup,/CONDITION MONITOR/);
+  assert.match(markup,/not a real-world credit rating/);
+  assert.match(markup,/M2 \/ currency-in-circulation ledger is not recorded/);
+  assert.match(markup,/One observation per 30 simulation days/);
+  assert.match(markup,/No historical observations yet/);
+  assert.match(markup,/pickNumber\(point\.values\[key\]\) !== null/,
+    'missing observations must be skipped rather than charted as zero');
+  assert.match(markup,/button\.setAttribute\('aria-pressed'/);
+  assert.match(markup,/existingOverview\.replaceWith\(replacementNode\)/);
+  assert.match(markup,/selectedMetric = selectedButton/);
+  assert.match(markup,/OMEGA_WORLD_BANK_LENDING_UPDATED/);
+  assert.match(markup,/centralBankReferenceChartSvg\(analytics,metric\)/);
+  assert.match(markup,/PRE-GAME ECONOMIC HISTORY · WORLD BANK ANNUAL/);
+  const fxRuntime=read('omega_forex_monetary_engine_v1.js');
+  assert.match(fxRuntime,/getCurrencyStrengthBoard: getCurrencyStrengthBoard/);
+  assert.match(fxRuntime,/const interventionMarkup = playerCode === 'USD'/);
+  assert.match(fxRuntime,/USD strength ranking moves against the global currency basket/);
+  assert.match(fxRuntime,/WEAKEN_CURRENCY/);
+  const worldBankRuntime=read('omega_world_bank_lending_runtime_v1.js');
+  assert.match(worldBankRuntime,/fetchCountryEconomicHistory/);
+  assert.match(worldBankRuntime,/WORLD_BANK_WDI_V2_HISTORICAL/);
+
+  assert.match(runtime,/recordCentralBankAnalyticsSnapshot/);
+  assert.match(runtime,/MAX_CENTRAL_BANK_ANALYTICS_POINTS = 180/);
+  assert.match(runtime,/Math\.floor\(elapsedDays \/ 30\)/);
+  assert.match(runtime,/OMEGA_SIMULATION_TURN_COMMITTED/);
+  for(const selector of ['.omega-v2-central-bank-kpi.is-active',
+    '.omega-v2-central-bank-kpi-change[data-tone="up"]',
+    '.omega-v2-central-bank-analytics','.omega-v2-central-bank-chart-svg',
+    '.omega-v2-central-bank-signal-grid','@media (max-width:560px)',
+    '@media (prefers-reduced-motion:reduce)']) assert.ok(css.includes(selector),'missing analytics UI contract: '+selector);
+  assert.ok(css.includes('.omega-v2-central-bank-reference-history'));
+    assert.ok(css.includes('.omega-v2-ministry-detail button.omega-v2-central-bank-kpi[aria-pressed="true"]'),
+    'Central Bank selection must override the generic gold active-button theme');
+  assert.ok(offlineShellCacheVersion(serviceWorker)>=188,
+    'installed clients must fetch the Central Bank analytics renderer and styles');
+});

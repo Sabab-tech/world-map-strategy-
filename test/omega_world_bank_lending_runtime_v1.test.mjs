@@ -168,7 +168,55 @@ function makeRuntime() {
   return { context, state, finance, profiles };
 }
 
-test('country assessments use source facts, lower confidence for missing fields and calculate separate country limits', async () => {
+test('country macro history fetches annual WDI observations without inventing missing values', async () => {
+  const { context, state } = makeRuntime();
+  const api = context.OmegaWorldBankLending;
+  await api.init();
+  let requestedUrl = '';
+  context.fetch = async url => {
+    requestedUrl = String(url);
+    return {
+      ok: true,
+      json: async () => [{ page: 1, pages: 1, total: 10 }, [
+        { countryiso3code:'BGD', date:'2018', indicator:{id:'NY.GDP.MKTP.CD'}, value:100 },
+        { countryiso3code:'BGD', date:'2018', indicator:{id:'PA.NUS.FCRF'}, value:80 },
+        { countryiso3code:'BGD', date:'2018', indicator:{id:'FM.LBL.BMNY.CN'}, value:8000 },
+        { countryiso3code:'BGD', date:'2018', indicator:{id:'FI.RES.TOTL.CD'}, value:20 },
+        { countryiso3code:'BGD', date:'2018', indicator:{id:'FP.CPI.TOTL.ZG'}, value:5 },
+        { countryiso3code:'BGD', date:'2019', indicator:{id:'NY.GDP.MKTP.CD'}, value:110 },
+        { countryiso3code:'BGD', date:'2019', indicator:{id:'PA.NUS.FCRF'}, value:90 },
+        { countryiso3code:'BGD', date:'2019', indicator:{id:'FI.RES.TOTL.CD'}, value:22 },
+        { countryiso3code:'BGD', date:'2019', indicator:{id:'FM.LBL.BMNY.CN'}, value:8800 },
+        { countryiso3code:'BGD', date:'2019', indicator:{id:'FP.CPI.TOTL.ZG'}, value:6 },
+        { countryiso3code:'BGD', date:'2020', indicator:{id:'NY.GDP.MKTP.CD'}, value:120 },
+        { countryiso3code:'BGD', date:'2020', indicator:{id:'FM.LBL.BMNY.CN'}, value:9000 },
+        { countryiso3code:'BGD', date:'2020', indicator:{id:'FI.RES.TOTL.CD'}, value:24 },
+        { countryiso3code:'USA', date:'2019', indicator:{id:'NY.GDP.MKTP.CD'}, value:999 }
+      ]]
+    };
+  };
+  const refreshed = await api.fetchCountryEconomicHistory('BGD', true);
+  assert.equal(refreshed.ok, true);
+  assert.match(requestedUrl, /country\/BGD\/indicator\//);
+  assert.match(requestedUrl, /date=2014:2025/);
+  const history = api.getCountryEconomicHistory('BGD');
+  assert.deepEqual(history.history.map(point => point.year), [2018, 2019, 2020]);
+  assert.equal(history.history[0].values.gdpUsd, 100);
+  assert.equal(history.history[1].values.gdpUsd, 110);
+  assert.equal(history.history[0].values.domesticMoneySupplyUsd, 100);
+  assert.equal(history.history[1].values.domesticMoneySupplyUsd, 8800 / 90);
+  assert.equal(history.history[1].values.moneySupplyGrowthPct, 10);
+  assert.equal(history.history[2].values.domesticMoneySupplyUsd, undefined,
+    'local broad money is not converted when the same year has no official exchange-rate observation');
+  assert.equal(history.history[2].values.moneySupplyGrowthPct, 2.2727);
+  assert.equal(history.history[0].values.reservesToGdpPct, 20);
+  assert.equal(history.history[1].values.reservesToGdpPct, 20);
+  assert.equal(history.history[2].values.reservesToGdpPct, 20);
+  assert.equal(history.history[0].sources.gdpUsd.source, 'WORLD_BANK_WDI_V2_HISTORICAL');
+  assert.equal(state.governmentBanking.worldBankLending.reference.historicalByCountry.BGD.status, 'OK');
+ });
+ 
+ test('country assessments use source facts, lower confidence for missing fields and calculate separate country limits', async () => {
   const { context } = makeRuntime();
   const ready = await context.OmegaWorldBankLending.init();
   assert.equal(ready.initialized, true);
@@ -267,23 +315,28 @@ test('loan requests require active player, respect the assessed cap and are idem
 });
 
 test('contract interest accrues once per turn and scheduled debt service reduces the balance', async () => {
-  const { context } = makeRuntime();
+  const { context, state } = makeRuntime();
   const api = context.OmegaWorldBankLending;
   await api.init();
   const issue = api.requestLoan({ countryId: 'BGD', amountUsd: 500e6, requestId: 'test-interest-loan' });
   assert.equal(issue.ok, true);
+  // This test isolates the monthly amortisation schedule. The default product's
+  // three-year grace period is covered separately below.
+  state.governmentBanking.worldBankLending.loansByCountry.BGD[0].graceYears = 0;
   const accrued = api.accrueInterest('BGD', 1 / 365, 2);
   assert.ok(accrued > 0);
   assert.equal(api.accrueInterest('BGD', 1 / 365, 2), 0, 'same turn must not accrue interest twice');
   const early = api.serviceDebt('BGD', 1 / 365, 1e9, 100e9, 2);
   assert.equal(early.ok, true);
-  assert.ok(early.paidUsd > 0);
+  assert.equal(early.paidUsd, 0,
+    'a one-day simulation turn accrues interest but must not trigger a monthly instalment');
   const loan = api.getLoans('BGD')[0];
-  assert.ok(loan.accruedInterestUsd < accrued + 1e-3);
+  assert.ok(loan.accruedInterestUsd >= accrued - 1e-3,
+    'interest remains accrued until the monthly due date');
   const priorPrincipal = loan.outstandingPrincipalUsd;
   const priorAvailableCapacity = api.getFacilitySnapshot().availableCapacityUsd;
-  api.accrueInterest('BGD', 6, 3);
-  const regular = api.serviceDebt('BGD', 3, 10e9, 100e9, 3);
+  api.accrueInterest('BGD', 29 / 365, 3);
+  const regular = api.serviceDebt('BGD', 29 / 365, 10e9, 100e9, 3);
   assert.equal(regular.ok, true);
   assert.ok(regular.paidUsd > 0);
   const updatedLoan = api.getLoans('BGD')[0];
@@ -291,6 +344,28 @@ test('contract interest accrues once per turn and scheduled debt service reduces
   assert.ok(api.getOutstandingBalance('BGD') > 0);
   assert.equal(api.getFacilitySnapshot().availableCapacityUsd, priorAvailableCapacity + regular.principalPaidUsd);
   assert.ok(api.getFacilitySnapshot().liquidityUsd > 250e9 - 500e6, 'borrower repayments return cash to the institutional pool');
+});
+
+test('standard World Bank grace period prevents scheduled instalments before its end', async () => {
+  const { context } = makeRuntime();
+  const api = context.OmegaWorldBankLending;
+  await api.init();
+  const issue = api.requestLoan({ countryId: 'BGD', amountUsd: 500e6, requestId: 'test-grace-period-loan' });
+  assert.equal(issue.ok, true);
+  const initial = api.getLoans('BGD')[0];
+  assert.ok(initial.graceYears > 0, 'the standard concessional facility retains its configured grace period');
+  const accrued = api.accrueInterest('BGD', 1 / 365, 2);
+  assert.ok(accrued > 0);
+  const firstDay = api.serviceDebt('BGD', 1 / 365, 1e9, 100e9, 2);
+  assert.equal(firstDay.ok, true);
+  assert.equal(firstDay.paidUsd, 0, 'a one-day turn inside grace must not debit an instalment');
+  api.accrueInterest('BGD', 29 / 365, 3);
+  const firstMonth = api.serviceDebt('BGD', 29 / 365, 1e9, 100e9, 3);
+  assert.equal(firstMonth.ok, true);
+  assert.equal(firstMonth.paidUsd, 0, 'monthly due dates do not override the contractual grace period');
+  const loan = api.getLoans('BGD')[0];
+  assert.equal(loan.outstandingPrincipalUsd, initial.outstandingPrincipalUsd);
+  assert.ok(loan.accruedInterestUsd > 0, 'interest accrues and remains recorded during grace');
 });
 
 test('partner registration, negotiation limits, restructuring and nonblocking reference startup have guardrails', async () => {
@@ -372,7 +447,7 @@ test('committed game turns automatically service World Bank contracts once and s
   const treasuryBefore = state.finance.BGD.omegaFinance.treasuryBalanceUsd;
   const debtBefore = state.economy.BANGLADESH.debt;
   context.dispatchEvent(new context.CustomEvent('OMEGA_SIMULATION_TURN_COMMITTED', {
-    detail: { turn: 2, simulationTurn: 2, stepDurationMs: 86400000 }
+    detail: { turn: 2, simulationTurn: 2, stepDurationMs: 30 * 86400000 }
   }));
 
   const settled = bank.ledger.filter(row => row.type === 'WORLD_BANK_DEBT_SERVICE_SETTLED' && row.turn === 2);
@@ -386,7 +461,7 @@ test('committed game turns automatically service World Bank contracts once and s
   const afterDebt = state.economy.BANGLADESH.debt;
   const afterTreasury = state.finance.BGD.omegaFinance.treasuryBalanceUsd;
   context.dispatchEvent(new context.CustomEvent('OMEGA_SIMULATION_TURN_COMMITTED', {
-    detail: { turn: 2, simulationTurn: 2, stepDurationMs: 86400000 }
+    detail: { turn: 2, simulationTurn: 2, stepDurationMs: 30 * 86400000 }
   }));
   assert.equal(state.economy.BANGLADESH.debt, afterDebt, 'a duplicate event cannot settle the same turn twice');
   assert.equal(state.finance.BGD.omegaFinance.treasuryBalanceUsd, afterTreasury);

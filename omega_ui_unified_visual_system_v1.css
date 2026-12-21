@@ -880,3 +880,650 @@ td { color: var(--omega-ui-text); }
   }
 }
 
+/* Banking clarity: readable Central Bank KPI cards and high-contrast selected controls. */
+.omega-v2-central-bank-quick-actions {
+  display:flex !important;
+  align-items:center !important;
+  justify-content:flex-end !important;
+  gap:10px !important;
+  flex-wrap:wrap !important;
+  min-width:0;
+}
+.omega-v2-central-bank-kpis {
+  display:grid !important;
+  grid-template-columns:repeat(4,minmax(0,1fr)) !important;
+  gap:10px !important;
+  margin:14px 0 !important;
+}
+.omega-v2-central-bank-kpi {
+  display:flex !important;
+  flex-direction:column !important;
+  justify-content:space-between !important;
+  gap:7px !important;
+  min-width:0 !important;
+  min-height:112px !important;
+  padding:14px !important;
+  border:1px solid #2d4861 !important;
+  border-radius:12px !important;
+  background:linear-gradient(150deg,#142a40 0%,#0d1d2e 100%) !important;
+}
+.omega-v2-central-bank-kpi-label {
+  color:#b6c9d9 !important;
+  font-size:11px !important;
+  font-weight:700 !important;
+  line-height:1.35 !important;
+}
+.omega-v2-central-bank-kpi-value {
+  display:block !important;
+  color:#f4f8fc !important;
+  font-size:clamp(17px,2vw,23px) !important;
+  font-weight:800 !important;
+  line-height:1.22 !important;
+  letter-spacing:-.015em !important;
+  overflow-wrap:anywhere !important;
+}
+.omega-v2-central-bank-kpi-note {
+  color:#9db3c7 !important;
+  font-size:10px !important;
+  font-weight:550 !important;
+  line-height:1.4 !important;
+}
+.omega-v2-central-bank-identity-grid {
+  display:grid !important;
+  grid-template-columns:repeat(4,minmax(0,1fr)) !important;
+  gap:9px !important;
+  margin:10px 0 4px !important;
+}
+.omega-v2-central-bank-identity {
+  display:grid !important;
+  gap:5px !important;
+  min-width:0 !important;
+  padding:11px 12px !important;
+  border:1px solid #2b4258 !important;
+  border-radius:10px !important;
+  background:#101f30 !important;
+}
+.omega-v2-central-bank-identity span {
+  color:#9fb4c8 !important;
+  font-size:10px !important;
+  font-weight:700 !important;
+}
+.omega-v2-central-bank-identity strong {
+  color:#e9f0f7 !important;
+  font-size:13px !important;
+  font-weight:750 !important;
+  line-height:1.35 !important;
+  overflow-wrap:anywhere !important;
+}
+/* Selected tabs use dark ink on a light gold surface, never pale text on pale UI. */
+.ib2-root .ib-view-tab.is-active,
+.ib2-root .ib-workspace-tab.is-active,
+.ib2-root .ib-view-tab[aria-selected="true"],
+.ib2-root .ib-workspace-tab[aria-selected="true"],
+.ib2-root .ib2-nav-btn[aria-selected="true"],
+.ib2-root .ib2-nav-btn.is-active,
+.omega-v2-ministry-detail .omega-v2-filterbar button[aria-pressed="true"],
+.omega-v2-ministry-detail button[aria-selected="true"],
+.omega-v2-ministry-detail button[aria-pressed="true"],
+.omega-v2-ministry-detail button.is-active,
+.omega-v2-ministry-detail .nav-btn.active,
+.omega-v2-ministry-detail .tab-btn.active,
+.omega-v2-ministry-detail .ib2-nav-btn.is-active {
+  color:#17283a !important;
+  background:#dfc98f !important;
+  border-color:#b99b5d !important;
+  text-shadow:none !important;
+  font-weight:800 !important;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),0 2px 7px rgba(0,0,0,.16) !important;
+}
+.omega-v2-ministry-detail .omega-v2-filterbar button[aria-pressed="true"] *,
+.omega-v2-ministry-detail button[aria-selected="true"] *,
+.omega-v2-ministry-detail button[aria-pressed="true"] *,
+.omega-v2-ministry-detail button.is-active *,
+.omega-v2-ministry-detail .ib2-nav-btn.is-active * {
+  color:#17283a !important;
+}
+@media (max-width:900px) {
+  .omega-v2-central-bank-kpis { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  .omega-v2-central-bank-identity-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+}
+@media (max-width:560px) {
+  .omega-v2-central-bank-quick-actions { justify-content:flex-start !important; width:100%; }
+  .omega-v2-central-bank-quick-actions .omega-v2-button { min-height:42px !important; }
+  .omega-v2-central-bank-kpis { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:8px !important; }
+  .omega-v2-central-bank-kpi { min-height:104px !important; padding:11px !important; }
+  .omega-v2-central-bank-kpi-value { font-size:17px !important; }
+  .omega-v2-central-bank-identity-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+}
+@media (max-width:360px) {
+  .omega-v2-central-bank-kpis { grid-template-columns:minmax(0,1fr) !important; }
+  .omega-v2-central-bank-identity-grid { grid-template-columns:minmax(0,1fr) !important; }
+}
+
+
+/* Central Bank Economic Pulse — live, player-readable monetary intelligence. */
+.omega-v2-central-bank-overview {
+  display:grid !important;
+  gap:16px !important;
+  min-width:0 !important;
+  margin-top:14px !important;
+}
+.omega-v2-central-bank-overview-header {
+  align-items:center !important;
+  gap:14px !important;
+  padding:15px 17px !important;
+  border:1px solid rgba(104,153,187,.28) !important;
+  border-radius:15px !important;
+  background:linear-gradient(115deg,#142d43 0%,#102438 62%,#172b3d 100%) !important;
+}
+.omega-v2-central-bank-overview-header > div:first-child { min-width:0; }
+.omega-v2-central-bank-overline {
+  display:block !important;
+  color:#7fc9e4 !important;
+  font-size:9px !important;
+  font-weight:850 !important;
+  letter-spacing:.13em !important;
+  line-height:1.4 !important;
+}
+.omega-v2-central-bank-coverage {
+  display:flex !important;
+  flex:0 0 auto !important;
+  align-items:center !important;
+  gap:9px !important;
+  padding:7px 10px !important;
+  border:1px solid rgba(123,177,204,.2) !important;
+  border-radius:11px !important;
+  background:rgba(5,17,29,.35) !important;
+}
+.omega-v2-central-bank-coverage svg { display:block !important; width:52px !important; height:52px !important; }
+.omega-v2-central-bank-coverage > span { display:grid !important; gap:3px !important; }
+.omega-v2-central-bank-coverage b { color:#e9f4fb !important; font-size:11px !important; }
+.omega-v2-central-bank-coverage small { color:#9db5c8 !important; font-size:9px !important; }
+.omega-v2-central-bank-kpis {
+  display:grid !important;
+  grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+  gap:10px !important;
+  margin:0 !important;
+}
+.omega-v2-central-bank-kpi {
+  appearance:none !important;
+  -webkit-appearance:none !important;
+  display:flex !important;
+  flex-direction:column !important;
+  justify-content:space-between !important;
+  align-items:stretch !important;
+  gap:7px !important;
+  width:100% !important;
+  min-width:0 !important;
+  min-height:132px !important;
+  padding:12px 13px 10px !important;
+  border:1px solid rgba(130,166,191,.25) !important;
+  border-left:3px solid var(--cb-accent,#58c8e8) !important;
+  border-radius:12px !important;
+  background:linear-gradient(145deg,rgba(24,48,68,.98),rgba(12,29,45,.99)) !important;
+  color:#edf6fc !important;
+  text-align:left !important;
+  white-space:normal !important;
+  box-shadow:0 5px 13px rgba(0,0,0,.16) !important;
+  cursor:pointer !important;
+  overflow:hidden !important;
+  transition:background .16s ease,border-color .16s ease,transform .16s ease,box-shadow .16s ease !important;
+}
+.omega-v2-central-bank-kpi:focus-visible {
+  outline:2px solid var(--cb-accent,#58c8e8) !important;
+  outline-offset:2px !important;
+}
+.omega-v2-central-bank-kpi.is-active,
+.omega-v2-central-bank-kpi[aria-pressed="true"] {
+  border-color:var(--cb-accent,#58c8e8) !important;
+  border-left-width:4px !important;
+  background:linear-gradient(145deg,rgba(34,70,91,.99),rgba(15,42,61,.99)) !important;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.045),0 7px 18px rgba(0,0,0,.24),0 0 0 1px rgba(80,190,225,.08) !important;
+}
+.omega-v2-central-bank-kpi-top,
+.omega-v2-central-bank-kpi-bottom {
+  display:flex !important;
+  align-items:center !important;
+  justify-content:space-between !important;
+  gap:8px !important;
+  min-width:0 !important;
+}
+.omega-v2-central-bank-kpi-label {
+  color:#b7cad9 !important;
+  font-size:10px !important;
+  font-weight:760 !important;
+  line-height:1.3 !important;
+  overflow-wrap:anywhere !important;
+}
+.omega-v2-central-bank-kpi-dot {
+  display:block !important;
+  flex:0 0 7px !important;
+  width:7px !important;
+  height:7px !important;
+  border-radius:50% !important;
+  background:var(--cb-accent,#58c8e8) !important;
+  box-shadow:0 0 9px var(--cb-accent,#58c8e8) !important;
+}
+.omega-v2-central-bank-kpi-value {
+  display:block !important;
+  width:100% !important;
+  color:#f5f9fd !important;
+  font-size:clamp(18px,2.3vw,25px) !important;
+  font-weight:850 !important;
+  line-height:1.14 !important;
+  letter-spacing:-.025em !important;
+  overflow-wrap:anywhere !important;
+  font-variant-numeric:tabular-nums !important;
+}
+.omega-v2-central-bank-kpi-change {
+  color:#a8c0d2 !important;
+  font-size:9px !important;
+  font-weight:720 !important;
+  line-height:1.35 !important;
+}
+.omega-v2-central-bank-kpi-change[data-tone="up"] { color:#8be5b1 !important; }
+.omega-v2-central-bank-kpi-change[data-tone="down"] { color:#ffb0a0 !important; }
+.omega-v2-central-bank-kpi-change[data-tone="neutral"] { color:#a5bfd0 !important; }
+.omega-v2-central-bank-sparkline {
+  display:block !important;
+  flex:0 0 78px !important;
+  width:78px !important;
+  height:25px !important;
+  overflow:visible !important;
+}
+.omega-v2-central-bank-spark-empty {
+  color:#70899e !important;
+  font-size:8px !important;
+  font-weight:800 !important;
+  letter-spacing:.06em !important;
+}
+.omega-v2-central-bank-kpi-meta {
+  display:grid !important;
+  justify-items:end !important;
+  gap:2px !important;
+  min-width:0 !important;
+  text-align:right !important;
+}
+.omega-v2-central-bank-kpi-meta small {
+  display:block !important;
+  max-width:100% !important;
+  color:#8fa9bd !important;
+  font-size:8px !important;
+  font-weight:650 !important;
+  line-height:1.25 !important;
+  overflow-wrap:anywhere !important;
+}
+.omega-v2-central-bank-kpi-meta small:first-child { color:#a9bdcc !important; }
+.omega-v2-central-bank-analytics {
+  display:grid !important;
+  grid-template-columns:minmax(0,1.75fr) minmax(220px,.8fr) !important;
+  gap:12px !important;
+  min-width:0 !important;
+  padding:14px !important;
+  border:1px solid rgba(95,151,187,.32) !important;
+  border-radius:15px !important;
+  background:linear-gradient(140deg,#11283b 0%,#0d2031 100%) !important;
+  box-shadow:0 8px 22px rgba(0,0,0,.18) !important;
+}
+.omega-v2-central-bank-chart-column { display:grid !important; gap:9px !important; min-width:0 !important; }
+.omega-v2-central-bank-chart-heading {
+  display:flex !important;
+  align-items:flex-start !important;
+  justify-content:space-between !important;
+  gap:12px !important;
+  min-width:0 !important;
+}
+.omega-v2-central-bank-chart-heading > div { min-width:0 !important; }
+.omega-v2-central-bank-chart-heading h3 {
+  margin:4px 0 3px !important;
+  color:#f1f7fc !important;
+  font-size:18px !important;
+  font-weight:820 !important;
+  line-height:1.18 !important;
+}
+.omega-v2-central-bank-chart-heading p {
+  margin:0 !important;
+  color:#93aec2 !important;
+  font-size:10px !important;
+  line-height:1.45 !important;
+}
+.omega-v2-central-bank-chart-latest {
+  display:block !important;
+  flex:0 0 auto !important;
+  max-width:46% !important;
+  padding:7px 9px !important;
+  border:1px solid var(--cb-accent,#58c8e8) !important;
+  border-radius:9px !important;
+  background:rgba(4,17,29,.42) !important;
+  color:#f5f9fd !important;
+  font-size:clamp(15px,2vw,21px) !important;
+  font-weight:850 !important;
+  line-height:1.15 !important;
+  text-align:right !important;
+  overflow-wrap:anywhere !important;
+}
+.omega-v2-central-bank-chart-svg {
+  display:block !important;
+  width:100% !important;
+  height:auto !important;
+  min-height:150px !important;
+  overflow:visible !important;
+}
+.omega-v2-central-bank-chart-svg text { font-family:inherit !important; }
+.omega-v2-central-bank-chart-foot {
+  display:flex !important;
+  justify-content:space-between !important;
+  gap:8px !important;
+  padding-top:7px !important;
+  border-top:1px solid rgba(118,155,180,.19) !important;
+  color:#8ca5b8 !important;
+  font-size:8px !important;
+  font-weight:750 !important;
+  letter-spacing:.05em !important;
+}
+.omega-v2-central-bank-reading {
+  display:flex !important;
+  flex-direction:column !important;
+  gap:10px !important;
+  min-width:0 !important;
+  padding:12px !important;
+  border:1px solid rgba(122,161,188,.21) !important;
+  border-radius:12px !important;
+  background:rgba(5,18,30,.44) !important;
+}
+.omega-v2-central-bank-trend {
+  color:#f0f7fb !important;
+  font-size:15px !important;
+  font-weight:850 !important;
+  line-height:1.25 !important;
+}
+.omega-v2-central-bank-trend[data-tone="change"] { color:#a6e8bc !important; }
+.omega-v2-central-bank-reading p {
+  margin:0 !important;
+  color:#abc0d0 !important;
+  font-size:11px !important;
+  line-height:1.45 !important;
+}
+.omega-v2-central-bank-reading-row {
+  display:flex !important;
+  align-items:flex-start !important;
+  justify-content:space-between !important;
+  gap:9px !important;
+  padding-top:8px !important;
+  border-top:1px solid rgba(124,157,181,.16) !important;
+}
+.omega-v2-central-bank-reading-row span {
+  color:#8ea8bc !important;
+  font-size:9px !important;
+  line-height:1.35 !important;
+}
+.omega-v2-central-bank-reading-row b {
+  max-width:58% !important;
+  color:#e4eef5 !important;
+  font-size:9px !important;
+  font-weight:780 !important;
+  line-height:1.35 !important;
+  text-align:right !important;
+  overflow-wrap:anywhere !important;
+}
+.omega-v2-central-bank-chart-empty {
+  display:grid !important;
+  align-content:center !important;
+  gap:7px !important;
+  min-height:190px !important;
+  padding:20px !important;
+  border:1px dashed rgba(130,164,188,.35) !important;
+  border-radius:10px !important;
+  background:rgba(7,20,32,.45) !important;
+}
+.omega-v2-central-bank-chart-empty strong {
+  color:#e8f3fa !important;
+  font-size:14px !important;
+}
+.omega-v2-central-bank-chart-empty span,
+.omega-v2-central-bank-chart-hint {
+  color:#9ab1c3 !important;
+  font-size:10px !important;
+  line-height:1.5 !important;
+}
+.omega-v2-central-bank-chart-hint {
+  padding:9px 10px !important;
+  border-radius:8px !important;
+  background:rgba(77,155,190,.09) !important;
+}
+.omega-v2-central-bank-condition {
+  display:grid !important;
+  gap:11px !important;
+  padding:13px !important;
+  border:1px solid rgba(115,157,185,.22) !important;
+  border-radius:13px !important;
+  background:rgba(14,32,48,.92) !important;
+}
+.omega-v2-central-bank-condition > header {
+  display:flex !important;
+  align-items:flex-end !important;
+  justify-content:space-between !important;
+  gap:10px !important;
+}
+.omega-v2-central-bank-condition h3 {
+  margin:4px 0 0 !important;
+  color:#eaf3fa !important;
+  font-size:14px !important;
+  font-weight:820 !important;
+}
+.omega-v2-central-bank-condition > header > small {
+  color:#8ea8bb !important;
+  font-size:8px !important;
+  text-align:right !important;
+}
+.omega-v2-central-bank-signal-grid {
+  display:grid !important;
+  grid-template-columns:repeat(4,minmax(0,1fr)) !important;
+  gap:8px !important;
+}
+.omega-v2-central-bank-signal {
+  display:grid !important;
+  gap:5px !important;
+  min-width:0 !important;
+  padding:10px !important;
+  border:1px solid rgba(133,165,187,.23) !important;
+  border-top:3px solid #7eb4d1 !important;
+  border-radius:10px !important;
+  background:#14283a !important;
+}
+.omega-v2-central-bank-signal[data-tone="good"] { border-top-color:#5bd99a !important; }
+.omega-v2-central-bank-signal[data-tone="watch"] { border-top-color:#e8c36c !important; }
+.omega-v2-central-bank-signal[data-tone="high"] { border-top-color:#ff9c63 !important; }
+.omega-v2-central-bank-signal[data-tone="critical"] { border-top-color:#f06d7d !important; }
+.omega-v2-central-bank-signal[data-tone="unknown"] { border-top-color:#71889b !important; }
+.omega-v2-central-bank-signal span {
+  color:#9fb6c8 !important;
+  font-size:9px !important;
+  font-weight:700 !important;
+}
+.omega-v2-central-bank-signal strong {
+  color:#edf5fb !important;
+  font-size:14px !important;
+  font-weight:850 !important;
+  line-height:1.2 !important;
+}
+.omega-v2-central-bank-signal small {
+  color:#8da7ba !important;
+  font-size:8px !important;
+  line-height:1.35 !important;
+}
+.omega-v2-central-bank-identity-grid { margin-top:0 !important; }
+.omega-v2-central-bank-source-note {
+  margin:0 !important;
+  color:#8fa8ba !important;
+  font-size:9px !important;
+  line-height:1.5 !important;
+}
+@media (hover:hover) and (pointer:fine) {
+  .omega-v2-central-bank-kpi:hover {
+    transform:translateY(-1px) !important;
+    border-color:var(--cb-accent,#58c8e8) !important;
+    box-shadow:0 8px 18px rgba(0,0,0,.24) !important;
+  }
+}
+@media (max-width:900px) {
+  .omega-v2-central-bank-kpis { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  .omega-v2-central-bank-analytics { grid-template-columns:minmax(0,1fr) !important; }
+  .omega-v2-central-bank-reading { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  .omega-v2-central-bank-reading > .omega-v2-central-bank-overline,
+  .omega-v2-central-bank-reading > .omega-v2-central-bank-trend,
+  .omega-v2-central-bank-reading > p { grid-column:1/-1 !important; }
+  .omega-v2-central-bank-reading-row { display:grid !important; gap:4px !important; }
+  .omega-v2-central-bank-reading-row b { max-width:100% !important; text-align:left !important; }
+}
+@media (max-width:560px) {
+  .omega-v2-central-bank-overview { gap:11px !important; }
+  .omega-v2-central-bank-overview-header { align-items:flex-start !important; padding:12px !important; }
+  .omega-v2-central-bank-coverage { gap:6px !important; padding:5px 7px !important; }
+  .omega-v2-central-bank-coverage svg { width:42px !important; height:42px !important; }
+  .omega-v2-central-bank-coverage small { max-width:70px !important; }
+  .omega-v2-central-bank-kpis { gap:8px !important; }
+  .omega-v2-central-bank-kpi { min-height:126px !important; padding:10px !important; }
+  .omega-v2-central-bank-kpi-value { font-size:18px !important; }
+  .omega-v2-central-bank-kpi-meta small { font-size:7px !important; }
+  .omega-v2-central-bank-analytics { gap:9px !important; padding:10px !important; }
+  .omega-v2-central-bank-chart-heading h3 { font-size:16px !important; }
+  .omega-v2-central-bank-chart-svg { min-height:125px !important; }
+  .omega-v2-central-bank-reading { padding:10px !important; }
+  .omega-v2-central-bank-reading-row { min-width:0 !important; }
+  .omega-v2-central-bank-signal-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  .omega-v2-central-bank-condition > header { display:grid !important; gap:5px !important; }
+  .omega-v2-central-bank-condition > header > small { text-align:left !important; }
+  .omega-v2-central-bank-identity-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+}
+@media (max-width:360px) {
+  .omega-v2-central-bank-kpis { grid-template-columns:minmax(0,1fr) !important; }
+  .omega-v2-central-bank-reading { grid-template-columns:minmax(0,1fr) !important; }
+  .omega-v2-central-bank-signal-grid,
+  .omega-v2-central-bank-identity-grid { grid-template-columns:minmax(0,1fr) !important; }
+  .omega-v2-central-bank-chart-foot { font-size:7px !important; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .omega-v2-central-bank-kpi { transition:none !important; }
+  .omega-v2-central-bank-kpi:hover { transform:none !important; }
+}
+
+.omega-v2-central-bank-kpi-change[data-tone="volatile"] { color:#f3cf7c !important; }
+.omega-v2-central-bank-trend[data-tone="volatile"] { color:#f3cf7c !important; }
+
+
+/* Scope the selected-control contrast override to these metric cards. */
+.omega-v2-ministry-detail button.omega-v2-central-bank-kpi {
+  color:#edf6fc !important;
+  background:linear-gradient(145deg,rgba(24,48,68,.98),rgba(12,29,45,.99)) !important;
+}
+.omega-v2-ministry-detail button.omega-v2-central-bank-kpi[aria-pressed="true"],
+.omega-v2-ministry-detail button.omega-v2-central-bank-kpi.is-active {
+  color:#f5f9fd !important;
+  background:linear-gradient(145deg,#204d65,#12364e) !important;
+  border-color:var(--cb-accent,#58c8e8) !important;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.06),0 7px 18px rgba(0,0,0,.24) !important;
+}
+.omega-v2-ministry-detail button.omega-v2-central-bank-kpi[aria-pressed="true"] *,
+.omega-v2-ministry-detail button.omega-v2-central-bank-kpi.is-active * {
+  color:#edf6fc !important;
+}
+.omega-v2-ministry-detail button.omega-v2-central-bank-kpi[aria-pressed="true"] .omega-v2-central-bank-kpi-change[data-tone="up"],
+.omega-v2-ministry-detail button.omega-v2-central-bank-kpi.is-active .omega-v2-central-bank-kpi-change[data-tone="up"] {
+  color:#8be5b1 !important;
+}
+.omega-v2-ministry-detail button.omega-v2-central-bank-kpi[aria-pressed="true"] .omega-v2-central-bank-kpi-change[data-tone="down"],
+.omega-v2-ministry-detail button.omega-v2-central-bank-kpi.is-active .omega-v2-central-bank-kpi-change[data-tone="down"] {
+  color:#ffb0a0 !important;
+}
+.omega-v2-ministry-detail button.omega-v2-central-bank-kpi[aria-pressed="true"] .omega-v2-central-bank-kpi-change[data-tone="volatile"],
+.omega-v2-ministry-detail button.omega-v2-central-bank-kpi.is-active .omega-v2-central-bank-kpi-change[data-tone="volatile"] {
+  color:#f3cf7c !important;
+}
+
+
+/* Source-backed annual macro history shown separately from in-save monthly charts. */
+.omega-v2-central-bank-reference-history {
+  display:grid !important;
+  gap:9px !important;
+  margin-top:13px !important;
+  padding:12px !important;
+  border:1px solid rgba(112,160,190,.25) !important;
+  border-radius:10px !important;
+  background:rgba(9,25,39,.78) !important;
+}
+.omega-v2-central-bank-reference-history > div:first-child {
+  display:grid !important;
+  gap:4px !important;
+}
+.omega-v2-central-bank-reference-history > div:first-child p {
+  margin:0 !important;
+  color:#9db2c4 !important;
+  font-size:10px !important;
+  line-height:1.45 !important;
+}
+.omega-v2-central-bank-reference-svg {
+  display:block !important;
+  width:100% !important;
+  min-height:125px !important;
+  overflow:visible !important;
+}
+.omega-v2-central-bank-reference-caption {
+  color:#93aabd !important;
+  font-size:9px !important;
+  line-height:1.4 !important;
+  font-variant-numeric:tabular-nums !important;
+}
+.omega-v2-central-bank-reference-empty {
+  display:grid !important;
+  gap:4px !important;
+  padding:12px !important;
+  border:1px dashed rgba(137,166,187,.28) !important;
+  border-radius:8px !important;
+  color:#e0eaf2 !important;
+}
+.omega-v2-central-bank-reference-empty span {
+  color:#93aabd !important;
+  font-size:10px !important;
+  line-height:1.45 !important;
+}
+.ofx-strength-board .ofx-strength-player {
+  background:rgba(52,125,111,.22) !important;
+  box-shadow:inset 3px 0 0 #72d6b0 !important;
+}
+.ofx-strength-board .ofx-strength-kpis {
+  display:grid !important;
+  grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+  gap:9px !important;
+}
+.ofx-strength-board .ofx-strength-kpis article {
+  min-width:0 !important;
+  display:grid !important;
+  gap:4px !important;
+  padding:10px !important;
+  border:1px solid rgba(112,160,190,.23) !important;
+  border-radius:9px !important;
+  background:rgba(20,40,58,.65) !important;
+}
+.ofx-strength-board .ofx-strength-kpis span,
+.ofx-strength-board .ofx-strength-kpis small {
+  color:#9db2c4 !important;
+  font-size:10px !important;
+}
+.ofx-strength-board .ofx-strength-kpis strong {
+  color:#f0f6fb !important;
+  font-size:16px !important;
+  overflow-wrap:anywhere !important;
+}
+.ofx-strength-board .ofx-table td small {
+  display:block !important;
+  margin-top:3px !important;
+  color:#9db2c4 !important;
+  font-size:10px !important;
+}
+@media(max-width:560px) {
+  .omega-v2-central-bank-reference-history { padding:9px !important; }
+  .omega-v2-central-bank-reference-svg { min-height:115px !important; }
+  .ofx-strength-board .ofx-strength-kpis { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  .ofx-strength-board .ofx-strength-kpis article:last-child { grid-column:1/-1 !important; }
+}

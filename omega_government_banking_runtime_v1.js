@@ -4,7 +4,12 @@
  */
 (function (g) {
   'use strict';
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
+  const MAX_CENTRAL_BANK_ANALYTICS_POINTS = 180;
+  const CENTRAL_BANK_ANALYTIC_KEYS = Object.freeze([
+    'gdpUsd','gdpGrowthPct','inflationPct','reservesUsd','reservesToGdpPct',
+    'domesticMoneySupplyUsd','moneySupplyGrowthPct','debtToGdpPct','exchangeRateLocalPerUsd'
+  ]);
   if (g.OmegaGovernmentBanking && g.OmegaGovernmentBanking.VERSION === VERSION) return;
 
   const DAY_MS = 86400000;
@@ -160,6 +165,8 @@
       if (!Array.isArray(bank.ledger)) bank.ledger = [];
       if (!Array.isArray(bank.events)) bank.events = [];
       if (!obj(bank.fxClearingHouse)) bank.fxClearingHouse = {};
+      if (!obj(bank.centralBankAnalytics)) bank.centralBankAnalytics = { schemaVersion:'1.0.0', historyByCountry:{} };
+      if (!obj(bank.centralBankAnalytics.historyByCountry)) bank.centralBankAnalytics.historyByCountry = {};
       if (!obj(bank.institutionNetwork)) bank.institutionNetwork = {};
       const network = bank.institutionNetwork;
       if (!Array.isArray(network.applications)) network.applications = [];
@@ -397,6 +404,8 @@
       creditDebtUsd: liveDebtComparable ? liveDebt : null,
       creditDataComparable: liveDebtComparable,
       inflationPct: inflation, tradeBalanceUsd: trade,
+      gdpGrowthPct:num(economy.gdp_growth)??num(indicators.gdpGrowthPct),
+      domesticMoneySupplyUsd:num(economy.moneySupplyUsd??economy.money_supply_usd??economy.broadMoneyUsd??economy.m2Usd??economy.monetaryBaseUsd),
       population:num(economy.population)??num(indicators.population)??num(indicators.population2015),
       gdpPerCapitaUsd:gdp>0&&((num(economy.population)??num(indicators.population)??num(indicators.population2015))>0)
         ?gdp/(num(economy.population)??num(indicators.population)??num(indicators.population2015))
@@ -410,7 +419,7 @@
     const facts=wb&&typeof wb.getCountryFacts==='function'?wb.getCountryFacts(profileId(profile)):null;
     if(!facts)return macro;
     const merged=Object.assign({},macro);
-    ['gdpUsd','debtUsd','debtToGdpPct','reservesUsd','reservesToGdpPct','inflationPct','tradeBalanceUsd','fiscalBalanceUsd','fiscalBalanceToGdpPct','population','gdpPerCapitaUsd'].forEach(key=>{
+    ['gdpUsd','debtUsd','debtToGdpPct','reservesUsd','reservesToGdpPct','inflationPct','gdpGrowthPct','tradeBalanceUsd','fiscalBalanceUsd','fiscalBalanceToGdpPct','population','gdpPerCapitaUsd'].forEach(key=>{
       if(num(facts[key])!==null)merged[key]=facts[key];
     });
     merged.creditDebtUsd=num(facts.creditDebtUsd);
@@ -1540,21 +1549,52 @@
     const wb=worldBankApi();
     const facts=profile&&wb&&typeof wb.getCountryFacts==='function'?wb.getCountryFacts(identity.countryCode):null;
     const macro=Object.assign({},liveMacro);
-    if(facts)for(const key of ['gdpUsd','debtToGdpPct','reservesUsd','inflationPct','reservesToGdpPct'])
+    if(facts)for(const key of ['gdpUsd','debtToGdpPct','reservesUsd','inflationPct','reservesToGdpPct','gdpGrowthPct'])
       if(num(facts[key])!==null)macro[key]=facts[key];
     const code = profile ? currencyCode(profile) : null;
     const policy = code && fx && typeof fx.getPolicy === 'function' ? fx.getPolicy(code) : null;
     const rateValue = code ? rate(code, 'SIMULATION') : null;
     const commonAuthority = code === 'EUR' ? 'European Central Bank · shared euro monetary policy'
       : code === 'USD' ? 'Shared USD monetary policy · one common currency rate' : null;
+    const domesticMoneySupplyUsd=num(liveMacro.domesticMoneySupplyUsd);
+    const root = rootState();
+    const liveEconomy = obj(root.economy) && profile && profile.economyKey && obj(root.economy[profile.economyKey])
+      ? root.economy[profile.economyKey] : {};
+    const indicatorValues = obj(profile && profile.indicators) ? profile.indicators : {};
+    const metricSource = (key,value,liveFields,derived) => {
+      const evidence = facts && facts.dataSources && facts.dataSources[key];
+      if (evidence && evidence.source) return { source:String(evidence.source), year:num(evidence.year) };
+      if (num(value) === null) return { source:'UNAVAILABLE', year:null };
+      const isLive = (liveFields || []).some(field => num(liveEconomy[field]) !== null);
+      if (isLive) return { source:derived ? 'OMEGA_LIVE_GAME_STATE_DERIVED' : 'OMEGA_LIVE_GAME_STATE', year:null };
+      return { source:'OMEGA_COUNTRY_PROFILE_BASELINE',
+        year:num(indicatorValues.observationYear) ?? num(indicatorValues.baselineYear) ?? num(profile && profile.observationYear) };
+    };
+    const metricSources = {
+      gdpUsd:metricSource('gdpUsd',macro.gdpUsd,['gdp']),
+      gdpGrowthPct:metricSource('gdpGrowthPct',macro.gdpGrowthPct,['gdp_growth']),
+      inflationPct:metricSource('inflationPct',macro.inflationPct,['inflation']),
+      reservesUsd:metricSource('reservesUsd',macro.reservesUsd,['reserves']),
+      reservesToGdpPct:metricSource('reservesToGdpPct',macro.reservesToGdpPct,['gdp','reserves'],true),
+      domesticMoneySupplyUsd:metricSource('domesticMoneySupplyUsd',domesticMoneySupplyUsd,
+        ['moneySupplyUsd','money_supply_usd','broadMoneyUsd','m2Usd','monetaryBaseUsd']),
+      moneySupplyGrowthPct:{source:policy && num(policy.moneySupplyGrowthPct)!==null?'SIMULATION_MONETARY_POLICY':'UNAVAILABLE',year:null},
+      debtToGdpPct:metricSource('debtToGdpPct',macro.debtToGdpPct,['gdp','debt'],true),
+      exchangeRateLocalPerUsd:{source:rateValue===null?'UNAVAILABLE':'SIMULATION_FX_MARKET',year:null}
+    };
     return {
       countryCode:identity.countryCode, countryName:identity.countryName, iso2:identity.iso2,
       continent:identity.continent, subregion:identity.subregion,
       centralBankName:identity.countryName + ' Central Bank',
       monetaryPolicyAuthority:commonAuthority || identity.countryName + ' monetary authority',
       sharedCurrencyPolicy:!!commonAuthority, currencyCode:code || null,
-      exchangeRateLocalPerUsd:rateValue, inflationPct:num(macro.inflationPct),
-      reservesUsd:num(macro.reservesUsd), debtToGdpPct:num(macro.debtToGdpPct),
+      exchangeRateLocalPerUsd:rateValue, gdpUsd:num(macro.gdpUsd),
+      gdpGrowthPct:num(macro.gdpGrowthPct), inflationPct:num(macro.inflationPct),
+      reservesUsd:num(macro.reservesUsd), reservesToGdpPct:num(macro.reservesToGdpPct),
+      domesticMoneySupplyUsd:domesticMoneySupplyUsd,
+      moneySupplySource:domesticMoneySupplyUsd===null?'UNTRACKED':'RECORDED_GAME_ECONOMY',
+      moneySupplyGrowthPct:num(policy&&policy.moneySupplyGrowthPct),
+      debtToGdpPct:num(macro.debtToGdpPct), metricSources,
       profileAvailable:!!profile && num(macro.gdpUsd)!==null,
       dataStatus:facts&&facts.simulationDataAvailable?'LIVE_GAME_STATE':
         facts&&facts.referenceDataAvailable?'WORLD_BANK_WDI_REFERENCE':
@@ -1562,6 +1602,95 @@
       policy:policy ? clone(policy) : null
     };
   }
+  function ensureCentralBankAnalyticsState() {
+    const bank = bankingState(true);
+    if (!obj(bank.centralBankAnalytics)) bank.centralBankAnalytics = { schemaVersion:'1.0.0', historyByCountry:{} };
+    if (!obj(bank.centralBankAnalytics.historyByCountry)) bank.centralBankAnalytics.historyByCountry = {};
+    bank.centralBankAnalytics.schemaVersion = '1.0.0';
+    return bank.centralBankAnalytics;
+  }
+  function recordCentralBankAnalyticsSnapshot(countryValue, reason) {
+    const profile = countryValue && typeof countryValue === 'object' ? countryValue : resolveProfile(countryValue);
+    if (!profile) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_COUNTRY_UNAVAILABLE' };
+    const code = profileId(profile);
+    if (!code || !centralBankByCode.has(code)) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_COUNTRY_UNREGISTERED' };
+    const record = getCentralBank(code);
+    if (!record) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_RECORD_UNAVAILABLE' };
+    const values = {}, sources = {};
+    let availableCount = 0;
+    for (const key of CENTRAL_BANK_ANALYTIC_KEYS) {
+      const value = num(record[key]);
+      values[key] = value;
+      if (value !== null) availableCount += 1;
+      const evidence = record.metricSources && record.metricSources[key] || {};
+      sources[key] = { source:String(evidence.source || (value === null ? 'UNAVAILABLE' : 'UNSPECIFIED_SOURCE')),
+        year:num(evidence.year) };
+    }
+    if (!availableCount) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_NO_RECORDED_INDICATORS' };
+    const currentTurn = Math.max(0, Math.floor(turn()));
+    const elapsedDays = Math.max(0, currentTurn - 1);
+    const monthIndex = Math.floor(elapsedDays / 30);
+    const point = {
+      turn:currentTurn, monthIndex, monthLabel:'M' + (monthIndex + 1),
+      dayInMonth:(elapsedDays % 30) + 1,
+      captureReason:String(reason || 'GAME_STATE_UPDATE').slice(0, 60),
+      dataStatus:record.dataStatus || 'তথ্য অনুপস্থিত',
+      values, sources
+    };
+    const analytics = ensureCentralBankAnalyticsState();
+    const rows = Array.isArray(analytics.historyByCountry[code]) ? analytics.historyByCountry[code] : [];
+    const existingIndex = rows.findIndex(item => item && Number(item.monthIndex) === monthIndex);
+    if (existingIndex >= 0) {
+      const previousTurn = num(rows[existingIndex].turn);
+      if (previousTurn !== null && previousTurn > currentTurn)
+        return { ok:true, stale:true, point:clone(rows[existingIndex]), sampleCount:rows.length };
+      rows[existingIndex] = point;
+    } else {
+      rows.push(point);
+    }
+    rows.sort((a,b) => (num(a.monthIndex) || 0) - (num(b.monthIndex) || 0));
+    analytics.historyByCountry[code] = rows.slice(-MAX_CENTRAL_BANK_ANALYTICS_POINTS);
+    return { ok:true, point:clone(point), sampleCount:analytics.historyByCountry[code].length,
+      updated:true, intervalDays:30 };
+  }
+  function getCentralBankAnalytics(countryValue) {
+    const profile = resolveProfile(countryValue);
+    if (!profile) return null;
+    const code = profileId(profile);
+    const analytics = bankingState(false);
+    const history = analytics && analytics.centralBankAnalytics && analytics.centralBankAnalytics.historyByCountry;
+    const rows = history && Array.isArray(history[code]) ? history[code] : [];
+    const wb = worldBankApi();
+    const referenceHistory = wb && typeof wb.getCountryEconomicHistory === 'function'
+      ? wb.getCountryEconomicHistory(code) : null;
+    return {
+      countryCode:code, countryName:profile.name || code,
+      intervalDays:30, maximumPoints:MAX_CENTRAL_BANK_ANALYTICS_POINTS,
+      sampleCount:rows.length,
+      firstTurn:rows.length ? num(rows[0].turn) : null,
+      lastTurn:rows.length ? num(rows[rows.length - 1].turn) : null,
+      history:clone(rows),
+      referenceHistory:referenceHistory ? clone(referenceHistory) : null
+    };
+  }
+  function recordCentralBankAnalyticsForTurn(event) {
+    const detail = event && event.detail || {};
+    const candidates = [];
+    if (Array.isArray(detail.updatedCountryCodes)) candidates.push.apply(candidates, detail.updatedCountryCodes);
+    [detail.countryCode, detail.countryId, detail.playerCountryCode].forEach(value => { if (value) candidates.push(value); });
+    const player = playerProfile();
+    if (player) candidates.push(player);
+    const seen = new Set();
+    candidates.forEach(value => {
+      const profile = value && typeof value === 'object' ? value : resolveProfile(value);
+      const code = profile && profileId(profile);
+      if (!profile || !code || seen.has(code)) return;
+      seen.add(code);
+      recordCentralBankAnalyticsSnapshot(profile, 'SIMULATION_TURN_COMMITTED');
+    });
+    return { sampledCountries:seen.size, turn:turn() };
+  }
+
   function centralBankReferenceCacheKey() {
     const wb = worldBankApi();
     const diagnostic = wb && typeof wb.diagnostics === 'function' ? wb.diagnostics() : {};
@@ -2030,8 +2159,17 @@
     const riskPremium=borrowerRisk*0.055+lenderRisk*0.012;
     return Math.round(clamp(2.5+debtPremium+inflationPremium+durationPremium+riskPremium,2.0,18.0)*100)/100;
   }
+  function bilateralIncomeTier(profile){
+    const macro=creditMacro(profile),perCapita=num(macro.gdpPerCapitaUsd);
+    if(perCapita===null||perCapita<0)return{tier:'UNRATED',minimumRatePct:4.0,ratePremiumPct:0.25,perCapitaUsd:null,source:'INCOME_DATA_UNAVAILABLE'};
+    if(perCapita<1500)return{tier:'LOW_INCOME',minimumRatePct:3.0,ratePremiumPct:0,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
+    if(perCapita<4500)return{tier:'LOWER_MIDDLE_INCOME',minimumRatePct:3.75,ratePremiumPct:0.25,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
+    if(perCapita<15000)return{tier:'UPPER_MIDDLE_INCOME',minimumRatePct:4.5,ratePremiumPct:0.6,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
+    return{tier:'HIGH_INCOME',minimumRatePct:5.5,ratePremiumPct:1.0,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
+  }
   function npcBilateralRateQuote(borrower,lender,termYears){
-    return Math.round(clamp(bilateralRateQuote(borrower,lender,termYears),3,7)*100)/100;
+    const income=bilateralIncomeTier(borrower),riskRate=bilateralRateQuote(borrower,lender,termYears);
+    return Math.round(clamp(riskRate+income.ratePremiumPct,income.minimumRatePct,7)*100)/100;
   }
   function getCountryBilateralLoanQuote(borrowerValue,lenderValue,termYears){
     const borrower=resolveProfile(borrowerValue||playerProfile()),lender=resolveProfile(lenderValue);
@@ -2042,10 +2180,12 @@
     if(term<3||term>8)return{ok:false,code:'BILATERAL_COUNTER_TERM_OUT_OF_RANGE'};
     const assessment=assessBilateralCountryLoan(borrower,lender,1);
     const lenderPolicy=getCountryLoanPolicy(profileId(lender));
+    const borrowerIncomeTier=bilateralIncomeTier(borrower);
     const rate=npcBilateralRateQuote(borrower,lender,term);
     return{ok:true,eligible:assessment.eligible,assessment:clone(assessment),
-      lenderPolicy:clone(lenderPolicy),annualInterestRatePct:rate,minimumRatePct:2,maximumRatePct:18,
-      lenderRateFloorPct:3,lenderRateCeilingPct:7,termYears:term,graceYears:term>=7?1:0,
+      lenderPolicy:clone(lenderPolicy),borrowerIncomeTier:clone(borrowerIncomeTier),incomeTierPremiumPct:borrowerIncomeTier.ratePremiumPct,
+      annualInterestRatePct:rate,minimumRatePct:borrowerIncomeTier.minimumRatePct,maximumRatePct:18,
+      lenderRateFloorPct:borrowerIncomeTier.minimumRatePct,lenderRateCeilingPct:7,termYears:term,graceYears:term>=7?1:0,
       responseReviewIntervalTurns:5,requestExpiryTurns:30};
   }
   function updateBilateralInboxStatus(request,status,extra){
@@ -2331,6 +2471,10 @@
       contract.outstandingPrincipalUsd=0;contract.accruedInterestUsd=0;contract.status='REPAID';
       contract.repaidTurn=turn();contract.daysPastDue=0;
     }else if(contract.arrearsUsd<=0.01)contract.status='ACTIVE';
+    const clearing=recordCentralBankLoanSettlement({transactionId:posted.transactionId||String(input.transactionId||('CBL-REPAY-'+contractId+'-'+turn())),
+      borrowerCountryCode:contract.borrowerCountryCode,lenderType:'COUNTRY_CENTRAL_BANK',lenderId:contract.lenderCountryCode,
+      lenderCountryCode:contract.lenderCountryCode,contractId,amountUsd:payment,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid});
+    if(clearing.ok)contract.lastClearingSettlementId=clearing.settlementId;else{contract.status='RECONCILIATION_REQUIRED';contract.lastError=clearing.code||'CENTRAL_BANK_CLEARING_FAILED';}
     emitLedgerEvent('OMEGA_BILATERAL_SOVEREIGN_LOAN_REPAID',{contractId,
       borrowerCountryCode:contract.borrowerCountryCode,lenderCountryCode:contract.lenderCountryCode,
       amountUsd:payment,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid});
@@ -2481,7 +2625,7 @@
     const stepMs=Math.max(0,num(detail.stepDurationMs)??num(detail.durationMs)??DAY_MS);
     const rows=network.bilateralContracts||[];
     if(!rows.length||stepMs<=0)return{ok:true,processed:0,paidUsd:0};
-    const batch=Math.min(32,rows.length),playerCode=profileId(playerProfile());
+    const batch=Math.min(32,rows.length);
     let processed=0,paidUsd=0,failures=0;
     for(let count=0;count<batch;count++){
       const index=network.bilateralContractCursor%rows.length;
@@ -2514,13 +2658,15 @@
       const term=Math.max(1/365,num(contract.termYears)||1);
       const grace=Math.max(0,num(contract.graceYears)||0);
       const remaining=Math.max(1/365,term-age);
-      const arrearsBefore=Math.max(0,num(contract.arrearsUsd)||0);
-      let scheduledDue=age<=grace?0:annualInstallment(principal+contract.accruedInterestUsd,
-        num(contract.annualInterestRatePct)||0,remaining)*years;
-      if(age>=term)scheduledDue=principal+contract.accruedInterestUsd;
-      const due=Math.max(0,Math.min(principal+contract.accruedInterestUsd+arrearsBefore,scheduledDue+arrearsBefore));
-      let contractPayment=0;
-      if(contract.borrowerCountryCode!==playerCode&&due>0.01){
+      const arrearsBefore=Math.max(0,num(contract.arrearsUsd)||0),ageDays=age*365;
+      const priorPaymentAgeDays=num(contract.paymentAgeDays)??Math.max(0,(age-years)*365),graceEndDays=grace*365;
+      const dueMonths=Math.max(0,Math.floor(Math.max(0,ageDays-graceEndDays)/30)-Math.floor(Math.max(0,priorPaymentAgeDays-graceEndDays)/30));
+      contract.paymentAgeDays=ageDays;
+      let scheduledDue=age<=grace?arrearsBefore:(dueMonths>0?Math.max(monthlyInstallment(principal,num(contract.annualInterestRatePct)||0,Math.max(1,Math.ceil(remaining*12)))*dueMonths,contract.accruedInterestUsd)+arrearsBefore:arrearsBefore);
+      if(age>=term)scheduledDue=principal+contract.accruedInterestUsd+arrearsBefore;
+      const due=Math.max(0,Math.min(principal+contract.accruedInterestUsd+arrearsBefore,scheduledDue));
+      let contractPayment=0,clearingPending=false;
+      if(due>0.01){
         const borrower=resolveProfile(contract.borrowerCountryCode);
         const snapshot=bilateralFinanceSnapshot(borrower);
         const available=snapshot.ok?Math.max(0,snapshot.cashUsd-snapshot.protectedReserveUsd-snapshot.reservedUsd):0;
@@ -2538,7 +2684,11 @@
             contract.totalPrincipalPaidUsd=(num(contract.totalPrincipalPaidUsd)||0)+principalPaid;
             contract.totalInterestPaidUsd=(num(contract.totalInterestPaidUsd)||0)+interestPaid;
             contract.lastServiceTurn=currentTurnValue;paidUsd+=payment;contractPayment=payment;
-          }else{contract.status='RECONCILIATION_REQUIRED';contract.lastError=posted&&posted.code||'REPAYMENT_POST_FAILED';failures++;continue;}
+            const clearing=recordCentralBankLoanSettlement({transactionId:'CBL-SERVICE-'+contract.contractId+'-TURN-'+currentTurnValue,
+              borrowerCountryCode:contract.borrowerCountryCode,lenderType:'COUNTRY_CENTRAL_BANK',lenderId:contract.lenderCountryCode,
+              lenderCountryCode:contract.lenderCountryCode,contractId:contract.contractId,amountUsd:payment,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid});
+            if(clearing.ok)contract.lastClearingSettlementId=clearing.settlementId;else{clearingPending=true;contract.lastError=clearing.code||'CENTRAL_BANK_CLEARING_FAILED';failures++;}
+          }else{contract.status='RECONCILIATION_REQUIRED';contract.lastError=posted&&posted.code||'REPAYMENT_POST_FAILED';contract.arrearsUsd=Math.max(0,due);failures++;continue;}
         }
       }
       const unpaidDue=Math.max(0,due-contractPayment);
@@ -2555,11 +2705,51 @@
         contract.status=age<=grace?'ACTIVE':'PAYMENT_DUE';
         contract.daysPastDue=0;
       }
+      if(clearingPending)contract.status='RECONCILIATION_REQUIRED';
       contract.lastAccruedTurn=currentTurnValue;processed++;
     }
     if(processed||failures)emitLedgerEvent('OMEGA_BILATERAL_SOVEREIGN_CONTRACTS_PROCESSED',{
       turn:currentTurnValue,processed,paidUsd,failures});
     return{ok:failures===0,turn:currentTurnValue,processed,paidUsd,failures};
+  }
+  function recordCentralBankLoanSettlement(input){
+    input=obj(input)?input:{};
+    const transactionId=String(input.transactionId||'').trim().slice(0,160);
+    const borrower=resolveProfile(input.borrowerCountryCode||input.countryCode);
+    const amount=num(input.amountUsd),principal=num(input.principalPaidUsd),interest=num(input.interestPaidUsd);
+    if(!transactionId||!borrower||amount===null||amount<=0||principal===null||interest===null||principal<0||interest<0||Math.abs(principal+interest-amount)>0.02)return{ok:false,code:'CENTRAL_BANK_CLEARING_INPUT_INVALID'};
+    const network=institutionNetwork(true);
+    network.centralBankClearingLedger=Array.isArray(network.centralBankClearingLedger)?network.centralBankClearingLedger:[];
+    network.centralBankClearingByTransactionId=obj(network.centralBankClearingByTransactionId)?network.centralBankClearingByTransactionId:{};
+    const storageKey='$'+transactionId,lenderType=String(input.lenderType||'INSTITUTION').toUpperCase(),lenderId=String(input.lenderId||'INTERNATIONAL_BANK').trim().toUpperCase();
+    const fingerprint=JSON.stringify({borrower:profileId(borrower),lenderType,lenderId,contractId:String(input.contractId||''),amount:Math.round(amount*100)/100,principal:Math.round(principal*100)/100,interest:Math.round(interest*100)/100});
+    const prior=network.centralBankClearingByTransactionId[storageKey];
+    if(prior){if(prior.fingerprint!==fingerprint)return{ok:false,code:'CENTRAL_BANK_CLEARING_IDEMPOTENCY_CONFLICT',transactionId};return{ok:true,duplicate:true,settlement:clone(prior.settlement),settlementId:prior.settlement.settlementId};}
+    const destinationType=lenderType==='COUNTRY_CENTRAL_BANK'?'LENDER_COUNTRY_TREASURY':lenderType==='WORLD_BANK_POOL'?'WORLD_BANK_LIQUIDITY_POOL':'INSTITUTION_SETTLEMENT_ACCOUNT';
+    const settlement={settlementId:'CBC-'+transactionId,transactionId,borrowerCountryCode:profileId(borrower),borrowerCountryName:borrower.name,centralBankCountryCode:profileId(borrower),lenderType,lenderId,
+      lenderCountryCode:input.lenderCountryCode?profileId(resolveProfile(input.lenderCountryCode)||{countryCode:input.lenderCountryCode}):null,
+      contractId:String(input.contractId||''),amountUsd:Math.round(amount*100)/100,principalPaidUsd:Math.round(principal*100)/100,interestPaidUsd:Math.round(interest*100)/100,
+      currencyCode:'USD',status:'SETTLED',turn:turn(),timestamp:new Date().toISOString(),route:[
+        {step:1,from:'NATIONAL_TREASURY',to:'CENTRAL_BANK_DOMESTIC_CLEARING',status:'DEBIT_CONFIRMED'},
+        {step:2,from:'CENTRAL_BANK_DOMESTIC_CLEARING',to:'OMEGA_INTERNATIONAL_CLEARING_HOUSE',status:'CLEARED'},
+        {step:3,from:'OMEGA_INTERNATIONAL_CLEARING_HOUSE',to:destinationType,status:'CREDIT_CONFIRMED'}]};
+    network.centralBankClearingLedger.push(settlement);
+    if(network.centralBankClearingLedger.length>2000)network.centralBankClearingLedger=network.centralBankClearingLedger.slice(-2000);
+    network.centralBankClearingByTransactionId[storageKey]={fingerprint,settlement:clone(settlement)};
+    const keys=Object.keys(network.centralBankClearingByTransactionId);if(keys.length>4000)for(const old of keys.slice(0,keys.length-4000))delete network.centralBankClearingByTransactionId[old];
+    if(lenderType!=='COUNTRY_CENTRAL_BANK'){
+      network.receiptsByInstitution=obj(network.receiptsByInstitution)?network.receiptsByInstitution:{};
+      const receiptKey='$'+lenderId,receipt=obj(network.receiptsByInstitution[receiptKey])?network.receiptsByInstitution[receiptKey]:(network.receiptsByInstitution[receiptKey]={institutionId:lenderId,totalReceivedUsd:0,principalReceivedUsd:0,interestReceivedUsd:0,transactionCount:0});
+      receipt.totalReceivedUsd=(num(receipt.totalReceivedUsd)||0)+amount;receipt.principalReceivedUsd=(num(receipt.principalReceivedUsd)||0)+principal;receipt.interestReceivedUsd=(num(receipt.interestReceivedUsd)||0)+interest;receipt.transactionCount=(num(receipt.transactionCount)||0)+1;
+      receipt.lastSettlementId=settlement.settlementId;receipt.lastReceivedTurn=turn();
+    }
+    emitLedgerEvent('OMEGA_CENTRAL_BANK_INTERNATIONAL_LOAN_SETTLED',{settlementId:settlement.settlementId,transactionId,borrowerCountryCode:profileId(borrower),lenderType,lenderId,amountUsd:settlement.amountUsd,turn:turn()});
+    return{ok:true,settlement:clone(settlement),settlementId:settlement.settlementId};
+  }
+  function getCentralBankClearingLedger(countryValue){
+    const network=institutionNetwork(false)||{},rows=Array.isArray(network.centralBankClearingLedger)?network.centralBankClearingLedger:[];
+    const code=countryValue?profileId(resolveProfile(countryValue)||{countryCode:countryValue}):null;
+    return clone(rows.filter(row=>!code||row.borrowerCountryCode===code||row.lenderCountryCode===code).slice(-200));
   }
   function getDomesticBankingSystem(countryValue){
     const identity=centralBankByCode.get(norm(countryValue));
@@ -2796,6 +2986,7 @@
       const gdp=num(macro&&macro.gdpUsd);
       const perCapita=num(macro&&macro.gdpPerCapitaUsd)??(gdp!==null&&population>0?gdp/population:null);
       if(perCapita===null)return{ratePct:null,basis:'IMF_PRGT_INCOME_TIER_UNAVAILABLE',eligible:false};
+      if(perCapita>4500)return{ratePct:null,basis:'IMF_PRGT_LOW_INCOME_PROXY_NOT_ELIGIBLE',eligible:false,perCapitaUsd:perCapita,eligibilityCeilingUsd:4500,reason:'This concessional window is reserved for low-income and lower-middle-income borrowers in the simulated income-tier policy.'};
       const sdrRatePct=3.292;
       const tier=perCapita<=1500?'TIER_1_ZERO_RATE':
         ((riskScoreValue>=55||(debtPct!==null&&debtPct>=80))?'TIER_2B_40_PERCENT_SDR':'TIER_2A_70_PERCENT_SDR');
@@ -2980,6 +3171,14 @@
     const denominator=1-Math.pow(1+r,-n);
     return denominator>0?p*r/denominator:p/n;
   }
+  function monthlyInstallment(principal,ratePct,months) {
+    const p=Math.max(0,num(principal)||0),annual=Math.max(0,num(ratePct)||0)/100,n=Math.max(1,Math.floor(num(months)||1));
+    if(p<=0)return 0;
+    const r=Math.pow(1+annual,1/12)-1;
+    if(r<=0.0000001)return p/n;
+    const denominator=1-Math.pow(1+r,-n);
+    return denominator>0?p*r/denominator:p/n;
+  }
   function repayInstitutionFinance(input) {
     input=obj(input)?input:{};
     const contractId=String(input.contractId||'').trim();
@@ -3014,6 +3213,9 @@
       contract.outstandingPrincipalUsd=0;contract.accruedInterestUsd=0;contract.status='REPAID';contract.arrearsUsd=0;contract.daysPastDue=0;
       contract.repaidTurn=turn();
     }else if(contract.arrearsUsd<=0.01)contract.status='ACTIVE';
+    const clearing=recordCentralBankLoanSettlement({transactionId:posted.transactionId||transactionId,borrowerCountryCode:contract.countryCode,lenderType:'INSTITUTION',lenderId:contract.institutionId,
+      contractId,amountUsd:payment,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid});
+    if(clearing.ok)contract.lastClearingSettlementId=clearing.settlementId;else{contract.status='RECONCILIATION_REQUIRED';contract.lastServiceError=clearing.code||'CENTRAL_BANK_CLEARING_FAILED';}
     emitLedgerEvent('OMEGA_INSTITUTION_FINANCE_REPAYMENT_POSTED',{
       contractId,institutionId:contract.institutionId,countryCode:contract.countryCode,
       amountUsd:payment,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid
@@ -3044,11 +3246,13 @@
       const age=Math.max(0,num(contract.ageYears)||0)+years;
       const term=Math.max(1/365,num(contract.termYears)||1);
       const remaining=Math.max(1/365,term-age);
-      let due=age<=Math.max(0,num(contract.graceYears)||0)
-        ?Math.max(0,num(contract.arrearsUsd)||0)
-        :annualInstallment(principal+nextInterest,ratePct,remaining)*years+Math.max(0,num(contract.arrearsUsd)||0);
-      if(age>=term)due=principal+nextInterest+Math.max(0,num(contract.arrearsUsd)||0);
-      due=Math.max(0,Math.min(principal+nextInterest,due));
+      const graceYears=Math.max(0,num(contract.graceYears)||0),arrearsBefore=Math.max(0,num(contract.arrearsUsd)||0);
+      const ageDays=age*365,previousPaymentAgeDays=num(contract.paymentAgeDays)??Math.max(0,(age-years)*365);
+      const dueMonths=Math.max(0,Math.floor(Math.max(0,ageDays-graceYears*365)/30)-Math.floor(Math.max(0,previousPaymentAgeDays-graceYears*365)/30));
+      contract.paymentAgeDays=ageDays;
+      let due=age<=graceYears?arrearsBefore:(dueMonths>0?Math.max(monthlyInstallment(principal,ratePct,Math.max(1,Math.ceil(remaining*12)))*dueMonths,nextInterest)+arrearsBefore:arrearsBefore);
+      if(age>=term)due=principal+nextInterest+arrearsBefore;
+      due=Math.max(0,Math.min(principal+nextInterest+arrearsBefore,due));
       if(interestToPost>0.000001){
         const accrual=finance&&typeof finance.applyAction==='function'?finance.applyAction({
           type:'institution-interest-accrual',countryId:contract.countryCode,amountUsd:interestToPost,
@@ -3060,7 +3264,7 @@
           contract.unsyncedInterestUsd=interestToPost;
           contract.status='RECONCILIATION_REQUIRED';
           contract.lastServiceError=accrual&&accrual.code||'INSTITUTION_INTEREST_POST_FAILED';
-          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;
+          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;contract.arrearsUsd=Math.max(0,due);
           failures++;processed++;continue;
         }
       }
@@ -3075,7 +3279,7 @@
       }catch(_){}
       const availableCash=cash===null?0:Math.max(0,cash-reserveFloor);
       const payment=Math.min(due,availableCash);
-      let principalPaid=0,interestPaid=0;
+      let principalPaid=0,interestPaid=0,clearingPending=false;
       if(payment>0.01){
         interestPaid=Math.min(nextInterest,payment);
         principalPaid=Math.min(principal,Math.max(0,payment-interestPaid));
@@ -3088,8 +3292,11 @@
         }):{ok:false,code:'FINANCE_RUNTIME_UNAVAILABLE'};
         if(!posted||posted.ok!==true){
           contract.status='RECONCILIATION_REQUIRED';contract.lastServiceError=posted&&posted.code||'FINANCE_POST_FAILED';
-          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;failures++;processed++;continue;
+          contract.lastAccruedTurn=currentTurnValue;contract.ageYears=age;contract.arrearsUsd=Math.max(0,due);failures++;processed++;continue;
         }
+        const clearing=recordCentralBankLoanSettlement({transactionId:'IFN-SERVICE-'+contract.contractId+'-TURN-'+currentTurnValue,borrowerCountryCode:contract.countryCode,lenderType:'INSTITUTION',lenderId:contract.institutionId,
+          contractId:contract.contractId,amountUsd:payment,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid});
+        if(clearing.ok)contract.lastClearingSettlementId=clearing.settlementId;else{clearingPending=true;contract.lastServiceError=clearing.code||'CENTRAL_BANK_CLEARING_FAILED';failures++;}
         contract.totalPrincipalPaidUsd=(num(contract.totalPrincipalPaidUsd)||0)+principalPaid;
         contract.totalInterestPaidUsd=(num(contract.totalInterestPaidUsd)||0)+interestPaid;
         contract.outstandingPrincipalUsd=Math.max(0,principal-principalPaid);
@@ -3109,6 +3316,7 @@
         contract.outstandingPrincipalUsd=0;contract.accruedInterestUsd=0;contract.status='REPAID';contract.repaidTurn=currentTurnValue;
         contract.daysPastDue=0;
       }else{contract.status='ACTIVE';contract.daysPastDue=0;}
+      if(clearingPending)contract.status='RECONCILIATION_REQUIRED';
       processed++;
     }
     network.lastProcessedTurn=currentTurnValue;
@@ -4389,13 +4597,15 @@ function renderBilateralSentRequests(){
         processAutonomousBilateralLoanDecisions(event);
         processBilateralCountryLoanContracts(event);
         reconcileKnownCountry(playerProfile());
-        queuePanelRefresh(['accounts','ledger','bilateral','institutions','currency','loanPolicy','rankings','economic']);
+        recordCentralBankAnalyticsForTurn(event);
+        queuePanelRefresh(['accounts','ledger','bilateral','institutions','currency','loanPolicy','rankings','economic','centralBanks']);
       });
       g.addEventListener?.('OMEGA_FX_MARKET_UPDATED', function (event) {
         const d = event && event.detail || {};
         updateFxReference({ provider: 'FRANKFURTER_V2', date: d.referenceRateDate, status: 'SIMULATION_MARKET_UPDATED' });
         const player = playerProfile();
         const playerCode = player && profileId(player);
+        if (player) recordCentralBankAnalyticsSnapshot(player, 'FX_MARKET_UPDATED');
         queuePanelRefresh(['accounts','currency','economicFx','centralBankFx'], playerCode);
       });
       g.addEventListener?.('OMEGA_FINANCE_STATE_UPDATED', function (event) {
@@ -4407,6 +4617,7 @@ function renderBilateralSentRequests(){
         }
         invalidateBankingReadCaches(profile);
         reconcileKnownCountry(profile);
+        recordCentralBankAnalyticsSnapshot(profile, 'FINANCE_STATE_UPDATED');
         const player = playerProfile();
         const sections = ['rankings','economic','centralBanks'];
         if (player && profileId(profile) === profileId(player))
@@ -4419,7 +4630,11 @@ function renderBilateralSentRequests(){
           detail.borrowerCountryCode, detail.lenderCountryCode].filter(Boolean);
         const profilesToRefresh = Array.from(new Set(codes.map(code => resolveProfile(code))
           .filter(Boolean).map(profile => profileId(profile))));
-        profilesToRefresh.forEach(code => invalidateBankingReadCaches(resolveProfile(code)));
+        profilesToRefresh.forEach(code => {
+          const profile = resolveProfile(code);
+          invalidateBankingReadCaches(profile);
+          if (profile) recordCentralBankAnalyticsSnapshot(profile, 'WORLD_BANK_LENDING_UPDATED');
+        });
         const player = playerProfile();
         const playerCode = player && profileId(player);
         const sections = ['institutions','bilateral'];
@@ -4441,6 +4656,7 @@ function renderBilateralSentRequests(){
           return;
         }
         invalidateBankingReadCaches(profile);
+        recordCentralBankAnalyticsSnapshot(profile, 'MONETARY_POLICY_UPDATED');
         queuePanelRefresh(['currency','loanPolicy','rankings','economic','centralBanks',
           'economicFx','centralBankFx'], profileId(profile));
       };
@@ -4453,7 +4669,11 @@ function renderBilateralSentRequests(){
         const codes = Array.from(new Set(values.map(value => resolveProfile(value))
           .filter(Boolean).map(profile => profileId(profile))));
         if (!codes.length) return;
-        codes.forEach(code => invalidateBankingReadCaches(resolveProfile(code)));
+        codes.forEach(code => {
+          const profile = resolveProfile(code);
+          invalidateBankingReadCaches(profile);
+          if (profile) recordCentralBankAnalyticsSnapshot(profile, 'MACRO_STABILITY_UPDATED');
+        });
         const sections = ['rankings','economic','centralBanks','loanPolicy'];
         const player = playerProfile();
         if (player && codes.includes(profileId(player))) sections.push('accounts','ledger');
@@ -4463,6 +4683,8 @@ function renderBilateralSentRequests(){
       g.addEventListener?.('OMEGA_MACRO_STABILITY_TURN_PROCESSED', onCountryMacroUpdate);
       g.addEventListener?.('OMEGA_FINANCE_RUNTIME_READY', function () { init().catch(() => {}); });
       g.addEventListener?.('OMEGA_READY', function () { init().catch(() => {}); });
+      const initialPlayer = playerProfile();
+      if (initialPlayer) recordCentralBankAnalyticsSnapshot(initialPlayer, 'SAVE_TRACKING_STARTED');
       installObserver(); queueRender();
       dispatch('OMEGA_GOVERNMENT_BANKING_READY', diagnostics());
       return diagnostics();
@@ -4477,7 +4699,7 @@ function renderBilateralSentRequests(){
     prepareTradeSettlement, commitTradeSettlement, cancelTradeSettlement,
     getReservedTreasuryUsd, reconcile: reconcileAll, processPendingTransfers,
     fundWorldBankLiquidity: transferWorldBankFunding,
-    getCentralBanks, getCentralBank,
+    getCentralBanks, getCentralBank, getCentralBankAnalytics, captureCentralBankAnalyticsSnapshot:recordCentralBankAnalyticsSnapshot, recordCentralBankLoanSettlement,getCentralBankClearingLedger,
     getInstitutionOutstandingBalance,
     getCountryEconomicBoard:countryEconomicBoard,
     getCountryEconomicBoardPage,

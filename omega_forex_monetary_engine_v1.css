@@ -98,3 +98,38 @@
   .ofx-panel .ofx-country-lookup-title { flex-direction: column; }
   .ofx-panel .ofx-lookup-status { max-width: 100%; }
 }
+
+
+/* Player-facing currency strength league. */
+.ofx-panel .ofx-strength-board { margin-top:12px; }
+.ofx-panel .ofx-strength-board .ofx-heading { margin-bottom:9px; }
+.ofx-panel .ofx-strength-board .ofx-heading p { margin:3px 0 0; max-width:680px; font-size:10px; }
+.ofx-panel .ofx-strength-kpis {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:10px 0;
+}
+.ofx-panel .ofx-strength-kpis article {
+  min-width:0; padding:10px; display:grid; gap:4px;
+  border:1px solid rgba(115,151,185,.22); border-radius:9px;
+  background:linear-gradient(145deg,rgba(21,39,60,.82),rgba(9,18,32,.82));
+}
+.ofx-panel .ofx-strength-kpis span, .ofx-panel .ofx-strength-kpis small {
+  color:#97aec4; font-size:10px; overflow-wrap:anywhere;
+}
+.ofx-panel .ofx-strength-kpis strong {
+  display:block; color:#eaf6ff; font:700 clamp(15px,2.4vw,20px)/1.2 'Share Tech Mono',monospace;
+  overflow-wrap:anywhere;
+}
+.ofx-panel .ofx-strength-board .ofx-table .ofx-strength-player,
+.ofx-panel .ofx-strength-board .ofx-table tr.ofx-strength-player {
+  background:rgba(36,105,91,.28);
+  box-shadow:inset 3px 0 0 #72d6b0;
+}
+.ofx-panel .ofx-strength-board .ofx-table td strong { display:block; color:#eff7fc; }
+.ofx-panel .ofx-strength-board .ofx-table td small {
+  display:block; margin-top:2px; color:#98adc0; font:10px/1.35 Inter,system-ui,sans-serif;
+}
+@media(max-width:520px) {
+  .ofx-panel .ofx-strength-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ofx-panel .ofx-strength-kpis article:last-child { grid-column:1/-1; }
+  .ofx-panel .ofx-strength-kpis strong { font-size:15px; }
+}

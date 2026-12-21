@@ -181,7 +181,8 @@ test('the player workspace exposes lender rules, global economic data and the au
 });
 
 test('the offline app shell versions and preloads the player banking workflow', () => {
-  assert.match(serviceWorker, /omega-offline-atlas-shell-v186/);
+  const cacheVersion = Number((serviceWorker.match(/omega-offline-atlas-shell-v(\d+)/) || [])[1]);
+  assert.ok(cacheVersion >= 188, 'offline shell must include the latest banking and Central Bank assets');
   assert.match(serviceWorker, /\.\/omega_international_banking_player_ui_v2\.js/);
 });
 

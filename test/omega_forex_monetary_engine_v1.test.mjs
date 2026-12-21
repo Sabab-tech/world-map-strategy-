@@ -15,6 +15,13 @@ test('FX extension exposes its public API without requiring a browser DOM', () =
   assert.equal(typeof engine.convert, 'function');
   assert.equal(typeof engine.simulationTick, 'function');
   assert.equal(typeof engine.syncGovernmentBanking, 'function');
+  assert.equal(typeof engine.getCurrencyStrengthBoard, 'function');
+  assert.equal(typeof engine.getPlayerCurrencyStrength, 'function');
+  assert.equal(engine.math.calculateCurrencyStrengthIndex(120, 110), 109.09);
+  assert.equal(engine.math.calculateCurrencyStrengthIndex(120, 130), 92.31);
+  assert.equal(engine.math.calculateCurrencyStrengthIndex(null, 100), null);
+  assert.equal(engine.math.calculateCurrencyStrengthIndex(0, 100), null);
+
 });
 
 test('cross-currency settlement routes source and destination through USD', () => {
@@ -154,6 +161,20 @@ test('all canonical country profiles resolve currency metadata and honest simula
   assert.equal(missingRates.length, 0, 'each applicable currency needs a positive simulation quote: ' + JSON.stringify(missingRates));
   assert.equal(localEngine.math.getCountryCurrency(profiles.find(row => row.iso3 === 'BVT')), 'NOK');
   assert.equal(localEngine.getRate('SHP', 'SIMULATION'), localEngine.getRate('GBP', 'SIMULATION'));
+  const strengthBoard = localEngine.getCurrencyStrengthBoard();
+  const bdtRow = strengthBoard.find(row => row.currencyCode === 'BDT');
+  const usdRow = strengthBoard.find(row => row.currencyCode === 'USD');
+  assert.ok(bdtRow && bdtRow.strengthIndex === 100);
+  assert.ok(usdRow && usdRow.strengthIndex === 100,
+    'the USD basket proxy starts at a neutral index');
+  localContext.gameState.governmentBanking.forex.simulationRates.BDT.localPerUsd *= 0.9;
+  assert.equal(localEngine.getPlayerCurrencyStrength().currencyCode, 'BDT');
+  assert.equal(localEngine.getPlayerCurrencyStrength().strengthIndex, 111.11);
+  localContext.OmegaFinanceMinistry.getPlayerCountry = () => profiles.find(row => row.iso3 === 'USA');
+  assert.equal(localEngine.getPlayerCurrencyStrength().currencyCode, 'USD');
+  assert.ok(localEngine.getPlayerCurrencyStrength().strengthIndex !== 100,
+    'a USA player receives a changing USD-versus-global-basket standing');
+
 });
 
 test('runtime syncs country finance into Government Banking and settles FX with turn idempotency', async () => {
@@ -326,6 +347,12 @@ test('runtime syncs country finance into Government Banking and settles FX with 
   assert.equal(intervention.ok, true);
   assert.ok(intervention.transaction.newLocalPerUsd < intervention.transaction.oldLocalPerUsd);
   assert.equal(context.gameState.governmentBanking.forex.ledger.length, 2);
+});
+
+test('currency strength index measures appreciation independently of face-value denomination', () => {
+  assert.equal(engine.math.calculateCurrencyStrengthIndex(1000, 900), 111.11);
+  assert.equal(engine.math.calculateCurrencyStrengthIndex(0.01, 0.012), 83.33);
+  assert.equal(engine.math.calculateCurrencyStrengthIndex(100, null), null);
 });
 
 test('FX panel mounts only inside the dedicated Finance FX tab host',()=>{
