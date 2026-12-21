@@ -708,6 +708,7 @@
       return (n < 0 ? '−$' : '$') + abs.toLocaleString('en-US',{maximumFractionDigits:0});
     }
     if (format === 'rate') return n.toLocaleString('en-US',{maximumFractionDigits:4});
+    if (format === 'number') return n.toLocaleString('en-US',{maximumFractionDigits:2});
     return n.toLocaleString('en-US',{maximumFractionDigits:2}) + '%';
   }
   function centralBankSourceLabel(source) {
@@ -891,7 +892,7 @@
     var circumference = 150.8;
     var identity = [
       ['Currency', record.currencyCode || 'তথ্য অনুপস্থিত'],
-      ['Exchange rate', centralBankCompactNumber(record.exchangeRateLocalPerUsd,'rate') + ' local / USD'],
+      ['Exchange rate', pickNumber(record.exchangeRateLocalPerUsd) === null ? 'তথ্য অনুপস্থিত' : centralBankCompactNumber(record.exchangeRateLocalPerUsd,'rate') + ' local / USD'],
       ['Monetary authority', record.monetaryPolicyAuthority || 'তথ্য অনুপস্থিত'],
       ['Data status', record.dataStatus || 'তথ্য অনুপস্থিত']
     ];
@@ -921,7 +922,7 @@
           '<strong class="omega-v2-central-bank-kpi-value">' + esc(value) + '</strong>' +
           '<span class="omega-v2-central-bank-kpi-change" data-tone="' + esc(trend.direction === 'UP' ? 'up' : trend.direction === 'DOWN' ? 'down' : 'neutral') + '">' + esc(trend.text) + '</span>' +
           '<span class="omega-v2-central-bank-kpi-bottom">' + centralBankSparklineMarkup(history,metric) +
-          '<small>' + esc(sourceText + sourceYear) + '</small></span></button>';
+          '<span class="omega-v2-central-bank-kpi-meta"><small>' + esc(metric.key === 'domesticMoneySupplyUsd' && record.moneySupplySource === 'UNTRACKED' ? 'M2 / currency-in-circulation ledger is not recorded' : metric.note) + '</small><small>' + esc(sourceText + sourceYear) + '</small></span></span></button>';
       }).join('') + '</div>' +
       centralBankMetricChartMarkup(record,analytics,'gdpUsd') +
       '<section class="omega-v2-central-bank-condition"><header><div><span class="omega-v2-central-bank-overline">CONDITION MONITOR</span>' +
