@@ -1628,10 +1628,11 @@
     }
     if (!availableCount) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_NO_RECORDED_INDICATORS' };
     const currentTurn = Math.max(0, Math.floor(turn()));
-    const monthIndex = Math.floor(currentTurn / 30);
+    const elapsedDays = Math.max(0, currentTurn - 1);
+    const monthIndex = Math.floor(elapsedDays / 30);
     const point = {
       turn:currentTurn, monthIndex, monthLabel:'M' + (monthIndex + 1),
-      dayInMonth:(currentTurn % 30) + 1,
+      dayInMonth:(elapsedDays % 30) + 1,
       captureReason:String(reason || 'GAME_STATE_UPDATE').slice(0, 60),
       dataStatus:record.dataStatus || 'তথ্য অনুপস্থিত',
       values, sources
