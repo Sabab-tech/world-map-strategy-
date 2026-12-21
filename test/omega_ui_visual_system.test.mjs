@@ -192,3 +192,44 @@ test('selected Banking controls retain readable dark text on a contrasting selec
   assert.match(css,/color:#17283a !important;/);
   assert.match(css,/background:#dfc98f !important;/);
 });
+
+
+test('Central Bank Economic Pulse binds selectable KPI cards to persistent live monthly charts',()=>{
+  const markup=read('omega_ui_v2/screens/ministry-detail.js');
+  const runtime=read('omega_government_banking_runtime_v1.js');
+  const css=read('omega_ui_unified_visual_system_v1.css');
+  const serviceWorker=read('omega-offline-map-sw.js');
+  for(const key of ['gdpUsd','gdpGrowthPct','inflationPct','reservesUsd','reservesToGdpPct',
+    'domesticMoneySupplyUsd','moneySupplyGrowthPct','debtToGdpPct','exchangeRateLocalPerUsd']) {
+    assert.ok(markup.includes("key:'"+key+"'"),'Central Bank should expose a selectable '+key+' indicator');
+    assert.ok(runtime.includes("'"+key+"'"),'the persisted history should track '+key);
+  }
+  assert.match(markup,/data-omega-cb-metric=/);
+  assert.match(markup,/data-omega-cb-analytics-panel/);
+  assert.match(markup,/data-omega-cb-selected/);
+  assert.match(markup,/centralBankChartSvg\(history,metric\)/);
+  assert.match(markup,/centralBankMetricTrend\(history,metric\)/);
+  assert.match(markup,/getCentralBankAnalytics\(record\.countryCode/);
+  assert.match(markup,/Month-on-month move/);
+  assert.match(markup,/WHAT IS HAPPENING/);
+  assert.match(markup,/CONDITION MONITOR/);
+  assert.match(markup,/not a real-world credit rating/);
+  assert.match(markup,/M2 \/ currency-in-circulation ledger is not recorded/);
+  assert.match(markup,/One observation per 30 simulation days/);
+  assert.match(markup,/No historical observations yet/);
+  assert.match(markup,/pickNumber\(row\.values\[metric\.key\]\) !== null/,
+    'missing observations must be skipped rather than charted as zero');
+  assert.match(markup,/analyticsTrigger\.setAttribute\('aria-pressed'/);
+  assert.match(markup,/existingOverview\.replaceWith\(replacementNode\)/);
+  assert.match(runtime,/recordCentralBankAnalyticsSnapshot/);
+  assert.match(runtime,/MAX_CENTRAL_BANK_ANALYTICS_POINTS = 180/);
+  assert.match(runtime,/Math\.floor\(currentTurn \/ 30\)/);
+  assert.match(runtime,/OMEGA_SIMULATION_TURN_COMMITTED/);
+  for(const selector of ['.omega-v2-central-bank-kpi.is-active',
+    '.omega-v2-central-bank-kpi-change[data-tone="up"]',
+    '.omega-v2-central-bank-analytics','.omega-v2-central-bank-chart-svg',
+    '.omega-v2-central-bank-signal-grid','@media (max-width:560px)',
+    '@media (prefers-reduced-motion:reduce)']) assert.ok(css.includes(selector),'missing analytics UI contract: '+selector);
+  assert.ok(offlineShellCacheVersion(serviceWorker)>=188,
+    'installed clients must fetch the Central Bank analytics renderer and styles');
+});
