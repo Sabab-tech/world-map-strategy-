@@ -4550,7 +4550,7 @@ function renderBilateralSentRequests(){
     prepareTradeSettlement, commitTradeSettlement, cancelTradeSettlement,
     getReservedTreasuryUsd, reconcile: reconcileAll, processPendingTransfers,
     fundWorldBankLiquidity: transferWorldBankFunding,
-    getCentralBanks, getCentralBank,
+    getCentralBanks, getCentralBank,recordCentralBankLoanSettlement,getCentralBankClearingLedger,
     getInstitutionOutstandingBalance,
     getCountryEconomicBoard:countryEconomicBoard,
     getCountryEconomicBoardPage,
