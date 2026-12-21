@@ -2861,6 +2861,7 @@
       const gdp=num(macro&&macro.gdpUsd);
       const perCapita=num(macro&&macro.gdpPerCapitaUsd)??(gdp!==null&&population>0?gdp/population:null);
       if(perCapita===null)return{ratePct:null,basis:'IMF_PRGT_INCOME_TIER_UNAVAILABLE',eligible:false};
+      if(perCapita>4500)return{ratePct:null,basis:'IMF_PRGT_LOW_INCOME_PROXY_NOT_ELIGIBLE',eligible:false,perCapitaUsd:perCapita,eligibilityCeilingUsd:4500,reason:'This concessional window is reserved for low-income and lower-middle-income borrowers in the simulated income-tier policy.'};
       const sdrRatePct=3.292;
       const tier=perCapita<=1500?'TIER_1_ZERO_RATE':
         ((riskScoreValue>=55||(debtPct!==null&&debtPct>=80))?'TIER_2B_40_PERCENT_SDR':'TIER_2A_70_PERCENT_SDR');
