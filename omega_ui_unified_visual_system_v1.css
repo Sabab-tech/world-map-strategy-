@@ -956,6 +956,12 @@ td { color: var(--omega-ui-text); }
   overflow-wrap:anywhere !important;
 }
 /* Selected tabs use dark ink on a light gold surface, never pale text on pale UI. */
+.ib2-root .ib-view-tab.is-active,
+.ib2-root .ib-workspace-tab.is-active,
+.ib2-root .ib-view-tab[aria-selected="true"],
+.ib2-root .ib-workspace-tab[aria-selected="true"],
+.ib2-root .ib2-nav-btn[aria-selected="true"],
+.ib2-root .ib2-nav-btn.is-active,
 .omega-v2-ministry-detail .omega-v2-filterbar button[aria-pressed="true"],
 .omega-v2-ministry-detail button[aria-selected="true"],
 .omega-v2-ministry-detail button[aria-pressed="true"],
