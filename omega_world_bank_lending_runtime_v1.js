@@ -38,6 +38,32 @@
     { key: 'manufacturingPctGdp', code: 'NV.IND.MANF.ZS', label: 'Manufacturing value added (% of GDP)' },
     { key: 'grossSavingsPctGdp', code: 'NY.GNS.ICTR.ZS', label: 'Gross savings (% of GDP)' }
   ]);
+  const HISTORICAL_INDICATORS = Object.freeze([
+    { key:'gdpUsd', code:'NY.GDP.MKTP.CD' },
+    { key:'gdpGrowthPct', code:'NY.GDP.MKTP.KD.ZG' },
+    { key:'inflationPct', code:'FP.CPI.TOTL.ZG' },
+    { key:'unemploymentPct', code:'SL.UEM.TOTL.ZS' },
+    { key:'debtToGdpPct', code:'GC.DOD.TOTL.GD.ZS' },
+    { key:'publicDebtLocalCurrency', code:'GC.DOD.TOTL.CN' },
+    { key:'exchangeRateLocalPerUsd', code:'PA.NUS.FCRF' },
+    { key:'population', code:'SP.POP.TOTL' },
+    { key:'reservesUsd', code:'FI.RES.TOTL.CD' },
+    { key:'fiscalBalancePctGdp', code:'GC.NLD.TOTL.GD.ZS' },
+    { key:'currentAccountUsd', code:'BN.CAB.XOKA.CD' },
+    { key:'exportsUsd', code:'NE.EXP.GNFS.CD' },
+    { key:'importsUsd', code:'NE.IMP.GNFS.CD' },
+    { key:'investmentUsd', code:'NE.GDI.TOTL.CD' },
+    { key:'fdiNetInflowsUsd', code:'BX.KLT.DINV.CD.WD' },
+    { key:'externalDebtUsd', code:'DT.DOD.DECT.CD' },
+    { key:'externalDebtServiceUsd', code:'DT.TDS.DECT.CD' },
+    { key:'taxRevenuePctGdp', code:'GC.TAX.TOTL.GD.ZS' },
+    { key:'manufacturingPctGdp', code:'NV.IND.MANF.ZS' },
+    { key:'grossSavingsPctGdp', code:'NY.GNS.ICTR.ZS' },
+    { key:'broadMoneyLocalCurrency', code:'FM.LBL.BMNY.CN' }
+  ]);
+  const HISTORY_START_YEAR = 2015;
+  const HISTORY_CACHE_TTL_MS = 30 * DAY_MS;
+  const HISTORY_RETRY_BACKOFF_MS = 60 * 60 * 1000;
   const SCORE_PARTS = Object.freeze([
     { key: 'debt', weight: 0.315 },
     { key: 'inflation', weight: 0.18 },
@@ -63,6 +89,7 @@
   let initialized = false;
   let initPromise = null;
   let refreshPromise = null;
+  const historicalFetchesByCountry = new Map();
   let observer = null;
   let uiState = { search: '', notice: null, tab: 'overview' };
   let uiRoot = null;
@@ -151,6 +178,7 @@
       if (!finite(bank.nextSequence) || bank.nextSequence < 1) bank.nextSequence = 1;
       if (!isObject(bank.reference)) bank.reference = {};
       if (!isObject(bank.reference.countries)) bank.reference.countries = {};
+      if (!isObject(bank.reference.historicalByCountry)) bank.reference.historicalByCountry = {};
       if (finite(bank.facilityCapacityUsd) === null || finite(bank.facilityCapacityUsd) < 0) bank.facilityCapacityUsd = DEFAULT_FACILITY_CAPACITY_USD;
       if (!isObject(bank.liquidity)) bank.liquidity = {};
       if (finite(bank.liquidity.cashBalanceUsd) === null || finite(bank.liquidity.cashBalanceUsd) < 0)
@@ -1617,6 +1645,127 @@
     if (!Array.isArray(body) || !Array.isArray(body[1])) throw new Error('WORLD_BANK_RESPONSE_INVALID');
     return body[1];
   }
+  function getCountryEconomicHistory(value) {
+    const profile = resolveProfile(value);
+    if (!profile) return null;
+    const bank = store(false);
+    const historyByCountry = bank && bank.reference && bank.reference.historicalByCountry;
+    const row = historyByCountry && historyByCountry[codeOf(profile)];
+    return isObject(row) ? clone(row) : null;
+  }
+  async function fetchCountryEconomicHistory(value, force) {
+    if (!initialized) {
+      try { await init(); } catch (_) { return { ok:false, code:'WORLD_BANK_RUNTIME_NOT_READY' }; }
+    }
+    const profile = resolveProfile(value);
+    if (!profile) return { ok:false, code:'COUNTRY_NOT_FOUND' };
+    const countryCode = codeOf(profile), iso3 = iso3Of(profile);
+    if (!/^[A-Z]{3}$/.test(iso3)) return { ok:false, code:'COUNTRY_ISO3_UNAVAILABLE' };
+    if (historicalFetchesByCountry.has(countryCode)) return historicalFetchesByCountry.get(countryCode);
+    const bank = store(true);
+    if (!isObject(bank.reference.historicalByCountry)) bank.reference.historicalByCountry = {};
+    const previous = bank.reference.historicalByCountry[countryCode] || null;
+    const now = Date.now();
+    const updatedAt = dateValue(previous && previous.updatedAt);
+    const lastAttemptAt = dateValue(previous && previous.lastAttemptAt);
+    if (!force && previous && previous.status === 'OK' && updatedAt !== null &&
+        now - updatedAt < HISTORY_CACHE_TTL_MS) {
+      return { ok:true, cached:true, countryCode, yearCount:(previous.history || []).length, updatedAt:previous.updatedAt };
+    }
+    if (!force && lastAttemptAt !== null && now - lastAttemptAt < HISTORY_RETRY_BACKOFF_MS) {
+      return { ok:!!(previous && Array.isArray(previous.history) && previous.history.length),
+        cached:true, stale:true, countryCode, status:previous && previous.status || 'UNAVAILABLE' };
+    }
+    const task = (async function () {
+      try {
+        const indicatorCodes = HISTORICAL_INDICATORS.map(function (item) { return item.code; }).join(';');
+        const url = WB_BASE + '/country/' + encodeURIComponent(iso3) + '/indicator/' + indicatorCodes +
+          '?format=json&per_page=5000&date=' + HISTORY_START_YEAR + ':' + (new Date().getUTCFullYear() - 1) + '&source=2';
+        const records = await fetchWB(url);
+        const byYear = new Map();
+        const keyByCode = {};
+        HISTORICAL_INDICATORS.forEach(function (item) { keyByCode[item.code] = item.key; });
+        records.forEach(function (row) {
+          if (!row) return;
+          const recordIso3 = String(row.countryiso3code || '').toUpperCase();
+          if (recordIso3 && recordIso3 !== iso3) return;
+          const year = finite(row.date), value = finite(row.value);
+          const indicatorCode = String(row.indicator && row.indicator.id || '').toUpperCase();
+          const key = keyByCode[indicatorCode];
+          if (year === null || value === null || !key) return;
+          if (!byYear.has(year)) byYear.set(year, { year:year, values:{}, sources:{} });
+          const point = byYear.get(year);
+          point.values[key] = value;
+          point.sources[key] = {
+            source:'WORLD_BANK_WDI_V2_HISTORICAL',
+            year:year,
+            indicatorCode:indicatorCode
+          };
+        });
+        const history = Array.from(byYear.values()).sort(function (a,b) { return a.year - b.year; });
+        history.forEach(function (point) {
+          const broadMoney = finite(point.values.broadMoneyLocalCurrency);
+          const exchangeRate = finite(point.values.exchangeRateLocalPerUsd);
+          const gdp = finite(point.values.gdpUsd);
+          const reserves = finite(point.values.reservesUsd);
+          if (broadMoney !== null && exchangeRate !== null && exchangeRate > 0) {
+            point.values.domesticMoneySupplyUsd = broadMoney / exchangeRate;
+            point.sources.domesticMoneySupplyUsd = {
+              source:'WORLD_BANK_WDI_V2_HISTORICAL_DERIVED',
+              year:point.year,
+              derivedFrom:'broadMoneyLocalCurrency / exchangeRateLocalPerUsd',
+              inputs:['FM.LBL.BMNY.CN','PA.NUS.FCRF']
+            };
+          }
+          if (reserves !== null && gdp !== null && gdp > 0) {
+            point.values.reservesToGdpPct = reserves / gdp * 100;
+            point.sources.reservesToGdpPct = {
+              source:'WORLD_BANK_WDI_V2_HISTORICAL_DERIVED',
+              year:point.year,
+              derivedFrom:'reservesUsd / gdpUsd * 100',
+              inputs:['FI.RES.TOTL.CD','NY.GDP.MKTP.CD']
+            };
+          }
+        });
+        const result = {
+          countryCode:countryCode, iso3:iso3, countryName:profile.name || countryCode,
+          source:'WORLD_BANK_WDI_V2', status:history.length ? 'OK' : 'NO_OBSERVATIONS',
+          periodStartYear:HISTORY_START_YEAR,
+          periodEndYear:new Date().getUTCFullYear() - 1,
+          updatedAt:new Date(now).toISOString(),
+          lastAttemptAt:new Date(now).toISOString(),
+          indicatorCount:HISTORICAL_INDICATORS.length,
+          history:history.slice(-20)
+        };
+        bank.reference.historicalByCountry[countryCode] = result;
+        persistReference(bank.reference);
+        try {
+          if (typeof global.dispatchEvent === 'function' && typeof global.CustomEvent === 'function') {
+            global.dispatchEvent(new global.CustomEvent('OMEGA_WORLD_BANK_HISTORICAL_DATA_UPDATED', {
+              detail:{ countryCode:countryCode, yearCount:history.length, status:result.status }
+            }));
+          }
+        } catch (_) {}
+        return { ok:history.length > 0, countryCode, yearCount:history.length, status:result.status, updatedAt:result.updatedAt };
+      } catch (error) {
+        const stale = previous && Array.isArray(previous.history) && previous.history.length;
+        const fallback = Object.assign({}, previous || {}, {
+          countryCode:countryCode, iso3:iso3, countryName:profile.name || countryCode,
+          source:'WORLD_BANK_WDI_V2', status:stale ? 'OFFLINE_STALE' : 'UNAVAILABLE',
+          lastAttemptAt:new Date(now).toISOString(),
+          error:String(error && error.message || error).slice(0,180),
+          history:Array.isArray(previous && previous.history) ? previous.history : []
+        });
+        bank.reference.historicalByCountry[countryCode] = fallback;
+        persistReference(bank.reference);
+        return { ok:false, countryCode, status:fallback.status, code:'WORLD_BANK_HISTORICAL_REFRESH_FAILED', error:fallback.error };
+      } finally {
+        historicalFetchesByCountry.delete(countryCode);
+      }
+    })();
+    historicalFetchesByCountry.set(countryCode, task);
+    return task;
+  }
   function persistReference(reference) {
     try {
       if (global.localStorage && typeof global.localStorage.setItem === 'function') {
@@ -2383,6 +2532,8 @@
     assessCountry: scoreCountry,
     getCreditHistory: creditHistory,
     getCountryFacts:countryFacts,
+    getCountryEconomicHistory:getCountryEconomicHistory,
+    fetchCountryEconomicHistory:fetchCountryEconomicHistory,
     getReferenceCountry:function(value){
       const profile=resolveProfile(value);
       if(!profile)return null;
