@@ -62,6 +62,7 @@
     { key:'broadMoneyLocalCurrency', code:'FM.LBL.BMNY.CN' }
   ]);
   const HISTORY_START_YEAR = 2015;
+  const HISTORY_FETCH_START_YEAR = HISTORY_START_YEAR - 1;
   const HISTORY_CACHE_TTL_MS = 30 * DAY_MS;
   const HISTORY_RETRY_BACKOFF_MS = 60 * 60 * 1000;
   const SCORE_PARTS = Object.freeze([
@@ -1680,7 +1681,7 @@
       try {
         const indicatorCodes = HISTORICAL_INDICATORS.map(function (item) { return item.code; }).join(';');
         const url = WB_BASE + '/country/' + encodeURIComponent(iso3) + '/indicator/' + indicatorCodes +
-          '?format=json&per_page=5000&date=' + HISTORY_START_YEAR + ':' + (new Date().getUTCFullYear() - 1) + '&source=2';
+          '?format=json&per_page=5000&date=' + HISTORY_FETCH_START_YEAR + ':' + (new Date().getUTCFullYear() - 1) + '&source=2';
         const records = await fetchWB(url);
         const byYear = new Map();
         const keyByCode = {};
@@ -1717,6 +1718,20 @@
               inputs:['FM.LBL.BMNY.CN','PA.NUS.FCRF']
             };
           }
+          if (broadMoney !== null && point.year >= HISTORY_START_YEAR) {
+            const previous = byYear.get(point.year - 1);
+            const priorMoney = finite(previous && previous.values.broadMoneyLocalCurrency);
+            if (priorMoney !== null && priorMoney > 0) {
+              point.values.moneySupplyGrowthPct = (broadMoney / priorMoney - 1) * 100;
+              point.sources.moneySupplyGrowthPct = {
+                source:'WORLD_BANK_WDI_V2_HISTORICAL_DERIVED',
+                year:point.year,
+                derivedFrom:'(broadMoneyLocalCurrency / previousYearBroadMoneyLocalCurrency - 1) * 100',
+                inputs:['FM.LBL.BMNY.CN','FM.LBL.BMNY.CN'],
+                priorYear:point.year - 1
+              };
+            }
+          }
           if (reserves !== null && gdp !== null && gdp > 0) {
             point.values.reservesToGdpPct = reserves / gdp * 100;
             point.sources.reservesToGdpPct = {
@@ -1735,7 +1750,7 @@
           updatedAt:new Date(now).toISOString(),
           lastAttemptAt:new Date(now).toISOString(),
           indicatorCount:HISTORICAL_INDICATORS.length,
-          history:history.slice(-20)
+          history:history.filter(function (point) { return point.year >= HISTORY_START_YEAR; }).slice(-20)
         };
         bank.reference.historicalByCountry[countryCode] = result;
         persistReference(bank.reference);
