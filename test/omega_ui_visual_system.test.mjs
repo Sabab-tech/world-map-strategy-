@@ -162,3 +162,33 @@ test('Atlas Command refinement establishes compact typography, layered surfaces 
   assert.ok(serviceWorker.includes('"./omega_ui_unified_visual_system_v1.css"'), 'the refined design layer remains in the offline shell');
 });
 
+test('Central Bank page uses compact economic KPI cards and places International Banking at the top',()=>{
+  const markup=read('omega_ui_v2/screens/ministry-detail.js');
+  const css=read('omega_ui_unified_visual_system_v1.css');
+  const centralStart=markup.indexOf('function centralBankOverviewMarkup(country)');
+  const centralEnd=markup.indexOf('function taxRevenueMarkup(country)',centralStart);
+  assert.ok(centralStart>=0&&centralEnd>centralStart);
+  const central=markup.slice(centralStart,centralEnd);
+  for(const label of ['GDP','GDP growth','Inflation','Foreign-exchange reserves','Reserves / GDP',
+    'Domestic money stock','Money-supply growth policy','Public debt / GDP']) {
+    assert.ok(central.includes(label),'missing Central Bank KPI: '+label);
+  }
+  assert.match(central,/তথ্য অনুপস্থিত/);
+  assert.match(central,/M2 \/ currency-in-circulation ledger is not recorded/);
+  const shortcut=markup.indexOf('data-omega-v2-open-international-banking="true"');
+  const authority=markup.indexOf('MONETARY AUTHORITY');
+  assert.ok(shortcut>authority&&shortcut-authority<500,
+    'International Banking must be next to the Central Bank heading, not below the dashboard');
+  assert.match(markup.slice(authority-250,shortcut+200),/omega-v2-central-bank-quick-actions/);
+  assert.match(css,/\.omega-v2-central-bank-kpis/);
+  assert.match(css,/\.omega-v2-central-bank-kpi-value/);
+});
+
+test('selected Banking controls retain readable dark text on a contrasting selected surface',()=>{
+  const css=read('omega_ui_unified_visual_system_v1.css');
+  assert.match(css,/button\[aria-pressed="true"\]/);
+  assert.match(css,/button\[aria-selected="true"\]/);
+  assert.match(css,/\.ib2-nav-btn\.is-active/);
+  assert.match(css,/color:#17283a !important;/);
+  assert.match(css,/background:#dfc98f !important;/);
+});
