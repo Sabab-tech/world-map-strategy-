@@ -839,6 +839,55 @@
       grid + fill + line + markers + xLabels + '</svg>' +
       (rows.length === 1 ? '<div class="omega-v2-central-bank-chart-hint">One genuine game snapshot is recorded. A trend line appears after the next 30-day simulation period.</div>' : '');
   }
+  function centralBankReferenceChartSvg(analytics, metric) {
+    var reference = analytics && analytics.referenceHistory;
+    var rows = reference && Array.isArray(reference.history) ? reference.history.filter(function (point) {
+      return point && Number.isFinite(Number(point.year)) && point.values &&
+        pickNumber(point.values[metric.key]) !== null;
+    }).slice(-15) : [];
+    if (!rows.length) return '<div class="omega-v2-central-bank-reference-empty"><strong>Annual reference series unavailable for this indicator</strong><span>World Bank has no comparable year observation in this save or the source could not be reached. Missing years are not plotted as zero.</span></div>';
+    var values = rows.map(function (point) { return pickNumber(point.values[metric.key]); });
+    var min = Math.min.apply(Math, values), max = Math.max.apply(Math, values);
+    var range = max - min;
+    var padding = range > 0 ? range * 0.12 : Math.max(Math.abs(max) * 0.06, metric.format === 'money' ? 1 : 0.1);
+    var low = min - padding, high = max + padding;
+    if (low === high) { low -= 1; high += 1; }
+    var left = 56, right = 704, top = 14, bottom = 142;
+    var points = values.map(function (value, index) {
+      var x = rows.length === 1 ? (left + right) / 2 : left + index * (right - left) / (rows.length - 1);
+      var y = bottom - ((value - low) / (high - low)) * (bottom - top);
+      return {x:x,y:y,value:value,row:rows[index]};
+    });
+    var path = points.map(function (point,index) { return (index ? 'L' : 'M') + point.x.toFixed(1) + ',' + point.y.toFixed(1); }).join(' ');
+    var grid = [0,1,2,3].map(function (step) {
+      var y = top + step * (bottom - top) / 3;
+      var value = high - step * (high - low) / 3;
+      return '<line x1="' + left + '" y1="' + y.toFixed(1) + '" x2="' + right + '" y2="' + y.toFixed(1) + '" stroke="#294055" stroke-width="1" stroke-dasharray="3 5"/>' +
+        '<text x="2" y="' + (y + 4).toFixed(1) + '" fill="#91a9bd" font-size="10">' + esc(centralBankCompactNumber(value,metric.format)) + '</text>';
+    }).join('');
+    var labels = [];
+    var count = Math.min(5, rows.length);
+    for (var i = 0; i < count; i += 1) {
+      var index = count === 1 ? 0 : Math.round(i * (rows.length - 1) / (count - 1));
+      if (!labels.some(function (item) { return item.index === index; })) labels.push({index:index,point:points[index]});
+    }
+    var xLabels = labels.map(function (item) {
+      return '<text x="' + item.point.x.toFixed(1) + '" y="164" text-anchor="middle" fill="#9bb1c4" font-size="10">' +
+        esc(rows[item.index].year) + '</text>';
+    }).join('');
+    var markers = points.map(function (point) {
+      var evidence = point.row.sources && point.row.sources[metric.key] || {};
+      return '<circle cx="' + point.x.toFixed(1) + '" cy="' + point.y.toFixed(1) + '" r="3.2" fill="' + metric.color + '" stroke="#0b1a29" stroke-width="1.5"><title>' +
+        esc(point.row.year) + ' · ' + esc(centralBankCompactNumber(point.value,metric.format)) + ' · ' +
+        esc(evidence.source || 'WORLD_BANK_WDI_V2_HISTORICAL') + '</title></circle>';
+    }).join('');
+    var line = points.length > 1 ? '<path d="' + path + '" fill="none" stroke="' + metric.color + '" stroke-width="2.6" stroke-dasharray="6 4" stroke-linecap="round" stroke-linejoin="round"/>' : '';
+    return '<svg class="omega-v2-central-bank-reference-svg" viewBox="0 0 720 174" role="img" aria-label="' +
+      esc(metric.label + ' annual World Bank reference history') + '">' + grid + line + markers + xLabels + '</svg>' +
+      '<div class="omega-v2-central-bank-reference-caption">' + esc(rows.length) + ' valid annual observations · ' +
+      esc(rows[0].year) + '–' + esc(rows[rows.length - 1].year) + ' · ' +
+      esc(reference.status || 'WORLD_BANK_WDI_V2') + '</div>';
+  }
   function centralBankMetricChartMarkup(record, analytics, metricKey) {
     var metric = CENTRAL_BANK_ANALYTIC_METRICS.find(function (row) { return row.key === metricKey; }) || CENTRAL_BANK_ANALYTIC_METRICS[0];
     var history = analytics && Array.isArray(analytics.history) ? analytics.history : [];
@@ -859,6 +908,8 @@
         '<strong class="omega-v2-central-bank-chart-latest" style="--cb-accent:' + metric.color + '">' + esc(centralBankCompactNumber(latest,metric.format)) + '</strong></div>' +
         centralBankChartSvg(history,metric) +
         '<div class="omega-v2-central-bank-chart-foot"><span>EARLIEST → LATEST</span><span>' + esc(trend.rows.length) + ' observations · game turns</span></div>' +
+        '<section class="omega-v2-central-bank-reference-history"><div><span class="omega-v2-central-bank-overline">PRE-GAME ECONOMIC HISTORY · WORLD BANK ANNUAL</span><p>Separate source-backed national data before this save; not counted as in-game months.</p></div>' +
+          centralBankReferenceChartSvg(analytics,metric) + '</section>' +
       '</div><aside class="omega-v2-central-bank-reading"><span class="omega-v2-central-bank-overline">WHAT IS HAPPENING</span>' +
         '<strong class="omega-v2-central-bank-trend" data-tone="' + esc(trend.tone) + '">' + esc(trend.text) + '</strong>' +
         '<p>' + esc(centralBankTrendInsight(metric,trend)) + '</p>' +
@@ -898,6 +949,10 @@
     var record = banking && typeof banking.getCentralBank === 'function' ? banking.getCentralBank(country) : null;
     if (!record) {
       return '<div class="omega-v2-empty" role="status">Central Bank data are not ready for this country. No economic or monetary values have been guessed.</div>';
+    }
+    var worldBankHistory = g.OmegaWorldBankLending || (g.Omega && g.Omega.WorldBankLending);
+    if (worldBankHistory && typeof worldBankHistory.fetchCountryEconomicHistory === 'function') {
+      Promise.resolve(worldBankHistory.fetchCountryEconomicHistory(record.countryCode || country, false)).catch(function () {});
     }
     if (banking && typeof banking.captureCentralBankAnalyticsSnapshot === 'function') {
       banking.captureCentralBankAnalyticsSnapshot(record.countryCode || country, 'CENTRAL_BANK_DASHBOARD_VIEWED');
@@ -1187,7 +1242,8 @@
       };
       ['OMEGA_SIMULATION_TURN_COMMITTED','OMEGA_FINANCE_STATE_UPDATED',
         'OMEGA_MACRO_STABILITY_STATE_UPDATED','OMEGA_MACRO_STABILITY_TURN_PROCESSED',
-        'OMEGA_MONETARY_POLICY_UPDATED','OMEGA_FX_MARKET_UPDATED','OMEGA_WORLD_BANK_LENDING_UPDATED'].forEach(function (eventName) {
+        'OMEGA_MONETARY_POLICY_UPDATED','OMEGA_FX_MARKET_UPDATED','OMEGA_WORLD_BANK_LENDING_UPDATED',
+        'OMEGA_WORLD_BANK_HISTORICAL_DATA_UPDATED'].forEach(function (eventName) {
           g.addEventListener(eventName,refreshCentralBankAnalytics);
         });
       root.__omegaV2CentralBankAnalyticsBound = true;
