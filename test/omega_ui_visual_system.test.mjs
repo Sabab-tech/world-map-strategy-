@@ -226,6 +226,8 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
     'missing observations must be skipped rather than charted as zero');
   assert.match(markup,/button\.setAttribute\('aria-pressed'/);
   assert.match(markup,/existingOverview\.replaceWith\(replacementNode\)/);
+  assert.match(markup,/selectedMetric = selectedButton/);
+  assert.match(markup,/OMEGA_WORLD_BANK_LENDING_UPDATED/);
   assert.match(runtime,/recordCentralBankAnalyticsSnapshot/);
   assert.match(runtime,/MAX_CENTRAL_BANK_ANALYTICS_POINTS = 180/);
   assert.match(runtime,/Math\.floor\(elapsedDays \/ 30\)/);
