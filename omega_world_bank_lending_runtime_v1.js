@@ -734,6 +734,14 @@
     const denom = 1 - Math.pow(1 + r, -n);
     return denom > 0 ? p * r / denom : p / n;
   }
+  function monthlyPayment(principal,ratePct,months) {
+    const p=Math.max(0,finite(principal)||0),annual=Math.max(0,finite(ratePct)||0)/100,n=Math.max(1,Math.floor(finite(months)||1));
+    if(p<=0)return 0;
+    const monthly=Math.pow(1+annual,1/12)-1;
+    if(monthly<=0.0000001)return p/n;
+    const denominator=1-Math.pow(1+monthly,-n);
+    return denominator>0?p*monthly/denominator:p/n;
+  }
   function bankLedger(row, silent) {
     const bank = store(true);
     const entry = Object.assign({ turn: currentTurn(), timestamp: new Date().toISOString() }, clone(row || {}));
@@ -1178,11 +1186,15 @@
       const term = Math.max(1 / 365, finite(loan.termYears) || 1);
       const grace = Math.max(0, finite(loan.graceYears) || 0);
       const overdue = Math.max(0, finite(loan.arrearsUsd) || 0);
-      let due;
-      if (age <= grace) due = Math.max(0, finite(loan.lastInterestAccruedUsd) || 0) + overdue;
-      else if (age >= term) due = principal + accrued + overdue;
-      else due = annualPayment(principal, rate, Math.max(1 / 365, term - age)) * elapsedYears + overdue;
-      due = Math.min(principal + accrued, Math.max(0, due));
+      const ageDays=age*365;
+      const previousPaymentAgeDays=finite(loan.paymentAgeDays)??Math.max(0,ageDays-elapsedDays);
+      const dueMonths=Math.max(0,Math.floor(Math.max(0,ageDays-grace*365)/30)-Math.floor(Math.max(0,previousPaymentAgeDays-grace*365)/30));
+      loan.paymentAgeDays=ageDays;
+      let due=age<=grace
+        ?(dueMonths>0?Math.max(accrued,overdue):overdue)
+        :(dueMonths>0?Math.max(monthlyPayment(principal,rate,Math.max(1,Math.ceil(Math.max(1/365,term-age)*12)))*dueMonths,accrued)+overdue:overdue);
+      if(age>=term)due=principal+accrued+overdue;
+      due=Math.min(principal+accrued+overdue,Math.max(0,due));
       if (due <= 0) {
         loan.lastServiceTurn = turn;
         if (!finite(loan.daysPastDue)) loan.daysPastDue = 0;
@@ -1435,9 +1447,17 @@
         return { ok: false, turn, countryCode, code: 'WORLD_BANK_FINANCE_SYNC_FAILED',
           financeResult: clone(posted || null), processed: 0, paidUsd: 0 };
       }
+      const ib=global.OmegaGovernmentBanking||(global.Omega&&global.Omega.GovernmentBanking);
+      const clearing=ib&&typeof ib.recordCentralBankLoanSettlement==='function'
+        ?ib.recordCentralBankLoanSettlement({transactionId:posted.transactionId||'WB-DEBT-SERVICE-'+countryCode+'-'+turn,
+          borrowerCountryCode:countryCode,lenderType:'WORLD_BANK_POOL',lenderId:'WORLD_BANK',
+          contractId:activeLoans.map(loan=>loan.loanId).join(','),amountUsd:payment.paidUsd,
+          principalPaidUsd:payment.principalPaidUsd,interestPaidUsd:payment.interestPaidUsd})
+        :{ok:false,code:'CENTRAL_BANK_CLEARING_API_UNAVAILABLE'};
       bankLedger({ type: 'WORLD_BANK_DEBT_SERVICE_SETTLED', countryCode, countryName: profile.name,
         turn, amountUsd: payment.paidUsd, principalPaidUsd: payment.principalPaidUsd,
-        interestPaidUsd: payment.interestPaidUsd }, true);
+        interestPaidUsd: payment.interestPaidUsd,centralBankSettlementId:clearing&&clearing.settlementId||null,
+        clearingStatus:clearing&&clearing.ok?'SETTLED':'PENDING_RECONCILIATION' }, true);
     }
     bank.lastDebtServiceTurnByCountry[countryCode] = turn;
     delete bank.lastDebtServiceErrorsByCountry[countryCode];
