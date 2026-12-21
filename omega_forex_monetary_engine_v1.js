@@ -1259,6 +1259,12 @@
     const sourceLine = mode === 'REFERENCE'
       ? 'Reference provider date: ' + (state.referenceRateDate || 'unavailable') + ' · ' + state.referenceStatus
       : 'Game rate source: ' + String(state.simulationRates[playerCode] && state.simulationRates[playerCode].source || 'unavailable');
+    const interventionMarkup = playerCode === 'USD'
+      ? '<div class="ofx-note ofx-usd-basket-guidance"><strong>USA currency objective</strong><p>USD is the settlement numeraire, so the game does not invent a USD/USD intervention. Your USD strength ranking moves against the global currency basket. Use the USA policy rate, inflation target, money-supply path and fiscal / reserve stability above to improve it over subsequent turns.</p></div>'
+      : '<form class="ofx-form ofx-intervention" data-ofx-action="ofx-intervention">'
+        + '<label>Intervention (USD)<input name="amountUsd" type="number" min="1" step="any" placeholder="e.g. 50000000" required></label>'
+        + '<label>Operation<select name="direction"><option value="SUPPORT_CURRENCY">Spend FX reserves to support currency</option><option value="WEAKEN_CURRENCY">Sell local currency to buy USD reserves</option></select></label>'
+        + '<button type="submit">Execute central-bank intervention</button></form>';
     const panel = global.document.createElement('section');
     panel.className = 'ofx-panel';
     panel.setAttribute('data-ofx-panel', 'true');
@@ -1300,10 +1306,7 @@
       + '<option value="PEG"' + (policy.currencyRegime === 'PEG' ? ' selected' : '') + '>Currency peg</option>'
       + '</select></label><button type="submit">Apply monetary policy</button></form>'
       + '<p class="ofx-note">A high inflation rate, rapid money creation, weak reserves or fiscal risk tends to weaken a currency. Higher real policy rates and stronger reserves can support it. A peg requires adequate reserves.</p>'
-      + '<form class="ofx-form ofx-intervention" data-ofx-action="ofx-intervention">'
-      + '<label>Intervention (USD)<input name="amountUsd" type="number" min="1" step="any" placeholder="e.g. 50000000" required></label>'
-      + '<label>Operation<select name="direction"><option value="SUPPORT_CURRENCY">Spend FX reserves to support currency</option><option value="WEAKEN_CURRENCY">Sell local currency to buy USD reserves</option></select></label>'
-      + '<button type="submit">Execute central-bank intervention</button></form>'
+      + interventionMarkup
       + '<div class="ofx-result" data-ofx-policy-result role="status">Policy controls apply to the active player country only.</div></section>'
       + '<section class="ofx-section"><div class="ofx-heading"><div><h4>One-Month Currency Trend</h4><p>Daily reference observations or the last 30 in-game day closes. Missing observations are not fabricated.</p></div>'
       + '<label class="ofx-inline-label">Currency<select id="ofx-chart-currency">' + currencyOptions(playerCode) + '</select></label>'
