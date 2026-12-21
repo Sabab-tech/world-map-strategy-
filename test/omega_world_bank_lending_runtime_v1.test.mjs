@@ -267,11 +267,14 @@ test('loan requests require active player, respect the assessed cap and are idem
 });
 
 test('contract interest accrues once per turn and scheduled debt service reduces the balance', async () => {
-  const { context } = makeRuntime();
+  const { context, state } = makeRuntime();
   const api = context.OmegaWorldBankLending;
   await api.init();
   const issue = api.requestLoan({ countryId: 'BGD', amountUsd: 500e6, requestId: 'test-interest-loan' });
   assert.equal(issue.ok, true);
+  // This test isolates the monthly amortisation schedule. The default product's
+  // three-year grace period is covered separately below.
+  state.governmentBanking.worldBankLending.loansByCountry.BGD[0].graceYears = 0;
   const accrued = api.accrueInterest('BGD', 1 / 365, 2);
   assert.ok(accrued > 0);
   assert.equal(api.accrueInterest('BGD', 1 / 365, 2), 0, 'same turn must not accrue interest twice');
@@ -293,6 +296,28 @@ test('contract interest accrues once per turn and scheduled debt service reduces
   assert.ok(api.getOutstandingBalance('BGD') > 0);
   assert.equal(api.getFacilitySnapshot().availableCapacityUsd, priorAvailableCapacity + regular.principalPaidUsd);
   assert.ok(api.getFacilitySnapshot().liquidityUsd > 250e9 - 500e6, 'borrower repayments return cash to the institutional pool');
+});
+
+test('standard World Bank grace period prevents scheduled instalments before its end', async () => {
+  const { context } = makeRuntime();
+  const api = context.OmegaWorldBankLending;
+  await api.init();
+  const issue = api.requestLoan({ countryId: 'BGD', amountUsd: 500e6, requestId: 'test-grace-period-loan' });
+  assert.equal(issue.ok, true);
+  const initial = api.getLoans('BGD')[0];
+  assert.ok(initial.graceYears > 0, 'the standard concessional facility retains its configured grace period');
+  const accrued = api.accrueInterest('BGD', 1 / 365, 2);
+  assert.ok(accrued > 0);
+  const firstDay = api.serviceDebt('BGD', 1 / 365, 1e9, 100e9, 2);
+  assert.equal(firstDay.ok, true);
+  assert.equal(firstDay.paidUsd, 0, 'a one-day turn inside grace must not debit an instalment');
+  api.accrueInterest('BGD', 29 / 365, 3);
+  const firstMonth = api.serviceDebt('BGD', 29 / 365, 1e9, 100e9, 3);
+  assert.equal(firstMonth.ok, true);
+  assert.equal(firstMonth.paidUsd, 0, 'monthly due dates do not override the contractual grace period');
+  const loan = api.getLoans('BGD')[0];
+  assert.equal(loan.outstandingPrincipalUsd, initial.outstandingPrincipalUsd);
+  assert.ok(loan.accruedInterestUsd > 0, 'interest accrues and remains recorded during grace');
 });
 
 test('partner registration, negotiation limits, restructuring and nonblocking reference startup have guardrails', async () => {
