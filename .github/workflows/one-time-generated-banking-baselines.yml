@@ -1,0 +1,38 @@
+name: One-time generated banking branch baselines
+
+on:
+  push:
+    branches:
+      - fix/banking-monthly-clearing-monetary-ui
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out banking branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Regenerate canonical generated baselines
+        run: |
+          node scripts/build_country_private_factory_starting_baseline_v1.mjs
+          node scripts/build_country_factory_input_inventory_baseline_v1.mjs
+      - name: Commit generated artifacts when changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add country_private_factory_starting_baseline_v1.json country_factory_input_inventory_baseline_v1.json
+          if git diff --cached --quiet; then
+            echo "Generated factory baselines already match."
+            exit 0
+          fi
+          git commit -m "chore: regenerate canonical factory baselines"
+          git push
