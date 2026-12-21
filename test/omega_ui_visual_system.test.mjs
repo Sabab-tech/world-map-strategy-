@@ -224,12 +224,18 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
   assert.match(markup,/M2 \/ currency-in-circulation ledger is not recorded/);
   assert.match(markup,/One observation per 30 simulation days/);
   assert.match(markup,/No historical observations yet/);
-  assert.match(markup,/pickNumber\(point\.values\[metric\.key\]\) !== null/,
+  assert.match(markup,/pickNumber\(point\.values\[key\]\) !== null/,
     'missing observations must be skipped rather than charted as zero');
   assert.match(markup,/button\.setAttribute\('aria-pressed'/);
   assert.match(markup,/existingOverview\.replaceWith\(replacementNode\)/);
   assert.match(markup,/selectedMetric = selectedButton/);
   assert.match(markup,/OMEGA_WORLD_BANK_LENDING_UPDATED/);
+  assert.match(markup,/centralBankReferenceChartSvg\(analytics,metric\)/);
+  assert.match(markup,/PRE-GAME ECONOMIC HISTORY · WORLD BANK ANNUAL/);
+  const worldBankRuntime=read('omega_world_bank_lending_runtime_v1.js');
+  assert.match(worldBankRuntime,/fetchCountryEconomicHistory/);
+  assert.match(worldBankRuntime,/WORLD_BANK_WDI_V2_HISTORICAL/);
+
   assert.match(runtime,/recordCentralBankAnalyticsSnapshot/);
   assert.match(runtime,/MAX_CENTRAL_BANK_ANALYTICS_POINTS = 180/);
   assert.match(runtime,/Math\.floor\(elapsedDays \/ 30\)/);
@@ -239,7 +245,8 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
     '.omega-v2-central-bank-analytics','.omega-v2-central-bank-chart-svg',
     '.omega-v2-central-bank-signal-grid','@media (max-width:560px)',
     '@media (prefers-reduced-motion:reduce)']) assert.ok(css.includes(selector),'missing analytics UI contract: '+selector);
-  assert.ok(css.includes('.omega-v2-ministry-detail button.omega-v2-central-bank-kpi[aria-pressed="true"]'),
+  assert.ok(css.includes('.omega-v2-central-bank-reference-history'));
+    assert.ok(css.includes('.omega-v2-ministry-detail button.omega-v2-central-bank-kpi[aria-pressed="true"]'),
     'Central Bank selection must override the generic gold active-button theme');
   assert.ok(offlineShellCacheVersion(serviceWorker)>=188,
     'installed clients must fetch the Central Bank analytics renderer and styles');
