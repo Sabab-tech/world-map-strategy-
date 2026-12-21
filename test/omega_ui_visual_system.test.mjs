@@ -232,6 +232,11 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
   assert.match(markup,/OMEGA_WORLD_BANK_LENDING_UPDATED/);
   assert.match(markup,/centralBankReferenceChartSvg\(analytics,metric\)/);
   assert.match(markup,/PRE-GAME ECONOMIC HISTORY · WORLD BANK ANNUAL/);
+  const fxRuntime=read('omega_forex_monetary_engine_v1.js');
+  assert.match(fxRuntime,/getCurrencyStrengthBoard: getCurrencyStrengthBoard/);
+  assert.match(fxRuntime,/const interventionMarkup = playerCode === 'USD'/);
+  assert.match(fxRuntime,/USD strength ranking moves against the global currency basket/);
+  assert.match(fxRuntime,/WEAKEN_CURRENCY/);
   const worldBankRuntime=read('omega_world_bank_lending_runtime_v1.js');
   assert.match(worldBankRuntime,/fetchCountryEconomicHistory/);
   assert.match(worldBankRuntime,/WORLD_BANK_WDI_V2_HISTORICAL/);
