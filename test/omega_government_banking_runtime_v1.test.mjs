@@ -1140,7 +1140,19 @@ test('Central Bank analytics persists live save observations by 30-day month wit
   assert.equal(history.history[2].values.gdpUsd,1_400_000_000);
 
   assert.equal(r.bank.getCentralBankAnalytics('NGA').sampleCount,0,
-    'NPC countries are not scanned or given fabricated snapshots unless an event identifies them');
+    'NPC countries are not scanned or given fabricated snapshots unless explicitly viewed or updated');
+  const selectedCountryCapture=r.bank.captureCentralBankAnalyticsSnapshot('NGA','CENTRAL_BANK_DASHBOARD_VIEWED');
+  assert.equal(selectedCountryCapture.ok,true);
+  assert.equal(r.bank.getCentralBankAnalytics('NGA').sampleCount,1,
+    'opening a country's dashboard begins its history from that country's real current save values');
+  assert.equal(r.bank.getCentralBankAnalytics('NGA').history[0].values.gdpUsd,800_000_000);
+
+  r.state.simulation.turn=91;
+  r.state.economy.NIGERIA.gdp=850_000_000;
+  r.fire('OMEGA_SIMULATION_TURN_COMMITTED',{turn:91,updatedCountryCodes:['NGA']});
+  const selectedCountryHistory=r.bank.getCentralBankAnalytics('NGA');
+  assert.equal(selectedCountryHistory.sampleCount,2);
+  assert.equal(selectedCountryHistory.history[1].values.gdpUsd,850_000_000);
 });
 
 test('institutional loan servicing waits for a monthly due date and posts through Central Bank clearing', async()=>{
