@@ -4,7 +4,12 @@
  */
 (function (g) {
   'use strict';
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
+  const MAX_CENTRAL_BANK_ANALYTICS_POINTS = 180;
+  const CENTRAL_BANK_ANALYTIC_KEYS = Object.freeze([
+    'gdpUsd','gdpGrowthPct','inflationPct','reservesUsd','reservesToGdpPct',
+    'domesticMoneySupplyUsd','moneySupplyGrowthPct','debtToGdpPct','exchangeRateLocalPerUsd'
+  ]);
   if (g.OmegaGovernmentBanking && g.OmegaGovernmentBanking.VERSION === VERSION) return;
 
   const DAY_MS = 86400000;
@@ -160,6 +165,8 @@
       if (!Array.isArray(bank.ledger)) bank.ledger = [];
       if (!Array.isArray(bank.events)) bank.events = [];
       if (!obj(bank.fxClearingHouse)) bank.fxClearingHouse = {};
+      if (!obj(bank.centralBankAnalytics)) bank.centralBankAnalytics = { schemaVersion:'1.0.0', historyByCountry:{} };
+      if (!obj(bank.centralBankAnalytics.historyByCountry)) bank.centralBankAnalytics.historyByCountry = {};
       if (!obj(bank.institutionNetwork)) bank.institutionNetwork = {};
       const network = bank.institutionNetwork;
       if (!Array.isArray(network.applications)) network.applications = [];
@@ -1550,6 +1557,31 @@
     const commonAuthority = code === 'EUR' ? 'European Central Bank · shared euro monetary policy'
       : code === 'USD' ? 'Shared USD monetary policy · one common currency rate' : null;
     const domesticMoneySupplyUsd=num(liveMacro.domesticMoneySupplyUsd);
+    const root = rootState();
+    const liveEconomy = obj(root.economy) && profile && profile.economyKey && obj(root.economy[profile.economyKey])
+      ? root.economy[profile.economyKey] : {};
+    const indicatorValues = obj(profile && profile.indicators) ? profile.indicators : {};
+    const metricSource = (key,value,liveFields,derived) => {
+      const evidence = facts && facts.dataSources && facts.dataSources[key];
+      if (evidence && evidence.source) return { source:String(evidence.source), year:num(evidence.year) };
+      if (num(value) === null) return { source:'UNAVAILABLE', year:null };
+      const isLive = (liveFields || []).some(field => num(liveEconomy[field]) !== null);
+      if (isLive) return { source:derived ? 'OMEGA_LIVE_GAME_STATE_DERIVED' : 'OMEGA_LIVE_GAME_STATE', year:null };
+      return { source:'OMEGA_COUNTRY_PROFILE_BASELINE',
+        year:num(indicatorValues.observationYear) ?? num(indicatorValues.baselineYear) ?? num(profile && profile.observationYear) };
+    };
+    const metricSources = {
+      gdpUsd:metricSource('gdpUsd',macro.gdpUsd,['gdp']),
+      gdpGrowthPct:metricSource('gdpGrowthPct',macro.gdpGrowthPct,['gdp_growth']),
+      inflationPct:metricSource('inflationPct',macro.inflationPct,['inflation']),
+      reservesUsd:metricSource('reservesUsd',macro.reservesUsd,['reserves']),
+      reservesToGdpPct:metricSource('reservesToGdpPct',macro.reservesToGdpPct,['gdp','reserves'],true),
+      domesticMoneySupplyUsd:metricSource('domesticMoneySupplyUsd',domesticMoneySupplyUsd,
+        ['moneySupplyUsd','money_supply_usd','broadMoneyUsd','m2Usd','monetaryBaseUsd']),
+      moneySupplyGrowthPct:{source:policy && num(policy.moneySupplyGrowthPct)!==null?'SIMULATION_MONETARY_POLICY':'UNAVAILABLE',year:null},
+      debtToGdpPct:metricSource('debtToGdpPct',macro.debtToGdpPct,['gdp','debt'],true),
+      exchangeRateLocalPerUsd:{source:rateValue===null?'UNAVAILABLE':'SIMULATION_FX_MARKET',year:null}
+    };
     return {
       countryCode:identity.countryCode, countryName:identity.countryName, iso2:identity.iso2,
       continent:identity.continent, subregion:identity.subregion,
@@ -1562,7 +1594,7 @@
       domesticMoneySupplyUsd:domesticMoneySupplyUsd,
       moneySupplySource:domesticMoneySupplyUsd===null?'UNTRACKED':'RECORDED_GAME_ECONOMY',
       moneySupplyGrowthPct:num(policy&&policy.moneySupplyGrowthPct),
-      debtToGdpPct:num(macro.debtToGdpPct),
+      debtToGdpPct:num(macro.debtToGdpPct), metricSources,
       profileAvailable:!!profile && num(macro.gdpUsd)!==null,
       dataStatus:facts&&facts.simulationDataAvailable?'LIVE_GAME_STATE':
         facts&&facts.referenceDataAvailable?'WORLD_BANK_WDI_REFERENCE':
@@ -1570,6 +1602,90 @@
       policy:policy ? clone(policy) : null
     };
   }
+  function ensureCentralBankAnalyticsState() {
+    const bank = bankingState(true);
+    if (!obj(bank.centralBankAnalytics)) bank.centralBankAnalytics = { schemaVersion:'1.0.0', historyByCountry:{} };
+    if (!obj(bank.centralBankAnalytics.historyByCountry)) bank.centralBankAnalytics.historyByCountry = {};
+    bank.centralBankAnalytics.schemaVersion = '1.0.0';
+    return bank.centralBankAnalytics;
+  }
+  function recordCentralBankAnalyticsSnapshot(countryValue, reason) {
+    const profile = countryValue && typeof countryValue === 'object' ? countryValue : resolveProfile(countryValue);
+    if (!profile) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_COUNTRY_UNAVAILABLE' };
+    const code = profileId(profile);
+    if (!code || !centralBankByCode.has(code)) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_COUNTRY_UNREGISTERED' };
+    const record = getCentralBank(code);
+    if (!record) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_RECORD_UNAVAILABLE' };
+    const values = {}, sources = {};
+    let availableCount = 0;
+    for (const key of CENTRAL_BANK_ANALYTIC_KEYS) {
+      const value = num(record[key]);
+      values[key] = value;
+      if (value !== null) availableCount += 1;
+      const evidence = record.metricSources && record.metricSources[key] || {};
+      sources[key] = { source:String(evidence.source || (value === null ? 'UNAVAILABLE' : 'UNSPECIFIED_SOURCE')),
+        year:num(evidence.year) };
+    }
+    if (!availableCount) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_NO_RECORDED_INDICATORS' };
+    const currentTurn = Math.max(0, Math.floor(turn()));
+    const monthIndex = Math.floor(currentTurn / 30);
+    const point = {
+      turn:currentTurn, monthIndex, monthLabel:'M' + (monthIndex + 1),
+      dayInMonth:(currentTurn % 30) + 1,
+      captureReason:String(reason || 'GAME_STATE_UPDATE').slice(0, 60),
+      dataStatus:record.dataStatus || 'তথ্য অনুপস্থিত',
+      values, sources
+    };
+    const analytics = ensureCentralBankAnalyticsState();
+    const rows = Array.isArray(analytics.historyByCountry[code]) ? analytics.historyByCountry[code] : [];
+    const existingIndex = rows.findIndex(item => item && Number(item.monthIndex) === monthIndex);
+    if (existingIndex >= 0) {
+      const previousTurn = num(rows[existingIndex].turn);
+      if (previousTurn !== null && previousTurn > currentTurn)
+        return { ok:true, stale:true, point:clone(rows[existingIndex]), sampleCount:rows.length };
+      rows[existingIndex] = point;
+    } else {
+      rows.push(point);
+    }
+    rows.sort((a,b) => (num(a.monthIndex) || 0) - (num(b.monthIndex) || 0));
+    analytics.historyByCountry[code] = rows.slice(-MAX_CENTRAL_BANK_ANALYTICS_POINTS);
+    return { ok:true, point:clone(point), sampleCount:analytics.historyByCountry[code].length,
+      updated:true, intervalDays:30 };
+  }
+  function getCentralBankAnalytics(countryValue) {
+    const profile = resolveProfile(countryValue);
+    if (!profile) return null;
+    const code = profileId(profile);
+    const analytics = bankingState(false);
+    const history = analytics && analytics.centralBankAnalytics && analytics.centralBankAnalytics.historyByCountry;
+    const rows = history && Array.isArray(history[code]) ? history[code] : [];
+    return {
+      countryCode:code, countryName:profile.name || code,
+      intervalDays:30, maximumPoints:MAX_CENTRAL_BANK_ANALYTICS_POINTS,
+      sampleCount:rows.length,
+      firstTurn:rows.length ? num(rows[0].turn) : null,
+      lastTurn:rows.length ? num(rows[rows.length - 1].turn) : null,
+      history:clone(rows)
+    };
+  }
+  function recordCentralBankAnalyticsForTurn(event) {
+    const detail = event && event.detail || {};
+    const candidates = [];
+    if (Array.isArray(detail.updatedCountryCodes)) candidates.push.apply(candidates, detail.updatedCountryCodes);
+    [detail.countryCode, detail.countryId, detail.playerCountryCode].forEach(value => { if (value) candidates.push(value); });
+    const player = playerProfile();
+    if (player) candidates.push(player);
+    const seen = new Set();
+    candidates.forEach(value => {
+      const profile = value && typeof value === 'object' ? value : resolveProfile(value);
+      const code = profile && profileId(profile);
+      if (!profile || !code || seen.has(code)) return;
+      seen.add(code);
+      recordCentralBankAnalyticsSnapshot(profile, 'SIMULATION_TURN_COMMITTED');
+    });
+    return { sampledCountries:seen.size, turn:turn() };
+  }
+
   function centralBankReferenceCacheKey() {
     const wb = worldBankApi();
     const diagnostic = wb && typeof wb.diagnostics === 'function' ? wb.diagnostics() : {};
@@ -4476,13 +4592,15 @@ function renderBilateralSentRequests(){
         processAutonomousBilateralLoanDecisions(event);
         processBilateralCountryLoanContracts(event);
         reconcileKnownCountry(playerProfile());
-        queuePanelRefresh(['accounts','ledger','bilateral','institutions','currency','loanPolicy','rankings','economic']);
+        recordCentralBankAnalyticsForTurn(event);
+        queuePanelRefresh(['accounts','ledger','bilateral','institutions','currency','loanPolicy','rankings','economic','centralBanks']);
       });
       g.addEventListener?.('OMEGA_FX_MARKET_UPDATED', function (event) {
         const d = event && event.detail || {};
         updateFxReference({ provider: 'FRANKFURTER_V2', date: d.referenceRateDate, status: 'SIMULATION_MARKET_UPDATED' });
         const player = playerProfile();
         const playerCode = player && profileId(player);
+        if (player) recordCentralBankAnalyticsSnapshot(player, 'FX_MARKET_UPDATED');
         queuePanelRefresh(['accounts','currency','economicFx','centralBankFx'], playerCode);
       });
       g.addEventListener?.('OMEGA_FINANCE_STATE_UPDATED', function (event) {
@@ -4494,6 +4612,7 @@ function renderBilateralSentRequests(){
         }
         invalidateBankingReadCaches(profile);
         reconcileKnownCountry(profile);
+        recordCentralBankAnalyticsSnapshot(profile, 'FINANCE_STATE_UPDATED');
         const player = playerProfile();
         const sections = ['rankings','economic','centralBanks'];
         if (player && profileId(profile) === profileId(player))
@@ -4506,7 +4625,11 @@ function renderBilateralSentRequests(){
           detail.borrowerCountryCode, detail.lenderCountryCode].filter(Boolean);
         const profilesToRefresh = Array.from(new Set(codes.map(code => resolveProfile(code))
           .filter(Boolean).map(profile => profileId(profile))));
-        profilesToRefresh.forEach(code => invalidateBankingReadCaches(resolveProfile(code)));
+        profilesToRefresh.forEach(code => {
+          const profile = resolveProfile(code);
+          invalidateBankingReadCaches(profile);
+          if (profile) recordCentralBankAnalyticsSnapshot(profile, 'WORLD_BANK_LENDING_UPDATED');
+        });
         const player = playerProfile();
         const playerCode = player && profileId(player);
         const sections = ['institutions','bilateral'];
@@ -4528,6 +4651,7 @@ function renderBilateralSentRequests(){
           return;
         }
         invalidateBankingReadCaches(profile);
+        recordCentralBankAnalyticsSnapshot(profile, 'MONETARY_POLICY_UPDATED');
         queuePanelRefresh(['currency','loanPolicy','rankings','economic','centralBanks',
           'economicFx','centralBankFx'], profileId(profile));
       };
@@ -4540,7 +4664,11 @@ function renderBilateralSentRequests(){
         const codes = Array.from(new Set(values.map(value => resolveProfile(value))
           .filter(Boolean).map(profile => profileId(profile))));
         if (!codes.length) return;
-        codes.forEach(code => invalidateBankingReadCaches(resolveProfile(code)));
+        codes.forEach(code => {
+          const profile = resolveProfile(code);
+          invalidateBankingReadCaches(profile);
+          if (profile) recordCentralBankAnalyticsSnapshot(profile, 'MACRO_STABILITY_UPDATED');
+        });
         const sections = ['rankings','economic','centralBanks','loanPolicy'];
         const player = playerProfile();
         if (player && codes.includes(profileId(player))) sections.push('accounts','ledger');
@@ -4550,6 +4678,8 @@ function renderBilateralSentRequests(){
       g.addEventListener?.('OMEGA_MACRO_STABILITY_TURN_PROCESSED', onCountryMacroUpdate);
       g.addEventListener?.('OMEGA_FINANCE_RUNTIME_READY', function () { init().catch(() => {}); });
       g.addEventListener?.('OMEGA_READY', function () { init().catch(() => {}); });
+      const initialPlayer = playerProfile();
+      if (initialPlayer) recordCentralBankAnalyticsSnapshot(initialPlayer, 'SAVE_TRACKING_STARTED');
       installObserver(); queueRender();
       dispatch('OMEGA_GOVERNMENT_BANKING_READY', diagnostics());
       return diagnostics();
@@ -4564,7 +4694,7 @@ function renderBilateralSentRequests(){
     prepareTradeSettlement, commitTradeSettlement, cancelTradeSettlement,
     getReservedTreasuryUsd, reconcile: reconcileAll, processPendingTransfers,
     fundWorldBankLiquidity: transferWorldBankFunding,
-    getCentralBanks, getCentralBank,recordCentralBankLoanSettlement,getCentralBankClearingLedger,
+    getCentralBanks, getCentralBank, getCentralBankAnalytics, recordCentralBankLoanSettlement,getCentralBankClearingLedger,
     getInstitutionOutstandingBalance,
     getCountryEconomicBoard:countryEconomicBoard,
     getCountryEconomicBoardPage,
