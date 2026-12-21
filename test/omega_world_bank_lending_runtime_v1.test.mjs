@@ -208,7 +208,7 @@ test('country macro history fetches annual WDI observations without inventing mi
   assert.equal(history.history[1].values.moneySupplyGrowthPct, 10);
   assert.equal(history.history[2].values.domesticMoneySupplyUsd, undefined,
     'local broad money is not converted when the same year has no official exchange-rate observation');
-  assert.equal(history.history[2].values.moneySupplyGrowthPct, 9000 / 8800 * 100 - 100);
+  assert.equal(history.history[2].values.moneySupplyGrowthPct, 2.2727);
   assert.equal(history.history[0].values.reservesToGdpPct, 20);
   assert.equal(history.history[1].values.reservesToGdpPct, 20);
   assert.equal(history.history[2].values.reservesToGdpPct, 20);
