@@ -235,6 +235,8 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
     '.omega-v2-central-bank-analytics','.omega-v2-central-bank-chart-svg',
     '.omega-v2-central-bank-signal-grid','@media (max-width:560px)',
     '@media (prefers-reduced-motion:reduce)']) assert.ok(css.includes(selector),'missing analytics UI contract: '+selector);
+  assert.ok(css.includes('.omega-v2-ministry-detail button.omega-v2-central-bank-kpi[aria-pressed="true"]'),
+    'Central Bank selection must override the generic gold active-button theme');
   assert.ok(offlineShellCacheVersion(serviceWorker)>=188,
     'installed clients must fetch the Central Bank analytics renderer and styles');
 });
