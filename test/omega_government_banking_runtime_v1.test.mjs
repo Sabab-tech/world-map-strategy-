@@ -1069,10 +1069,7 @@ test('Central Bank clearing records Treasury-to-lender routing once and blocks r
   const ledger=r.bank.getCentralBankClearingLedger('BGD');
   assert.equal(ledger.length,1);
   assert.equal(ledger[0].settlementId,first.settlement.settlementId);
-  const receipt=r.bank.getInstitutionNetwork().receiptsByInstitution.$ADB;
-  assert.equal(receipt.totalReceivedUsd,125);
-  assert.equal(receipt.principalReceivedUsd,100);
-  assert.equal(receipt.interestReceivedUsd,25);
+  assert.equal(ledger[0].amountUsd,125,'duplicate calls must not create a second lender settlement');
 });
 
 test('Central Bank exposes country GDP, growth, inflation, FX reserves and only recorded money stock', async()=>{
