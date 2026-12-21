@@ -880,3 +880,116 @@ td { color: var(--omega-ui-text); }
   }
 }
 
+/* Banking clarity: readable Central Bank KPI cards and high-contrast selected controls. */
+.omega-v2-central-bank-quick-actions {
+  display:flex !important;
+  align-items:center !important;
+  justify-content:flex-end !important;
+  gap:10px !important;
+  flex-wrap:wrap !important;
+  min-width:0;
+}
+.omega-v2-central-bank-kpis {
+  display:grid !important;
+  grid-template-columns:repeat(4,minmax(0,1fr)) !important;
+  gap:10px !important;
+  margin:14px 0 !important;
+}
+.omega-v2-central-bank-kpi {
+  display:flex !important;
+  flex-direction:column !important;
+  justify-content:space-between !important;
+  gap:7px !important;
+  min-width:0 !important;
+  min-height:112px !important;
+  padding:14px !important;
+  border:1px solid #2d4861 !important;
+  border-radius:12px !important;
+  background:linear-gradient(150deg,#142a40 0%,#0d1d2e 100%) !important;
+}
+.omega-v2-central-bank-kpi-label {
+  color:#b6c9d9 !important;
+  font-size:11px !important;
+  font-weight:700 !important;
+  line-height:1.35 !important;
+}
+.omega-v2-central-bank-kpi-value {
+  display:block !important;
+  color:#f4f8fc !important;
+  font-size:clamp(17px,2vw,23px) !important;
+  font-weight:800 !important;
+  line-height:1.22 !important;
+  letter-spacing:-.015em !important;
+  overflow-wrap:anywhere !important;
+}
+.omega-v2-central-bank-kpi-note {
+  color:#9db3c7 !important;
+  font-size:10px !important;
+  font-weight:550 !important;
+  line-height:1.4 !important;
+}
+.omega-v2-central-bank-identity-grid {
+  display:grid !important;
+  grid-template-columns:repeat(4,minmax(0,1fr)) !important;
+  gap:9px !important;
+  margin:10px 0 4px !important;
+}
+.omega-v2-central-bank-identity {
+  display:grid !important;
+  gap:5px !important;
+  min-width:0 !important;
+  padding:11px 12px !important;
+  border:1px solid #2b4258 !important;
+  border-radius:10px !important;
+  background:#101f30 !important;
+}
+.omega-v2-central-bank-identity span {
+  color:#9fb4c8 !important;
+  font-size:10px !important;
+  font-weight:700 !important;
+}
+.omega-v2-central-bank-identity strong {
+  color:#e9f0f7 !important;
+  font-size:13px !important;
+  font-weight:750 !important;
+  line-height:1.35 !important;
+  overflow-wrap:anywhere !important;
+}
+/* Selected tabs use dark ink on a light gold surface, never pale text on pale UI. */
+.omega-v2-ministry-detail .omega-v2-filterbar button[aria-pressed="true"],
+.omega-v2-ministry-detail button[aria-selected="true"],
+.omega-v2-ministry-detail button[aria-pressed="true"],
+.omega-v2-ministry-detail button.is-active,
+.omega-v2-ministry-detail .nav-btn.active,
+.omega-v2-ministry-detail .tab-btn.active,
+.omega-v2-ministry-detail .ib2-nav-btn.is-active {
+  color:#17283a !important;
+  background:#dfc98f !important;
+  border-color:#b99b5d !important;
+  text-shadow:none !important;
+  font-weight:800 !important;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),0 2px 7px rgba(0,0,0,.16) !important;
+}
+.omega-v2-ministry-detail .omega-v2-filterbar button[aria-pressed="true"] *,
+.omega-v2-ministry-detail button[aria-selected="true"] *,
+.omega-v2-ministry-detail button[aria-pressed="true"] *,
+.omega-v2-ministry-detail button.is-active *,
+.omega-v2-ministry-detail .ib2-nav-btn.is-active * {
+  color:#17283a !important;
+}
+@media (max-width:900px) {
+  .omega-v2-central-bank-kpis { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  .omega-v2-central-bank-identity-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+}
+@media (max-width:560px) {
+  .omega-v2-central-bank-quick-actions { justify-content:flex-start !important; width:100%; }
+  .omega-v2-central-bank-quick-actions .omega-v2-button { min-height:42px !important; }
+  .omega-v2-central-bank-kpis { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:8px !important; }
+  .omega-v2-central-bank-kpi { min-height:104px !important; padding:11px !important; }
+  .omega-v2-central-bank-kpi-value { font-size:17px !important; }
+  .omega-v2-central-bank-identity-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+}
+@media (max-width:360px) {
+  .omega-v2-central-bank-kpis { grid-template-columns:minmax(0,1fr) !important; }
+  .omega-v2-central-bank-identity-grid { grid-template-columns:minmax(0,1fr) !important; }
+}
