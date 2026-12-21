@@ -1098,8 +1098,9 @@ test('institutional loan servicing waits for a monthly due date and posts throug
   assert.equal(application.ok,true);
   const issue=r.bank.acceptInstitutionOffer({requestId:'ADB-BGD-MONTHLY-CLEARING'});
   assert.equal(issue.ok,true);
-  r.state.finance.BGD.available=50_000_000;
-  const cashBefore=r.state.finance.BGD.available;
+  r.state.finance.BGD.omegaFinance=r.state.finance.BGD.omegaFinance||{};
+  r.state.finance.BGD.omegaFinance.treasuryBalanceUsd=50_000_000;
+  const cashBefore=r.state.finance.BGD.omegaFinance.treasuryBalanceUsd;
   const daily=r.bank.processInstitutionContracts({detail:{turn:2,stepDurationMs:86400000}});
   assert.equal(daily.ok,true);
   assert.equal(r.bank.getCentralBankClearingLedger('BGD').length,0,
@@ -1108,7 +1109,7 @@ test('institutional loan servicing waits for a monthly due date and posts throug
   const monthly=r.bank.processInstitutionContracts({detail:{turn:3,stepDurationMs:29*86400000}});
   assert.equal(monthly.ok,true);
   assert.ok(monthly.repaymentsUsd>0);
-  assert.ok(r.state.finance.BGD.available<cashBefore);
+  assert.ok(r.state.finance.BGD.omegaFinance.treasuryBalanceUsd<cashBefore);
   const ledger=r.bank.getCentralBankClearingLedger('BGD');
   assert.equal(ledger.length,1);
   assert.equal(ledger[0].lenderId,'ADB');
