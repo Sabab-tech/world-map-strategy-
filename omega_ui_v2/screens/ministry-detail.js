@@ -702,14 +702,23 @@
     }
     var diagnostics = banking && typeof banking.diagnostics === 'function' ? banking.diagnostics() : {};
     var rosterCount = banking && typeof banking.getCentralBanks === 'function' ? banking.getCentralBanks().length : Number(diagnostics.centralBankRosterCount) || 0;
-    var fields = [
-      ['National Central Bank', record.centralBankName || 'তথ্য অনুপস্থিত'],
+    var moneySupplyValue = record.domesticMoneySupplyUsd === null || record.domesticMoneySupplyUsd === undefined
+      ? 'তথ্য অনুপস্থিত' : money(record.domesticMoneySupplyUsd);
+    var metrics = [
+      ['GDP', money(record.gdpUsd), 'Current country GDP · USD'],
+      ['GDP growth', shown(record.gdpGrowthPct, '%'), 'Annual growth rate'],
+      ['Inflation', shown(record.inflationPct, '%'), 'Current recorded inflation'],
+      ['Foreign-exchange reserves', money(record.reservesUsd), 'International currency reserves'],
+      ['Reserves / GDP', shown(record.reservesToGdpPct, '%'), 'Reserve adequacy ratio'],
+      ['Domestic money stock', moneySupplyValue, record.moneySupplySource === 'UNTRACKED'
+        ? 'M2 / currency-in-circulation ledger is not recorded' : 'Recorded domestic money balance'],
+      ['Money-supply growth policy', shown(record.moneySupplyGrowthPct, '%'), 'Annual policy target · not the money stock'],
+      ['Public debt / GDP', shown(record.debtToGdpPct, '%'), 'Sovereign debt ratio']
+    ];
+    var identity = [
       ['Currency', record.currencyCode || 'তথ্য অনুপস্থিত'],
-      ['Exchange rate · local / USD', shown(record.exchangeRateLocalPerUsd)],
-      ['Inflation', shown(record.inflationPct, '%')],
-      ['Foreign-exchange reserves', money(record.reservesUsd)],
-      ['Public debt / GDP', shown(record.debtToGdpPct, '%')],
-      ['Monetary policy authority', record.monetaryPolicyAuthority || 'তথ্য অনুপস্থিত'],
+      ['Exchange rate', shown(record.exchangeRateLocalPerUsd, ' local / USD')],
+      ['Monetary authority', record.monetaryPolicyAuthority || 'তথ্য অনুপস্থিত'],
       ['Data status', record.dataStatus || 'তথ্য অনুপস্থিত']
     ];
     return '<section class="omega-v2-central-bank-overview" data-omega-v2-central-bank-overview>' +
@@ -718,12 +727,17 @@
       (record.sharedCurrencyPolicy ? ' · shared currency policy' : ' · national monetary authority') + '</p></div>' +
       '<span class="omega-v2-status" data-state="' + (record.profileAvailable ? 'operational' : 'unknown') + '">' +
       esc(record.profileAvailable ? 'PROFILE AVAILABLE' : 'PARTIAL DATA') + '</span></header>' +
-      '<div class="omega-v2-grid">' + fields.map(function (item) {
-        return '<article class="omega-v2-card"><div class="omega-v2-card-title">' + esc(item[0]) +
-          '</div><div class="omega-v2-card-meta">' + esc(item[1]) + '</div></article>';
+      '<div class="omega-v2-central-bank-kpis">' + metrics.map(function (item) {
+        return '<article class="omega-v2-central-bank-kpi"><span class="omega-v2-central-bank-kpi-label">' + esc(item[0]) +
+          '</span><strong class="omega-v2-central-bank-kpi-value">' + esc(item[1]) +
+          '</strong><small class="omega-v2-central-bank-kpi-note">' + esc(item[2]) + '</small></article>';
+      }).join('') + '</div>' +
+      '<div class="omega-v2-central-bank-identity-grid">' + identity.map(function (item) {
+        return '<article class="omega-v2-central-bank-identity"><span>' + esc(item[0]) +
+          '</span><strong>' + esc(item[1]) + '</strong></article>';
       }).join('') + '</div>' +
       '<p class="omega-v2-source">Central-bank roster: ' + esc(rosterCount) +
-      ' / 197 country identities. Values use the live game record or labelled reference baseline; unavailable fields remain “তথ্য অনুপস্থিত”.</p>' +
+      ' / 197 country identities. Values come from the active game record or labelled reference data. Unrecorded values remain “তথ্য অনুপস্থিত”; money-supply growth is not presented as the current money stock.</p>' +
       '</section>';
   }
 
