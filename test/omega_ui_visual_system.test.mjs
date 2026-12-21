@@ -215,6 +215,8 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
   assert.match(markup,/getCentralBankAnalytics\(record\.countryCode/);
   assert.match(markup,/Month-on-month move/);
   assert.match(markup,/WHAT IS HAPPENING/);
+  assert.match(markup,/Unstable across recent months/);
+  assert.match(markup,/Change since last record/);
   assert.match(markup,/CONDITION MONITOR/);
   assert.match(markup,/not a real-world credit rating/);
   assert.match(markup,/M2 \/ currency-in-circulation ledger is not recorded/);
