@@ -899,6 +899,9 @@
     if (!record) {
       return '<div class="omega-v2-empty" role="status">Central Bank data are not ready for this country. No economic or monetary values have been guessed.</div>';
     }
+    if (banking && typeof banking.captureCentralBankAnalyticsSnapshot === 'function') {
+      banking.captureCentralBankAnalyticsSnapshot(record.countryCode || country, 'CENTRAL_BANK_DASHBOARD_VIEWED');
+    }
     var diagnostics = banking && typeof banking.diagnostics === 'function' ? banking.diagnostics() : {};
     var rosterCount = banking && typeof banking.getCentralBanks === 'function' ? banking.getCentralBanks().length : Number(diagnostics.centralBankRosterCount) || 0;
     var analytics = banking && typeof banking.getCentralBankAnalytics === 'function'
