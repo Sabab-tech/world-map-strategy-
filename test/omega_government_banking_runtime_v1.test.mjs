@@ -1089,6 +1089,51 @@ test('Central Bank exposes country GDP, growth, inflation, FX reserves and only 
   assert.equal(noStock.moneySupplySource,'UNTRACKED');
 });
 
+test('Central Bank analytics persists live save observations by 30-day month without fabricating history', async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  let history=r.bank.getCentralBankAnalytics('BGD');
+  assert.equal(history.intervalDays,30);
+  assert.equal(history.sampleCount,1,'an existing save begins with one truthful baseline snapshot');
+  assert.equal(history.history[0].turn,1);
+  assert.equal(history.history[0].values.gdpUsd,1_000_000_000);
+  assert.equal(history.history[0].sources.gdpUsd.source,'OMEGA_LIVE_GAME_STATE');
+  assert.equal(history.history[0].values.domesticMoneySupplyUsd,null,
+    'an absent money-stock ledger must remain unavailable, never become zero');
+  assert.equal(history.history[0].values.inflationPct,8);
+
+  r.state.simulation.turn=31;
+  r.state.economy.BANGLADESH.gdp=1_250_000_000;
+  r.state.economy.BANGLADESH.inflation=9.5;
+  r.state.economy.BANGLADESH.reserves=35_000_000_000;
+  r.fire('OMEGA_SIMULATION_TURN_COMMITTED',{turn:31});
+  history=r.bank.getCentralBankAnalytics('BGD');
+  assert.equal(history.sampleCount,2);
+  assert.equal(history.history[1].monthLabel,'M2');
+  assert.equal(history.history[1].values.gdpUsd,1_250_000_000);
+  assert.equal(history.history[1].values.inflationPct,9.5);
+  assert.equal(history.history[1].values.reservesUsd,35_000_000_000);
+
+  r.state.simulation.turn=32;
+  r.state.economy.BANGLADESH.gdp=1_300_000_000;
+  r.fire('OMEGA_SIMULATION_TURN_COMMITTED',{turn:32});
+  history=r.bank.getCentralBankAnalytics('BGD');
+  assert.equal(history.sampleCount,2,'multiple captures in one 30-day period update one monthly point');
+  assert.equal(history.history[1].turn,32);
+  assert.equal(history.history[1].values.gdpUsd,1_300_000_000);
+
+  r.state.simulation.turn=61;
+  r.state.economy.BANGLADESH.gdp=1_400_000_000;
+  r.fire('OMEGA_SIMULATION_TURN_COMMITTED',{turn:61});
+  history=r.bank.getCentralBankAnalytics('BGD');
+  assert.equal(history.sampleCount,3);
+  assert.equal(history.history[2].monthLabel,'M3');
+  assert.equal(history.history[2].values.gdpUsd,1_400_000_000);
+
+  assert.equal(r.bank.getCentralBankAnalytics('NGA').sampleCount,0,
+    'NPC countries are not scanned or given fabricated snapshots unless an event identifies them');
+});
+
 test('institutional loan servicing waits for a monthly due date and posts through Central Bank clearing', async()=>{
   const r=makeRuntime();
   await r.bank.init();
