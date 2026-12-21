@@ -1151,6 +1151,8 @@
         var existingOverview = root.querySelector && root.querySelector('[data-omega-v2-central-bank-overview]');
         if (!existingOverview || !g.document || typeof g.document.createElement !== 'function') return;
         var activeCountry = existingOverview.getAttribute('data-omega-cb-country');
+        var selectedButton = existingOverview.querySelector('[data-omega-cb-metric][aria-pressed="true"]');
+        var selectedMetric = selectedButton && selectedButton.getAttribute('data-omega-cb-metric') || 'gdpUsd';
         var detail = event && event.detail || {};
         var changed = Array.isArray(detail.updatedCountryCodes) ? detail.updatedCountryCodes
           : [detail.countryCode || detail.countryId || detail.playerCountryCode].filter(Boolean);
@@ -1159,11 +1161,30 @@
         var container = g.document.createElement('div');
         container.innerHTML = centralBankOverviewMarkup(activeCountry);
         var replacementNode = container.firstElementChild;
-        if (replacementNode) existingOverview.replaceWith(replacementNode);
+        if (replacementNode) {
+          var metricButtons = replacementNode.querySelectorAll('[data-omega-cb-metric]');
+          var selectedFound = false;
+          Array.prototype.forEach.call(metricButtons, function (button) {
+            var active = button.getAttribute('data-omega-cb-metric') === selectedMetric;
+            if (active) selectedFound = true;
+            button.classList.toggle('is-active',active);
+            button.setAttribute('aria-pressed',active ? 'true' : 'false');
+          });
+          if (!selectedFound) selectedMetric = 'gdpUsd';
+          var analyticsBanking = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
+          var analyticsRecord = analyticsBanking && typeof analyticsBanking.getCentralBank === 'function'
+            ? analyticsBanking.getCentralBank(activeCountry) : null;
+          var analyticsHistory = analyticsBanking && typeof analyticsBanking.getCentralBankAnalytics === 'function'
+            ? analyticsBanking.getCentralBankAnalytics(activeCountry) : null;
+          var analyticsPanel = replacementNode.querySelector('[data-omega-cb-analytics-panel]');
+          if (analyticsPanel && analyticsRecord && selectedMetric !== 'gdpUsd')
+            analyticsPanel.outerHTML = centralBankMetricChartMarkup(analyticsRecord,analyticsHistory,selectedMetric);
+          existingOverview.replaceWith(replacementNode);
+        }
       };
       ['OMEGA_SIMULATION_TURN_COMMITTED','OMEGA_FINANCE_STATE_UPDATED',
         'OMEGA_MACRO_STABILITY_STATE_UPDATED','OMEGA_MACRO_STABILITY_TURN_PROCESSED',
-        'OMEGA_MONETARY_POLICY_UPDATED','OMEGA_FX_MARKET_UPDATED'].forEach(function (eventName) {
+        'OMEGA_MONETARY_POLICY_UPDATED','OMEGA_FX_MARKET_UPDATED','OMEGA_WORLD_BANK_LENDING_UPDATED'].forEach(function (eventName) {
           g.addEventListener(eventName,refreshCentralBankAnalytics);
         });
       root.__omegaV2CentralBankAnalyticsBound = true;
