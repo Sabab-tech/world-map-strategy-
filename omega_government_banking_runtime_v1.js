@@ -397,6 +397,7 @@
       creditDebtUsd: liveDebtComparable ? liveDebt : null,
       creditDataComparable: liveDebtComparable,
       inflationPct: inflation, tradeBalanceUsd: trade,
+      gdpGrowthPct:num(economy.gdp_growth)??num(indicators.gdpGrowthPct),
       population:num(economy.population)??num(indicators.population)??num(indicators.population2015),
       gdpPerCapitaUsd:gdp>0&&((num(economy.population)??num(indicators.population)??num(indicators.population2015))>0)
         ?gdp/(num(economy.population)??num(indicators.population)??num(indicators.population2015))
@@ -410,7 +411,7 @@
     const facts=wb&&typeof wb.getCountryFacts==='function'?wb.getCountryFacts(profileId(profile)):null;
     if(!facts)return macro;
     const merged=Object.assign({},macro);
-    ['gdpUsd','debtUsd','debtToGdpPct','reservesUsd','reservesToGdpPct','inflationPct','tradeBalanceUsd','fiscalBalanceUsd','fiscalBalanceToGdpPct','population','gdpPerCapitaUsd'].forEach(key=>{
+    ['gdpUsd','debtUsd','debtToGdpPct','reservesUsd','reservesToGdpPct','inflationPct','gdpGrowthPct','tradeBalanceUsd','fiscalBalanceUsd','fiscalBalanceToGdpPct','population','gdpPerCapitaUsd'].forEach(key=>{
       if(num(facts[key])!==null)merged[key]=facts[key];
     });
     merged.creditDebtUsd=num(facts.creditDebtUsd);
@@ -1540,21 +1541,28 @@
     const wb=worldBankApi();
     const facts=profile&&wb&&typeof wb.getCountryFacts==='function'?wb.getCountryFacts(identity.countryCode):null;
     const macro=Object.assign({},liveMacro);
-    if(facts)for(const key of ['gdpUsd','debtToGdpPct','reservesUsd','inflationPct','reservesToGdpPct'])
+    if(facts)for(const key of ['gdpUsd','debtToGdpPct','reservesUsd','inflationPct','reservesToGdpPct','gdpGrowthPct'])
       if(num(facts[key])!==null)macro[key]=facts[key];
     const code = profile ? currencyCode(profile) : null;
     const policy = code && fx && typeof fx.getPolicy === 'function' ? fx.getPolicy(code) : null;
     const rateValue = code ? rate(code, 'SIMULATION') : null;
     const commonAuthority = code === 'EUR' ? 'European Central Bank · shared euro monetary policy'
       : code === 'USD' ? 'Shared USD monetary policy · one common currency rate' : null;
+    const economy=liveMacro.economy||{};
+    const domesticMoneySupplyUsd=num(economy.moneySupplyUsd??economy.money_supply_usd??economy.broadMoneyUsd??economy.m2Usd??economy.monetaryBaseUsd);
     return {
       countryCode:identity.countryCode, countryName:identity.countryName, iso2:identity.iso2,
       continent:identity.continent, subregion:identity.subregion,
       centralBankName:identity.countryName + ' Central Bank',
       monetaryPolicyAuthority:commonAuthority || identity.countryName + ' monetary authority',
       sharedCurrencyPolicy:!!commonAuthority, currencyCode:code || null,
-      exchangeRateLocalPerUsd:rateValue, inflationPct:num(macro.inflationPct),
-      reservesUsd:num(macro.reservesUsd), debtToGdpPct:num(macro.debtToGdpPct),
+      exchangeRateLocalPerUsd:rateValue, gdpUsd:num(macro.gdpUsd),
+      gdpGrowthPct:num(macro.gdpGrowthPct), inflationPct:num(macro.inflationPct),
+      reservesUsd:num(macro.reservesUsd), reservesToGdpPct:num(macro.reservesToGdpPct),
+      domesticMoneySupplyUsd:domesticMoneySupplyUsd,
+      moneySupplySource:domesticMoneySupplyUsd===null?'UNTRACKED':'RECORDED_GAME_ECONOMY',
+      moneySupplyGrowthPct:num(policy&&policy.moneySupplyGrowthPct),
+      debtToGdpPct:num(macro.debtToGdpPct),
       profileAvailable:!!profile && num(macro.gdpUsd)!==null,
       dataStatus:facts&&facts.simulationDataAvailable?'LIVE_GAME_STATE':
         facts&&facts.referenceDataAvailable?'WORLD_BANK_WDI_REFERENCE':
@@ -2030,8 +2038,17 @@
     const riskPremium=borrowerRisk*0.055+lenderRisk*0.012;
     return Math.round(clamp(2.5+debtPremium+inflationPremium+durationPremium+riskPremium,2.0,18.0)*100)/100;
   }
+  function bilateralIncomeTier(profile){
+    const macro=creditMacro(profile),perCapita=num(macro.gdpPerCapitaUsd);
+    if(perCapita===null||perCapita<0)return{tier:'UNRATED',minimumRatePct:4.0,ratePremiumPct:0.25,perCapitaUsd:null,source:'INCOME_DATA_UNAVAILABLE'};
+    if(perCapita<1500)return{tier:'LOW_INCOME',minimumRatePct:3.0,ratePremiumPct:0,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
+    if(perCapita<4500)return{tier:'LOWER_MIDDLE_INCOME',minimumRatePct:3.75,ratePremiumPct:0.25,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
+    if(perCapita<15000)return{tier:'UPPER_MIDDLE_INCOME',minimumRatePct:4.5,ratePremiumPct:0.6,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
+    return{tier:'HIGH_INCOME',minimumRatePct:5.5,ratePremiumPct:1.0,perCapitaUsd:perCapita,source:'OMEGA_MODELED_INCOME_BANDS'};
+  }
   function npcBilateralRateQuote(borrower,lender,termYears){
-    return Math.round(clamp(bilateralRateQuote(borrower,lender,termYears),3,7)*100)/100;
+    const income=bilateralIncomeTier(borrower),riskRate=bilateralRateQuote(borrower,lender,termYears);
+    return Math.round(clamp(riskRate+income.ratePremiumPct,income.minimumRatePct,7)*100)/100;
   }
   function getCountryBilateralLoanQuote(borrowerValue,lenderValue,termYears){
     const borrower=resolveProfile(borrowerValue||playerProfile()),lender=resolveProfile(lenderValue);
@@ -2042,10 +2059,12 @@
     if(term<3||term>8)return{ok:false,code:'BILATERAL_COUNTER_TERM_OUT_OF_RANGE'};
     const assessment=assessBilateralCountryLoan(borrower,lender,1);
     const lenderPolicy=getCountryLoanPolicy(profileId(lender));
+    const borrowerIncomeTier=bilateralIncomeTier(borrower);
     const rate=npcBilateralRateQuote(borrower,lender,term);
     return{ok:true,eligible:assessment.eligible,assessment:clone(assessment),
-      lenderPolicy:clone(lenderPolicy),annualInterestRatePct:rate,minimumRatePct:2,maximumRatePct:18,
-      lenderRateFloorPct:3,lenderRateCeilingPct:7,termYears:term,graceYears:term>=7?1:0,
+      lenderPolicy:clone(lenderPolicy),borrowerIncomeTier:clone(borrowerIncomeTier),incomeTierPremiumPct:borrowerIncomeTier.ratePremiumPct,
+      annualInterestRatePct:rate,minimumRatePct:borrowerIncomeTier.minimumRatePct,maximumRatePct:18,
+      lenderRateFloorPct:borrowerIncomeTier.minimumRatePct,lenderRateCeilingPct:7,termYears:term,graceYears:term>=7?1:0,
       responseReviewIntervalTurns:5,requestExpiryTurns:30};
   }
   function updateBilateralInboxStatus(request,status,extra){
