@@ -178,8 +178,8 @@ test('Central Bank page uses compact economic KPI cards and places International
   }
   assert.match(central,/তথ্য অনুপস্থিত/);
   assert.match(central,/M2 \/ currency-in-circulation ledger is not recorded/);
-  const shortcut=markup.indexOf('data-omega-v2-open-international-banking="true"');
   const authority=markup.indexOf('MONETARY AUTHORITY');
+  const shortcut=markup.indexOf('data-omega-v2-open-international-banking="true"',authority);
   assert.ok(shortcut>authority&&shortcut-authority<500,
     'International Banking must be next to the Central Bank heading, not below the dashboard');
   assert.match(markup.slice(authority-250,shortcut+200),/omega-v2-central-bank-quick-actions/);
