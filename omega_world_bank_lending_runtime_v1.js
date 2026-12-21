@@ -1722,7 +1722,7 @@
             const previous = byYear.get(point.year - 1);
             const priorMoney = finite(previous && previous.values.broadMoneyLocalCurrency);
             if (priorMoney !== null && priorMoney > 0) {
-              point.values.moneySupplyGrowthPct = (broadMoney / priorMoney - 1) * 100;
+              point.values.moneySupplyGrowthPct = round((broadMoney / priorMoney - 1) * 100, 4);
               point.sources.moneySupplyGrowthPct = {
                 source:'WORLD_BANK_WDI_V2_HISTORICAL_DERIVED',
                 year:point.year,
