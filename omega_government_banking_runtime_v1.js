@@ -2587,6 +2587,45 @@
       turn:currentTurnValue,processed,paidUsd,failures});
     return{ok:failures===0,turn:currentTurnValue,processed,paidUsd,failures};
   }
+  function recordCentralBankLoanSettlement(input){
+    input=obj(input)?input:{};
+    const transactionId=String(input.transactionId||'').trim().slice(0,160);
+    const borrower=resolveProfile(input.borrowerCountryCode||input.countryCode);
+    const amount=num(input.amountUsd),principal=num(input.principalPaidUsd),interest=num(input.interestPaidUsd);
+    if(!transactionId||!borrower||amount===null||amount<=0||principal===null||interest===null||principal<0||interest<0||Math.abs(principal+interest-amount)>0.02)return{ok:false,code:'CENTRAL_BANK_CLEARING_INPUT_INVALID'};
+    const network=institutionNetwork(true);
+    network.centralBankClearingLedger=Array.isArray(network.centralBankClearingLedger)?network.centralBankClearingLedger:[];
+    network.centralBankClearingByTransactionId=obj(network.centralBankClearingByTransactionId)?network.centralBankClearingByTransactionId:{};
+    const storageKey='$'+transactionId,lenderType=String(input.lenderType||'INSTITUTION').toUpperCase(),lenderId=String(input.lenderId||'INTERNATIONAL_BANK').trim().toUpperCase();
+    const fingerprint=JSON.stringify({borrower:profileId(borrower),lenderType,lenderId,contractId:String(input.contractId||''),amount:Math.round(amount*100)/100,principal:Math.round(principal*100)/100,interest:Math.round(interest*100)/100});
+    const prior=network.centralBankClearingByTransactionId[storageKey];
+    if(prior){if(prior.fingerprint!==fingerprint)return{ok:false,code:'CENTRAL_BANK_CLEARING_IDEMPOTENCY_CONFLICT',transactionId};return{ok:true,duplicate:true,settlement:clone(prior.settlement),settlementId:prior.settlement.settlementId};}
+    const destinationType=lenderType==='COUNTRY_CENTRAL_BANK'?'LENDER_COUNTRY_TREASURY':lenderType==='WORLD_BANK_POOL'?'WORLD_BANK_LIQUIDITY_POOL':'INSTITUTION_SETTLEMENT_ACCOUNT';
+    const settlement={settlementId:'CBC-'+transactionId,transactionId,borrowerCountryCode:profileId(borrower),borrowerCountryName:borrower.name,centralBankCountryCode:profileId(borrower),lenderType,lenderId,
+      lenderCountryCode:input.lenderCountryCode?profileId(resolveProfile(input.lenderCountryCode)||{countryCode:input.lenderCountryCode}):null,
+      contractId:String(input.contractId||''),amountUsd:Math.round(amount*100)/100,principalPaidUsd:Math.round(principal*100)/100,interestPaidUsd:Math.round(interest*100)/100,
+      currencyCode:'USD',status:'SETTLED',turn:turn(),timestamp:new Date().toISOString(),route:[
+        {step:1,from:'NATIONAL_TREASURY',to:'CENTRAL_BANK_DOMESTIC_CLEARING',status:'DEBIT_CONFIRMED'},
+        {step:2,from:'CENTRAL_BANK_DOMESTIC_CLEARING',to:'OMEGA_INTERNATIONAL_CLEARING_HOUSE',status:'CLEARED'},
+        {step:3,from:'OMEGA_INTERNATIONAL_CLEARING_HOUSE',to:destinationType,status:'CREDIT_CONFIRMED'}]};
+    network.centralBankClearingLedger.push(settlement);
+    if(network.centralBankClearingLedger.length>2000)network.centralBankClearingLedger=network.centralBankClearingLedger.slice(-2000);
+    network.centralBankClearingByTransactionId[storageKey]={fingerprint,settlement:clone(settlement)};
+    const keys=Object.keys(network.centralBankClearingByTransactionId);if(keys.length>4000)for(const old of keys.slice(0,keys.length-4000))delete network.centralBankClearingByTransactionId[old];
+    if(lenderType!=='COUNTRY_CENTRAL_BANK'){
+      network.receiptsByInstitution=obj(network.receiptsByInstitution)?network.receiptsByInstitution:{};
+      const receiptKey='$'+lenderId,receipt=obj(network.receiptsByInstitution[receiptKey])?network.receiptsByInstitution[receiptKey]:(network.receiptsByInstitution[receiptKey]={institutionId:lenderId,totalReceivedUsd:0,principalReceivedUsd:0,interestReceivedUsd:0,transactionCount:0});
+      receipt.totalReceivedUsd=(num(receipt.totalReceivedUsd)||0)+amount;receipt.principalReceivedUsd=(num(receipt.principalReceivedUsd)||0)+principal;receipt.interestReceivedUsd=(num(receipt.interestReceivedUsd)||0)+interest;receipt.transactionCount=(num(receipt.transactionCount)||0)+1;
+      receipt.lastSettlementId=settlement.settlementId;receipt.lastReceivedTurn=turn();
+    }
+    emitLedgerEvent('OMEGA_CENTRAL_BANK_INTERNATIONAL_LOAN_SETTLED',{settlementId:settlement.settlementId,transactionId,borrowerCountryCode:profileId(borrower),lenderType,lenderId,amountUsd:settlement.amountUsd,turn:turn()});
+    return{ok:true,settlement:clone(settlement),settlementId:settlement.settlementId};
+  }
+  function getCentralBankClearingLedger(countryValue){
+    const network=institutionNetwork(false)||{},rows=Array.isArray(network.centralBankClearingLedger)?network.centralBankClearingLedger:[];
+    const code=countryValue?profileId(resolveProfile(countryValue)||{countryCode:countryValue}):null;
+    return clone(rows.filter(row=>!code||row.borrowerCountryCode===code||row.lenderCountryCode===code).slice(-200));
+  }
   function getDomesticBankingSystem(countryValue){
     const identity=centralBankByCode.get(norm(countryValue));
     if(!identity)return null;
