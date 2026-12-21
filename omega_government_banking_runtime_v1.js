@@ -2506,7 +2506,7 @@
     const stepMs=Math.max(0,num(detail.stepDurationMs)??num(detail.durationMs)??DAY_MS);
     const rows=network.bilateralContracts||[];
     if(!rows.length||stepMs<=0)return{ok:true,processed:0,paidUsd:0};
-    const batch=Math.min(32,rows.length),playerCode=profileId(playerProfile());
+    const batch=Math.min(32,rows.length);
     let processed=0,paidUsd=0,failures=0;
     for(let count=0;count<batch;count++){
       const index=network.bilateralContractCursor%rows.length;
@@ -2550,7 +2550,7 @@
       if(age>=term)scheduledDue=principal+contract.accruedInterestUsd+arrearsBefore;
       const due=Math.max(0,Math.min(principal+contract.accruedInterestUsd+arrearsBefore,scheduledDue));
       let contractPayment=0;
-      if(contract.borrowerCountryCode!==playerCode&&due>0.01){
+      if(due>0.01){
         const borrower=resolveProfile(contract.borrowerCountryCode);
         const snapshot=bilateralFinanceSnapshot(borrower);
         const available=snapshot.ok?Math.max(0,snapshot.cashUsd-snapshot.protectedReserveUsd-snapshot.reservedUsd):0;
