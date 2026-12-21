@@ -2500,7 +2500,7 @@
     const stepMs=Math.max(0,num(detail.stepDurationMs)??num(detail.durationMs)??DAY_MS);
     const rows=network.bilateralContracts||[];
     if(!rows.length||stepMs<=0)return{ok:true,processed:0,paidUsd:0};
-    const batch=Math.min(32,rows.length),playerCode=profileId(playerProfile());
+    const batch=Math.min(32,rows.length);
     let processed=0,paidUsd=0,failures=0;
     for(let count=0;count<batch;count++){
       const index=network.bilateralContractCursor%rows.length;
@@ -2533,13 +2533,15 @@
       const term=Math.max(1/365,num(contract.termYears)||1);
       const grace=Math.max(0,num(contract.graceYears)||0);
       const remaining=Math.max(1/365,term-age);
-      const arrearsBefore=Math.max(0,num(contract.arrearsUsd)||0);
-      let scheduledDue=age<=grace?0:annualInstallment(principal+contract.accruedInterestUsd,
-        num(contract.annualInterestRatePct)||0,remaining)*years;
-      if(age>=term)scheduledDue=principal+contract.accruedInterestUsd;
-      const due=Math.max(0,Math.min(principal+contract.accruedInterestUsd+arrearsBefore,scheduledDue+arrearsBefore));
-      let contractPayment=0;
-      if(contract.borrowerCountryCode!==playerCode&&due>0.01){
+      const arrearsBefore=Math.max(0,num(contract.arrearsUsd)||0),ageDays=age*365;
+      const priorPaymentAgeDays=num(contract.paymentAgeDays)??Math.max(0,(age-years)*365),graceEndDays=grace*365;
+      const dueMonths=Math.max(0,Math.floor(Math.max(0,ageDays-graceEndDays)/30)-Math.floor(Math.max(0,priorPaymentAgeDays-graceEndDays)/30));
+      contract.paymentAgeDays=ageDays;
+      let scheduledDue=age<=grace?arrearsBefore:(dueMonths>0?Math.max(monthlyInstallment(principal,num(contract.annualInterestRatePct)||0,Math.max(1,Math.ceil(remaining*12)))*dueMonths,contract.accruedInterestUsd)+arrearsBefore:arrearsBefore);
+      if(age>=term)scheduledDue=principal+contract.accruedInterestUsd+arrearsBefore;
+      const due=Math.max(0,Math.min(principal+contract.accruedInterestUsd+arrearsBefore,scheduledDue));
+      let contractPayment=0,clearingPending=false;
+      if(due>0.01){
         const borrower=resolveProfile(contract.borrowerCountryCode);
         const snapshot=bilateralFinanceSnapshot(borrower);
         const available=snapshot.ok?Math.max(0,snapshot.cashUsd-snapshot.protectedReserveUsd-snapshot.reservedUsd):0;
@@ -2557,7 +2559,11 @@
             contract.totalPrincipalPaidUsd=(num(contract.totalPrincipalPaidUsd)||0)+principalPaid;
             contract.totalInterestPaidUsd=(num(contract.totalInterestPaidUsd)||0)+interestPaid;
             contract.lastServiceTurn=currentTurnValue;paidUsd+=payment;contractPayment=payment;
-          }else{contract.status='RECONCILIATION_REQUIRED';contract.lastError=posted&&posted.code||'REPAYMENT_POST_FAILED';failures++;continue;}
+            const clearing=recordCentralBankLoanSettlement({transactionId:'CBL-SERVICE-'+contract.contractId+'-TURN-'+currentTurnValue,
+              borrowerCountryCode:contract.borrowerCountryCode,lenderType:'COUNTRY_CENTRAL_BANK',lenderId:contract.lenderCountryCode,
+              lenderCountryCode:contract.lenderCountryCode,contractId:contract.contractId,amountUsd:payment,principalPaidUsd:principalPaid,interestPaidUsd:interestPaid});
+            if(clearing.ok)contract.lastClearingSettlementId=clearing.settlementId;else{clearingPending=true;contract.lastError=clearing.code||'CENTRAL_BANK_CLEARING_FAILED';failures++;}
+          }else{contract.status='RECONCILIATION_REQUIRED';contract.lastError=posted&&posted.code||'REPAYMENT_POST_FAILED';contract.arrearsUsd=Math.max(0,due);failures++;continue;}
         }
       }
       const unpaidDue=Math.max(0,due-contractPayment);
@@ -2574,6 +2580,7 @@
         contract.status=age<=grace?'ACTIVE':'PAYMENT_DUE';
         contract.daysPastDue=0;
       }
+      if(clearingPending)contract.status='RECONCILIATION_REQUIRED';
       contract.lastAccruedTurn=currentTurnValue;processed++;
     }
     if(processed||failures)emitLedgerEvent('OMEGA_BILATERAL_SOVEREIGN_CONTRACTS_PROCESSED',{
@@ -2995,6 +3002,14 @@
   function annualInstallment(principal,ratePct,years) {
     const p=Math.max(0,num(principal)||0),r=Math.max(0,num(ratePct)||0)/100,n=Math.max(1/365,num(years)||1);
     if(p<=0)return 0;
+    if(r<=0.0000001)return p/n;
+    const denominator=1-Math.pow(1+r,-n);
+    return denominator>0?p*r/denominator:p/n;
+  }
+  function monthlyInstallment(principal,ratePct,months) {
+    const p=Math.max(0,num(principal)||0),annual=Math.max(0,num(ratePct)||0)/100,n=Math.max(1,Math.floor(num(months)||1));
+    if(p<=0)return 0;
+    const r=Math.pow(1+annual,1/12)-1;
     if(r<=0.0000001)return p/n;
     const denominator=1-Math.pow(1+r,-n);
     return denominator>0?p*r/denominator:p/n;
