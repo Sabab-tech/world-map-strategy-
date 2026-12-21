@@ -1168,7 +1168,7 @@
     const title = playerRow ? escapeHTML(playerRow.currencyCode + ' · ' + playerRow.currencyName) : 'Player currency not recorded';
     return '<section class="ofx-section ofx-strength-board" data-ofx-strength-board><div class="ofx-heading"><div><h4>Global Currency Strength League</h4>' +
       '<p>Strength index compares currencies with their own opening USD rate. Higher than 100 means appreciation; below 100 means depreciation.</p></div></div>' +
-      '<div class="ofx-kpis"><article><span>Your currency</span><strong>' + title + '</strong><small>' +
+      '<div class="ofx-kpis ofx-strength-kpis"><article><span>Your currency</span><strong>' + title + '</strong><small>' +
       escapeHTML(playerRow ? playerRank : 'No player currency') + '</small></article><article><span>Strength index</span><strong>' +
       escapeHTML(playerRow ? fmt(playerRow.strengthIndex) : 'N/A') + '</strong><small>' +
       escapeHTML(playerRow ? change(playerRow.changePct) + ' vs opening value' : 'Opening rate not available') +
