@@ -8,11 +8,11 @@ The product crosswalk is in country_trade_intelligence_mapping_v1.json. It maps 
 
 ## Data grain and calculations
 
-Each reporter file is stored at data/country-trade-intelligence/{ISO3}.json. Each observation represents one reporter, partner, annual period, HS code and flow. Values are read from UN Comtrade's primaryValue field in USD; FOB, CIF, net weight, quantity and quantity unit are retained where present.
+Each reporter file is stored at data/country-trade-intelligence/{ISO3}.json. Each observation represents one reporter, partner, annual period, commodity code and flow. The importer makes a separate `cmdCode=TOTAL&partnerCode=all` query for each year; these `NATIONAL_TOTAL` rows are the source for national imports, exports, trade balances and all observed bilateral partners. A separate set of H5 product queries maps the 41 resources, 21 factories and 10 food groups. The product crosswalk may overlap and is never summed into national totals. Values are read from UN Comtrade's `primaryValue` field in USD; FOB, CIF, net weight, quantity and quantity unit are retained where present.
 
 The default reference period is 2021–2023. An annual average is the arithmetic mean of observed annual values only. A year with no returned observation is not silently converted to zero. A missing partner row therefore means no reported observation was returned for that query; it is not proof that no trade occurred.
 
-Country totals are computed from distinct HS-code observations, not from overlapping game-category mappings. Bilateral product rows retain the reporter-country's own report. Mirror-reported partner data is not added to it, preventing double counting. Import and export values retain their separate reporting valuation fields (imports are normally CIF and exports normally FOB).
+Country and partner totals come from the distinct `TOTAL` commodity query, not sums of HS groups. The query returns World and partner-country rows; mirror-reported partner data is not added, preventing double counting. Import and export values retain their separate reporting valuation fields (imports are normally CIF and exports normally FOB). Physical trade is expressed as reported net kilograms and remains unavailable when the source did not report weight; quantity values with differing units are not combined.
 
 Import dependency as a share of domestic apparent consumption is not derived from trade values alone. It needs comparable domestic production, imports, exports and consumption for the same historical years. The runtime leaves that metric unavailable until a matching historical production/consumption series is connected.
 
@@ -30,10 +30,13 @@ Primary source: UN Comtrade merchandise trade statistics and API:
 
 UN Comtrade's public preview is limited to 500 rows and a single commodity code per preview query. A registered free API key provides access to the standard data API, up to 100,000 records per request and 500 API calls per day. The importer is resumable and defaults to 500 calls per workflow run. A free-tier import may require several manual runs; Premium offers higher daily request limits and bulk/async facilities.
 
-Set the GitHub repository Actions secret UN_COMTRADE_API_KEY (never commit the key). Then run Actions → Ingest country trade intelligence on the feature branch. The workflow saves per-country checkpoints, commits completed reporter files and can be run again to continue.
+Set the GitHub repository Actions secret `UN_COMTRADE_API_KEY` (never commit the key). Then run Actions → Ingest country trade intelligence. Each reporter-year requires three H5 product queries plus one separate TOTAL query; the 197-country, 2021–2023 run is approximately 2,364 API calls. The default 500-call run limit means the workflow must be run again several times. It saves per-country checkpoints, commits completed reporter files and resumes from the last completed query. The country index records the total-query coverage independently so a product-only file is never treated as a complete bilateral report.
 
 ## Player presentation
 
-The Country Economy view exposes a separate historical trade panel. It is bound only to the selected country and displays annual averages, year-by-year records, partner breakdowns and product groups. Missing values are shown as unavailable, not as zero. Live game settlements remain in the existing Trade Ledger and are not mixed with historical observations.
+The Trade Ministry Report loads only the selected country's profile and readiness shard. It lists all 196 other roster countries, ranks partners by observed all-commodity trade, and separates reported trade from missing coverage. The report includes historical USD imports, exports, net trade balance and physical net weight; the mapped product catalogue and industrial requirement gaps; and the current settled gameplay import/export ledger grouped by each country's actual currency.
 
-The player-facing panel does not show internal simulation labels or developer diagnostics.
+Current gameplay settlements are reconciled by settlement ID against the Government Banking transaction and Finance Treasury debit/credit history. The import invoice is matched against `buyerTotalLocal` (not the tariff-inclusive buyer debit); exports use `sellerTotalLocal`. Any missing bank entry, currency mismatch, amount mismatch or missing Treasury posting remains visibly unresolved. Different currencies are never added together.
+
+Historical Comtrade USD observations are reference data, not game cash. They do not post into Treasury or alter GDP. The report displays the existing national-accounts GDP snapshot separately; GDP reconciliation continues to use the existing same-period, same-currency national-accounts runtime.
+

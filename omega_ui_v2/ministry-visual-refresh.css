@@ -1666,7 +1666,7 @@
   box-shadow:inset 0 1px rgba(255,255,255,.14),inset 0 -2px rgba(0,0,0,.32),0 9px 24px rgba(0,0,0,.28),0 0 22px rgba(22,151,205,.1);
   display:grid;
   gap:6px;
-  grid-template-columns:repeat(6,minmax(0,1fr));
+  grid-template-columns:repeat(7,minmax(0,1fr));
   margin:12px 0 15px;
   min-width:0;
   padding:7px;
@@ -2404,4 +2404,190 @@
   flex:0 0 52px;
   height:52px;
   width:52px;
+}
+
+
+/* Trade Ministry Report: dense but readable country-wide analytical tables. */
+.omega-trade-ministry-report,
+.omega-trade-report-body { display:grid; gap:11px; min-width:0; }
+.omega-trade-report-header,
+.omega-trade-report-section > header {
+  align-items:center;
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  justify-content:space-between;
+  min-width:0;
+}
+.omega-trade-report-header {
+  background:linear-gradient(120deg,#0c3152,#081b31 70%);
+  border:1px solid rgba(69,165,211,.45);
+  border-radius:13px;
+  padding:12px;
+}
+.omega-trade-report-header > div { min-width:0; }
+.omega-trade-report-header span,
+.omega-trade-report-section header span {
+  color:#58d1f5;
+  font-size:8px;
+  font-weight:900;
+  letter-spacing:.1em;
+}
+.omega-trade-report-header h2 {
+  color:#f3f9ff;
+  font-size:18px;
+  font-weight:900;
+  margin:4px 0;
+}
+.omega-trade-report-header p {
+  color:#9dbbd3;
+  font-size:10px;
+  line-height:1.5;
+  margin:0;
+}
+.omega-trade-report-header > b,
+.omega-trade-report-section > header > b {
+  background:rgba(20,104,148,.25);
+  border:1px solid rgba(72,183,230,.34);
+  border-radius:999px;
+  color:#bdeeff;
+  font-size:9px;
+  padding:6px 8px;
+}
+.omega-trade-report-kpis {
+  display:grid;
+  gap:7px;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+}
+.omega-trade-report-kpis article {
+  background:linear-gradient(145deg,#123656,#091e35);
+  border:1px solid rgba(78,151,194,.36);
+  border-radius:11px;
+  display:grid;
+  gap:5px;
+  min-width:0;
+  padding:10px;
+}
+.omega-trade-report-kpis article > span {
+  color:#9cbdd4;
+  font-size:9px;
+  font-weight:750;
+  line-height:1.35;
+}
+.omega-trade-report-kpis article strong {
+  color:#f4fbff;
+  font-size:clamp(13px,2.6vw,19px);
+  font-weight:900;
+  line-height:1.2;
+  overflow-wrap:anywhere;
+}
+.omega-trade-report-kpis article small {
+  color:#799bb6;
+  font-size:8px;
+  line-height:1.4;
+}
+.omega-trade-report-section {
+  background:linear-gradient(150deg,rgba(9,31,54,.96),rgba(5,19,36,.98));
+  border:1px solid rgba(66,129,171,.38);
+  border-radius:12px;
+  min-width:0;
+  padding:10px;
+}
+.omega-trade-report-section > header { margin-bottom:9px; }
+.omega-trade-report-section header h3 {
+  color:#eef8ff;
+  font-size:13px;
+  font-weight:850;
+  margin:3px 0 0;
+}
+.omega-trade-report-section h4 {
+  color:#b8d8ed;
+  font-size:11px;
+  margin:12px 0 7px;
+}
+.omega-trade-report-table-wrap {
+  max-width:100%;
+  overflow:auto;
+  overscroll-behavior-inline:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.omega-trade-report-table-wrap table {
+  border-collapse:collapse;
+  font-size:9px;
+  min-width:780px;
+  width:100%;
+}
+.omega-trade-report-table-wrap th {
+  background:#102f4c;
+  color:#9ac9e3;
+  font-size:8px;
+  font-weight:850;
+  letter-spacing:.025em;
+  position:sticky;
+  text-align:left;
+  top:0;
+  white-space:nowrap;
+}
+.omega-trade-report-table-wrap td,
+.omega-trade-report-table-wrap th {
+  border-bottom:1px solid rgba(82,135,171,.2);
+  padding:7px 8px;
+  vertical-align:top;
+}
+.omega-trade-report-table-wrap td { color:#d4e8f6; line-height:1.4; }
+.omega-trade-report-table-wrap td strong { color:#f2f9ff; display:block; font-size:9px; }
+.omega-trade-report-table-wrap td small {
+  color:#7f9fb9;
+  display:block;
+  font-size:8px;
+  margin-top:2px;
+}
+.omega-trade-report-state {
+  background:rgba(100,130,153,.15);
+  border:1px solid rgba(133,161,181,.24);
+  border-radius:999px;
+  color:#c0d4e4;
+  display:inline-block;
+  font-size:8px;
+  font-weight:800;
+  padding:3px 6px;
+  white-space:nowrap;
+}
+.omega-trade-report-state[data-state="TRADE_OBSERVED"],
+.omega-trade-report-state[data-state="RECONCILED"] {
+  background:rgba(18,128,86,.16);
+  border-color:rgba(48,199,141,.36);
+  color:#73e8b4;
+}
+.omega-trade-report-state[data-state="NO_REPORTED_TRADE_IN_REFERENCE_PERIOD"],
+.omega-trade-report-state[data-state="HISTORY_NOT_INGESTED"],
+.omega-trade-report-state[data-state="NO_PARTNER_OBSERVATION_IN_AVAILABLE_DATA"] {
+  background:rgba(115,127,143,.14);
+  color:#b1c2d0;
+}
+.omega-trade-report-state[data-state="AMOUNT_MISMATCH"],
+.omega-trade-report-state[data-state="CURRENCY_MISMATCH"],
+.omega-trade-report-state[data-state="COUNTRY_ID_MISMATCH"],
+.omega-trade-report-state[data-state="TREASURY_AMOUNT_MISMATCH"] {
+  background:rgba(164,55,65,.18);
+  border-color:rgba(248,107,116,.4);
+  color:#ff9a9f;
+}
+.omega-trade-report-note,
+.omega-trade-report-integrity,
+.omega-trade-report-empty {
+  background:rgba(6,23,42,.72);
+  border-left:2px solid #369dcc;
+  border-radius:5px;
+  color:#91aec4;
+  font-size:9px;
+  line-height:1.5;
+  margin:9px 0 0;
+  padding:9px;
+}
+.omega-trade-report-empty { padding:13px; }
+@media (max-width:760px) {
+  .omega-trade-report-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .omega-trade-report-section { padding:8px; }
+  .omega-trade-report-header h2 { font-size:16px; }
 }
