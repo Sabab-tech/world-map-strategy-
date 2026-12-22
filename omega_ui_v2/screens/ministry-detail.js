@@ -1242,7 +1242,7 @@
           '<strong>' + esc(activeMinisterName) + '</strong></div></div>' +
         ministryVisualMarkup(id, row) +
         '<div class="omega-v2-section-title">Country monetary authority</div>' + content +
-        '<p class="omega-v2-source">Central Bank owns currency, monetary policy, reserves and the international banking network. Government borrowing and the national budget remain in Treasury &amp; Finance.</p></section>';
+        '</section>';
     } else if (id === 'trade') {
       var tradePageTitle = section === 'dashboard' ? 'Overview'
         : section === 'settlement' ? 'Trade Settlement'
