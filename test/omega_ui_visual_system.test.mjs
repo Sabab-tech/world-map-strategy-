@@ -274,6 +274,10 @@ test('Central Bank Economic Pulse binds colorful KPI cards to annual reference a
   assert.match(markup,/same-period goods-trade balance/);
   assert.match(markup,/OMEGA_WORLD_BANK_HISTORICAL_DATA_UPDATED/,
     'the overview must refresh after the historical World Bank series has been loaded');
+  assert.match(markup,/var bars = coords\.map/,
+    'monthly charts must render one visible column for every recorded observation');
+  assert.match(markup,/var bars = points\.map/,
+    'annual reference charts must render year-by-year columns');
   assert.match(markup,/data-chart-data-state=/,
     'a chart with no actual data must render an explicit empty state instead of empty axes');
   const fxRuntime=read('omega_forex_monetary_engine_v1.js');
