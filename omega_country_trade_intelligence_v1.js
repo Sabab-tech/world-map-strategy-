@@ -136,6 +136,12 @@
     var worldYears = new Map(), worldProducts = new Map();
     var productPartnerYears = new Map();
     var allYears = new Set();
+    // TOTAL rows are country-level bilateral partner totals. When present, use
+    // them for the country/partner ranking and reserve mapped HS rows for the
+    // product breakdown so the same trade value is never counted twice.
+    var hasBilateralTotals = observations.some(function (row) {
+      return String(row.hsCode || '').trim().toUpperCase() === 'TOTAL';
+    });
 
     function ensureYear(map, year) {
       var key = String(year);
@@ -157,18 +163,26 @@
       var year = Number(row.year), value = number(row.tradeValueUsd);
       if (!Number.isInteger(year) || value === null) return;
       allYears.add(year);
+      var isBilateralTotal = String(row.hsCode || '').trim().toUpperCase() === 'TOTAL';
       if (row.partnerCountryId === 'WORLD') {
-        pushFlow(ensureYear(worldYears, year), row.flow, value);
-        (row.mappings || []).forEach(function (mappingRef) {
-          addProduct(worldProducts, mappingRef, year, row.flow, value);
-        });
+        if (!hasBilateralTotals || isBilateralTotal) {
+          pushFlow(ensureYear(worldYears, year), row.flow, value);
+        }
+        if (!isBilateralTotal) {
+          (row.mappings || []).forEach(function (mappingRef) {
+            addProduct(worldProducts, mappingRef, year, row.flow, value);
+          });
+        }
         return;
       }
       var partnerId = code(row.partnerCountryId);
       if (!index.countries[partnerId]) return;
       var partnerKey = partnerId;
       if (!partnerYears.has(partnerKey)) partnerYears.set(partnerKey, new Map());
-      pushFlow(ensureYear(partnerYears.get(partnerKey), year), row.flow, value);
+      if (!hasBilateralTotals || isBilateralTotal) {
+        pushFlow(ensureYear(partnerYears.get(partnerKey), year), row.flow, value);
+      }
+      if (isBilateralTotal) return;
       (row.mappings || []).forEach(function (mappingRef) {
         addProduct(partnerProducts, mappingRef, year, row.flow, value);
         addPartnerProduct(mappingRef, partnerId, year, row.flow, value);
