@@ -691,11 +691,24 @@
     { key:'gdpGrowthPct', label:'GDP growth', format:'percent', color:'#64d89a', note:'Growth rate' },
     { key:'inflationPct', label:'Inflation', format:'percent', color:'#ffb45f', note:'Price pressure' },
     { key:'reservesUsd', label:'Foreign-exchange reserves', format:'money', color:'#63a6ff', note:'External reserve assets' },
+    { key:'debtToGdpPct', label:'Public debt / GDP', format:'percent', color:'#ff8291', note:'Sovereign debt burden' },
+    { key:'exchangeRateLocalPerUsd', label:'Exchange rate', format:'rate', color:'#7db7ff', note:'Local currency per USD' },
     { key:'reservesToGdpPct', label:'Reserves / GDP', format:'percent', color:'#b69aff', note:'Reserve coverage' },
     { key:'domesticMoneySupplyUsd', label:'Domestic money stock', format:'money', color:'#50d2c0', note:'Recorded money balance' },
-    { key:'moneySupplyGrowthPct', label:'Money-supply growth policy', format:'percent', color:'#e9cf73', note:'Policy target · not money stock' },
-    { key:'debtToGdpPct', label:'Public debt / GDP', format:'percent', color:'#ff8291', note:'Sovereign debt burden' },
-    { key:'exchangeRateLocalPerUsd', label:'Exchange rate', format:'rate', color:'#7db7ff', note:'Local currency per USD' }
+    { key:'moneySupplyGrowthPct', label:'Money-supply growth', format:'percent', color:'#e9cf73', note:'Actual broad-money change' },
+    { key:'moneySupplyGrowthPolicyPct', label:'Money-supply growth policy', format:'percent', color:'#f1d17c', note:'Policy target · not realised money stock' },
+    { key:'unemploymentPct', label:'Unemployment', format:'percent', color:'#f29bc4', note:'Labour-market pressure' },
+    { key:'fiscalBalanceToGdpPct', label:'Fiscal balance / GDP', format:'percent', color:'#8fd0a8', note:'Government budget position' },
+    { key:'currentAccountUsd', label:'Current account', format:'money', color:'#b0a4ff', note:'External current-account balance' },
+    { key:'exportsUsd', label:'Exports', format:'money', color:'#62c8dc', note:'Settled export value · last 30 game days' },
+    { key:'importsUsd', label:'Imports', format:'money', color:'#f2a878', note:'Settled import value · last 30 game days' },
+    { key:'investmentUsd', label:'Gross investment', format:'money', color:'#d0b46a', note:'Gross capital formation' },
+    { key:'fdiNetInflowsUsd', label:'Net FDI inflows', format:'money', color:'#70d6b3', note:'Foreign direct investment' },
+    { key:'externalDebtUsd', label:'External debt', format:'money', color:'#e78e9f', note:'External debt stock' },
+    { key:'externalDebtServiceUsd', label:'External debt service', format:'money', color:'#e6a1d1', note:'External debt payments' },
+    { key:'taxRevenuePctGdp', label:'Tax revenue / GDP', format:'percent', color:'#9bb8ef', note:'Tax collection ratio' },
+    { key:'manufacturingPctGdp', label:'Manufacturing / GDP', format:'percent', color:'#82d2d3', note:'Industrial contribution' },
+    { key:'grossSavingsPctGdp', label:'Gross savings / GDP', format:'percent', color:'#c5a7e8', note:'National savings ratio' }
   ];
   function centralBankCompactNumber(value, format) {
     var n = pickNumber(value);
@@ -724,7 +737,15 @@
   }
   function centralBankMetricPoints(history, key) {
     return (Array.isArray(history) ? history : []).filter(function (point) {
-      return point && point.values && pickNumber(point.values[key]) !== null;
+      if (!point || !point.values || pickNumber(point.values[key]) === null) return false;
+      var evidence = point.sources && point.sources[key] || {};
+      var source = String(evidence.source || '').toUpperCase();
+      // Older saves may contain annual reference values captured by a previous
+      // renderer. Keep them off the in-game monthly axis even before migration.
+      if (key === 'moneySupplyGrowthPct') return source === 'OMEGA_LIVE_GAME_STATE_DERIVED';
+      if (key === 'moneySupplyGrowthPolicyPct') return source === 'SIMULATION_MONETARY_POLICY';
+      if (key === 'exchangeRateLocalPerUsd') return source === 'SIMULATION_FX_MARKET';
+      return /^OMEGA_LIVE_GAME_STATE(?:_DERIVED)?$/.test(source);
     }).slice(-180);
   }
   function centralBankMetricTrend(history, metric) {
@@ -789,7 +810,13 @@
     if (metric.key === 'reservesUsd' || metric.key === 'reservesToGdpPct') return rising ? 'The external buffer is strengthening.' : 'The reserve buffer is declining.';
     if (metric.key === 'gdpUsd' || metric.key === 'gdpGrowthPct') return rising ? 'Economic output momentum is improving.' : 'Economic momentum is slowing.';
     if (metric.key === 'exchangeRateLocalPerUsd') return rising ? 'More local currency is required per US dollar.' : 'Fewer local currency units are required per US dollar.';
-    if (metric.key === 'domesticMoneySupplyUsd' || metric.key === 'moneySupplyGrowthPct') return rising ? 'The recorded monetary measure is expanding.' : 'The recorded monetary measure is contracting.';
+    if (metric.key === 'domesticMoneySupplyUsd' || metric.key === 'moneySupplyGrowthPct') return rising ? 'The recorded money stock is expanding.' : 'The recorded money stock is contracting.';
+    if (metric.key === 'moneySupplyGrowthPolicyPct') return rising ? 'The central bank is setting a faster money-supply growth target.' : 'The central bank is setting a slower money-supply growth target.';
+    if (metric.key === 'exportsUsd') return rising ? 'Settled export receipts are increasing.' : 'Settled export receipts are decreasing.';
+    if (metric.key === 'importsUsd') return rising ? 'Recorded import spending is increasing.' : 'Recorded import spending is decreasing.';
+    if (metric.key === 'currentAccountUsd') return rising ? 'The external current-account balance is improving.' : 'The external current-account balance is weakening.';
+    if (metric.key === 'unemploymentPct') return rising ? 'Labour-market pressure is increasing.' : 'Labour-market pressure is easing.';
+    if (metric.key === 'fiscalBalanceToGdpPct') return rising ? 'The budget balance is moving toward surplus.' : 'The budget balance is moving toward deficit.';
     return 'Compare the latest reading with the previous recorded month.';
   }
   function centralBankChartSvg(history, metric) {
@@ -946,7 +973,7 @@
   }
   function centralBankOverviewMarkup(country) {
     var banking = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
-    var record = banking && typeof banking.getCentralBank === 'function' ? banking.getCentralBank(country) : null;
+    var record = banking && typeof banking.getCentralBank === 'function' ? banking.getCentralBank(country,{includeTradeFlows:true}) : null;
     if (!record) {
       return '<div class="omega-v2-empty" role="status">Central Bank data are not ready for this country. No economic or monetary values have been guessed.</div>';
     }
@@ -986,10 +1013,18 @@
         (circumference * coverage).toFixed(1) + ' ' + (circumference * (1 - coverage)).toFixed(1) + '" transform="rotate(-90 30 30)"/>' +
         '<text x="30" y="33" text-anchor="middle" fill="#eef7ff" font-size="12" font-weight="800">' + Math.round(coverage * 100) + '%</text></svg>' +
         '<span><b>Data coverage</b><small>' + availableMetrics + ' / ' + totalMetrics + ' indicators</small></span></div></header>' +
+      '<div class="omega-v2-central-bank-indicator-intro"><div><strong>National economic indicators</strong><span>Tap any indicator to inspect its live trend, historical timeline and evidence.</span></div><div class="omega-v2-central-bank-history-legend"><span><i data-kind="live"></i> Live game</span><span><i data-kind="reference"></i> Annual reference</span></div></div>' +
       '<div class="omega-v2-central-bank-kpis">' + CENTRAL_BANK_ANALYTIC_METRICS.map(function (metric,index) {
-        var value = centralBankCompactNumber(record[metric.key],metric.format);
+        var latestPoint = history.length ? history[history.length - 1] : null;
+        var latestValue = pickNumber(record[metric.key]);
+        var latestFromSavedHistory = latestValue === null;
+        if (latestFromSavedHistory && latestPoint && latestPoint.values)
+          latestValue = pickNumber(latestPoint.values[metric.key]);
+        var value = centralBankCompactNumber(latestValue,metric.format);
         var trend = centralBankMetricTrend(history,metric);
-        var source = record.metricSources && record.metricSources[metric.key] || {};
+        var source = latestFromSavedHistory && latestPoint && latestPoint.sources && latestPoint.sources[metric.key]
+          ? latestPoint.sources[metric.key]
+          : record.metricSources && record.metricSources[metric.key] || {};
         var sourceText = centralBankSourceLabel(source.source);
         var sourceYear = source.year ? ' · ' + source.year : '';
         return '<button type="button" class="omega-v2-central-bank-kpi' + (index === 0 ? ' is-active' : '') +
@@ -1015,7 +1050,7 @@
         return '<article class="omega-v2-central-bank-identity"><span>' + esc(item[0]) +
           '</span><strong>' + esc(item[1]) + '</strong></article>';
       }).join('') + '</div>' +
-      '<p class="omega-v2-source">History is saved inside this game state, not invented. Existing saves begin with a real starting snapshot; later points update from live simulation data. World Bank/profile observations are labelled as references, not presented as past in-game months. Central-bank roster: ' +
+      '<p class="omega-v2-source">Live monthly observations are captured from this save after each 30-day game period. World Bank observations remain on a separate annual reference timeline (2015–latest available year); reference values are never inserted as past in-game months. Missing data is not plotted as zero. Central-bank roster: ' +
       esc(rosterCount) + ' / 197.</p>' +
       '</section>';
   }
@@ -1231,7 +1266,7 @@
           if (!selectedFound) selectedMetric = 'gdpUsd';
           var analyticsBanking = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
           var analyticsRecord = analyticsBanking && typeof analyticsBanking.getCentralBank === 'function'
-            ? analyticsBanking.getCentralBank(activeCountry) : null;
+            ? analyticsBanking.getCentralBank(activeCountry,{includeTradeFlows:true}) : null;
           var analyticsHistory = analyticsBanking && typeof analyticsBanking.getCentralBankAnalytics === 'function'
             ? analyticsBanking.getCentralBankAnalytics(activeCountry) : null;
           var analyticsPanel = replacementNode.querySelector('[data-omega-cb-analytics-panel]');

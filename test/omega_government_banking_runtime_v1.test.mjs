@@ -1083,7 +1083,7 @@ test('Central Bank exposes country GDP, growth, inflation, FX reserves and only 
   assert.equal(row.reservesUsd,30_000_000_000);
   assert.equal(row.domesticMoneySupplyUsd,987_654_321);
   assert.equal(row.moneySupplySource,'RECORDED_GAME_ECONOMY');
-  assert.equal(row.moneySupplyGrowthPct,4);
+  assert.equal(row.moneySupplyGrowthPolicyPct,4);
   const noStock=r.bank.getCentralBank('NGA');
   assert.equal(noStock.domesticMoneySupplyUsd,null);
   assert.equal(noStock.moneySupplySource,'UNTRACKED');
@@ -1181,4 +1181,140 @@ test('institutional loan servicing waits for a monthly due date and posts throug
   assert.equal(ledger[0].lenderId,'ADB');
   assert.equal(ledger[0].status,'SETTLED');
   assert.ok(ledger[0].amountUsd>0);
+});
+
+
+test('Central Bank monthly charts exclude World Bank references while exposing expanded historical indicators',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  r.state.economy.NIGERIA = {};
+  r.context.OmegaWorldBankLending = {
+    diagnostics:()=>({initialized:true,referenceUpdatedAt:'2026-12-22'}),
+    getCountryFacts:code=>code==='NGA'?{
+      gdpUsd:900_000_000,gdpGrowthPct:3.1,inflationPct:18.4,
+      unemploymentPct:9.2,reservesUsd:12_000_000_000,reservesToGdpPct:6.5,
+      debtToGdpPct:42,fiscalBalanceToGdpPct:-3.4,
+      currentAccountUsd:2_100_000_000,currentAccountToGdpPct:2.3,
+      tradeData:{
+        currentAccount:{value:2_100_000_000,year:2024,source:'WORLD_BANK_WDI_V2'},
+        exports:{value:85_000_000_000,year:2024,source:'WORLD_BANK_WDI_V2'},
+        imports:{value:71_000_000_000,year:2024,source:'WORLD_BANK_WDI_V2'},
+        investment:{value:19_000_000_000,year:2024,source:'WORLD_BANK_WDI_V2'},
+        fdiNetInflows:{value:3_500_000_000,year:2024,source:'WORLD_BANK_WDI_V2'},
+        externalDebt:{value:98_000_000_000,year:2024,source:'WORLD_BANK_WDI_V2'},
+        externalDebtService:{value:11_000_000_000,year:2024,source:'WORLD_BANK_WDI_V2'},
+        taxRevenuePctGdp:{value:8.2,year:2024,source:'WORLD_BANK_WDI_V2'},
+        manufacturingPctGdp:{value:13.5,year:2024,source:'WORLD_BANK_WDI_V2'},
+        grossSavingsPctGdp:{value:21.4,year:2024,source:'WORLD_BANK_WDI_V2'}
+      },
+      dataSources:{
+        gdpUsd:{source:'WORLD_BANK_WDI_V2',year:2024},
+        gdpGrowthPct:{source:'WORLD_BANK_WDI_V2',year:2024},
+        inflationPct:{source:'WORLD_BANK_WDI_V2',year:2024},
+        unemploymentPct:{source:'WORLD_BANK_WDI_V2',year:2024},
+        reservesUsd:{source:'WORLD_BANK_WDI_V2',year:2024},
+        reservesToGdpPct:{source:'WORLD_BANK_WDI_DERIVED',year:2024},
+        debtToGdpPct:{source:'WORLD_BANK_WDI_V2',year:2024},
+        fiscalBalanceToGdpPct:{source:'WORLD_BANK_WDI_V2',year:2024},
+        currentAccountUsd:{source:'WORLD_BANK_WDI_V2',year:2024},
+        currentAccountToGdpPct:{source:'WORLD_BANK_WDI_DERIVED',year:2024}
+      }
+    }:null
+  };
+  const record=r.bank.getCentralBank('NGA');
+  assert.equal(record.exportsUsd,85_000_000_000);
+  assert.equal(record.importsUsd,71_000_000_000);
+  assert.equal(record.unemploymentPct,9.2);
+  assert.equal(record.fiscalBalanceToGdpPct,-3.4);
+  assert.equal(record.metricSources.exportsUsd.source,'WORLD_BANK_WDI_V2');
+  assert.equal(record.metricSources.externalDebtUsd.year,2024);
+  const capture=r.bank.captureCentralBankAnalyticsSnapshot('NGA','REFERENCE_ONLY_CHECK');
+  assert.equal(capture.ok,true,'live FX/policy observations still allow a valid monthly record');
+  const monthly=r.bank.getCentralBankAnalytics('NGA').history[0];
+  assert.equal(monthly.values.gdpUsd,null,
+    'a source-backed annual GDP observation must not be relabelled as a monthly game result');
+  assert.equal(monthly.values.exportsUsd,null);
+  assert.equal(monthly.sources.gdpUsd.source,'WORLD_BANK_WDI_V2');
+  assert.equal(monthly.values.exchangeRateLocalPerUsd,1_000,
+    'the simulation FX rate remains part of the in-game monthly history');
+});
+
+
+test('Central Bank export and import indicators use latest settled game trade and convert local currency to USD',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  r.state.trade = {
+    BGD:{
+      exportLedger:[
+        {settlementId:'EXP-30D-1',turn:1,totalValue:50_000,currency:'BDT',status:'SETTLED'},
+        {settlementId:'EXP-PENDING',turn:1,totalValue:99_000,currency:'BDT',status:'PENDING'},
+        {settlementId:'EXP-OLD',turn:-40,totalValue:70_000,currency:'BDT',status:'SETTLED'}
+      ],
+      importLedger:[
+        {settlementId:'IMP-30D-1',turn:1,totalValue:1_250,currency:'USD',status:'SETTLED'}
+      ]
+    }
+  };
+  const record=r.bank.getCentralBank('BGD',{includeTradeFlows:true});
+  assert.equal(record.exportsUsd,500,
+    '50,000 BDT must be converted using the simulated 100 BDT per USD quote');
+  assert.equal(record.importsUsd,1_250);
+  assert.equal(record.metricSources.exportsUsd.source,'OMEGA_LIVE_GAME_STATE_DERIVED');
+  assert.equal(record.metricSources.importsUsd.source,'OMEGA_LIVE_GAME_STATE_DERIVED');
+  const saved=r.bank.captureCentralBankAnalyticsSnapshot('BGD','SETTLED_TRADE_UPDATED');
+  assert.equal(saved.ok,true);
+  const monthly=r.bank.getCentralBankAnalytics('BGD').history[0];
+  assert.equal(monthly.values.exportsUsd,500);
+  assert.equal(monthly.values.importsUsd,1_250);
+});
+
+
+test('Central Bank derives realized money-supply growth from consecutive live monthly money-stock snapshots',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  r.state.economy.BANGLADESH.moneySupplyUsd=20_000_000_000;
+  r.bank.captureCentralBankAnalyticsSnapshot('BGD','MONEY_STOCK_OPENING');
+  let history=r.bank.getCentralBankAnalytics('BGD');
+  assert.equal(history.history[0].values.moneySupplyGrowthPct,null,
+    'one live stock observation is not enough to claim a growth rate');
+  r.state.simulation.turn=31;
+  r.state.economy.BANGLADESH.moneySupplyUsd=22_000_000_000;
+  r.fire('OMEGA_SIMULATION_TURN_COMMITTED',{turn:31,updatedCountryCodes:['BGD']});
+  history=r.bank.getCentralBankAnalytics('BGD');
+  assert.equal(history.history[1].values.moneySupplyGrowthPct,10);
+  assert.equal(history.history[1].sources.moneySupplyGrowthPct.source,'OMEGA_LIVE_GAME_STATE_DERIVED');
+  assert.equal(history.history[1].values.moneySupplyGrowthPolicyPct,4,
+    'the policy target remains a separate variable from realized money-stock growth');
+});
+
+
+test('Central Bank latest cards prefer current save macro values over older World Bank reference facts',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  r.context.OmegaWorldBankLending = {
+    diagnostics:()=>({initialized:true,referenceUpdatedAt:'2026-12-22'}),
+    getCountryFacts:code=>code==='BGD'?{
+      gdpUsd:700_000_000,debtToGdpPct:55,reservesUsd:20_000_000_000,
+      inflationPct:4,gdpGrowthPct:2.5,
+      dataSources:{
+        gdpUsd:{source:'WORLD_BANK_WDI_V2',year:2024},
+        debtToGdpPct:{source:'WORLD_BANK_WDI_V2',year:2024},
+        reservesUsd:{source:'WORLD_BANK_WDI_V2',year:2024},
+        inflationPct:{source:'WORLD_BANK_WDI_V2',year:2024},
+        gdpGrowthPct:{source:'WORLD_BANK_WDI_V2',year:2024}
+      },
+      tradeData:{}
+    }:null
+  };
+  const current=r.bank.getCentralBank('BGD');
+  assert.equal(current.gdpUsd,1_000_000_000);
+  assert.equal(current.debtToGdpPct,40);
+  assert.equal(current.reservesUsd,30_000_000_000);
+  assert.equal(current.inflationPct,8);
+  assert.equal(current.gdpGrowthPct,4);
+  for(const key of ['gdpUsd','reservesUsd','inflationPct','gdpGrowthPct'])
+    assert.equal(current.metricSources[key].source,'OMEGA_LIVE_GAME_STATE',
+      key+' must identify the current save as the displayed latest source');
+  assert.equal(current.metricSources.debtToGdpPct.source,'OMEGA_LIVE_GAME_STATE_DERIVED',
+    'debtToGdpPct is calculated from the live GDP and debt values and must identify its derived provenance');
 });

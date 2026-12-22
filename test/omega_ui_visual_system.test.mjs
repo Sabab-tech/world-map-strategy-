@@ -202,8 +202,11 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
   const runtime=read('omega_government_banking_runtime_v1.js');
   const css=read('omega_ui_unified_visual_system_v1.css');
   const serviceWorker=read('omega-offline-map-sw.js');
-  for(const key of ['gdpUsd','gdpGrowthPct','inflationPct','reservesUsd','reservesToGdpPct',
-    'domesticMoneySupplyUsd','moneySupplyGrowthPct','debtToGdpPct','exchangeRateLocalPerUsd']) {
+  for(const key of ['gdpUsd','gdpGrowthPct','inflationPct','unemploymentPct','reservesUsd','reservesToGdpPct',
+    'domesticMoneySupplyUsd','moneySupplyGrowthPct','moneySupplyGrowthPolicyPct','debtToGdpPct','exchangeRateLocalPerUsd',
+    'fiscalBalanceToGdpPct','currentAccountUsd','exportsUsd','importsUsd','investmentUsd',
+    'fdiNetInflowsUsd','externalDebtUsd','externalDebtServiceUsd','taxRevenuePctGdp',
+    'manufacturingPctGdp','grossSavingsPctGdp']) {
     assert.ok(markup.includes("key:'"+key+"'"),'Central Bank should expose a selectable '+key+' indicator');
     assert.ok(runtime.includes("'"+key+"'"),'the persisted history should track '+key);
   }
@@ -224,8 +227,17 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
   assert.match(markup,/M2 \/ currency-in-circulation ledger is not recorded/);
   assert.match(markup,/One observation per 30 simulation days/);
   assert.match(markup,/No historical observations yet/);
-  assert.match(markup,/pickNumber\(point\.values\[key\]\) !== null/,
+  assert.match(markup,/pickNumber\(point\.values\[key\]\) === null/,
     'missing observations must be skipped rather than charted as zero');
+  assert.match(markup,/OMEGA_LIVE_GAME_STATE\(\?:_DERIVED\)\?/,
+    'annual reference rows from older saves must not enter the monthly game chart');
+  assert.match(markup,/key === 'moneySupplyGrowthPct'.*OMEGA_LIVE_GAME_STATE_DERIVED/,
+    'legacy policy-target snapshots must not appear as realized money-supply growth');
+  assert.match(markup,/latestPoint\.values\[metric\.key\]/,
+    'derived KPI values must fall back to the latest saved monthly observation');
+  assert.match(markup,/latestPoint\.sources && latestPoint\.sources\[metric\.key\]/,
+    'KPI source labels must follow the latest saved observation when a value is derived');
+  assert.match(markup,/key === 'moneySupplyGrowthPolicyPct'.*SIMULATION_MONETARY_POLICY/);
   assert.match(markup,/button\.setAttribute\('aria-pressed'/);
   assert.match(markup,/existingOverview\.replaceWith\(replacementNode\)/);
   assert.match(markup,/selectedMetric = selectedButton/);
@@ -251,8 +263,13 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
     '.omega-v2-central-bank-signal-grid','@media (max-width:560px)',
     '@media (prefers-reduced-motion:reduce)']) assert.ok(css.includes(selector),'missing analytics UI contract: '+selector);
   assert.ok(css.includes('.omega-v2-central-bank-reference-history'));
+  assert.ok(css.includes('.omega-v2-central-bank-indicator-intro'));
+  assert.ok(css.includes('grid-template-columns:repeat(4,minmax(0,1fr))'));
+  assert.ok(markup.includes('Live monthly observations are captured from this save'));
+  assert.match(runtime,/Reference and baseline facts belong on the separate annual timeline/);
+  assert.ok(css.includes('.omega-v2-central-bank-history-legend'));
     assert.ok(css.includes('.omega-v2-ministry-detail button.omega-v2-central-bank-kpi[aria-pressed="true"]'),
     'Central Bank selection must override the generic gold active-button theme');
-  assert.ok(offlineShellCacheVersion(serviceWorker)>=188,
+  assert.ok(offlineShellCacheVersion(serviceWorker)>=189,
     'installed clients must fetch the Central Bank analytics renderer and styles');
 });

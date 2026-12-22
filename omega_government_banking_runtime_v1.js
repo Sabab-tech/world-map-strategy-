@@ -7,8 +7,11 @@
   const VERSION = '1.3.0';
   const MAX_CENTRAL_BANK_ANALYTICS_POINTS = 180;
   const CENTRAL_BANK_ANALYTIC_KEYS = Object.freeze([
-    'gdpUsd','gdpGrowthPct','inflationPct','reservesUsd','reservesToGdpPct',
-    'domesticMoneySupplyUsd','moneySupplyGrowthPct','debtToGdpPct','exchangeRateLocalPerUsd'
+    'gdpUsd','gdpGrowthPct','inflationPct','unemploymentPct','reservesUsd','reservesToGdpPct',
+    'domesticMoneySupplyUsd','moneySupplyGrowthPct','moneySupplyGrowthPolicyPct','debtToGdpPct','exchangeRateLocalPerUsd',
+    'fiscalBalanceToGdpPct','currentAccountUsd','currentAccountToGdpPct','exportsUsd','importsUsd',
+    'investmentUsd','fdiNetInflowsUsd','externalDebtUsd','externalDebtServiceUsd',
+    'taxRevenuePctGdp','manufacturingPctGdp','grossSavingsPctGdp'
   ]);
   if (g.OmegaGovernmentBanking && g.OmegaGovernmentBanking.VERSION === VERSION) return;
 
@@ -413,6 +416,52 @@
       economy: economy
     };
   }
+  function currentSettledTradeFlow(profile, ledgerName) {
+    const root = rootState();
+    const tradeRoot = obj(root.trade) ? root.trade : null;
+    if (!tradeRoot || !profile) return null;
+    const keys = [profile.iso3,profile.countryCode,profile.economyKey,profile.name]
+      .filter(Boolean).map(String);
+    let countryTrade = null;
+    for (const key of keys) {
+      if (obj(tradeRoot[key])) { countryTrade = tradeRoot[key]; break; }
+    }
+    const rows = countryTrade && countryTrade[ledgerName];
+    if (!Array.isArray(rows)) return null;
+    const currentTurn = turn();
+    const ownCurrency = currencyCode(profile);
+    let observedTurn = false, totalUsd = 0, settledCount = 0;
+    for (const row of rows) {
+      if (!obj(row)) continue;
+      const rowTurn = num(row.turn ?? row.settlementTurn ?? row.settledTurn ?? row.simulationTurn);
+      if (rowTurn === null || rowTurn > currentTurn) continue;
+      observedTurn = true;
+      if (currentTurn - rowTurn >= 30) continue;
+      const status = String(row.status || row.settlementStatus || '').trim().toUpperCase();
+      const hasSettlementId = !!String(row.settlementId || row.transactionId || row.tradeId || '').trim();
+      if (status && !['SETTLED','COMPLETED','DONE'].includes(status)) continue;
+      if (!status && !hasSettlementId) continue;
+      let amountUsd = num(row.totalValueUsd ?? row.amountUsd ?? row.settlementAmountUsd ?? row.valueUsd);
+      if (amountUsd === null) {
+        const amount = num(row.totalValue ?? row.totalAmount ?? row.amount ?? row.value);
+        if (amount === null) continue;
+        const code = String(row.currency || row.currencyCode || row.settlementCurrency || ownCurrency || '').trim().toUpperCase();
+        if (!code) continue;
+        const localPerUsd = code === USD ? 1 : rate(code,'SIMULATION');
+        if (localPerUsd === null || localPerUsd <= 0) continue;
+        amountUsd = amount / localPerUsd;
+      }
+      if (!Number.isFinite(amountUsd) || amountUsd < 0) continue;
+      totalUsd += amountUsd;
+      settledCount += 1;
+    }
+    // A ledger with dated rows is enough to distinguish a genuine zero-flow
+    // month from an unavailable ledger. An empty/unversioned ledger stays null.
+    if (!observedTurn) return null;
+    return { value:totalUsd, transactionCount:settledCount,
+      source:'OMEGA_LIVE_GAME_STATE_DERIVED', periodDays:30 };
+  }
+
   function creditMacro(profile) {
     const macro=currentMacro(profile);
     const wb=worldBankApi();
@@ -1541,7 +1590,9 @@
     });
     return { ok:centralBankRoster.length===197, code:centralBankRoster.length===197?'CANONICAL_197_COUNTRY_ROSTER_READY':'CANONICAL_ROSTER_INVALID', count:centralBankRoster.length };
   }
-  function getCentralBank(countryValue) {
+  function getCentralBank(countryValue, options) {
+    options = obj(options) ? options : {};
+    const includeTradeFlows = options.includeTradeFlows === true;
     const identity = centralBankByCode.get(norm(countryValue));
     if (!identity) return null;
     const profile = resolveProfile(identity.countryCode);
@@ -1549,8 +1600,10 @@
     const wb=worldBankApi();
     const facts=profile&&wb&&typeof wb.getCountryFacts==='function'?wb.getCountryFacts(identity.countryCode):null;
     const macro=Object.assign({},liveMacro);
+    // Current game-state observations take precedence. Source-backed World Bank
+    // values are fallback/reference context only when the save has no live value.
     if(facts)for(const key of ['gdpUsd','debtToGdpPct','reservesUsd','inflationPct','reservesToGdpPct','gdpGrowthPct'])
-      if(num(facts[key])!==null)macro[key]=facts[key];
+      if(num(macro[key])===null && num(facts[key])!==null)macro[key]=facts[key];
     const code = profile ? currencyCode(profile) : null;
     const policy = code && fx && typeof fx.getPolicy === 'function' ? fx.getPolicy(code) : null;
     const rateValue = code ? rate(code, 'SIMULATION') : null;
@@ -1562,14 +1615,30 @@
       ? root.economy[profile.economyKey] : {};
     const indicatorValues = obj(profile && profile.indicators) ? profile.indicators : {};
     const metricSource = (key,value,liveFields,derived) => {
-      const evidence = facts && facts.dataSources && facts.dataSources[key];
-      if (evidence && evidence.source) return { source:String(evidence.source), year:num(evidence.year) };
       if (num(value) === null) return { source:'UNAVAILABLE', year:null };
       const isLive = (liveFields || []).some(field => num(liveEconomy[field]) !== null);
       if (isLive) return { source:derived ? 'OMEGA_LIVE_GAME_STATE_DERIVED' : 'OMEGA_LIVE_GAME_STATE', year:null };
+      const evidence = facts && facts.dataSources && facts.dataSources[key];
+      if (evidence && evidence.source) return { source:String(evidence.source), year:num(evidence.year) };
       return { source:'OMEGA_COUNTRY_PROFILE_BASELINE',
         year:num(indicatorValues.observationYear) ?? num(indicatorValues.baselineYear) ?? num(profile && profile.observationYear) };
     };
+    const tradeData = facts && obj(facts.tradeData) ? facts.tradeData : {};
+    const liveExports = includeTradeFlows ? currentSettledTradeFlow(profile,'exportLedger') : null;
+    const liveImports = includeTradeFlows ? currentSettledTradeFlow(profile,'importLedger') : null;
+    function tradeMetricValue(key) {
+      if (key === 'exports' && liveExports) return liveExports.value;
+      if (key === 'imports' && liveImports) return liveImports.value;
+      const row = tradeData[key];
+      return num(row && row.value);
+    }
+    function tradeMetricSource(key) {
+      if (key === 'exports' && liveExports) return { source:liveExports.source, year:null };
+      if (key === 'imports' && liveImports) return { source:liveImports.source, year:null };
+      const row = tradeData[key] || {};
+      return { source:String(row.source || (row.value === null || row.value === undefined ? 'UNAVAILABLE' : 'WORLD_BANK_WDI_V2')),
+        year:num(row.year) };
+    }
     const metricSources = {
       gdpUsd:metricSource('gdpUsd',macro.gdpUsd,['gdp']),
       gdpGrowthPct:metricSource('gdpGrowthPct',macro.gdpGrowthPct,['gdp_growth']),
@@ -1578,9 +1647,23 @@
       reservesToGdpPct:metricSource('reservesToGdpPct',macro.reservesToGdpPct,['gdp','reserves'],true),
       domesticMoneySupplyUsd:metricSource('domesticMoneySupplyUsd',domesticMoneySupplyUsd,
         ['moneySupplyUsd','money_supply_usd','broadMoneyUsd','m2Usd','monetaryBaseUsd']),
-      moneySupplyGrowthPct:{source:policy && num(policy.moneySupplyGrowthPct)!==null?'SIMULATION_MONETARY_POLICY':'UNAVAILABLE',year:null},
+      moneySupplyGrowthPct:{source:'UNAVAILABLE',year:null},
+      moneySupplyGrowthPolicyPct:{source:policy && num(policy.moneySupplyGrowthPct)!==null?'SIMULATION_MONETARY_POLICY':'UNAVAILABLE',year:null},
       debtToGdpPct:metricSource('debtToGdpPct',macro.debtToGdpPct,['gdp','debt'],true),
-      exchangeRateLocalPerUsd:{source:rateValue===null?'UNAVAILABLE':'SIMULATION_FX_MARKET',year:null}
+      exchangeRateLocalPerUsd:{source:rateValue===null?'UNAVAILABLE':'SIMULATION_FX_MARKET',year:null},
+      unemploymentPct:metricSource('unemploymentPct',facts && facts.unemploymentPct,['unemployment_rate']),
+      fiscalBalanceToGdpPct:metricSource('fiscalBalanceToGdpPct',facts && facts.fiscalBalanceToGdpPct,['budget_balance'],true),
+      currentAccountUsd:tradeMetricSource('currentAccount'),
+      exportsUsd:tradeMetricSource('exports'),
+      importsUsd:tradeMetricSource('imports'),
+      investmentUsd:tradeMetricSource('investment'),
+      fdiNetInflowsUsd:tradeMetricSource('fdiNetInflows'),
+      externalDebtUsd:tradeMetricSource('externalDebt'),
+      externalDebtServiceUsd:tradeMetricSource('externalDebtService'),
+      taxRevenuePctGdp:tradeMetricSource('taxRevenuePctGdp'),
+      manufacturingPctGdp:tradeMetricSource('manufacturingPctGdp'),
+      grossSavingsPctGdp:tradeMetricSource('grossSavingsPctGdp'),
+      currentAccountToGdpPct:metricSource('currentAccountToGdpPct',facts && facts.currentAccountToGdpPct,[],true)
     };
     return {
       countryCode:identity.countryCode, countryName:identity.countryName, iso2:identity.iso2,
@@ -1593,8 +1676,23 @@
       reservesUsd:num(macro.reservesUsd), reservesToGdpPct:num(macro.reservesToGdpPct),
       domesticMoneySupplyUsd:domesticMoneySupplyUsd,
       moneySupplySource:domesticMoneySupplyUsd===null?'UNTRACKED':'RECORDED_GAME_ECONOMY',
-      moneySupplyGrowthPct:num(policy&&policy.moneySupplyGrowthPct),
-      debtToGdpPct:num(macro.debtToGdpPct), metricSources,
+      moneySupplyGrowthPct:null,
+      moneySupplyGrowthPolicyPct:num(policy&&policy.moneySupplyGrowthPct),
+      debtToGdpPct:num(macro.debtToGdpPct),
+      unemploymentPct:num(facts && facts.unemploymentPct),
+      fiscalBalanceToGdpPct:num(facts && facts.fiscalBalanceToGdpPct),
+      currentAccountUsd:tradeMetricValue('currentAccount'),
+      exportsUsd:tradeMetricValue('exports'),
+      importsUsd:tradeMetricValue('imports'),
+      investmentUsd:tradeMetricValue('investment'),
+      fdiNetInflowsUsd:tradeMetricValue('fdiNetInflows'),
+      externalDebtUsd:tradeMetricValue('externalDebt'),
+      externalDebtServiceUsd:tradeMetricValue('externalDebtService'),
+      taxRevenuePctGdp:tradeMetricValue('taxRevenuePctGdp'),
+      manufacturingPctGdp:tradeMetricValue('manufacturingPctGdp'),
+      grossSavingsPctGdp:tradeMetricValue('grossSavingsPctGdp'),
+      currentAccountToGdpPct:num(facts && facts.currentAccountToGdpPct),
+      metricSources,
       profileAvailable:!!profile && num(macro.gdpUsd)!==null,
       dataStatus:facts&&facts.simulationDataAvailable?'LIVE_GAME_STATE':
         facts&&facts.referenceDataAvailable?'WORLD_BANK_WDI_REFERENCE':
@@ -1614,17 +1712,26 @@
     if (!profile) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_COUNTRY_UNAVAILABLE' };
     const code = profileId(profile);
     if (!code || !centralBankByCode.has(code)) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_COUNTRY_UNREGISTERED' };
-    const record = getCentralBank(code);
+    const player = playerProfile();
+    const reasonCode = String(reason || '').toUpperCase();
+    const includeTradeFlows = (!!player && profileId(player) === code)
+      || reasonCode.indexOf('CENTRAL_BANK_DASHBOARD_VIEWED') >= 0
+      || reasonCode.indexOf('TRADE') >= 0;
+    const record = getCentralBank(code,{includeTradeFlows});
     if (!record) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_RECORD_UNAVAILABLE' };
     const values = {}, sources = {};
     let availableCount = 0;
     for (const key of CENTRAL_BANK_ANALYTIC_KEYS) {
       const value = num(record[key]);
-      values[key] = value;
-      if (value !== null) availableCount += 1;
       const evidence = record.metricSources && record.metricSources[key] || {};
-      sources[key] = { source:String(evidence.source || (value === null ? 'UNAVAILABLE' : 'UNSPECIFIED_SOURCE')),
-        year:num(evidence.year) };
+      const source = String(evidence.source || (value === null ? 'UNAVAILABLE' : 'UNSPECIFIED_SOURCE'));
+      const isLiveGameObservation = /^OMEGA_LIVE_GAME_STATE(?:_DERIVED)?$/.test(source)
+        || source === 'SIMULATION_MONETARY_POLICY' || source === 'SIMULATION_FX_MARKET';
+      // Reference and baseline facts belong on the separate annual timeline. Never
+      // relabel an old World Bank observation as a monthly result from this save.
+      values[key] = isLiveGameObservation ? value : null;
+      if (isLiveGameObservation && value !== null) availableCount += 1;
+      sources[key] = { source, year:num(evidence.year) };
     }
     if (!availableCount) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_NO_RECORDED_INDICATORS' };
     const currentTurn = Math.max(0, Math.floor(turn()));
@@ -1639,6 +1746,20 @@
     };
     const analytics = ensureCentralBankAnalyticsState();
     const rows = Array.isArray(analytics.historyByCountry[code]) ? analytics.historyByCountry[code] : [];
+    const previousMoneyPoint = rows.slice().reverse().find(item => item &&
+      Number(item.monthIndex) < monthIndex && item.values &&
+      num(item.values.domesticMoneySupplyUsd) !== null &&
+      /^OMEGA_LIVE_GAME_STATE(?:_DERIVED)?$/.test(String(item.sources && item.sources.domesticMoneySupplyUsd && item.sources.domesticMoneySupplyUsd.source || '')));
+    const currentMoney = num(values.domesticMoneySupplyUsd);
+    const previousMoney = num(previousMoneyPoint && previousMoneyPoint.values.domesticMoneySupplyUsd);
+    if (currentMoney !== null && currentMoney >= 0 && previousMoney !== null && previousMoney > 0) {
+      values.moneySupplyGrowthPct = Number(((currentMoney / previousMoney - 1) * 100).toFixed(4));
+      sources.moneySupplyGrowthPct = {
+        source:'OMEGA_LIVE_GAME_STATE_DERIVED',year:null,
+        derivedFrom:'(monthly domesticMoneySupplyUsd / previous monthly domesticMoneySupplyUsd - 1) * 100'
+      };
+      availableCount += 1;
+    }
     const existingIndex = rows.findIndex(item => item && Number(item.monthIndex) === monthIndex);
     if (existingIndex >= 0) {
       const previousTurn = num(rows[existingIndex].turn);
