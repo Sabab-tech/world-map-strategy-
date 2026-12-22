@@ -265,6 +265,8 @@
          ledgerLocal===null||bankLocal===null||Math.abs(ledgerLocal-bankLocal)>Math.max(0.01,Math.abs(bankLocal)*1e-8)||
          bankUsd===null||bankUsd<0))status='AMOUNT_MISMATCH';
       if(status==='RECONCILED'&&!financeRow)status='FINANCE_POSTING_MISSING';
+      if(status==='RECONCILED'&&String(financeRow?.countryId||'').trim().toUpperCase()!==countryId)
+        status='AMOUNT_MISMATCH';
       if(status==='RECONCILED'&&(financeUsd===null||Math.abs(financeUsd-bankUsd)>Math.max(0.01,Math.abs(bankUsd)*1e-8)))
         status='AMOUNT_MISMATCH';
       statuses[status]=(statuses[status]||0)+1;
