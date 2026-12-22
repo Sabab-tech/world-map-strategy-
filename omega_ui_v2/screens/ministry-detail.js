@@ -472,7 +472,7 @@
   function tradeCommandNavigationMarkup(section, marketTab) {
     var routes = [
       { id:'overview', label:'Overview', section:'dashboard', attributes:'data-omega-v2-ministry-section="dashboard"', icon:'overview' },
-      { id:'reports', label:'Country<br>Reports', section:'reports', attributes:'data-omega-v2-ministry-section="reports"', icon:'transactions' }
+      { id:'reports', label:'Country<br>Reports', section:'reports', attributes:'data-omega-v2-ministry-section="reports"', icon:'transactions' },
       { id:'commodities', label:'Commodity<br>Market', section:'market', tab:'commodities', attributes:'data-omega-v2-ministry-section="market" data-omega-v2-trade-market-tab="commodities"', icon:'commodities' },
       { id:'settlement', label:'Trade<br>Settlement', section:'settlement', attributes:'data-omega-v2-ministry-section="settlement"', icon:'settlement' },
       { id:'transactions', label:'Transactions', section:'market', tab:'transactions', attributes:'data-omega-v2-ministry-section="market" data-omega-v2-trade-market-tab="transactions"', icon:'transactions' },
