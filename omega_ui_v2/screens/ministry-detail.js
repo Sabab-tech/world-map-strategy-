@@ -691,11 +691,23 @@
     { key:'gdpGrowthPct', label:'GDP growth', format:'percent', color:'#64d89a', note:'Growth rate' },
     { key:'inflationPct', label:'Inflation', format:'percent', color:'#ffb45f', note:'Price pressure' },
     { key:'reservesUsd', label:'Foreign-exchange reserves', format:'money', color:'#63a6ff', note:'External reserve assets' },
+    { key:'debtToGdpPct', label:'Public debt / GDP', format:'percent', color:'#ff8291', note:'Sovereign debt burden' },
+    { key:'exchangeRateLocalPerUsd', label:'Exchange rate', format:'rate', color:'#7db7ff', note:'Local currency per USD' },
     { key:'reservesToGdpPct', label:'Reserves / GDP', format:'percent', color:'#b69aff', note:'Reserve coverage' },
     { key:'domesticMoneySupplyUsd', label:'Domestic money stock', format:'money', color:'#50d2c0', note:'Recorded money balance' },
-    { key:'moneySupplyGrowthPct', label:'Money-supply growth policy', format:'percent', color:'#e9cf73', note:'Policy target · not money stock' },
-    { key:'debtToGdpPct', label:'Public debt / GDP', format:'percent', color:'#ff8291', note:'Sovereign debt burden' },
-    { key:'exchangeRateLocalPerUsd', label:'Exchange rate', format:'rate', color:'#7db7ff', note:'Local currency per USD' }
+    { key:'moneySupplyGrowthPct', label:'Money-supply policy', format:'percent', color:'#e9cf73', note:'Monetary policy setting' },
+    { key:'unemploymentPct', label:'Unemployment', format:'percent', color:'#f29bc4', note:'Labour-market pressure' },
+    { key:'fiscalBalanceToGdpPct', label:'Fiscal balance / GDP', format:'percent', color:'#8fd0a8', note:'Government budget position' },
+    { key:'currentAccountUsd', label:'Current account', format:'money', color:'#b0a4ff', note:'External current-account balance' },
+    { key:'exportsUsd', label:'Exports', format:'money', color:'#62c8dc', note:'Goods and services exports' },
+    { key:'importsUsd', label:'Imports', format:'money', color:'#f2a878', note:'Goods and services imports' },
+    { key:'investmentUsd', label:'Gross investment', format:'money', color:'#d0b46a', note:'Gross capital formation' },
+    { key:'fdiNetInflowsUsd', label:'Net FDI inflows', format:'money', color:'#70d6b3', note:'Foreign direct investment' },
+    { key:'externalDebtUsd', label:'External debt', format:'money', color:'#e78e9f', note:'External debt stock' },
+    { key:'externalDebtServiceUsd', label:'External debt service', format:'money', color:'#e6a1d1', note:'External debt payments' },
+    { key:'taxRevenuePctGdp', label:'Tax revenue / GDP', format:'percent', color:'#9bb8ef', note:'Tax collection ratio' },
+    { key:'manufacturingPctGdp', label:'Manufacturing / GDP', format:'percent', color:'#82d2d3', note:'Industrial contribution' },
+    { key:'grossSavingsPctGdp', label:'Gross savings / GDP', format:'percent', color:'#c5a7e8', note:'National savings ratio' }
   ];
   function centralBankCompactNumber(value, format) {
     var n = pickNumber(value);
@@ -986,6 +998,7 @@
         (circumference * coverage).toFixed(1) + ' ' + (circumference * (1 - coverage)).toFixed(1) + '" transform="rotate(-90 30 30)"/>' +
         '<text x="30" y="33" text-anchor="middle" fill="#eef7ff" font-size="12" font-weight="800">' + Math.round(coverage * 100) + '%</text></svg>' +
         '<span><b>Data coverage</b><small>' + availableMetrics + ' / ' + totalMetrics + ' indicators</small></span></div></header>' +
+      '<div class="omega-v2-central-bank-indicator-intro"><div><strong>National economic indicators</strong><span>Tap any indicator to inspect its live trend, historical timeline and evidence.</span></div><div class="omega-v2-central-bank-history-legend"><span><i data-kind="live"></i> Live game</span><span><i data-kind="reference"></i> Annual reference</span></div></div>' +
       '<div class="omega-v2-central-bank-kpis">' + CENTRAL_BANK_ANALYTIC_METRICS.map(function (metric,index) {
         var value = centralBankCompactNumber(record[metric.key],metric.format);
         var trend = centralBankMetricTrend(history,metric);
@@ -1015,7 +1028,7 @@
         return '<article class="omega-v2-central-bank-identity"><span>' + esc(item[0]) +
           '</span><strong>' + esc(item[1]) + '</strong></article>';
       }).join('') + '</div>' +
-      '<p class="omega-v2-source">History is saved inside this game state, not invented. Existing saves begin with a real starting snapshot; later points update from live simulation data. World Bank/profile observations are labelled as references, not presented as past in-game months. Central-bank roster: ' +
+      '<p class="omega-v2-source">Live monthly observations are captured from this save after each 30-day game period. World Bank observations remain on a separate annual reference timeline (2015–latest available year); reference values are never inserted as past in-game months. Missing data is not plotted as zero. Central-bank roster: ' +
       esc(rosterCount) + ' / 197.</p>' +
       '</section>';
   }
