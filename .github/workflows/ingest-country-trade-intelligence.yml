@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       max_requests:
-        description: UN Comtrade API requests for this run (Free tier: max 500/day)
+        description: "UN Comtrade API requests for this run (Free tier: max 500/day)"
         required: false
         default: "500"
       chunk_size:
