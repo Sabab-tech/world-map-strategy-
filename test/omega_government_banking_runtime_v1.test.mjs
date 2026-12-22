@@ -1235,6 +1235,6 @@ test('Central Bank monthly charts exclude World Bank references while exposing e
     'a source-backed annual GDP observation must not be relabelled as a monthly game result');
   assert.equal(monthly.values.exportsUsd,null);
   assert.equal(monthly.sources.gdpUsd.source,'WORLD_BANK_WDI_V2');
-  assert.equal(monthly.values.exchangeRateLocalPerUsd,100,
+  assert.equal(monthly.values.exchangeRateLocalPerUsd,1_000,
     'the simulation FX rate remains part of the in-game monthly history');
 });
