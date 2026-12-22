@@ -1013,7 +1013,12 @@ function captureStockFlowPeriod(stateTransaction) {
     if(amount===null||amount<0)return{accepted:false,reason:'FINANCE_AMOUNT_INVALID'};
     const hist=ctx.stateTransaction.get('finance.tradeSettlementHistory'),arr=Array.isArray(hist)?hist:[];
     const prior=sid?arr.find(x=>String(x.settlementId||'')===sid&&String(x.type||'').toUpperCase()==='DEBIT'):null;
-    if(prior){if(Math.abs((num(prior.amount)||0)-amount)>1e-7)return{accepted:false,reason:'FINANCE_IDEMPOTENCY_AMOUNT_MISMATCH'};return{accepted:true,duplicate:true,amount:prior.amount};}
+    if(prior){
+      if(Math.abs((num(prior.amount)||0)-amount)>1e-7)return{accepted:false,reason:'FINANCE_IDEMPOTENCY_AMOUNT_MISMATCH'};
+      const priorCurrency=String(prior.currency||'').trim().toUpperCase(),nextCurrency=String(p.currency||'').trim().toUpperCase();
+      if(priorCurrency&&nextCurrency&&priorCurrency!==nextCurrency)return{accepted:false,reason:'FINANCE_IDEMPOTENCY_CURRENCY_MISMATCH'};
+      return{accepted:true,duplicate:true,amount:prior.amount,currency:prior.currency||nextCurrency||null};
+    }
     const available=num(ctx.stateTransaction.get('finance.available')),reserves=num(ctx.stateTransaction.get('finance.reserves'));
     const base=available??reserves;
     if(base===null)return{accepted:false,reason:'FINANCE_LIQUIDITY_NOT_OBSERVED'};
@@ -1025,7 +1030,9 @@ function captureStockFlowPeriod(stateTransaction) {
     if(base<amount)return{accepted:false,reason:'FINANCE_LIQUIDITY_INSUFFICIENT'};
     if(available!==null)ctx.stateTransaction.set('finance.available',available-amount);
     else ctx.stateTransaction.set('finance.reserves',reserves-amount);
-    ctx.stateTransaction.set('finance.tradeSettlementHistory',arr.concat([{settlementId:sid,type:'DEBIT',amount,turn:turn(),countryId:ctx.countryId}]).slice(-MAX_HISTORY));
+    ctx.stateTransaction.set('finance.tradeSettlementHistory',arr.concat([{settlementId:sid,type:'DEBIT',amount,
+      currency:String(p.currency||'').trim().toUpperCase()||null,reason:p.reason||'INTERNATIONAL_TRADE_SETTLEMENT',
+      turn:turn(),countryId:ctx.countryId}]).slice(-MAX_HISTORY));
     return{accepted:true,amount};
   }
   function financeCreditHandler(cmd,ctx){
@@ -1033,11 +1040,18 @@ function captureStockFlowPeriod(stateTransaction) {
     if(amount===null||amount<0)return{accepted:false,reason:'FINANCE_AMOUNT_INVALID'};
     const hist=ctx.stateTransaction.get('finance.tradeSettlementHistory'),arr=Array.isArray(hist)?hist:[];
     const prior=sid?arr.find(x=>String(x.settlementId||'')===sid&&String(x.type||'').toUpperCase()==='CREDIT'):null;
-    if(prior){if(Math.abs((num(prior.amount)||0)-amount)>1e-7)return{accepted:false,reason:'FINANCE_IDEMPOTENCY_AMOUNT_MISMATCH'};return{accepted:true,duplicate:true,amount:prior.amount};}
+    if(prior){
+      if(Math.abs((num(prior.amount)||0)-amount)>1e-7)return{accepted:false,reason:'FINANCE_IDEMPOTENCY_AMOUNT_MISMATCH'};
+      const priorCurrency=String(prior.currency||'').trim().toUpperCase(),nextCurrency=String(p.currency||'').trim().toUpperCase();
+      if(priorCurrency&&nextCurrency&&priorCurrency!==nextCurrency)return{accepted:false,reason:'FINANCE_IDEMPOTENCY_CURRENCY_MISMATCH'};
+      return{accepted:true,duplicate:true,amount:prior.amount,currency:prior.currency||nextCurrency||null};
+    }
     const available=num(ctx.stateTransaction.get('finance.available'));
     if(available===null)return{accepted:false,reason:'FINANCE_LIQUIDITY_NOT_OBSERVED'};
     ctx.stateTransaction.set('finance.available',available+amount);
-    ctx.stateTransaction.set('finance.tradeSettlementHistory',arr.concat([{settlementId:sid,type:'CREDIT',amount,turn:turn(),countryId:ctx.countryId}]).slice(-MAX_HISTORY));
+    ctx.stateTransaction.set('finance.tradeSettlementHistory',arr.concat([{settlementId:sid,type:'CREDIT',amount,
+      currency:String(p.currency||'').trim().toUpperCase()||null,reason:p.reason||'INTERNATIONAL_TRADE_SETTLEMENT',
+      turn:turn(),countryId:ctx.countryId}]).slice(-MAX_HISTORY));
     return{accepted:true,amount};
   }
   function resourceDebitHandler(cmd,ctx){
