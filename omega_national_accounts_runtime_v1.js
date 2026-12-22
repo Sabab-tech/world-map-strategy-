@@ -442,10 +442,13 @@
     const expByCur=Array.isArray(tradeSummary?.exportValueByCurrency)?tradeSummary.exportValueByCurrency:[];
     let singleCurrencyBalance=null;
     const allExtCurs=new Set([...impByCur.map(r=>r.currency),...expByCur.map(r=>r.currency)].filter(Boolean));
-    if(allExtCurs.size===1){
-      const impTotal=impByCur.reduce((s,r)=>s+(finite(r.totalValue)||0),0);
-      const expTotal=expByCur.reduce((s,r)=>s+(finite(r.totalValue)||0),0);
-      singleCurrencyBalance={currency:[...allExtCurs][0],exports:expTotal,imports:impTotal,netExports:expTotal-impTotal};
+    // A missing side is unobserved, not zero. GDP expenditure can use net exports
+    // only when both directions are independently settled and reconciled in one currency.
+    if(allExtCurs.size===1&&impByCur.length===1&&expByCur.length===1&&
+       impByCur[0].currency===expByCur[0].currency){
+      const impTotal=finite(impByCur[0].totalValue),expTotal=finite(expByCur[0].totalValue);
+      if(impTotal!==null&&expTotal!==null)
+        singleCurrencyBalance={currency:[...allExtCurs][0],exports:expTotal,imports:impTotal,netExports:expTotal-impTotal};
     }
     const externalSector={
       sector:'EXTERNAL_SECTOR',
