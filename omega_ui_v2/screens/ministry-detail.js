@@ -695,7 +695,8 @@
     { key:'exchangeRateLocalPerUsd', label:'Exchange rate', format:'rate', color:'#7db7ff', note:'Local currency per USD' },
     { key:'reservesToGdpPct', label:'Reserves / GDP', format:'percent', color:'#b69aff', note:'Reserve coverage' },
     { key:'domesticMoneySupplyUsd', label:'Domestic money stock', format:'money', color:'#50d2c0', note:'Recorded money balance' },
-    { key:'moneySupplyGrowthPct', label:'Money-supply policy', format:'percent', color:'#e9cf73', note:'Monetary policy setting' },
+    { key:'moneySupplyGrowthPct', label:'Money-supply growth', format:'percent', color:'#e9cf73', note:'Actual broad-money change' },
+    { key:'moneySupplyGrowthPolicyPct', label:'Money-supply growth policy', format:'percent', color:'#f1d17c', note:'Policy target · not realised money stock' },
     { key:'unemploymentPct', label:'Unemployment', format:'percent', color:'#f29bc4', note:'Labour-market pressure' },
     { key:'fiscalBalanceToGdpPct', label:'Fiscal balance / GDP', format:'percent', color:'#8fd0a8', note:'Government budget position' },
     { key:'currentAccountUsd', label:'Current account', format:'money', color:'#b0a4ff', note:'External current-account balance' },
@@ -807,7 +808,8 @@
     if (metric.key === 'reservesUsd' || metric.key === 'reservesToGdpPct') return rising ? 'The external buffer is strengthening.' : 'The reserve buffer is declining.';
     if (metric.key === 'gdpUsd' || metric.key === 'gdpGrowthPct') return rising ? 'Economic output momentum is improving.' : 'Economic momentum is slowing.';
     if (metric.key === 'exchangeRateLocalPerUsd') return rising ? 'More local currency is required per US dollar.' : 'Fewer local currency units are required per US dollar.';
-    if (metric.key === 'domesticMoneySupplyUsd' || metric.key === 'moneySupplyGrowthPct') return rising ? 'The recorded monetary measure is expanding.' : 'The recorded monetary measure is contracting.';
+    if (metric.key === 'domesticMoneySupplyUsd' || metric.key === 'moneySupplyGrowthPct') return rising ? 'The recorded money stock is expanding.' : 'The recorded money stock is contracting.';
+    if (metric.key === 'moneySupplyGrowthPolicyPct') return rising ? 'The central bank is setting a faster money-supply growth target.' : 'The central bank is setting a slower money-supply growth target.';
     if (metric.key === 'exportsUsd') return rising ? 'Settled export receipts are increasing.' : 'Settled export receipts are decreasing.';
     if (metric.key === 'importsUsd') return rising ? 'Recorded import spending is increasing.' : 'Recorded import spending is decreasing.';
     if (metric.key === 'currentAccountUsd') return rising ? 'The external current-account balance is improving.' : 'The external current-account balance is weakening.';
