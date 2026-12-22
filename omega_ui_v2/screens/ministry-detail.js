@@ -1044,6 +1044,8 @@
     modal.hidden = false;
     modal.setAttribute('aria-hidden','false');
     modal.classList.add('is-open');
+    if (g.document && g.document.body && g.document.body.classList)
+      g.document.body.classList.add('omega-v2-central-bank-modal-open');
     root.__omegaV2CentralBankModalMetric = metric.key;
     var close = modal.querySelector('[data-omega-cb-modal-close]');
     if (close && typeof close.focus === 'function') close.focus();
@@ -1055,6 +1057,8 @@
     modal.hidden = true;
     modal.setAttribute('aria-hidden','true');
     modal.classList.remove('is-open');
+    if (g.document && g.document.body && g.document.body.classList)
+      g.document.body.classList.remove('omega-v2-central-bank-modal-open');
     if (root.__omegaV2CentralBankModalMetric) delete root.__omegaV2CentralBankModalMetric;
     var selected = root.querySelector('[data-omega-cb-metric][aria-pressed="true"]');
     if (selected && typeof selected.focus === 'function') selected.focus();
@@ -1377,7 +1381,6 @@
             ? analyticsBanking.getCentralBank(activeCountry,{includeTradeFlows:true}) : null;
           var analyticsHistory = analyticsBanking && typeof analyticsBanking.getCentralBankAnalytics === 'function'
             ? analyticsBanking.getCentralBankAnalytics(activeCountry) : null;
-          var analyticsPanel = replacementNode.querySelector('[data-omega-cb-analytics-panel]');
           existingOverview.replaceWith(replacementNode);
           if (analyticsRecord) Array.prototype.forEach.call(replacementNode.querySelectorAll('[data-omega-cb-metric]'), function (button) {
             var active = button.getAttribute('data-omega-cb-metric') === selectedMetric;
