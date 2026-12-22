@@ -1000,12 +1000,12 @@
   function centralBankSignalMarkup(record, key, label, kind) {
     var value = pickNumber(record && record[key]);
     if (value === null) return '<article class="omega-v2-central-bank-signal" data-tone="unknown"><span>' + esc(label) +
-      '</span><strong>তথ্য অনুপস্থিত</strong><small>No recorded indicator</small></article>';
+      '</span><strong>তথ্য অনুপস্থিত</strong></article>';
     var status = 'Moderate', tone = 'watch', detail = '';
     if (kind === 'inflation') {
       status = value > 15 ? 'Severe' : value > 8 ? 'High' : value > 5 ? 'Watch' : 'Contained';
       tone = value > 15 ? 'critical' : value > 8 ? 'high' : value > 5 ? 'watch' : 'good';
-      detail = 'Game monitor band · ' + value.toFixed(1) + '%';
+      detail = 'Inflation · ' + value.toFixed(1) + '%';
     } else if (kind === 'growth') {
       status = value < 0 ? 'Contracting' : value < 2 ? 'Weak' : value < 5 ? 'Expanding' : 'Strong';
       tone = value < 0 ? 'critical' : value < 2 ? 'watch' : 'good';
@@ -1026,7 +1026,7 @@
     var banking = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
     var record = banking && typeof banking.getCentralBank === 'function' ? banking.getCentralBank(country,{includeTradeFlows:true}) : null;
     if (!record) {
-      return '<div class="omega-v2-empty" role="status">Central Bank data are not ready for this country. No economic or monetary values have been guessed.</div>';
+      return '<div class="omega-v2-empty" role="status">Central Bank data are not ready for this country.</div>';
     }
     var worldBankHistory = g.OmegaWorldBankLending || (g.Omega && g.Omega.WorldBankLending);
     if (worldBankHistory && typeof worldBankHistory.fetchCountryEconomicHistory === 'function') {
@@ -1051,7 +1051,7 @@
       ['Data status', record.dataStatus || 'তথ্য অনুপস্থিত']
     ];
     return '<section class="omega-v2-central-bank-overview" data-omega-v2-central-bank-overview data-omega-cb-country="' + esc(record.countryCode || country) + '">' +
-      '<header class="omega-v2-card-header omega-v2-central-bank-overview-header"><div><span class="omega-v2-central-bank-overline">CENTRAL BANK · LIVE GAME ECONOMY</span>' +
+      '<header class="omega-v2-card-header omega-v2-central-bank-overview-header"><div><span class="omega-v2-central-bank-overline">CENTRAL BANK · ECONOMIC OVERVIEW</span>' +
         '<h2 class="omega-v2-card-title">' + esc(record.countryName || country) + ' Central Bank</h2>' +
         '<p class="omega-v2-card-meta">' + esc(record.countryCode || country) + ' · ' +
         (record.sharedCurrencyPolicy ? 'shared currency policy' : 'national monetary authority') +
@@ -1085,7 +1085,7 @@
           '<span class="omega-v2-central-bank-kpi-meta"><small>' + esc(sourceText + sourceYear) + '</small></span></span></button>';
       }).join('') + '</div>' +
       centralBankMetricChartMarkup(record,analytics,'gdpUsd') +
-      '<section class="omega-v2-central-bank-condition"><header><div><span class="omega-v2-central-bank-overline">CONDITION MONITOR</span>' +
+      '<section class="omega-v2-central-bank-condition"><header><div><span class="omega-v2-central-bank-overline">ECONOMIC STATUS</span>' +
         '<h3>Economic condition</h3></div></header>' +
         '<div class="omega-v2-central-bank-signal-grid">' +
         centralBankSignalMarkup(record,'inflationPct','Price stability','inflation') +
