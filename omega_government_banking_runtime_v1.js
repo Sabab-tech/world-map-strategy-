@@ -416,6 +416,52 @@
       economy: economy
     };
   }
+  function currentSettledTradeFlow(profile, ledgerName) {
+    const root = rootState();
+    const tradeRoot = obj(root.trade) ? root.trade : null;
+    if (!tradeRoot || !profile) return null;
+    const keys = [profile.iso3,profile.countryCode,profile.economyKey,profile.name]
+      .filter(Boolean).map(String);
+    let countryTrade = null;
+    for (const key of keys) {
+      if (obj(tradeRoot[key])) { countryTrade = tradeRoot[key]; break; }
+    }
+    const rows = countryTrade && countryTrade[ledgerName];
+    if (!Array.isArray(rows)) return null;
+    const currentTurn = turn();
+    const ownCurrency = currencyCode(profile);
+    let observedTurn = false, totalUsd = 0, settledCount = 0;
+    for (const row of rows) {
+      if (!obj(row)) continue;
+      const rowTurn = num(row.turn ?? row.settlementTurn ?? row.settledTurn ?? row.simulationTurn);
+      if (rowTurn === null || rowTurn > currentTurn) continue;
+      observedTurn = true;
+      if (currentTurn - rowTurn >= 30) continue;
+      const status = String(row.status || row.settlementStatus || '').trim().toUpperCase();
+      const hasSettlementId = !!String(row.settlementId || row.transactionId || row.tradeId || '').trim();
+      if (status && !['SETTLED','COMPLETED','DONE'].includes(status)) continue;
+      if (!status && !hasSettlementId) continue;
+      let amountUsd = num(row.totalValueUsd ?? row.amountUsd ?? row.settlementAmountUsd ?? row.valueUsd);
+      if (amountUsd === null) {
+        const amount = num(row.totalValue ?? row.totalAmount ?? row.amount ?? row.value);
+        if (amount === null) continue;
+        const code = String(row.currency || row.currencyCode || row.settlementCurrency || ownCurrency || '').trim().toUpperCase();
+        if (!code) continue;
+        const localPerUsd = code === USD ? 1 : rate(code,'SIMULATION');
+        if (localPerUsd === null || localPerUsd <= 0) continue;
+        amountUsd = amount / localPerUsd;
+      }
+      if (!Number.isFinite(amountUsd) || amountUsd < 0) continue;
+      totalUsd += amountUsd;
+      settledCount += 1;
+    }
+    // A ledger with dated rows is enough to distinguish a genuine zero-flow
+    // month from an unavailable ledger. An empty/unversioned ledger stays null.
+    if (!observedTurn) return null;
+    return { value:totalUsd, transactionCount:settledCount,
+      source:'OMEGA_LIVE_GAME_STATE_DERIVED', periodDays:30 };
+  }
+
   function creditMacro(profile) {
     const macro=currentMacro(profile);
     const wb=worldBankApi();
@@ -1574,11 +1620,17 @@
         year:num(indicatorValues.observationYear) ?? num(indicatorValues.baselineYear) ?? num(profile && profile.observationYear) };
     };
     const tradeData = facts && obj(facts.tradeData) ? facts.tradeData : {};
+    const liveExports = currentSettledTradeFlow(profile,'exportLedger');
+    const liveImports = currentSettledTradeFlow(profile,'importLedger');
     function tradeMetricValue(key) {
+      if (key === 'exports' && liveExports) return liveExports.value;
+      if (key === 'imports' && liveImports) return liveImports.value;
       const row = tradeData[key];
       return num(row && row.value);
     }
     function tradeMetricSource(key) {
+      if (key === 'exports' && liveExports) return { source:liveExports.source, year:null };
+      if (key === 'imports' && liveImports) return { source:liveImports.source, year:null };
       const row = tradeData[key] || {};
       return { source:String(row.source || (row.value === null || row.value === undefined ? 'UNAVAILABLE' : 'WORLD_BANK_WDI_V2')),
         year:num(row.year) };
