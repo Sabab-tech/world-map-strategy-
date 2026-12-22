@@ -223,7 +223,7 @@ test('Central Bank Economic Pulse binds colorful KPI cards to annual reference a
   assert.match(markup,/TREND/);
   assert.match(markup,/Unstable across recent months/);
   assert.match(markup,/Change since last record/);
-  assert.match(markup,/CONDITION MONITOR/);
+  assert.match(markup,/ECONOMIC STATUS/);
   assert.doesNotMatch(markup,/not a real-world credit rating|Live monthly observations are captured|Central-bank roster:/i,
     'the player-facing Central Bank view must not be padded with implementation disclaimers');
   assert.match(markup,/centralBankMetricDisplay\(record,analytics,metric\)/,
