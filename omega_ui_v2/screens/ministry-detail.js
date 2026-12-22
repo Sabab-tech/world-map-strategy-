@@ -1552,6 +1552,41 @@
           '<td>' + esc(tradeReportTonnes(row.averageExportsNetWeightKg)) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
+  function tradeReportImportRequirements(readiness) {
+    var rows = readiness && Array.isArray(readiness.inputRequirements) ? readiness.inputRequirements : [];
+    if (!rows.length) return '<div class="omega-v2-empty">Country-specific factory input demand and import-gap records are not available.</div>';
+    return '<div class="omega-v2-table-wrap"><table><thead><tr><th>Required input</th><th>Demand / day</th><th>Domestic production / day</th><th>Import gap / day</th><th>Domestic surplus / day</th><th>Supply status</th><th>Observed suppliers</th></tr></thead><tbody>' +
+      rows.map(function (row) {
+        var observed = Array.isArray(row.observedHistoricalSuppliers) ? row.observedHistoricalSuppliers : [];
+        var suppliers = observed.length ? observed.map(function (item) {
+          return esc(item.countryName || item.countryId) + ' · ' + esc(tradeReportMoney(item.averageImportsUsd,'USD')) + ' historical';
+        }).join('<br>') : 'No bilateral supplier record attached';
+        var status = String(row.balanceStatus || 'UNOBSERVED').replace(/_/g,' ');
+        return '<tr><td><strong>' + esc(row.label || row.productId) + '</strong><small>' + esc(row.productId) + ' · ' + esc(row.stage || row.namespace || '') + '</small></td>' +
+          '<td>' + esc(tradeReportDailyQuantity(row.demandPerDay)) + '</td>' +
+          '<td>' + esc(tradeReportDailyQuantity(row.domesticProductionPerDay)) + '</td>' +
+          '<td><strong>' + esc(tradeReportDailyQuantity(row.estimatedImportGapPerDay)) + '</strong></td>' +
+          '<td>' + esc(tradeReportDailyQuantity(row.estimatedDomesticSurplusPerDay)) + '</td>' +
+          '<td>' + esc(status) + '</td><td>' + suppliers + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="omega-v2-source">Demand, domestic output and import gaps use country-specific game factory/resource units per day. A null or unquantified gap remains unknown, not zero. Historical suppliers are observations from the country’s trade record, not accepted contracts.</p>';
+  }
+  function tradeReportOutputCapacity(readiness) {
+    var rows = readiness && Array.isArray(readiness.factoryOutputCapacity) ? readiness.factoryOutputCapacity : [];
+    if (!rows.length) return '<div class="omega-v2-empty">No country-specific factory output capacity records are available.</div>';
+    return '<div class="omega-v2-table-wrap"><table><thead><tr><th>Produced item</th><th>Capacity / day</th><th>Producer factory types</th><th>Potential buyer demand</th></tr></thead><tbody>' +
+      rows.map(function (row) {
+        var buyers = Array.isArray(row.potentialBuyerCountries) ? row.potentialBuyerCountries : [];
+        var buyerText = buyers.length ? buyers.map(function (buyer) {
+          return esc(buyer.countryName || buyer.countryId) + ' · ' + esc(tradeReportDailyQuantity(buyer.demandPerDay));
+        }).join('<br>') : 'No buyer-demand observation';
+        return '<tr><td><strong>' + esc(row.label || row.productId) + '</strong><small>' + esc(row.productId) + '</small></td>' +
+          '<td>' + esc(tradeReportDailyQuantity(row.capacityPerDay)) + '</td>' +
+          '<td>' + esc((row.producerFactoryTypes || []).join(', ') || 'Not recorded') + '</td>' +
+          '<td>' + buyerText + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="omega-v2-source">Capacity is a factory output baseline, not automatically available export stock. Market, inventory, route, contract and payment checks remain required before an export is offered or settled.</p>';
+  }
   function tradeReportSettlementTable(snapshot) {
     var rows = snapshot.rows || [];
     if (!rows.length) return '<div class="omega-v2-empty">No completed game trade settlements are recorded for this country.</div>';
@@ -1567,7 +1602,7 @@
       }).join('') + '</tbody></table></div>' +
       (rows.length > 100 ? '<p class="omega-v2-source">Showing the latest 100 of ' + esc(rows.length) + ' settled records.</p>' : '');
   }
-  function renderTradeCountryReport(country, profile, snapshot) {
+  function renderTradeCountryReport(country, profile, snapshot, readiness) {
     var available = profile && profile.status === 'AVAILABLE';
     var summary = available ? profile.summary || {} : {};
     var period = available && profile.referencePeriod && profile.referencePeriod.years
@@ -1610,6 +1645,13 @@
       '<section class="omega-v2-card"><h3 class="omega-v2-card-title">Top commercial partners</h3>' +
         tradeReportPartnerTable(top) + partnerDisclosure + '</section>' +
       '<section class="omega-v2-card"><h3 class="omega-v2-card-title">Trade by game product group</h3>' + tradeReportProducts(profile) + '</section>' +
+      '<section class="omega-v2-card"><div class="omega-v2-card-header"><div><h3 class="omega-v2-card-title">National import requirements and domestic supply gaps</h3>' +
+        '<p class="omega-v2-card-meta">Country-specific factory input requirements and estimated domestic shortfalls.</p></div>' +
+        '<span class="omega-v2-status" data-state="' + (readiness && readiness.status === 'AVAILABLE' ? 'operational' : 'attention') + '">' +
+          esc(readiness && readiness.status === 'AVAILABLE' ? 'COUNTRY PROFILE AVAILABLE' : 'COUNTRY PROFILE UNAVAILABLE') + '</span></div>' +
+        tradeReportImportRequirements(readiness) + '</section>' +
+      '<section class="omega-v2-card"><h3 class="omega-v2-card-title">Factory output and potential export capacity</h3>' +
+        tradeReportOutputCapacity(readiness) + '</section>' +
       '<section class="omega-v2-card"><div class="omega-v2-card-header"><div><h3 class="omega-v2-card-title">Current game settlements</h3>' +
         '<p class="omega-v2-card-meta">Only completed settlements are included. Contracts and offers are excluded from receipts.</p></div>' +
         '<span class="omega-v2-status" data-state="' + (snapshot.unreconciledCount ? 'attention' : 'operational') + '">' +
@@ -1635,17 +1677,21 @@
     var requestId = (Number(root.__omegaTradeCountryReportRequestId) || 0) + 1;
     root.__omegaTradeCountryReportRequestId = requestId;
     var api = g.OmegaCountryTradeIntelligenceV1;
+    var readinessApi = g.OmegaCountryIndustryTradeReadinessV1;
     var historicalTask = api && typeof api.getCountryProfile === 'function'
       ? Promise.resolve(api.getCountryProfile(country))
       : Promise.resolve({ status:'DATA_NOT_AVAILABLE', countryId:country });
-    return historicalTask.then(function (profile) {
+    var readinessTask = readinessApi && typeof readinessApi.getCountryProfile === 'function'
+      ? Promise.resolve(readinessApi.getCountryProfile(country))
+      : Promise.resolve({ status:'DATA_UNAVAILABLE', countryId:country });
+    return Promise.all([historicalTask,readinessTask]).then(function (profiles) {
       if (root.__omegaTradeCountryReportRequestId !== requestId || !root.contains(host)) return false;
       var snapshot = tradeReportSettlementSnapshot(country);
-      host.innerHTML = renderTradeCountryReport(country,profile,snapshot);
+      host.innerHTML = renderTradeCountryReport(country,profiles[0],snapshot,profiles[1]);
       return true;
     }).catch(function () {
       if (root.__omegaTradeCountryReportRequestId !== requestId || !root.contains(host)) return false;
-      host.innerHTML = renderTradeCountryReport(country,{status:'DATA_UNAVAILABLE'},tradeReportSettlementSnapshot(country));
+      host.innerHTML = renderTradeCountryReport(country,{status:'DATA_UNAVAILABLE'},tradeReportSettlementSnapshot(country),{status:'DATA_UNAVAILABLE'});
       return false;
     });
   }
