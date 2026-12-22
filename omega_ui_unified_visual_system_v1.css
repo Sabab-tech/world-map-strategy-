@@ -1776,3 +1776,292 @@ td { color: var(--omega-ui-text); }
   .omega-v2-central-bank-kpis { grid-template-columns:minmax(0,1fr) !important; }
   .omega-v2-ministry-detail button.omega-v2-central-bank-kpi { min-height:86px !important; }
 }
+
+
+/* Central Bank annual history + compact indicator cards refresh. */
+.omega-v2-central-bank-overview {
+  gap:12px !important;
+}
+.omega-v2-central-bank-kpis {
+  grid-template-columns:repeat(4,minmax(0,1fr)) !important;
+  gap:9px !important;
+}
+.omega-v2-ministry-detail button.omega-v2-central-bank-kpi {
+  min-height:108px !important;
+  padding:10px 11px !important;
+  gap:6px !important;
+  border-top:2px solid color-mix(in srgb,var(--cb-accent,#58c8e8) 70%,transparent) !important;
+  border-left:1px solid color-mix(in srgb,var(--cb-accent,#58c8e8) 38%,transparent) !important;
+  background:linear-gradient(145deg,rgba(22,43,62,.98),rgba(10,25,40,.98)) !important;
+}
+.omega-v2-central-bank-kpi-label {
+  color:var(--cb-accent,#9fc9dc) !important;
+  font-size:10px !important;
+  font-weight:820 !important;
+}
+.omega-v2-central-bank-kpi-value {
+  color:var(--cb-accent,#eaf6fc) !important;
+  font-size:clamp(16px,1.8vw,21px) !important;
+  letter-spacing:-.02em !important;
+}
+.omega-v2-central-bank-kpi-change {
+  font-size:8px !important;
+}
+.omega-v2-central-bank-kpi-meta small {
+  color:var(--cb-accent,#9bb8ce) !important;
+  font-size:7.5px !important;
+}
+.omega-v2-central-bank-indicator-intro {
+  margin:2px 0 0 !important;
+  padding:8px 10px !important;
+  border:1px solid rgba(112,161,190,.18) !important;
+  border-radius:10px !important;
+  background:rgba(12,29,44,.72) !important;
+}
+.omega-v2-central-bank-analytics {
+  grid-template-columns:minmax(0,1.8fr) minmax(190px,.7fr) !important;
+  gap:10px !important;
+  padding:11px !important;
+}
+.omega-v2-central-bank-chart-column {
+  gap:8px !important;
+}
+.omega-v2-central-bank-chart-frame {
+  display:grid !important;
+  align-content:center !important;
+  min-height:245px !important;
+  padding:10px 10px 7px !important;
+  border:1px solid rgba(91,164,197,.28) !important;
+  border-radius:12px !important;
+  background:linear-gradient(155deg,rgba(8,24,38,.94),rgba(14,37,53,.9)) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.025) !important;
+}
+.omega-v2-central-bank-reference-svg {
+  display:block !important;
+  width:100% !important;
+  height:auto !important;
+  min-height:200px !important;
+  overflow:visible !important;
+}
+.omega-v2-central-bank-reference-caption {
+  margin-top:2px !important;
+  color:#8fb2c9 !important;
+  font-size:8px !important;
+  text-align:right !important;
+}
+.omega-v2-central-bank-reference-empty {
+  display:grid !important;
+  place-items:center !important;
+  min-height:210px !important;
+  color:#a9bfd0 !important;
+  font-size:11px !important;
+}
+.omega-v2-central-bank-chart-heading h3 {
+  color:var(--cb-accent,#f1f7fc) !important;
+}
+.omega-v2-central-bank-chart-latest {
+  color:var(--cb-accent,#f5f9fd) !important;
+}
+.omega-v2-central-bank-live-history {
+  display:grid !important;
+  gap:7px !important;
+  padding:9px !important;
+  border:1px solid rgba(115,160,187,.2) !important;
+  border-radius:10px !important;
+  background:rgba(6,20,32,.55) !important;
+}
+.omega-v2-central-bank-live-history h4 {
+  margin:3px 0 0 !important;
+  color:#c3d5e2 !important;
+  font-size:11px !important;
+}
+.omega-v2-central-bank-overview > .omega-v2-source,
+.omega-v2-central-bank-source-note {
+  display:none !important;
+}
+@media (max-width:1180px) {
+  .omega-v2-central-bank-kpis {
+    grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+  }
+}
+@media (max-width:900px) {
+  .omega-v2-central-bank-kpis {
+    grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  }
+  .omega-v2-central-bank-analytics {
+    grid-template-columns:minmax(0,1fr) !important;
+  }
+}
+@media (max-width:560px) {
+  .omega-v2-ministry-detail button.omega-v2-central-bank-kpi {
+    min-height:94px !important;
+    padding:8px !important;
+  }
+  .omega-v2-central-bank-kpi-value {
+    font-size:16px !important;
+  }
+  .omega-v2-central-bank-chart-frame {
+    min-height:195px !important;
+    padding:6px !important;
+  }
+  .omega-v2-central-bank-reference-svg {
+    min-height:175px !important;
+  }
+}
+@media (max-width:359px) {
+  .omega-v2-central-bank-kpis {
+    grid-template-columns:minmax(0,1fr) !important;
+  }
+}
+
+
+/* Central Bank chart modal — centered, dismissible and mobile safe. */
+.omega-v2-central-bank-modal[hidden] {
+  display:none !important;
+}
+.omega-v2-central-bank-modal:not([hidden]) {
+  position:fixed !important;
+  inset:0 !important;
+  z-index:100000 !important;
+  display:flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  padding:clamp(10px,2.5vw,28px) !important;
+  isolation:isolate !important;
+}
+.omega-v2-central-bank-modal-backdrop {
+  position:absolute !important;
+  inset:0 !important;
+  background:rgba(2,8,16,.78) !important;
+  -webkit-backdrop-filter:blur(7px) !important;
+  backdrop-filter:blur(7px) !important;
+}
+.omega-v2-central-bank-modal-dialog {
+  position:relative !important;
+  z-index:1 !important;
+  display:grid !important;
+  grid-template-rows:auto minmax(0,1fr) !important;
+  width:min(1040px,96vw) !important;
+  max-width:96vw !important;
+  max-height:92vh !important;
+  max-height:92dvh !important;
+  min-height:0 !important;
+  overflow:hidden auto !important;
+  border:1px solid rgba(106,176,211,.52) !important;
+  border-radius:18px !important;
+  background:linear-gradient(150deg,#132d43 0%,#0b1d2d 100%) !important;
+  box-shadow:0 24px 80px rgba(0,0,0,.58),0 0 0 1px rgba(255,255,255,.035) !important;
+  overscroll-behavior:contain !important;
+  animation:omega-cb-modal-enter .18s ease-out both !important;
+}
+.omega-v2-central-bank-modal-header {
+  position:sticky !important;
+  top:0 !important;
+  z-index:2 !important;
+  display:flex !important;
+  align-items:center !important;
+  justify-content:space-between !important;
+  gap:12px !important;
+  padding:13px 16px !important;
+  border-bottom:1px solid rgba(119,166,195,.24) !important;
+  background:rgba(13,34,51,.97) !important;
+}
+.omega-v2-central-bank-modal-header h2 {
+  margin:3px 0 0 !important;
+  color:#f0f7fc !important;
+  font-size:clamp(15px,2vw,20px) !important;
+  font-weight:830 !important;
+  line-height:1.2 !important;
+}
+.omega-v2-central-bank-modal-close {
+  display:grid !important;
+  place-items:center !important;
+  flex:0 0 40px !important;
+  width:40px !important;
+  height:40px !important;
+  padding:0 !important;
+  border:1px solid rgba(255,151,160,.52) !important;
+  border-radius:11px !important;
+  background:rgba(130,37,55,.28) !important;
+  color:#ffe6e9 !important;
+  font-size:28px !important;
+  font-weight:500 !important;
+  line-height:1 !important;
+  cursor:pointer !important;
+}
+.omega-v2-central-bank-modal-close:focus-visible {
+  outline:2px solid #8dddf4 !important;
+  outline-offset:3px !important;
+}
+.omega-v2-central-bank-modal-content {
+  min-width:0 !important;
+  min-height:0 !important;
+  padding:13px !important;
+  overflow:visible !important;
+}
+.omega-v2-central-bank-modal-content .omega-v2-central-bank-analytics {
+  grid-template-columns:minmax(0,1.8fr) minmax(190px,.7fr) !important;
+  padding:12px !important;
+  border:0 !important;
+  background:transparent !important;
+  box-shadow:none !important;
+}
+.omega-v2-central-bank-modal-content .omega-v2-central-bank-chart-frame {
+  min-height:255px !important;
+}
+.omega-v2-central-bank-modal-content .omega-v2-central-bank-reference-svg {
+  min-height:220px !important;
+}
+.omega-v2-central-bank-reference-empty[data-chart-data-state="empty"],
+.omega-v2-central-bank-chart-frame[data-chart-data-state="empty"] {
+  display:grid !important;
+  place-items:center !important;
+  min-height:210px !important;
+}
+@keyframes omega-cb-modal-enter {
+  from { opacity:0; transform:translateY(10px) scale(.985); }
+  to { opacity:1; transform:translateY(0) scale(1); }
+}
+@media (max-width:760px) {
+  .omega-v2-central-bank-modal:not([hidden]) {
+    padding:8px !important;
+  }
+  .omega-v2-central-bank-modal-dialog {
+    width:100% !important;
+    max-width:100% !important;
+    max-height:94vh !important;
+    max-height:94dvh !important;
+    border-radius:14px !important;
+  }
+  .omega-v2-central-bank-modal-header {
+    padding:10px 12px !important;
+  }
+  .omega-v2-central-bank-modal-close {
+    flex-basis:36px !important;
+    width:36px !important;
+    height:36px !important;
+  }
+  .omega-v2-central-bank-modal-content {
+    padding:7px !important;
+  }
+  .omega-v2-central-bank-modal-content .omega-v2-central-bank-analytics {
+    grid-template-columns:minmax(0,1fr) !important;
+    gap:8px !important;
+    padding:7px !important;
+  }
+  .omega-v2-central-bank-modal-content .omega-v2-central-bank-chart-frame {
+    min-height:205px !important;
+    padding:6px !important;
+  }
+  .omega-v2-central-bank-modal-content .omega-v2-central-bank-reference-svg {
+    min-height:180px !important;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  .omega-v2-central-bank-modal-dialog { animation:none !important; }
+}
+
+
+body.omega-v2-central-bank-modal-open {
+  overflow:hidden !important;
+}

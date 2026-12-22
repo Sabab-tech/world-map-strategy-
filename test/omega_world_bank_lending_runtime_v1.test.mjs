@@ -216,7 +216,52 @@ test('country macro history fetches annual WDI observations without inventing mi
   assert.equal(state.governmentBanking.worldBankLending.reference.historicalByCountry.BGD.status, 'OK');
  });
  
- test('country assessments use source facts, lower confidence for missing fields and calculate separate country limits', async () => {
+ test('country macro history retries failed combined WDI requests as small indicator batches', async () => {
+  const { context } = makeRuntime();
+  const api = context.OmegaWorldBankLending;
+  await api.init();
+  let combinedCalls = 0;
+  let individualCalls = 0;
+  context.fetch = async url => {
+    const match = String(url).match(/\/indicator\/([^?]+)/);
+    assert.ok(match, 'history requests must include an indicator path');
+    const requested = decodeURIComponent(match[1]);
+    let rows = [];
+    if (requested.includes(';')) {
+      combinedCalls += 1;
+      return { ok:false, status:400, json:async()=>[] };
+    }
+    individualCalls += 1;
+    if (requested === 'NY.GDP.MKTP.CD') {
+      rows = [
+        { countryiso3code:'BGD', date:'2019', indicator:{id:requested}, value:302.6e9 },
+        { countryiso3code:'BGD', date:'2020', indicator:{id:requested}, value:323.0e9 }
+      ];
+    } else if (requested === 'NY.GDP.MKTP.KD.ZG') {
+      rows = [
+        { countryiso3code:'BGD', date:'2019', indicator:{id:requested}, value:7.9 },
+        { countryiso3code:'BGD', date:'2020', indicator:{id:requested}, value:3.4 }
+      ];
+    }
+    return {
+      ok:true,
+      json:async()=>[{ page:1, pages:1, total:rows.length }, rows]
+    };
+  };
+  const refreshed = await api.fetchCountryEconomicHistory('BGD', true);
+  assert.equal(refreshed.ok, true);
+  assert.equal(combinedCalls, 1);
+  assert.ok(individualCalls >= 20, 'all indicators should be retried in small batches when the combined request fails');
+  const history = api.getCountryEconomicHistory('BGD');
+  assert.deepEqual(history.history.map(point => point.year), [2019, 2020]);
+  assert.equal(history.history[0].values.gdpUsd, 302.6e9);
+  assert.equal(history.history[1].values.gdpUsd, 323.0e9);
+  assert.equal(history.history[0].values.gdpGrowthPct, 7.9);
+  assert.equal(history.history[1].values.gdpGrowthPct, 3.4);
+  assert.equal(history.history[1].sources.gdpUsd.source, 'WORLD_BANK_WDI_V2_HISTORICAL');
+});
+
+test('country assessments use source facts, lower confidence for missing fields and calculate separate country limits', async () => {
   const { context } = makeRuntime();
   const ready = await context.OmegaWorldBankLending.init();
   assert.equal(ready.initialized, true);

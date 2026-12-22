@@ -1680,9 +1680,37 @@
     const task = (async function () {
       try {
         const indicatorCodes = HISTORICAL_INDICATORS.map(function (item) { return item.code; }).join(';');
+        const lastYear = new Date().getUTCFullYear() - 1;
+        const dateRange = HISTORY_FETCH_START_YEAR + ':' + lastYear;
         const url = WB_BASE + '/country/' + encodeURIComponent(iso3) + '/indicator/' + indicatorCodes +
-          '?format=json&per_page=5000&date=' + HISTORY_FETCH_START_YEAR + ':' + (new Date().getUTCFullYear() - 1) + '&source=2';
-        const records = await fetchWB(url);
+          '?format=json&per_page=5000&date=' + dateRange + '&source=2';
+        let records = [];
+        try {
+          records = await fetchWB(url);
+        } catch (_) {
+          records = [];
+        }
+        // Some mobile/browser networks and some World Bank responses do not
+        // complete multi-indicator requests reliably. Retry by indicator in
+        // small batches so one failed series cannot hide the entire history.
+        if (!Array.isArray(records) || records.length === 0) {
+          const fallbackRecords = [];
+          for (let offset = 0; offset < HISTORICAL_INDICATORS.length; offset += 5) {
+            const batch = HISTORICAL_INDICATORS.slice(offset, offset + 5);
+            const batchResults = await Promise.all(batch.map(async function (item) {
+              const indicatorUrl = WB_BASE + '/country/' + encodeURIComponent(iso3) +
+                '/indicator/' + encodeURIComponent(item.code) +
+                '?format=json&per_page=500&date=' + dateRange + '&source=2';
+              try { return await fetchWB(indicatorUrl); }
+              catch (_) { return []; }
+            }));
+            batchResults.forEach(function (rows) {
+              if (Array.isArray(rows)) fallbackRecords.push.apply(fallbackRecords, rows);
+            });
+          }
+          records = fallbackRecords;
+        }
+        if (!Array.isArray(records)) records = [];
         const byYear = new Map();
         const keyByCode = {};
         HISTORICAL_INDICATORS.forEach(function (item) { keyByCode[item.code] = item.key; });
