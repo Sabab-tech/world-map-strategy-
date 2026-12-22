@@ -262,6 +262,18 @@ test('Central Bank Economic Pulse binds colorful KPI cards to annual reference a
   assert.match(markup,/event\.key !== 'Escape'/,'Escape should close the open chart');
   assert.match(markup,/centralBankSingleObservationChartSvg\(latest,metric,source\)/,
     'one available source-backed observation should still be plotted as a real value');
+  assert.match(markup,/centralBankSparklineMarkup\(history, metric, analytics, displayed\)/,
+    'a source-backed one-point baseline must appear on the KPI card even before history downloads');
+  assert.match(markup,/data-spark-state="single-baseline"/,
+    'a single source-backed baseline must have a visible bar and marker without claiming a trend');
+  assert.match(markup,/data-spark-state=.*series/);
+  assert.match(markup,/centralBankEconomicDiagnosis\(record,analytics\)/,
+    'economic status must combine related macro indicators instead of only four isolated thresholds');
+  assert.match(markup,/manufacturing value added/);
+  assert.match(markup,/current account/);
+  assert.match(markup,/same-period goods-trade balance/);
+  assert.match(markup,/OMEGA_WORLD_BANK_HISTORICAL_DATA_UPDATED/,
+    'the overview must refresh after the historical World Bank series has been loaded');
   assert.match(markup,/data-chart-data-state=/,
     'a chart with no actual data must render an explicit empty state instead of empty axes');
   const fxRuntime=read('omega_forex_monetary_engine_v1.js');
@@ -297,6 +309,6 @@ test('Central Bank Economic Pulse binds colorful KPI cards to annual reference a
   assert.ok(css.includes('.omega-v2-central-bank-history-legend'));
     assert.ok(css.includes('.omega-v2-ministry-detail button.omega-v2-central-bank-kpi[aria-pressed="true"]'),
     'Central Bank selection must override the generic gold active-button theme');
-  assert.ok(offlineShellCacheVersion(serviceWorker)>=191,
+  assert.ok(offlineShellCacheVersion(serviceWorker)>=192,
     'installed clients must fetch the Central Bank analytics renderer and styles');
 });
