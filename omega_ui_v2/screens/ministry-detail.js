@@ -1015,9 +1015,15 @@
         '<span><b>Data coverage</b><small>' + availableMetrics + ' / ' + totalMetrics + ' indicators</small></span></div></header>' +
       '<div class="omega-v2-central-bank-indicator-intro"><div><strong>National economic indicators</strong><span>Tap any indicator to inspect its live trend, historical timeline and evidence.</span></div><div class="omega-v2-central-bank-history-legend"><span><i data-kind="live"></i> Live game</span><span><i data-kind="reference"></i> Annual reference</span></div></div>' +
       '<div class="omega-v2-central-bank-kpis">' + CENTRAL_BANK_ANALYTIC_METRICS.map(function (metric,index) {
-        var value = centralBankCompactNumber(record[metric.key],metric.format);
+        var latestPoint = history.length ? history[history.length - 1] : null;
+        var latestValue = pickNumber(record[metric.key]);
+        if (latestValue === null && latestPoint && latestPoint.values)
+          latestValue = pickNumber(latestPoint.values[metric.key]);
+        var value = centralBankCompactNumber(latestValue,metric.format);
         var trend = centralBankMetricTrend(history,metric);
-        var source = record.metricSources && record.metricSources[metric.key] || {};
+        var source = latestPoint && latestPoint.sources && latestPoint.sources[metric.key]
+          ? latestPoint.sources[metric.key]
+          : record.metricSources && record.metricSources[metric.key] || {};
         var sourceText = centralBankSourceLabel(source.source);
         var sourceYear = source.year ? ' · ' + source.year : '';
         return '<button type="button" class="omega-v2-central-bank-kpi' + (index === 0 ? ' is-active' : '') +
