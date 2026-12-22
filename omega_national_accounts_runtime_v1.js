@@ -301,7 +301,7 @@
       importValueByCurrency:importValues,exportValueByCurrency:exportValues,
       settlementReconciliation:{status:unreconciledCount?'PARTIAL_RECONCILIATION':reconciledCount?'RECONCILED':'UNOBSERVED',
         auditableRows:auditableCount,reconciledCount,unreconciledCount,statuses},
-      monetaryValueCoverage:reconciledCount?(unreconciledCount?'PARTIAL_RECONCILIATION':'BANK_AND_FINANCE_RECONCILED'):'UNOBSERVED',
+      monetaryValueCoverage:auditableCount?(unreconciledCount?'PARTIAL_RECONCILIATION':'BANK_AND_FINANCE_RECONCILED'):'UNOBSERVED',
       pendingRequestCount,pendingRequestRowsObserved:requests.length,
       pendingRequestCoverage:requests.length?(Array.isArray(bucket?.importRequests)&&bucket.importRequests.length>requests.length?'BOUNDED_LAST_N_RECORDS':'FULL_SOURCE_WINDOW'):'UNOBSERVED',
       pendingRequestWindowTruncated:Array.isArray(bucket?.importRequests)&&bucket.importRequests.length>requests.length,
