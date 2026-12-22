@@ -1312,7 +1312,9 @@ test('Central Bank latest cards prefer current save macro values over older Worl
   assert.equal(current.reservesUsd,30_000_000_000);
   assert.equal(current.inflationPct,8);
   assert.equal(current.gdpGrowthPct,4);
-  for(const key of ['gdpUsd','debtToGdpPct','reservesUsd','inflationPct','gdpGrowthPct'])
+  for(const key of ['gdpUsd','reservesUsd','inflationPct','gdpGrowthPct'])
     assert.equal(current.metricSources[key].source,'OMEGA_LIVE_GAME_STATE',
       key+' must identify the current save as the displayed latest source');
+  assert.equal(current.metricSources.debtToGdpPct.source,'OMEGA_LIVE_GAME_STATE_DERIVED',
+    'debtToGdpPct is calculated from the live GDP and debt values and must identify its derived provenance');
 });
