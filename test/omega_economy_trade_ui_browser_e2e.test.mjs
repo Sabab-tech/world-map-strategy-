@@ -262,6 +262,14 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           await page.waitForFunction(() => document.querySelectorAll('[data-omega-trade-report-partner-row]').length === 196, null, { timeout:45000 });
           check('Trade Ministry Report renders every other country in the 197-country roster',
             await main.locator('[data-omega-trade-report-partner-row]').count() === 196);
+          const firstInput = main.locator('[data-omega-trade-report-input-row]').first();
+          const firstOutput = main.locator('[data-omega-trade-report-output-row]').first();
+          check('Trade Ministry input demand reads the country readiness demand and required factory IDs',
+            await firstInput.getAttribute('data-demand-per-day') === '1050' &&
+            (await firstInput.innerText()).includes('CEMENT_CONCRETE_PLANT'));
+          check('Trade Ministry output capacity reads the country readiness capacity and producer IDs',
+            await firstOutput.getAttribute('data-capacity-per-day') === '8320' &&
+            (await firstOutput.innerText()).includes('FOOD_PROCESSING_COLD_CHAIN'));
           check('Trade Ministry Report keeps historical customs values separate from live cash ledgers',
             /Historical customs statistics remain a USD reference series/i.test(await main.innerText()) &&
             /Settlement ID → Bank → Treasury/i.test(await main.innerText()));

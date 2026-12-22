@@ -588,18 +588,27 @@
     var inputs = Array.isArray(readiness.inputRequirements) ? readiness.inputRequirements : [];
     var outputs = Array.isArray(readiness.factoryOutputCapacity) ? readiness.factoryOutputCapacity : [];
     var inputRows = inputs.map(function (row) {
-      return '<tr><td>' + esc(row.label || row.productName || row.productId || row.factoryType || 'Input') +
-        '</td><td>' + esc(row.factoryName || row.factoryType || 'Not recorded') + '</td><td>' +
-        esc(row.requiredInputPerDay === undefined ? 'Not recorded' : tradeReportNumber(row.requiredInputPerDay)) +
+      var requiredBy = Array.isArray(row.requiredBy) ? row.requiredBy.map(function (factory) {
+        var units = (finiteTradeNumber(factory.governmentUnits) || 0) + (finiteTradeNumber(factory.privateUnits) || 0);
+        return (factory.factoryType || 'Factory') + (units ? ' · ' + tradeReportNumber(units) + ' units' : '');
+      }).join(', ') : '';
+      var factoryLabel = row.factoryName || row.factoryType || requiredBy ||
+        (Array.isArray(row.mappedProducerFactoryTypes) ? row.mappedProducerFactoryTypes.join(', ') : '') || 'Not recorded';
+      var requiredPerDay = row.requiredInputPerDay === undefined ? row.demandPerDay : row.requiredInputPerDay;
+      return '<tr data-omega-trade-report-input-row data-demand-per-day="' + esc(requiredPerDay === undefined ? '' : requiredPerDay) + '"><td>' + esc(row.label || row.productName || row.productId || row.factoryType || 'Input') +
+        '</td><td>' + esc(factoryLabel) + '</td><td>' +
+        esc(requiredPerDay === undefined ? 'Not recorded' : tradeReportNumber(requiredPerDay)) +
         '</td><td>' + esc(row.domesticProductionPerDay === undefined ? 'Not recorded' : tradeReportNumber(row.domesticProductionPerDay)) +
         '</td><td>' + esc(row.estimatedImportGapPerDay === undefined ? 'Not recorded' : tradeReportNumber(row.estimatedImportGapPerDay)) +
         '</td><td>' + esc(row.balanceStatus || 'Not recorded') + '</td></tr>';
     }).join('') || '<tr><td colspan="6">Country input requirements are not available.</td></tr>';
     var outputRows = outputs.map(function (row) {
-      return '<tr><td>' + esc(row.factoryName || row.factoryType || row.label || 'Factory') +
-        '</td><td>' + esc(row.outputProductName || row.productName || row.productId || 'Not recorded') +
-        '</td><td>' + esc(row.outputPerDay === undefined ? 'Not recorded' : tradeReportNumber(row.outputPerDay)) +
-        '</td><td>' + esc(row.unit || 'Unit not recorded') + '</td></tr>';
+      var producers = Array.isArray(row.producerFactoryTypes) ? row.producerFactoryTypes.join(', ') : '';
+      var capacity = row.outputPerDay === undefined ? row.capacityPerDay : row.outputPerDay;
+      return '<tr data-omega-trade-report-output-row data-capacity-per-day="' + esc(capacity === undefined ? '' : capacity) + '"><td>' + esc(row.factoryName || row.factoryType || producers || 'Not recorded') +
+        '</td><td>' + esc(row.label || row.outputProductName || row.productName || row.productId || 'Not recorded') +
+        '</td><td>' + esc(capacity === undefined ? 'Not recorded' : tradeReportNumber(capacity)) +
+        '</td><td>' + esc(row.unit || 'game units/day') + '</td></tr>';
     }).join('') || '<tr><td colspan="4">Factory output capacity records are not available.</td></tr>';
     return '<div class="omega-trade-report-body" data-omega-v2-trade-report-ready>' +
       '<div class="omega-trade-report-kpis">' +
