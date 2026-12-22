@@ -961,7 +961,7 @@ test('manual day batches use the full pipeline and restore the paused session st
   assert.equal(result.steps,4);
   assert.equal(result.turn,4);
   assert.equal(participantTurns,4,'manual advance must run every authoritative participant once per day');
-  assert.equal(state.simulation.date,'2015-01-05T00:00:00.000Z');
+  assert.equal(state.simulation.date,'2025-01-05T00:00:00.000Z');
   assert.equal(sim.status,'PAUSED','manual testing must not silently resume automatic time');
   assert.equal(sim.clock.paused,true);
   assert.equal(sim.clock.running,false);
@@ -985,7 +985,7 @@ test('manual day advancement has no 365-day ceiling and rejects unsafe day count
   assert.equal(result.limited,false,'long manual runs must not be silently truncated');
   assert.equal(sim.clock.turn,400);
   assert.equal(participantTurns,400,'each day must execute the canonical participant exactly once');
-  assert.equal(state.simulation.date,new Date(Date.UTC(2015,0,1)+400*86400000).toISOString());
+  assert.equal(state.simulation.date,new Date(Date.UTC(2025,0,1)+400*86400000).toISOString());
   assert.equal(sim.manualAdvanceInProgress,false);
 
   const invalid=await sim.advance(Number.MAX_SAFE_INTEGER+1);
