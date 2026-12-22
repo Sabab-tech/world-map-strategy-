@@ -1,0 +1,54 @@
+name: Ingest country trade intelligence
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_requests:
+        description: UN Comtrade API requests for this run (Free tier: max 500/day)
+        required: false
+        default: "500"
+      chunk_size:
+        description: HS code batch size
+        required: false
+        default: "60"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: country-trade-intelligence-ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Import official UN Comtrade observations
+        env:
+          UN_COMTRADE_API_KEY: ${{ secrets.UN_COMTRADE_API_KEY }}
+          MAX_REQUESTS: ${{ inputs.max_requests }}
+          CHUNK_SIZE: ${{ inputs.chunk_size }}
+        run: |
+          test -n "$UN_COMTRADE_API_KEY" || (echo "Add UN_COMTRADE_API_KEY under repository Actions secrets." && exit 1)
+          node scripts/ingest_country_trade_intelligence_v1.mjs --max-requests "$MAX_REQUESTS" --chunk-size "$CHUNK_SIZE"
+      - name: Commit downloaded country records and checkpoints
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add country_trade_intelligence_index_v1.json data/country-trade-intelligence
+          if ! git diff --cached --quiet; then
+            git commit -m "data: ingest country trade intelligence"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          else
+            echo "No trade data changes to commit."
+          fi
