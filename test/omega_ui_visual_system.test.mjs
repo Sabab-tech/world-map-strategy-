@@ -231,6 +231,9 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
     'missing observations must be skipped rather than charted as zero');
   assert.match(markup,/OMEGA_LIVE_GAME_STATE\(\?:_DERIVED\)\?/,
     'annual reference rows from older saves must not enter the monthly game chart');
+  assert.match(markup,/key === 'moneySupplyGrowthPct'.*OMEGA_LIVE_GAME_STATE_DERIVED/,
+    'legacy policy-target snapshots must not appear as realized money-supply growth');
+  assert.match(markup,/key === 'moneySupplyGrowthPolicyPct'.*SIMULATION_MONETARY_POLICY/);
   assert.match(markup,/button\.setAttribute\('aria-pressed'/);
   assert.match(markup,/existingOverview\.replaceWith\(replacementNode\)/);
   assert.match(markup,/selectedMetric = selectedButton/);
