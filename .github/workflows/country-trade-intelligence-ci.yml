@@ -1,0 +1,44 @@
+name: OMEGA Country Trade Intelligence
+
+on:
+  pull_request:
+    paths:
+      - "country_trade_intelligence_*.json"
+      - "data/country-trade-intelligence/**"
+      - "omega_country_trade_intelligence_v1.js"
+      - "scripts/ingest_country_trade_intelligence_v1.mjs"
+      - "omega_ui_v2/screens/economy.js"
+      - "omega_ui_v2/screens/government.js"
+      - "test/omega_country_trade_intelligence_v1.test.mjs"
+      - ".github/workflows/country-trade-intelligence-ci.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "country_trade_intelligence_*.json"
+      - "data/country-trade-intelligence/**"
+      - "omega_country_trade_intelligence_v1.js"
+      - "scripts/ingest_country_trade_intelligence_v1.mjs"
+      - "omega_ui_v2/screens/economy.js"
+      - "omega_ui_v2/screens/government.js"
+      - "test/omega_country_trade_intelligence_v1.test.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate runtime and importer syntax
+        run: |
+          node --check omega_country_trade_intelligence_v1.js
+          node --check scripts/ingest_country_trade_intelligence_v1.mjs
+      - name: Run country trade intelligence tests
+        run: node --test test/omega_country_trade_intelligence_v1.test.mjs
