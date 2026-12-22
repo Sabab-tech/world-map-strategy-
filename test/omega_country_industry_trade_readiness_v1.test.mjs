@@ -40,6 +40,10 @@ test('supplier and buyer references stay inside the 197-country roster',()=>{
   for(const input of p.inputRequirements)for(const s of input.supplierCandidates||[]){assert.ok(roster.has(s.countryId));assert.notEqual(s.countryId,p.countryId);}
   for(const output of p.factoryOutputCapacity)for(const b of output.potentialBuyerCountries||[]){assert.ok(roster.has(b.countryId));assert.notEqual(b.countryId,p.countryId);}}
 });
+test('country readiness shards are excluded from generic Deep Core JSON indexing',()=>{
+ const scanner=fs.readFileSync(path.join(root,'offline_query_engine.js'),'utf8');
+ assert.equal((scanner.match(/'country-industry-trade-readiness'/g)||[]).length,2);
+});
 test('automatic proposals are restricted to the active player country',async()=>{
  globalThis.Game={state:{simulation:{session:{playerCountryId:'BGD'}}}};let created=0;globalThis.OmegaBilateralTradeAgreementV1={createProposal(){created++;return{accepted:true};}};
  const api=globalThis.OmegaCountryIndustryTradeReadinessV1;assert.equal(api.isPlayerCountry('BGD'),true);assert.equal(api.isPlayerCountry('CHN'),false);

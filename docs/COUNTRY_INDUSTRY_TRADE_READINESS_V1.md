@@ -34,7 +34,7 @@ No local stock, treasury, inventory, trade settlement or country ledgers are ove
 
 ## Country data layout and validation
 
-Country records are keyed by their ISO-3 IDs and stored in eight bounded JSON shards. Only the selected country's shard is fetched and cached by the runtime; it does not load all country profiles into the Economy view.
+Country records are keyed by their ISO-3 IDs and stored in eight bounded JSON shards. Only the selected country's shard is fetched and cached by the runtime; it does not load all country profiles into the Economy view. The generic Deep Core semantic scanner explicitly excludes this dedicated industry-readiness data directory so a country lookup does not index thousands of industrial rows into the general-purpose knowledge catalog.
 
 Run the targeted test:
 
