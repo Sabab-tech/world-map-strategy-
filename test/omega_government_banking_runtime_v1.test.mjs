@@ -1286,3 +1286,33 @@ test('Central Bank derives realized money-supply growth from consecutive live mo
   assert.equal(history.history[1].values.moneySupplyGrowthPolicyPct,4,
     'the policy target remains a separate variable from realized money-stock growth');
 });
+
+
+test('Central Bank latest cards prefer current save macro values over older World Bank reference facts',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  r.context.OmegaWorldBankLending = {
+    diagnostics:()=>({initialized:true,referenceUpdatedAt:'2026-12-22'}),
+    getCountryFacts:code=>code==='BGD'?{
+      gdpUsd:700_000_000,debtToGdpPct:55,reservesUsd:20_000_000_000,
+      inflationPct:4,gdpGrowthPct:2.5,
+      dataSources:{
+        gdpUsd:{source:'WORLD_BANK_WDI_V2',year:2024},
+        debtToGdpPct:{source:'WORLD_BANK_WDI_V2',year:2024},
+        reservesUsd:{source:'WORLD_BANK_WDI_V2',year:2024},
+        inflationPct:{source:'WORLD_BANK_WDI_V2',year:2024},
+        gdpGrowthPct:{source:'WORLD_BANK_WDI_V2',year:2024}
+      },
+      tradeData:{}
+    }:null
+  };
+  const current=r.bank.getCentralBank('BGD');
+  assert.equal(current.gdpUsd,1_000_000_000);
+  assert.equal(current.debtToGdpPct,40);
+  assert.equal(current.reservesUsd,30_000_000_000);
+  assert.equal(current.inflationPct,8);
+  assert.equal(current.gdpGrowthPct,4);
+  for(const key of ['gdpUsd','debtToGdpPct','reservesUsd','inflationPct','gdpGrowthPct'])
+    assert.equal(current.metricSources[key].source,'OMEGA_LIVE_GAME_STATE',
+      key+' must identify the current save as the displayed latest source');
+});
