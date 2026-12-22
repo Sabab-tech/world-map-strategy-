@@ -223,7 +223,7 @@ test('country macro history fetches annual WDI observations without inventing mi
   let combinedCalls = 0;
   let individualCalls = 0;
   context.fetch = async url => {
-    const match = String(url).match(/\\/indicator\\/([^?]+)/);
+    const match = String(url).match(/\/indicator\/([^?]+)/);
     assert.ok(match, 'history requests must include an indicator path');
     const requested = decodeURIComponent(match[1]);
     let rows = [];
