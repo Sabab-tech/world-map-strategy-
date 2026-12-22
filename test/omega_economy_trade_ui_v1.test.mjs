@@ -498,7 +498,7 @@ test('Trade & Commerce opens directly on a selected-country financial and trade 
 });
 
 
-test('Trade & Commerce keeps all six navigation destinations fixed across every section', () => {
+test('Trade & Commerce keeps all seven navigation destinations fixed across every section', () => {
   cleanGlobals();
   installEconomyFixture();
   globalThis.OmegaUIV2Government = {
@@ -510,23 +510,24 @@ test('Trade & Commerce keeps all six navigation destinations fixed across every 
   };
   const routes = [
     { section:'dashboard', label:'Overview' },
+    { section:'reports', label:'Country<br>Reports' },
     { section:'market', marketTab:'commodities', label:'Commodity<br>Market' },
     { section:'settlement', label:'Trade<br>Settlement' },
     { section:'market', marketTab:'transactions', label:'Transactions' },
     { section:'market', marketTab:'black-market', label:'Black<br>Market' },
     { section:'market', marketTab:'negotiate', label:'Negotiate' }
   ];
-  const ordered = ['Overview','Commodity<br>Market','Trade<br>Settlement','Transactions','Black<br>Market','Negotiate'];
+  const ordered = ['Overview','Country<br>Reports','Commodity<br>Market','Trade<br>Settlement','Transactions','Black<br>Market','Negotiate'];
   routes.forEach(route => {
     const result = globalThis.OmegaUIV2MinistryDetail.render(root,{
       ministryId:'trade', countryId:'BGD', section:route.section, marketTab:route.marketTab
     });
     assert.equal(result.ok,true);
     assert.match(root.innerHTML,/data-omega-trade-command-nav/);
-    assert.equal((root.innerHTML.match(/class="omega-trade-command-button/g) || []).length,6);
+    assert.equal((root.innerHTML.match(/class="omega-trade-command-button/g) || []).length,7);
     const offsets = ordered.map(label => root.innerHTML.indexOf(label));
     assert.ok(offsets.every((offset,index) => offset >= 0 && (index === 0 || offset > offsets[index-1])),
-      'all six destinations remain in the same order');
+      'all seven destinations remain in the same order');
     assert.match(root.innerHTML,/aria-current="page"/);
     if (route.marketTab === 'black-market') {
       assert.match(root.innerHTML,/data-omega-v2-black-market-host/);
