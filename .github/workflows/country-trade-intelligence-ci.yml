@@ -13,10 +13,13 @@ on:
       - "country_trade_intelligence_mapping_v1.json"
       - "omega_country_trade_intelligence_v1.js"
       - "scripts/ingest_country_trade_intelligence_v1.mjs"
+      - "scripts/ingest_country_bilateral_totals_public_v1.mjs"
       - "omega_ui_v2/screens/economy.js"
+      - "omega_ui_v2/screens/ministry-detail.js"
       - "omega_ui_v2/screens/government.js"
       - "test/omega_country_trade_intelligence_v1.test.mjs"
       - "test/omega_country_industry_trade_readiness_v1.test.mjs"
+      - ".github/workflows/ingest-country-bilateral-totals.yml"
       - ".github/workflows/country-trade-intelligence-ci.yml"
   push:
     branches:
