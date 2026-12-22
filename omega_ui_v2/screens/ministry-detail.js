@@ -514,8 +514,9 @@
         ? (raw.buyerValue !== undefined ? raw.buyerValue : raw.buyerDebitLocal !== undefined ? raw.buyerDebitLocal : raw.totalValue)
         : (raw.sellerValue !== undefined ? raw.sellerValue : raw.sellerTotalLocal !== undefined ? raw.sellerTotalLocal : raw.totalValue));
       var expectedType = direction === 'IMPORT' ? 'DEBIT' : 'CREDIT';
-      var isPrivate = !!(raw.buyerCompanyId || raw.sellerCompanyId ||
-        raw.privateCompanyPurchase || String(raw.settlementAuthority || '').toUpperCase() === 'PRIVATE_COMPANY_WALLETS');
+      var isPrivate = !!(raw.privateCompanyPurchase ||
+        (raw.buyerCompanyId && raw.sellerCompanyId) ||
+        String(raw.settlementAuthority || '').toUpperCase() === 'PRIVATE_COMPANY_WALLETS');
       var posts = financeHistory.filter(function (entry) {
         return String(entry && entry.settlementId || '') === id &&
           String(entry && entry.type || '').toUpperCase() === expectedType;
