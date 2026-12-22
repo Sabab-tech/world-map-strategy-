@@ -1685,11 +1685,10 @@
         const url = WB_BASE + '/country/' + encodeURIComponent(iso3) + '/indicator/' + indicatorCodes +
           '?format=json&per_page=5000&date=' + dateRange + '&source=2';
         let records = [];
-        let combinedRequestError = null;
         try {
           records = await fetchWB(url);
-        } catch (error) {
-          combinedRequestError = error;
+        } catch (_) {
+          records = [];
         }
         // Some mobile/browser networks and some World Bank responses do not
         // complete multi-indicator requests reliably. Retry by indicator in
@@ -1712,9 +1711,6 @@
           records = fallbackRecords;
         }
         if (!Array.isArray(records)) records = [];
-        if (!records.length && combinedRequestError) {
-          // Keep an explicit unavailable state; never manufacture annual points.
-        }
         const byYear = new Map();
         const keyByCode = {};
         HISTORICAL_INDICATORS.forEach(function (item) { keyByCode[item.code] = item.key; });
