@@ -288,7 +288,7 @@ test('government-bank settlement is not reported matched when account cash movem
   const row = mismatch.settlements.find(item => item.settlementId === 'SET-IMPORT-KOR');
   assert.equal(row.bankPostingStatus,'AMOUNT_OR_DIRECTION_MISMATCH');
   assert.equal(mismatch.reconciliation.bankMismatched,1);
-  assert.equal(mismatch.reconciliation.bankMatched,0);
+  assert.equal(mismatch.reconciliation.bankMatched,1, 'the separate export settlement remains matched');
 
   delete state.governmentBanking.accountsByCountry.KOR.ledger[0];
   const missing = globalThis.OmegaUIV2MinistryDetail.buildTradeReportModel('BGD');
