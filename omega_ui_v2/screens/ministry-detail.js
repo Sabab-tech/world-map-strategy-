@@ -465,6 +465,10 @@
       return tradeReportMoney(map[code],code);
     }).join(' · ') || 'Not recorded';
   }
+  function tradeReportWeight(value) {
+    var kg = finiteTradeNumber(value);
+    return kg === null ? 'Not recorded' : numberTrade(kg / 1000) + ' t · ' + numberTrade(kg) + ' kg';
+  }
   function tradeReportCountryName(value) {
     var runtime = g.OmegaCountryRuntimeData || (g.Omega && g.Omega.CountryRuntimeData);
     try {
@@ -647,16 +651,16 @@
       return '<tr><td>' + esc(row.year) + '</td><td>' + esc(tradeReportMoney(row.importsUsd,'USD')) +
         '</td><td>' + esc(tradeReportMoney(row.exportsUsd,'USD')) + '</td><td>' +
         esc(row.tradeBalanceUsd === null ? 'Not comparable' : tradeReportMoney(row.tradeBalanceUsd,'USD')) + '</td>' +
-        '<td>' + esc(row.importsNetWeightKg === null || row.importsNetWeightKg === undefined ? 'Not recorded' : numberTrade(row.importsNetWeightKg) + ' kg') +
-        '</td><td>' + esc(row.exportsNetWeightKg === null || row.exportsNetWeightKg === undefined ? 'Not recorded' : numberTrade(row.exportsNetWeightKg) + ' kg') + '</td></tr>';
+        '<td>' + esc(tradeReportWeight(row.importsNetWeightKg)) +
+        '</td><td>' + esc(tradeReportWeight(row.exportsNetWeightKg)) + '</td></tr>';
     }).join('') || '<tr><td colspan="6">No annual rows were returned.</td></tr>';
     var partners = (profile.partners || []).map(function (row) {
       return '<tr><td><strong>' + esc(row.partnerName || row.partnerCountryId) + '</strong><small>' + esc(row.partnerCountryId) +
         '</small></td><td>' + esc(tradeReportMoney(row.averageImportsUsd,'USD')) + '</td><td>' +
         esc(tradeReportMoney(row.averageExportsUsd,'USD')) + '</td><td>' +
         esc(row.averageTradeBalanceUsd === null ? 'Not comparable' : tradeReportMoney(row.averageTradeBalanceUsd,'USD')) +
-        '</td><td>' + esc(row.averageImportsNetWeightKg === null || row.averageImportsNetWeightKg === undefined ? 'Not recorded' : numberTrade(row.averageImportsNetWeightKg) + ' kg') +
-        '</td><td>' + esc(row.averageExportsNetWeightKg === null || row.averageExportsNetWeightKg === undefined ? 'Not recorded' : numberTrade(row.averageExportsNetWeightKg) + ' kg') + '</td></tr>';
+        '</td><td>' + esc(tradeReportWeight(row.averageImportsNetWeightKg)) +
+        '</td><td>' + esc(tradeReportWeight(row.averageExportsNetWeightKg)) + '</td></tr>';
     }).join('') || '<tr><td colspan="6">No partner observations have been ingested.</td></tr>';
     var products = (profile.products || []).map(function (row) {
       return '<tr><td><strong>' + esc(row.label) + '</strong><small>' + esc(row.scope + ' · ' + row.productId) +
@@ -675,9 +679,9 @@
       '<div class="omega-trade-settlement-kpis"><div><small>Annual-average imports / GDP baseline</small><strong>' + esc(importRatio === null ? 'Unavailable' : importRatio.toFixed(2) + '%') + '</strong><small>' + esc(tradeYears + ' trade / ' + gdpYear + ' GDP') + '</small></div>' +
       '<div><small>Annual-average exports / GDP baseline</small><strong>' + esc(exportRatio === null ? 'Unavailable' : exportRatio.toFixed(2) + '%') + '</strong><small>' + esc(tradeYears + ' trade / ' + gdpYear + ' GDP') + '</small></div>' +
       '<div><small>Reporting coverage</small><strong>' + esc(profile.coverage && profile.coverage.coverageStatus || 'Not recorded') + '</strong></div></div>' +
-      '<details open><summary>Annual country totals</summary><div class="omega-v2-table-wrap"><table><thead><tr><th>Year</th><th>Imports</th><th>Exports</th><th>Balance</th><th>Import net weight</th><th>Export net weight</th></tr></thead><tbody>' + annual + '</tbody></table></div></details>' +
-      '<details open><summary>All ' + (profile.partners || []).length + ' observed bilateral partners</summary><div class="omega-v2-table-wrap"><table><thead><tr><th>Partner</th><th>Average imports / year</th><th>Average exports / year</th><th>Balance</th><th>Import weight / year</th><th>Export weight / year</th></tr></thead><tbody>' + partners + '</tbody></table></div></details>' +
-      '<details><summary>All ' + (profile.products || []).length + ' mapped product groups</summary><div class="omega-v2-table-wrap"><table><thead><tr><th>Product group</th><th>Average imports / year</th><th>Average exports / year</th><th>Import kg / year</th><th>Export kg / year</th></tr></thead><tbody>' + products + '</tbody></table></div></details>' +
+      '<details open><summary>Annual country totals</summary><div class="omega-v2-table-wrap"><table><thead><tr><th>Year</th><th>Imports</th><th>Exports</th><th>Balance</th><th>Import net weight (tonnes / kg)</th><th>Export net weight (tonnes / kg)</th></tr></thead><tbody>' + annual + '</tbody></table></div></details>' +
+      '<details open><summary>All ' + (profile.partners || []).length + ' observed bilateral partners</summary><div class="omega-v2-table-wrap"><table><thead><tr><th>Partner</th><th>Average imports / year</th><th>Average exports / year</th><th>Balance</th><th>Import weight / year (tonnes / kg)</th><th>Export weight / year (tonnes / kg)</th></tr></thead><tbody>' + partners + '</tbody></table></div></details>' +
+      '<details><summary>All ' + (profile.products || []).length + ' mapped product groups</summary><div class="omega-v2-table-wrap"><table><thead><tr><th>Product group</th><th>Average imports / year</th><th>Average exports / year</th><th>Import weight / year (tonnes / kg)</th><th>Export weight / year (tonnes / kg)</th></tr></thead><tbody>' + products + '</tbody></table></div></details>' +
       '<p class="omega-v2-source">Trade-to-GDP is a scale comparison between the observed-year annual trade average and the GDP baseline (' + esc(gdpYear) + '); the periods are not implied to be identical. GDP remains the existing country economic baseline. Historical merchandise trade is not added again to GDP, Treasury cash, or bank balances.</p></section>';
   }
   function tradeReportGameMarkup(model) {
