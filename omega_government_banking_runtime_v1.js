@@ -8,7 +8,7 @@
   const MAX_CENTRAL_BANK_ANALYTICS_POINTS = 180;
   const CENTRAL_BANK_ANALYTIC_KEYS = Object.freeze([
     'gdpUsd','gdpGrowthPct','inflationPct','unemploymentPct','reservesUsd','reservesToGdpPct',
-    'domesticMoneySupplyUsd','moneySupplyGrowthPct','debtToGdpPct','exchangeRateLocalPerUsd',
+    'domesticMoneySupplyUsd','moneySupplyGrowthPct','moneySupplyGrowthPolicyPct','debtToGdpPct','exchangeRateLocalPerUsd',
     'fiscalBalanceToGdpPct','currentAccountUsd','currentAccountToGdpPct','exportsUsd','importsUsd',
     'investmentUsd','fdiNetInflowsUsd','externalDebtUsd','externalDebtServiceUsd',
     'taxRevenuePctGdp','manufacturingPctGdp','grossSavingsPctGdp'
@@ -1645,7 +1645,8 @@
       reservesToGdpPct:metricSource('reservesToGdpPct',macro.reservesToGdpPct,['gdp','reserves'],true),
       domesticMoneySupplyUsd:metricSource('domesticMoneySupplyUsd',domesticMoneySupplyUsd,
         ['moneySupplyUsd','money_supply_usd','broadMoneyUsd','m2Usd','monetaryBaseUsd']),
-      moneySupplyGrowthPct:{source:policy && num(policy.moneySupplyGrowthPct)!==null?'SIMULATION_MONETARY_POLICY':'UNAVAILABLE',year:null},
+      moneySupplyGrowthPct:{source:'UNAVAILABLE',year:null},
+      moneySupplyGrowthPolicyPct:{source:policy && num(policy.moneySupplyGrowthPct)!==null?'SIMULATION_MONETARY_POLICY':'UNAVAILABLE',year:null},
       debtToGdpPct:metricSource('debtToGdpPct',macro.debtToGdpPct,['gdp','debt'],true),
       exchangeRateLocalPerUsd:{source:rateValue===null?'UNAVAILABLE':'SIMULATION_FX_MARKET',year:null},
       unemploymentPct:metricSource('unemploymentPct',facts && facts.unemploymentPct,['unemployment_rate']),
@@ -1673,7 +1674,8 @@
       reservesUsd:num(macro.reservesUsd), reservesToGdpPct:num(macro.reservesToGdpPct),
       domesticMoneySupplyUsd:domesticMoneySupplyUsd,
       moneySupplySource:domesticMoneySupplyUsd===null?'UNTRACKED':'RECORDED_GAME_ECONOMY',
-      moneySupplyGrowthPct:num(policy&&policy.moneySupplyGrowthPct),
+      moneySupplyGrowthPct:null,
+      moneySupplyGrowthPolicyPct:num(policy&&policy.moneySupplyGrowthPct),
       debtToGdpPct:num(macro.debtToGdpPct),
       unemploymentPct:num(facts && facts.unemploymentPct),
       fiscalBalanceToGdpPct:num(facts && facts.fiscalBalanceToGdpPct),
@@ -1742,6 +1744,20 @@
     };
     const analytics = ensureCentralBankAnalyticsState();
     const rows = Array.isArray(analytics.historyByCountry[code]) ? analytics.historyByCountry[code] : [];
+    const previousMoneyPoint = rows.slice().reverse().find(item => item &&
+      Number(item.monthIndex) < monthIndex && item.values &&
+      num(item.values.domesticMoneySupplyUsd) !== null &&
+      /^OMEGA_LIVE_GAME_STATE(?:_DERIVED)?$/.test(String(item.sources && item.sources.domesticMoneySupplyUsd && item.sources.domesticMoneySupplyUsd.source || '')));
+    const currentMoney = num(values.domesticMoneySupplyUsd);
+    const previousMoney = num(previousMoneyPoint && previousMoneyPoint.values.domesticMoneySupplyUsd);
+    if (currentMoney !== null && currentMoney >= 0 && previousMoney !== null && previousMoney > 0) {
+      values.moneySupplyGrowthPct = (currentMoney / previousMoney - 1) * 100;
+      sources.moneySupplyGrowthPct = {
+        source:'OMEGA_LIVE_GAME_STATE_DERIVED',year:null,
+        derivedFrom:'(monthly domesticMoneySupplyUsd / previous monthly domesticMoneySupplyUsd - 1) * 100'
+      };
+      availableCount += 1;
+    }
     const existingIndex = rows.findIndex(item => item && Number(item.monthIndex) === monthIndex);
     if (existingIndex >= 0) {
       const previousTurn = num(rows[existingIndex].turn);
