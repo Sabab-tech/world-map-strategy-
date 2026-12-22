@@ -283,7 +283,7 @@
     const imports=Array.isArray(bucket?.importLedger)?bucket.importLedger.slice(-maxRows):[];
     const exports=Array.isArray(bucket?.exportLedger)?bucket.exportLedger.slice(-maxRows):[];
     const requests=Array.isArray(bucket?.importRequests)?bucket.importRequests.slice(-maxRequests):[];
-    const financeHistory=Array.isArray(finance?.tradeSettlementHistory)?finance.tradeSettlementHistory:[];
+    const financeHistory=Array.isArray(finance?.tradeSettlementHistory)?finance.tradeSettlementHistory.slice(-maxRows):[];
     const bankApi=g.OmegaGovernmentBanking||g.Omega?.GovernmentBanking;
     const importAudit=reconcileTradeDirection(imports,'IMPORT',settledById,countryId,bankApi,financeHistory);
     const exportAudit=reconcileTradeDirection(exports,'EXPORT',settledById,countryId,bankApi,financeHistory);
