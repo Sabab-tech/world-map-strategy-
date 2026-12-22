@@ -257,7 +257,7 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
   assert.ok(css.includes('.omega-v2-central-bank-indicator-intro'));
   assert.ok(css.includes('grid-template-columns:repeat(4,minmax(0,1fr))'));
   assert.ok(markup.includes('Live monthly observations are captured from this save'));
-  assert.ok(runtime.includes('Never'));
+  assert.match(runtime,/Reference and baseline facts belong on the separate annual timeline/);
   assert.ok(css.includes('.omega-v2-central-bank-history-legend'));
     assert.ok(css.includes('.omega-v2-ministry-detail button.omega-v2-central-bank-kpi[aria-pressed="true"]'),
     'Central Bank selection must override the generic gold active-button theme');
