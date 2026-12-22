@@ -252,6 +252,18 @@ test('Central Bank Economic Pulse binds colorful KPI cards to annual reference a
   assert.match(markup,/ANNUAL ECONOMIC HISTORY/);
   assert.match(markup,/omega-v2-central-bank-chart-frame/);
   assert.match(markup,/LIVE GAME HISTORY/);
+  assert.match(markup,/data-omega-cb-modal/,'the chart window should be mounted as an overlay');
+  assert.match(markup,/role="dialog" aria-modal="true"/,'the chart overlay should be a centered dialog');
+  assert.match(markup,/data-omega-cb-modal-close/,'the overlay must expose a visible close control');
+  assert.match(markup,/data-omega-cb-modal-backdrop/,'the overlay can close through its backdrop');
+  assert.match(markup,/openCentralBankChartModal\(root,analyticsRecord,analyticsHistory,analyticsKey\)/,
+    'tapping any KPI must open the matching chart in the modal');
+  assert.match(markup,/closeCentralBankChartModal\(root\)/,'the close control must dismiss the modal');
+  assert.match(markup,/event\.key !== 'Escape'/,'Escape should close the open chart');
+  assert.match(markup,/centralBankSingleObservationChartSvg\(latest,metric,source\)/,
+    'one available source-backed observation should still be plotted as a real value');
+  assert.match(markup,/data-chart-data-state=/,
+    'a chart with no actual data must render an explicit empty state instead of empty axes');
   const fxRuntime=read('omega_forex_monetary_engine_v1.js');
   assert.match(fxRuntime,/getCurrencyStrengthBoard: getCurrencyStrengthBoard/);
   assert.match(fxRuntime,/const interventionMarkup = playerCode === 'USD'/);
@@ -274,6 +286,8 @@ test('Central Bank Economic Pulse binds colorful KPI cards to annual reference a
     '@media (prefers-reduced-motion:reduce)']) assert.ok(css.includes(selector),'missing analytics UI contract: '+selector);
   assert.ok(css.includes('.omega-v2-central-bank-reference-history'));
   assert.ok(css.includes('.omega-v2-central-bank-chart-frame'));
+  assert.ok(css.includes('.omega-v2-central-bank-modal:not([hidden])'));
+  assert.ok(css.includes('.omega-v2-central-bank-modal-close'));
   assert.ok(css.includes('grid-template-columns:repeat(4,minmax(0,1fr))'));
   assert.ok(css.includes('.omega-v2-central-bank-indicator-intro'));
   assert.ok(css.includes('grid-template-columns:repeat(4,minmax(0,1fr))'));
@@ -282,6 +296,6 @@ test('Central Bank Economic Pulse binds colorful KPI cards to annual reference a
   assert.ok(css.includes('.omega-v2-central-bank-history-legend'));
     assert.ok(css.includes('.omega-v2-ministry-detail button.omega-v2-central-bank-kpi[aria-pressed="true"]'),
     'Central Bank selection must override the generic gold active-button theme');
-  assert.ok(offlineShellCacheVersion(serviceWorker)>=190,
+  assert.ok(offlineShellCacheVersion(serviceWorker)>=191,
     'installed clients must fetch the Central Bank analytics renderer and styles');
 });
