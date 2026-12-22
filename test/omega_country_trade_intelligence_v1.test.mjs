@@ -51,14 +51,17 @@ test('major regional trade-bloc membership is reference-period scoped and within
   }
 });
 
-test('country index contains no invented zero-valued trade totals', () => {
+test('country index separates missing source coverage from real imported records', () => {
   const index = read('country_trade_intelligence_index_v1.json');
   for (const row of Object.values(index.countries)) {
-    assert.equal(row.status, 'NOT_INGESTED');
-    assert.equal(row.recordCount, 0);
-    assert.deepEqual(row.observedYears, []);
+    assert.ok(['NOT_INGESTED','IN_PROGRESS','LOADED','NO_RETURNED_ROWS'].includes(row.status));
     assert.equal(Object.hasOwn(row, 'importsUsd'), false);
     assert.equal(Object.hasOwn(row, 'exportsUsd'), false);
+    if (row.status === 'NOT_INGESTED') {
+      assert.equal(row.recordCount, 0);
+      assert.deepEqual(row.observedYears, []);
+    }
+    if (row.status === 'LOADED') assert.ok(row.recordCount > 0);
   }
 });
 test('resource and factory mapping overlaps are explicitly non-additive', () => {
