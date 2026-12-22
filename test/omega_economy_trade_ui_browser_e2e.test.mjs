@@ -73,7 +73,7 @@ function startStaticServer() {
   });
 }
 
-test('real Chromium keeps all six Trade & Commerce destinations available on every section', {
+test('real Chromium keeps all seven Trade & Commerce destinations available on every section', {
   timeout: 240000
 }, async () => {
   const artifactDir = process.env.OMEGA_TRADE_UI_ARTIFACT_DIR || path.join(ROOT, 'test-results', 'omega-economy-trade-browser');
@@ -215,7 +215,7 @@ test('real Chromium keeps all six Trade & Commerce destinations available on eve
     });
 
     const nav = page.locator('#cabinet-full-window [data-omega-v2-main] [data-omega-trade-command-nav]');
-    const expectedRouteOrder = ['overview','commodities','settlement','transactions','black-market','negotiate'];
+    const expectedRouteOrder = ['overview','commodities','settlement','reports','transactions','black-market','negotiate'];
     const navRouteOrder = () => nav.locator('.omega-trade-command-button').evaluateAll(buttons =>
       buttons.map(button => button.getAttribute('data-omega-trade-route')));
     const actionSelectors = [
@@ -223,11 +223,12 @@ test('real Chromium keeps all six Trade & Commerce destinations available on eve
       { name:'Black Market', route:'black-market', selector:'[data-omega-trade-route="black-market"]', section:'market', tab:'black-market', host:'[data-omega-v2-black-market-host]', heading:'Black Market' },
       { name:'Transactions', route:'transactions', selector:'[data-omega-trade-route="transactions"]', section:'market', tab:'transactions', host:'[data-omega-v2-trade-market-host]', heading:'Market Transactions' },
       { name:'Trade Settlement', route:'settlement', selector:'[data-omega-trade-route="settlement"]', section:'settlement', tab:null, host:'.omega-trade-settlement', heading:'Trade Settlement' },
+      { name:'Trade Reports', route:'reports', selector:'[data-omega-trade-route="reports"]', section:'reports', tab:null, host:'[data-omega-trade-report-country]', heading:'National Trade Report' },
       { name:'Overview', route:'overview', selector:'[data-omega-trade-route="overview"]', section:'dashboard', tab:null, host:'[data-omega-trade-overview="true"]', heading:'National trade overview' },
       { name:'Bilateral Trade Negotiation', route:'negotiate', selector:'[data-omega-trade-route="negotiate"]', section:'market', tab:'negotiate', host:'[data-omega-v2-trade-market-host]', heading:'Negotiate with another country' }
     ];
 
-    check('the six upper navigation destinations appear in the requested fixed order',
+    check('the seven upper navigation destinations appear in the requested fixed order',
       JSON.stringify(await navRouteOrder()) === JSON.stringify(expectedRouteOrder));
     check('the bottom TRADE OPERATIONS action block is removed',
       !/04 \/ TRADE OPERATIONS/.test(await main.innerText()));
@@ -247,7 +248,7 @@ test('real Chromium keeps all six Trade & Commerce destinations available on eve
       await nav.waitFor({ state:'visible', timeout:15000 });
       const actualRouteOrder = await navRouteOrder();
       check(action.name + ' keeps the same navigation and order',
-        await nav.locator('.omega-trade-command-button').count() === 6 &&
+        await nav.locator('.omega-trade-command-button').count() === 7 &&
         JSON.stringify(actualRouteOrder) === JSON.stringify(expectedRouteOrder),
         JSON.stringify(actualRouteOrder));
       check(action.name + ' is marked active', await nav.locator(action.selector).getAttribute('aria-current') === 'page');
@@ -367,7 +368,7 @@ test('real Chromium keeps all six Trade & Commerce destinations available on eve
 
     await page.setViewportSize({ width:360, height:800 });
     const navWidth = await nav.evaluate(el => ({ client:el.clientWidth, scroll:el.scrollWidth }));
-    check('the six-button command deck fits a 360px mobile screen without horizontal overflow',
+    check('the seven-destination command deck fits a 360px mobile screen without horizontal overflow',
       navWidth.scroll <= navWidth.client + 1, JSON.stringify(navWidth));
     check('the command deck remains compact on mobile',
       Number.parseFloat(await nav.locator('.omega-trade-command-button').first().evaluate(el => getComputedStyle(el).minHeight)) <= 60);

@@ -1013,7 +1013,12 @@ function captureStockFlowPeriod(stateTransaction) {
     if(amount===null||amount<0)return{accepted:false,reason:'FINANCE_AMOUNT_INVALID'};
     const hist=ctx.stateTransaction.get('finance.tradeSettlementHistory'),arr=Array.isArray(hist)?hist:[];
     const prior=sid?arr.find(x=>String(x.settlementId||'')===sid&&String(x.type||'').toUpperCase()==='DEBIT'):null;
-    if(prior){if(Math.abs((num(prior.amount)||0)-amount)>1e-7)return{accepted:false,reason:'FINANCE_IDEMPOTENCY_AMOUNT_MISMATCH'};return{accepted:true,duplicate:true,amount:prior.amount};}
+    if(prior){
+      if(Math.abs((num(prior.amount)||0)-amount)>1e-7)return{accepted:false,reason:'FINANCE_IDEMPOTENCY_AMOUNT_MISMATCH'};
+      const priorCurrency=String(prior.currency||'').trim().toUpperCase(),nextCurrency=String(p.currency||'').trim().toUpperCase();
+      if(priorCurrency&&nextCurrency&&priorCurrency!==nextCurrency)return{accepted:false,reason:'FINANCE_IDEMPOTENCY_CURRENCY_MISMATCH'};
+      return{accepted:true,duplicate:true,amount:prior.amount,currency:prior.currency||nextCurrency||null};
+    }
     const available=num(ctx.stateTransaction.get('finance.available')),reserves=num(ctx.stateTransaction.get('finance.reserves'));
     const base=available??reserves;
     if(base===null)return{accepted:false,reason:'FINANCE_LIQUIDITY_NOT_OBSERVED'};
@@ -1025,7 +1030,9 @@ function captureStockFlowPeriod(stateTransaction) {
     if(base<amount)return{accepted:false,reason:'FINANCE_LIQUIDITY_INSUFFICIENT'};
     if(available!==null)ctx.stateTransaction.set('finance.available',available-amount);
     else ctx.stateTransaction.set('finance.reserves',reserves-amount);
-    ctx.stateTransaction.set('finance.tradeSettlementHistory',arr.concat([{settlementId:sid,type:'DEBIT',amount,turn:turn(),countryId:ctx.countryId}]).slice(-MAX_HISTORY));
+    ctx.stateTransaction.set('finance.tradeSettlementHistory',arr.concat([{settlementId:sid,type:'DEBIT',amount,
+      currency:String(p.currency||'').trim().toUpperCase()||null,reason:p.reason||'INTERNATIONAL_TRADE_SETTLEMENT',
+      turn:turn(),countryId:ctx.countryId}]).slice(-MAX_HISTORY));
     return{accepted:true,amount};
   }
   function financeCreditHandler(cmd,ctx){
@@ -1033,11 +1040,18 @@ function captureStockFlowPeriod(stateTransaction) {
     if(amount===null||amount<0)return{accepted:false,reason:'FINANCE_AMOUNT_INVALID'};
     const hist=ctx.stateTransaction.get('finance.tradeSettlementHistory'),arr=Array.isArray(hist)?hist:[];
     const prior=sid?arr.find(x=>String(x.settlementId||'')===sid&&String(x.type||'').toUpperCase()==='CREDIT'):null;
-    if(prior){if(Math.abs((num(prior.amount)||0)-amount)>1e-7)return{accepted:false,reason:'FINANCE_IDEMPOTENCY_AMOUNT_MISMATCH'};return{accepted:true,duplicate:true,amount:prior.amount};}
+    if(prior){
+      if(Math.abs((num(prior.amount)||0)-amount)>1e-7)return{accepted:false,reason:'FINANCE_IDEMPOTENCY_AMOUNT_MISMATCH'};
+      const priorCurrency=String(prior.currency||'').trim().toUpperCase(),nextCurrency=String(p.currency||'').trim().toUpperCase();
+      if(priorCurrency&&nextCurrency&&priorCurrency!==nextCurrency)return{accepted:false,reason:'FINANCE_IDEMPOTENCY_CURRENCY_MISMATCH'};
+      return{accepted:true,duplicate:true,amount:prior.amount,currency:prior.currency||nextCurrency||null};
+    }
     const available=num(ctx.stateTransaction.get('finance.available'));
     if(available===null)return{accepted:false,reason:'FINANCE_LIQUIDITY_NOT_OBSERVED'};
     ctx.stateTransaction.set('finance.available',available+amount);
-    ctx.stateTransaction.set('finance.tradeSettlementHistory',arr.concat([{settlementId:sid,type:'CREDIT',amount,turn:turn(),countryId:ctx.countryId}]).slice(-MAX_HISTORY));
+    ctx.stateTransaction.set('finance.tradeSettlementHistory',arr.concat([{settlementId:sid,type:'CREDIT',amount,
+      currency:String(p.currency||'').trim().toUpperCase()||null,reason:p.reason||'INTERNATIONAL_TRADE_SETTLEMENT',
+      turn:turn(),countryId:ctx.countryId}]).slice(-MAX_HISTORY));
     return{accepted:true,amount};
   }
   function resourceDebitHandler(cmd,ctx){
@@ -1525,7 +1539,9 @@ function captureStockFlowPeriod(stateTransaction) {
     bucket.globalTradeLedger.settlements=[...(bucket.globalTradeLedger.settlements||[]),{settlementId,requestId:p.requestId,status:req.status,turn:turn(),periodId:'GAME_TURN_'+turn(),
       quantity:req.quantity,resourceId:req.resourceId,buyerCountryId:c,sellerCountryId:req.targetCountryId,supplier:req.targetCountryId,
       buyerValue:num(p.buyerValue)??num(req.totalValue)??((num(req.quantity)||0)*(num(req.unitPrice)||0)),
-      sellerValue:num(p.sellerValue),buyerCurrency:p.buyerCurrency||null,sellerCurrency:p.sellerCurrency||null,fx:num(p.fx)}].slice(-MAX_HISTORY);
+      sellerValue:num(p.sellerValue),buyerCurrency:p.buyerCurrency||null,sellerCurrency:p.sellerCurrency||null,fx:num(p.fx),
+      buyerCompanyId:p.buyerCompanyId||null,sellerCompanyId:p.sellerCompanyId||null,
+      settlementAuthority:p.settlementAuthority||null,unit:p.unit||null}].slice(-MAX_HISTORY);
     if(nextStatus===TYPES.SETTLED&&!wasSettled){
       const buyerValue=num(p.buyerValue)??num(req.totalValue)??((num(req.quantity)||0)*(num(req.unitPrice)||0));
       if(buyerValue===null||buyerValue<0)return{accepted:false,reason:'BUYER_TRADE_VALUE_INVALID'};
@@ -2099,7 +2115,8 @@ function captureStockFlowPeriod(stateTransaction) {
       settlementId:sid,requestId:req.requestId,buyerCountryId:c,resourceId:req.resourceId,
       quantity:req.quantity,unitPrice:req.unitPrice,totalValue:check.sellerTotal,buyerValue:check.buyerTotal,
       fx:check.fx,buyerCurrency:check.buyerCurrency,sellerCurrency:check.sellerCurrency,status:'SETTLED',turn:turn(),
-      shipment:shipment
+      shipment:shipment,buyerCompanyId:req.buyerCompanyId||null,sellerCompanyId:req.sellerCompanyId||null,
+      settlementAuthority:privateCompanyPurchase?'PRIVATE_COMPANY_WALLETS':useBank?'GOVERNMENT_BANKING':'COUNTRY_FINANCE'
     });
     g.__OMEGA_SETTLEMENT_TRACE.sellerLedger=clone(sellerLedgerResult);
     if(!commandApplied(sellerLedgerResult)){
@@ -2110,7 +2127,10 @@ function captureStockFlowPeriod(stateTransaction) {
     const closeResult=command('trade','OMEGA_TRADE_CLOSE_REQUEST',c,{
       requestId:req.requestId,status:TYPES.SETTLED,stage:'SETTLED',settlementId:sid,
       buyerValue:check.buyerTotal,sellerValue:check.sellerTotal,sellerCountryId:s,
-      buyerCurrency:check.buyerCurrency,sellerCurrency:check.sellerCurrency,fx:check.fx,shipment:shipment
+      buyerCurrency:check.buyerCurrency,sellerCurrency:check.sellerCurrency,fx:check.fx,shipment:shipment,
+      buyerCompanyId:req.buyerCompanyId||null,sellerCompanyId:req.sellerCompanyId||null,
+      settlementAuthority:privateCompanyPurchase?'PRIVATE_COMPANY_WALLETS':useBank?'GOVERNMENT_BANKING':'COUNTRY_FINANCE',
+      unit:shipment.unit||null
     });
     g.__OMEGA_SETTLEMENT_TRACE.close=clone(closeResult);
     if(!commandApplied(closeResult)){

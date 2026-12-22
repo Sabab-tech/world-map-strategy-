@@ -229,8 +229,38 @@
     var trade = getBucket(root && root.trade, country) || {};
     var ledger = trade.globalTradeLedger && trade.globalTradeLedger.settlements;
     var rows = Array.isArray(ledger) ? ledger : [];
+    var finance = getBucket(root && root.finance, country) || {};
+    var financeHistory = Array.isArray(finance.tradeSettlementHistory) ? finance.tradeSettlementHistory : [];
+    var financePostingsByKey = Object.create(null);
+    financeHistory.forEach(function (entry) {
+      var key = String(entry && entry.settlementId || '').trim() + '|' +
+        String(entry && entry.type || '').trim().toUpperCase();
+      if (!key || key.charAt(0) === '|') return;
+      if (!financePostingsByKey[key]) financePostingsByKey[key] = [];
+      financePostingsByKey[key].push(entry);
+    });
+    var bankingRoot = root && root.governmentBanking && typeof root.governmentBanking === 'object'
+      ? root.governmentBanking : {};
+    var bankTradeRows = Array.isArray(bankingRoot.ledger) ? bankingRoot.ledger : [];
+    var bankSettlementsById = Object.create(null);
+    bankTradeRows.forEach(function (entry) {
+      if (!entry || String(entry.type || '').toUpperCase() !== 'TRADE_SETTLEMENT') return;
+      var id = String(entry.transactionId || entry.idempotencyKey || '').trim();
+      if (!id) return;
+      if (!bankSettlementsById[id]) bankSettlementsById[id] = [];
+      bankSettlementsById[id].push(entry);
+    });
     var seen = Object.create(null);
     var imports = [], exports = [];
+    var reconciliation = { matched:0, mismatched:0, missing:0, privateCompany:0, unverified:0 };
+    function usdEquivalent(amount, currency) {
+      if (amount === null || amount === undefined || !Number.isFinite(Number(amount))) return null;
+      var code = String(currency || '').trim().toUpperCase();
+      if (!code) return null;
+      if (code === 'USD') return Number(amount);
+      var rate = currencyRate(code);
+      return rate !== null && rate > 0 ? Number(amount) / rate : null;
+    }
     rows.forEach(function (row) {
       if (!row || String(row.status || '').toUpperCase() !== 'SETTLED') return;
       var id = String(row.settlementId || row.transactionId || '').trim();
@@ -260,20 +290,62 @@
           : row.buyerDebitLocal,
         row.totalValue
       );
+      var isPrivateCompany = !!(row.privateCompanyPurchase ||
+        (row.buyerCompanyId && row.sellerCompanyId) ||
+        String(row.settlementAuthority || '').toUpperCase() === 'PRIVATE_COMPANY_WALLETS');
+      var expectedType = direction === 'EXPORT' ? 'CREDIT' : 'DEBIT';
+      var postings = financePostingsByKey[id + '|' + expectedType] || [];
+      var cashPosting = null, cashPostingStatus = 'MISSING_POSTING';
+      if (isPrivateCompany) {
+        cashPostingStatus = 'PRIVATE_COMPANY_WALLET';
+        reconciliation.privateCompany++;
+      } else if (postings.length > 1) {
+        cashPostingStatus = 'MULTIPLE_POSTINGS';
+        reconciliation.mismatched++;
+      } else if (postings.length === 1) {
+        cashPosting = postings[0];
+        var cashAmount = firstNum(cashPosting.amount);
+        var cashCurrency = String(cashPosting.currency || '').trim().toUpperCase() || null;
+        var bankRowsForSettlement = bankSettlementsById[id] || [];
+        var bankSettlement = bankRowsForSettlement.length === 1 ? bankRowsForSettlement[0] : null;
+        var expectedFinanceUsd = bankSettlement
+          ? firstNum(direction === 'IMPORT' ? bankSettlement.buyerDebitUsd : bankSettlement.sellerCreditUsd)
+          : usdEquivalent(value, currency);
+        var cashUsd = usdEquivalent(cashAmount, cashCurrency || currency);
+        var sameCurrency = !!currency && !!cashCurrency && currency === cashCurrency;
+        var equal = expectedFinanceUsd !== null && cashUsd !== null
+          ? Math.abs(expectedFinanceUsd - cashUsd) <= Math.max(0.05, Math.abs(expectedFinanceUsd) * 1e-6)
+          : sameCurrency && value !== null && cashAmount !== null
+            ? Math.abs(value - cashAmount) <= Math.max(0.01, Math.abs(value) * 1e-7)
+            : false;
+        cashPostingStatus = equal ? 'MATCHED' : (cashCurrency ? 'AMOUNT_MISMATCH' : 'CURRENCY_UNVERIFIED');
+        reconciliation[equal ? 'matched' : cashCurrency ? 'mismatched' : 'unverified']++;
+      } else {
+        reconciliation.missing++;
+      }
       var item = {
         settlementId:id, direction:direction, partnerCountryId:String(partner || '').trim().toUpperCase() || null,
         resourceId:row.resourceId || row.productId || null,
         value:value, currency:currency || String(homeCurrency || '').toUpperCase() || null,
-        turn:firstNum(row.turn, row.settledTurn, row.simulationTurn)
+        turn:firstNum(row.turn, row.settledTurn, row.simulationTurn),
+        quantity:firstNum(row.quantity), unit:row.unit || row.quantityUnit || null,
+        cashPostingStatus:cashPostingStatus,
+        cashPostingAmount:cashPosting ? firstNum(cashPosting.amount) : null,
+        cashPostingCurrency:cashPosting ? String(cashPosting.currency || '').trim().toUpperCase() || currency || null : null,
+        cashPostingReason:cashPosting ? cashPosting.reason || null : null,
+        buyerCompanyId:row.buyerCompanyId || null, sellerCompanyId:row.sellerCompanyId || null
       };
       (direction === 'EXPORT' ? exports : imports).push(item);
     });
     function summarize(list) {
       var totals = Object.create(null), partners = Object.create(null);
-      var complete = list.length > 0;
+      var complete = list.length > 0, totalUsd = 0, usdComplete = list.length > 0;
       list.forEach(function (row) {
-        if (row.value === null || !row.currency) { complete = false; return; }
+        if (row.value === null || !row.currency) { complete = false; usdComplete = false; return; }
         totals[row.currency] = (totals[row.currency] || 0) + row.value;
+        var usd = usdEquivalent(row.value,row.currency);
+        if (usd === null) usdComplete = false;
+        else totalUsd += usd;
         if (row.partnerCountryId) {
           if (!partners[row.partnerCountryId]) partners[row.partnerCountryId] = { countryId:row.partnerCountryId, value:0, currency:row.currency, count:0 };
           if (partners[row.partnerCountryId].currency !== row.currency) {
@@ -292,13 +364,15 @@
         .sort(function (a, b) { return b.value - a.value; });
       return {
         count:list.length, totalValue:total, currency:commonCurrency,
+        totalUsdValue:!list.length ? 0 : usdComplete ? totalUsd : null,
         byCurrency:currencies.map(function (code) { return { currency:code, value:totals[code] }; }),
         topPartner:partnerRows[0] || null, rows:list
       };
     }
     return {
       imports:summarize(imports), exports:summarize(exports),
-      settlementCount:imports.length + exports.length
+      settlementCount:imports.length + exports.length,
+      reconciliation:reconciliation
     };
   }
   function summarizeTopTradePartner(importRows, exportRows) {
@@ -388,18 +462,43 @@
     var fdi = rawMetric(snapshot, ['foreignDirectInvestmentUsd','foreignInvestmentUsd','fdiUsd'], 'USD');
     var importDependency = rawMetric(snapshot, ['importDependencyPct','importDependency'], '%');
     var exportDependency = rawMetric(snapshot, ['exportDependencyPct','exportDependency'], '%');
-    var importsLive = settled.imports.count > 0
-      ? { value:settled.imports.totalValue, unit:settled.imports.currency, source:'Settled trade ledger', status:settled.imports.totalValue === null ? 'PARTIAL' : 'AVAILABLE' }
+    var hasSettledTrade = settled.settlementCount > 0;
+    function liveTradeRecord(side, other, label) {
+      if (!hasSettledTrade) return null;
+      if (side.count === 0) {
+        if (other.currency) return { value:0, unit:other.currency, source:'Settled trade ledger · no ' + label + ' settlements in retained ledger', status:'AVAILABLE' };
+        return { value:0, unit:'USD', source:'Settled trade ledger · no ' + label + ' settlements in retained ledger', status:'AVAILABLE' };
+      }
+      if (side.totalValue !== null && side.currency) {
+        return { value:side.totalValue, unit:side.currency, source:'Settled trade ledger', status:'AVAILABLE' };
+      }
+      if (side.totalUsdValue !== null) {
+        return { value:side.totalUsdValue, unit:'USD', source:'Settled trade ledger · FX-normalised', status:'AVAILABLE' };
+      }
+      return { value:null, unit:null, source:'Settled trade ledger · incomplete currency/value evidence', status:'PARTIAL' };
+    }
+    var importsLive = hasSettledTrade
+      ? liveTradeRecord(settled.imports, settled.exports, 'import')
       : importsBaseline;
-    var exportsLive = settled.exports.count > 0
-      ? { value:settled.exports.totalValue, unit:settled.exports.currency, source:'Settled trade ledger', status:settled.exports.totalValue === null ? 'PARTIAL' : 'AVAILABLE' }
+    var exportsLive = hasSettledTrade
+      ? liveTradeRecord(settled.exports, settled.imports, 'export')
       : exportsBaseline;
-    var comparableLiveTrade = settled.imports.count > 0 && settled.exports.count > 0 &&
-      settled.imports.totalValue !== null && settled.exports.totalValue !== null &&
-      settled.imports.currency === settled.exports.currency;
-    var tradeBalance = comparableLiveTrade
-      ? { value:settled.exports.totalValue - settled.imports.totalValue, unit:settled.exports.currency, source:'Settled trade ledger', status:'AVAILABLE' }
-      : tradeBalanceField;
+    var tradeBalance = tradeBalanceField;
+    if (hasSettledTrade) {
+      if (importsLive.value !== null && exportsLive.value !== null && importsLive.unit === exportsLive.unit) {
+        tradeBalance = {
+          value:exportsLive.value - importsLive.value, unit:exportsLive.unit,
+          source:'Settled trade ledger · recorded settlement scope only', status:'AVAILABLE'
+        };
+      } else if (settled.imports.totalUsdValue !== null && settled.exports.totalUsdValue !== null) {
+        tradeBalance = {
+          value:settled.exports.totalUsdValue - settled.imports.totalUsdValue, unit:'USD',
+          source:'Settled trade ledger · FX-normalised recorded settlement scope', status:'AVAILABLE'
+        };
+      } else {
+        tradeBalance = { value:null, unit:null, source:'Settled trade ledger · incomplete comparable values', status:'PARTIAL' };
+      }
+    }
     var topImport = settled.imports.topPartner;
     var topExport = settled.exports.topPartner;
     var importDependencyValue = num(importDependency.value);
@@ -470,6 +569,7 @@
       foreignDirectInvestment:fdiRecord,
       fxReserves:fxReserves,
       settledTradeCount:settled.settlementCount,
+      tradeReconciliation:settled.reconciliation,
       tradePosition:importPosition,
       fiscalLedgerCount:Array.isArray(finance.ledger) ? finance.ledger.length : Array.isArray(finance.transactions) ? finance.transactions.length : null,
       currentTurn:currentTurn(root),
