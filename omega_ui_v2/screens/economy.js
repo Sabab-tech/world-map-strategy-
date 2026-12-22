@@ -231,6 +231,14 @@
     var rows = Array.isArray(ledger) ? ledger : [];
     var finance = getBucket(root && root.finance, country) || {};
     var financeHistory = Array.isArray(finance.tradeSettlementHistory) ? finance.tradeSettlementHistory : [];
+    var financePostingsByKey = Object.create(null);
+    financeHistory.forEach(function (entry) {
+      var key = String(entry && entry.settlementId || '').trim() + '|' +
+        String(entry && entry.type || '').trim().toUpperCase();
+      if (!key || key.charAt(0) === '|') return;
+      if (!financePostingsByKey[key]) financePostingsByKey[key] = [];
+      financePostingsByKey[key].push(entry);
+    });
     var seen = Object.create(null);
     var imports = [], exports = [];
     var reconciliation = { matched:0, mismatched:0, missing:0, privateCompany:0, unverified:0 };
@@ -275,10 +283,7 @@
         (row.buyerCompanyId && row.sellerCompanyId) ||
         String(row.settlementAuthority || '').toUpperCase() === 'PRIVATE_COMPANY_WALLETS');
       var expectedType = direction === 'EXPORT' ? 'CREDIT' : 'DEBIT';
-      var postings = financeHistory.filter(function (entry) {
-        return String(entry && entry.settlementId || '') === id &&
-          String(entry && entry.type || '').toUpperCase() === expectedType;
-      });
+      var postings = financePostingsByKey[id + '|' + expectedType] || [];
       var cashPosting = null, cashPostingStatus = 'MISSING_POSTING';
       if (isPrivateCompany) {
         cashPostingStatus = 'PRIVATE_COMPANY_WALLET';
