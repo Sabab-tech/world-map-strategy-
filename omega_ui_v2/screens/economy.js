@@ -271,8 +271,9 @@
           : row.buyerDebitLocal,
         row.totalValue
       );
-      var isPrivateCompany = !!(row.buyerCompanyId || row.sellerCompanyId ||
-        row.privateCompanyPurchase || String(row.settlementAuthority || '').toUpperCase() === 'PRIVATE_COMPANY_WALLETS');
+      var isPrivateCompany = !!(row.privateCompanyPurchase ||
+        (row.buyerCompanyId && row.sellerCompanyId) ||
+        String(row.settlementAuthority || '').toUpperCase() === 'PRIVATE_COMPANY_WALLETS');
       var expectedType = direction === 'EXPORT' ? 'CREDIT' : 'DEBIT';
       var postings = financeHistory.filter(function (entry) {
         return String(entry && entry.settlementId || '') === id &&
