@@ -154,3 +154,37 @@ test('country trade aggregation computes partner and product averages without ze
   const coalSaarc = coal.regionalBlocs.find(row => row.blocId === 'SAARC');
   assert.equal(coalSaarc.averageImportsUsd,50);
 });
+
+test('all-commodity bilateral totals rank partners without double-counting detailed commodity mappings', () => {
+  const api = globalThis.OmegaCountryTradeIntelligenceV1;
+  const index = read('country_trade_intelligence_index_v1.json');
+  const mapping = read('country_trade_intelligence_mapping_v1.json');
+  const record = {
+    countryId:'BGD',
+    countryName:'Bangladesh',
+    referencePeriod:{years:[2023]},
+    source:{provider:'UN Comtrade'},
+    coverage:{publicBilateralTotalsStatus:'COMPLETE'},
+    observations:[
+      {year:2023,partnerCountryId:'WORLD',hsCode:'TOTAL',flow:'IMPORT',tradeValueUsd:100,mappings:[]},
+      {year:2023,partnerCountryId:'WORLD',hsCode:'TOTAL',flow:'EXPORT',tradeValueUsd:60,mappings:[]},
+      {year:2023,partnerCountryId:'CHN',hsCode:'TOTAL',flow:'IMPORT',tradeValueUsd:70,mappings:[]},
+      {year:2023,partnerCountryId:'CHN',hsCode:'TOTAL',flow:'EXPORT',tradeValueUsd:30,mappings:[]},
+      {year:2023,partnerCountryId:'CHN',hsCode:'2701',flow:'IMPORT',tradeValueUsd:20,
+        mappings:[{scope:'RESOURCE',productId:'coal',label:'Coal'}]},
+      {year:2023,partnerCountryId:'CHN',hsCode:'2701',flow:'EXPORT',tradeValueUsd:10,
+        mappings:[{scope:'RESOURCE',productId:'coal',label:'Coal'}]}
+    ]
+  };
+  const profile = api.aggregateCountryRecord(record,index,mapping);
+  assert.equal(profile.summary.averageImportsUsd,100);
+  assert.equal(profile.summary.averageExportsUsd,60);
+  assert.equal(profile.summary.averageTradeBalanceUsd,-40);
+  const china = profile.partners.find(row => row.partnerCountryId === 'CHN');
+  assert.equal(china.averageImportsUsd,70);
+  assert.equal(china.averageExportsUsd,30);
+  assert.equal(china.averageTotalTradeUsd,100);
+  const coal = profile.products.find(row => row.scope === 'RESOURCE' && row.productId === 'coal');
+  assert.equal(coal.averageImportsUsd,20);
+  assert.equal(coal.averageExportsUsd,10);
+});
