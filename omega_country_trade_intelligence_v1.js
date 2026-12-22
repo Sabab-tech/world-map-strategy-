@@ -206,7 +206,7 @@
       averageExportsUsd:average(annualTotals.map(function (row) { return row.exportsUsd; })),
       averageTradeBalanceUsd:average(annualTotals.map(function (row) { return row.tradeBalanceUsd; })),
       observedYears:annualTotals.filter(function (row) { return row.importsUsd !== null || row.exportsUsd !== null; }).map(function (row) { return row.year; }),
-      totalScope:annualTotals.every(function (row) { return row.dataScope === 'WORLD_REPORTED'; }) ? 'WORLD_REPORTED' :
+      totalScope:annualTotals.length > 0 && annualTotals.every(function (row) { return row.dataScope === 'WORLD_REPORTED'; }) ? 'WORLD_REPORTED' :
         annualTotals.some(function (row) { return row.dataScope !== 'SUM_OF_RECORDED_197_COUNTRY_PARTNERS'; })
           ? 'MIXED_WORLD_AND_ROSTER_PARTNERS' : 'SUM_OF_RECORDED_197_COUNTRY_PARTNERS',
       worldTotalsAvailable:worldYears.size > 0
@@ -267,7 +267,7 @@
         annual:annual,
         partners:relatedPartners,
         partnerCount:relatedPartners.length,
-        totalScope:annual.every(function (row) { return row.dataScope === 'WORLD_REPORTED'; }) ? 'WORLD_REPORTED' : 'PARTNER_SCOPE_OR_MIXED'
+        totalScope:annual.length > 0 && annual.every(function (row) { return row.dataScope === 'WORLD_REPORTED'; }) ? 'WORLD_REPORTED' : 'PARTNER_SCOPE_OR_MIXED'
       };
     }).sort(function (a,b) { return ((b.averageImportsUsd || 0)+(b.averageExportsUsd || 0))-((a.averageImportsUsd || 0)+(a.averageExportsUsd || 0)); });
 
