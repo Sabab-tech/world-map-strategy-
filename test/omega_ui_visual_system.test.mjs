@@ -288,6 +288,7 @@ test('Central Bank Economic Pulse binds colorful KPI cards to annual reference a
   assert.ok(css.includes('.omega-v2-central-bank-chart-frame'));
   assert.ok(css.includes('.omega-v2-central-bank-modal:not([hidden])'));
   assert.ok(css.includes('.omega-v2-central-bank-modal-close'));
+  assert.ok(css.includes('body.omega-v2-central-bank-modal-open'));
   assert.ok(css.includes('grid-template-columns:repeat(4,minmax(0,1fr))'));
   assert.ok(css.includes('.omega-v2-central-bank-indicator-intro'));
   assert.ok(css.includes('grid-template-columns:repeat(4,minmax(0,1fr))'));
