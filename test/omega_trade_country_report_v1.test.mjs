@@ -129,7 +129,7 @@ test('Trade report renders every historical partner and keeps baseline history s
     const snapshot = api.buildCountryTradeReportSnapshot('BGD');
     const html = api.renderCountryTradeReport('BGD',profile,snapshot,readiness);
     assert.match(html,/Partner 13/);
-    assert.match(html,/Historical USD observations are not game cash movements/);
+    assert.match(html,/These historical USD observations are not game cash movements/);
     assert.match(html,/Treasury cash credited/);
     assert.match(html,/FINANCE POSTING MISSING/);
     assert.match(html,/Import weight · tonnes/);
