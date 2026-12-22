@@ -639,12 +639,22 @@
           '</b><small>' + esc(tradeMoney(row.exportsUsd)) + '</small></div>';
       }).join('') + '</div>';
   }
+  function tradeBlocAnnualTable(rows) {
+    if (!rows || !rows.length) return '<div class="omega-economy-v3-empty">তথ্য অনুপস্থিত</div>';
+    return '<div class="omega-economy-v3-account-list"><div class="omega-economy-v3-account-heading"><span>YEAR</span><span>IMPORTS · USD</span><span>EXPORTS · USD</span></div>' +
+      rows.map(function (row) {
+        return '<div class="omega-economy-v3-account-row"><strong>' + esc(row.year) + '</strong><b>' + esc(tradeMoney(row.importsUsd)) +
+          '</b><small>' + esc(tradeMoney(row.exportsUsd)) + '</small><small>' +
+          esc('Import partners ' + row.importPartnerCount + ' · Export partners ' + row.exportPartnerCount) + '</small></div>';
+      }).join('') + '</div>';
+  }
   function tradePartnerRows(rows) {
     if (!rows || !rows.length) return '<div class="omega-economy-v3-empty">তথ্য অনুপস্থিত</div>';
     return '<div class="omega-economy-v3-account-list"><div class="omega-economy-v3-account-heading"><span>PARTNER COUNTRY</span><span>IMPORTS · USD/YR</span><span>EXPORTS · USD/YR</span></div>' +
       rows.map(function (row) {
-        return '<div class="omega-economy-v3-account-row"><div><strong>' + esc(row.partnerName) + '</strong><small>' + esc(row.partnerCountryId) + '</small></div>' +
-          '<b>' + esc(tradeMoney(row.averageImportsUsd)) + '</b><small>' + esc(tradeMoney(row.averageExportsUsd)) + '</small></div>';
+        return '<details class="omega-economy-v3-account-row"><summary><div><strong>' + esc(row.partnerName) + '</strong><small>' + esc(row.partnerCountryId) + '</small></div>' +
+          '<b>' + esc(tradeMoney(row.averageImportsUsd)) + '</b><small>' + esc(tradeMoney(row.averageExportsUsd)) + '</small></summary>' +
+          '<div class="omega-economy-v3-product-partners"><strong>Annual bilateral records</strong>' + tradeAnnualTable(row.annual || []) + '</div></details>';
       }).join('') + '</div>';
   }
   function tradeBlocRows(rows) {
@@ -654,8 +664,9 @@
         var coverage = row.coverageStatus === 'NO_OBSERVATIONS' ? 'No partner observations' :
           row.observedPartnerCountryCount + '/' + row.memberCountryCount + ' partner countries reported' +
           (row.coverageStatus === 'PARTIAL' ? ' · partial coverage' : '');
-        return '<div class="omega-economy-v3-account-row"><div><strong>' + esc(row.blocName) + '</strong><small>' + esc(coverage) + '</small></div>' +
-          '<b>' + esc(tradeMoney(row.averageImportsUsd)) + '</b><small>' + esc(tradeMoney(row.averageExportsUsd)) + '</small></div>';
+        return '<details class="omega-economy-v3-account-row"><summary><div><strong>' + esc(row.blocName) + '</strong><small>' + esc(coverage) + '</small></div>' +
+          '<b>' + esc(tradeMoney(row.averageImportsUsd)) + '</b><small>' + esc(tradeMoney(row.averageExportsUsd)) + '</small></summary>' +
+          '<div class="omega-economy-v3-product-partners"><strong>Annual bloc records and reporting coverage</strong>' + tradeBlocAnnualTable(row.annual || []) + '</div></details>';
       }).join('') + '</div>';
   }
   function tradeProductRows(rows) {
@@ -666,7 +677,8 @@
         return '<details class="omega-economy-v3-account-row"><summary><div><strong>' + esc(row.label) + '</strong><small>' + esc(row.scope) +
           ' · ' + esc((row.observedYears || []).join(', ')) + '</small></div><b>' + esc(tradeMoney(row.averageImportsUsd)) +
           '</b><small>' + esc(tradeMoney(row.averageExportsUsd)) + '</small></summary>' +
-          '<div class="omega-economy-v3-product-partners"><strong>Partner-country breakdown</strong>' + partnerContent +
+          '<div class="omega-economy-v3-product-partners"><strong>Annual product records</strong>' + tradeAnnualTable(row.annual || []) +
+          '<strong>Partner-country breakdown</strong>' + partnerContent +
           '<strong>Regional-bloc breakdown</strong>' + tradeBlocRows(row.regionalBlocs || []) + '</div></details>';
       }).join('') + '</div>';
   }
