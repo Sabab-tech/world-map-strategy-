@@ -203,7 +203,7 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
   const css=read('omega_ui_unified_visual_system_v1.css');
   const serviceWorker=read('omega-offline-map-sw.js');
   for(const key of ['gdpUsd','gdpGrowthPct','inflationPct','unemploymentPct','reservesUsd','reservesToGdpPct',
-    'domesticMoneySupplyUsd','moneySupplyGrowthPct','debtToGdpPct','exchangeRateLocalPerUsd',
+    'domesticMoneySupplyUsd','moneySupplyGrowthPct','moneySupplyGrowthPolicyPct','debtToGdpPct','exchangeRateLocalPerUsd',
     'fiscalBalanceToGdpPct','currentAccountUsd','exportsUsd','importsUsd','investmentUsd',
     'fdiNetInflowsUsd','externalDebtUsd','externalDebtServiceUsd','taxRevenuePctGdp',
     'manufacturingPctGdp','grossSavingsPctGdp']) {
