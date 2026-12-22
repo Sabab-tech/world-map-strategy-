@@ -99,22 +99,44 @@ test('Trade report renders every historical partner and keeps baseline history s
       averageImportsUsd:1000-i,
       averageExportsUsd:500-i,
       averageTradeBalanceUsd:-500,
+      averageImportsNetWeightKg:50000-i*100,
+      averageExportsNetWeightKg:25000-i*100,
       observedYears:[2021,2022,2023]
     }));
     const profile = {
       status:'AVAILABLE',
-      summary:{averageImportsUsd:10000,averageExportsUsd:8000,averageTradeBalanceUsd:-2000},
+      summary:{averageImportsUsd:10000,averageExportsUsd:8000,averageTradeBalanceUsd:-2000,averageImportsNetWeightKg:300000,averageExportsNetWeightKg:210000},
       referencePeriod:{years:[2021,2022,2023]},
       coverage:{publicBilateralTotalsStatus:'COMPLETE',bilateralObservationCount:42},
       partners,
-      annualTotals:[{year:2021,importsUsd:10000,exportsUsd:8000,tradeBalanceUsd:-2000}],
+      annualTotals:[{year:2021,importsUsd:10000,exportsUsd:8000,importsNetWeightKg:300000,exportsNetWeightKg:210000,tradeBalanceUsd:-2000}],
       products:[]
     };
+    const readiness = {
+      status:'AVAILABLE',
+      inputRequirements:[{
+        productId:'industrial_chemicals',label:'Industrial Chemicals',stage:'INTERMEDIATE',
+        demandPerDay:150,domesticProductionPerDay:25,estimatedImportGapPerDay:125,
+        estimatedDomesticSurplusPerDay:0,balanceStatus:'ESTIMATED_IMPORT_GAP',
+        observedHistoricalSuppliers:[{countryId:'CHN',countryName:'China',averageImportsUsd:250000}]
+      }],
+      factoryOutputCapacity:[{
+        productId:'textile_fabric',label:'Textile Fabric',capacityPerDay:500,
+        producerFactoryTypes:['TEXTILE_GARMENT_MILL'],
+        potentialBuyerCountries:[{countryId:'IND',countryName:'India',demandPerDay:200}]
+      }]
+    };
     const snapshot = api.buildCountryTradeReportSnapshot('BGD');
-    const html = api.renderCountryTradeReport('BGD',profile,snapshot);
+    const html = api.renderCountryTradeReport('BGD',profile,snapshot,readiness);
     assert.match(html,/Partner 13/);
     assert.match(html,/Historical USD observations are not game cash movements/);
     assert.match(html,/Treasury cash credited/);
     assert.match(html,/FINANCE POSTING MISSING/);
+    assert.match(html,/Import weight · tonnes/);
+    assert.match(html,/Export weight · tonnes/);
+    assert.match(html,/Import gap \/ day/);
+    assert.match(html,/125 units \/ day/);
+    assert.match(html,/Factory output capacity/);
+    assert.match(html,/China · \$250,000 historical/);
   } finally { restore(); }
 });
