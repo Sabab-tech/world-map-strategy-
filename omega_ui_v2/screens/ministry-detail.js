@@ -1403,6 +1403,235 @@
       '<section class="omega-v2-card"><h2 class="omega-v2-card-title">Revenue sources</h2><div class="omega-v2-table-wrap"><table><thead><tr><th>Source</th><th>Evidence type</th><th>Amount</th></tr></thead><tbody>' + sources + '</tbody></table></div></section></section>';
   }
 
+
+  function tradeReportMoney(value, currency) {
+    var amount = finiteTradeNumber(value);
+    if (amount === null) return 'Not recorded';
+    var code = String(currency || 'USD').trim().toUpperCase() || 'USD';
+    try { return new Intl.NumberFormat('en-US',{style:'currency',currency:code,maximumFractionDigits:2}).format(amount); }
+    catch (_) { return numberTrade(amount) + ' ' + code; }
+  }
+  function tradeReportStatus(status) {
+    var value = String(status || 'UNOBSERVED').toUpperCase();
+    var labels = {
+      RECONCILED:'RECONCILED',
+      FINANCE_POSTING_MISSING:'FINANCE POSTING MISSING',
+      BANKING_RECORD_MISSING:'BANKING RECORD MISSING',
+      BANK_NOT_SETTLED:'BANK NOT SETTLED',
+      AMOUNT_MISMATCH:'AMOUNT / CURRENCY MISMATCH',
+      NOT_BANKED:'NOT IN GOVERNMENT BANKING'
+    };
+    return labels[value] || value.replace(/_/g,' ');
+  }
+  function tradeReportSettlementSnapshot(country) {
+    var trade = tradeCountryRecord('trade', country) || {};
+    var finance = tradeCountryRecord('finance', country) || {};
+    var ledger = trade.globalTradeLedger && typeof trade.globalTradeLedger === 'object' ? trade.globalTradeLedger : {};
+    var settledRows = (Array.isArray(ledger.settlements) ? ledger.settlements : [])
+      .filter(function (row) { return String(row && row.status || '').toUpperCase() === 'SETTLED' && !!String(row && row.settlementId || '').trim(); });
+    var settledIds = new Set(settledRows.map(function (row) { return String(row.settlementId); }));
+    var financeHistory = Array.isArray(finance.tradeSettlementHistory) ? finance.tradeSettlementHistory : [];
+    var banking = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
+    var rows = [], seen = new Set();
+
+    function addDirection(entries, direction) {
+      (Array.isArray(entries) ? entries : []).forEach(function (entry) {
+        var settlementId = String(entry && entry.settlementId || '').trim();
+        if (!settlementId || !settledIds.has(settlementId) || seen.has(direction + ':' + settlementId)) return;
+        if (entry.status && String(entry.status).toUpperCase() !== 'SETTLED') return;
+        seen.add(direction + ':' + settlementId);
+        var stored = null;
+        try { stored = banking && typeof banking.getTransaction === 'function' ? banking.getTransaction(settlementId) : null; } catch (_) {}
+        var bankRow = stored && stored.result && typeof stored.result === 'object' ? stored.result : stored;
+        var bankStatus = String(stored && stored.status || bankRow && bankRow.status || '').toUpperCase();
+        var partnerId = String(direction === 'IMPORT'
+          ? (entry.sourceCountryId || entry.sellerCountryId || entry.counterpartyCountryId || '')
+          : (entry.buyerCountryId || entry.counterpartyCountryId || '')).trim().toUpperCase();
+        var amount = finiteTradeNumber(entry.totalValue);
+        var currency = String(entry.currency || (direction === 'IMPORT' ? entry.buyerCurrency : entry.sellerCurrency) || '').trim().toUpperCase();
+        var financeType = direction === 'IMPORT' ? 'DEBIT' : 'CREDIT';
+        var financeRow = financeHistory.find(function (row) {
+          return String(row && row.settlementId || '') === settlementId &&
+            String(row && row.type || '').toUpperCase() === financeType;
+        }) || null;
+        var bankLocal = bankRow ? finiteTradeNumber(direction === 'IMPORT' ? bankRow.buyerTotalLocal : bankRow.sellerTotalLocal) : null;
+        var bankCurrency = bankRow ? String(direction === 'IMPORT' ? bankRow.buyerCurrencyCode : bankRow.sellerCurrencyCode || '').trim().toUpperCase() : '';
+        var bankUsd = bankRow ? finiteTradeNumber(direction === 'IMPORT' ? bankRow.buyerDebitUsd : bankRow.sellerCreditUsd) : null;
+        var bankRoleMatches = !!bankRow && String(direction === 'IMPORT' ? bankRow.buyerCountryCode : bankRow.sellerCountryCode || '').toUpperCase() === country;
+        var localAmountMatches = amount !== null && bankLocal !== null && Math.abs(amount - bankLocal) <= Math.max(0.01, Math.abs(bankLocal) * 1e-8);
+        var currencyMatches = !!currency && !!bankCurrency && currency === bankCurrency;
+        var financeAmount = financeRow ? finiteTradeNumber(financeRow.amount) : null;
+        var financeAmountMatches = financeAmount !== null && bankUsd !== null &&
+          Math.abs(financeAmount - bankUsd) <= Math.max(0.01, Math.abs(bankUsd) * 1e-8);
+        var status = 'RECONCILED';
+        if (!stored || !bankRow) status = 'BANKING_RECORD_MISSING';
+        else if (bankStatus !== 'SETTLED') status = 'BANK_NOT_SETTLED';
+        else if (!financeRow) status = 'FINANCE_POSTING_MISSING';
+        else if (!bankRoleMatches || !localAmountMatches || !currencyMatches || !financeAmountMatches) status = 'AMOUNT_MISMATCH';
+        rows.push({
+          settlementId:settlementId, direction:direction, partnerCountryId:partnerId || null,
+          productId:String(entry.resourceId || entry.productId || 'Product not recorded'),
+          quantity:finiteTradeNumber(entry.quantity), amount:amount, currency:currency || null,
+          turn:finiteTradeNumber(entry.turn), bankStatus:bankStatus || 'NOT_FOUND',
+          bankUsd:bankUsd, financeUsd:financeAmount, status:status,
+          bankTransactionId:String(bankRow && (bankRow.transactionId || bankRow.idempotencyKey) || settlementId),
+          bankLocal:bankLocal, bankCurrency:bankCurrency || null
+        });
+      });
+    }
+    addDirection(trade.importLedger, 'IMPORT');
+    addDirection(trade.exportLedger, 'EXPORT');
+    rows.sort(function (a,b) { return (b.turn || 0) - (a.turn || 0) || a.settlementId.localeCompare(b.settlementId); });
+
+    function totalByCurrency(direction) {
+      var totals = Object.create(null);
+      rows.filter(function (row) { return row.direction === direction && row.amount !== null && row.currency; })
+        .forEach(function (row) { totals[row.currency] = (totals[row.currency] || 0) + row.amount; });
+      return Object.keys(totals).sort().map(function (currency) { return { currency:currency, value:totals[currency] }; });
+    }
+    var reconciled = rows.filter(function (row) { return row.status === 'RECONCILED'; });
+    var usdDebits = reconciled.filter(function (row) { return row.direction === 'IMPORT'; })
+      .reduce(function (sum,row) { return sum + (row.financeUsd || 0); },0);
+    var usdCredits = reconciled.filter(function (row) { return row.direction === 'EXPORT'; })
+      .reduce(function (sum,row) { return sum + (row.financeUsd || 0); },0);
+    var contracts = (Array.isArray(trade.bilateralContracts) ? trade.bilateralContracts : [])
+      .filter(function (row) { return row && !['EXPIRED','TERMINATED','RENEWED','CANCELLED','REJECTED','COMPLETED','CLOSED'].includes(String(row.status || '').toUpperCase()); });
+    return {
+      countryId:country,
+      rows:rows,
+      importsByCurrency:totalByCurrency('IMPORT'),
+      exportsByCurrency:totalByCurrency('EXPORT'),
+      settledCount:rows.length,
+      reconciledCount:reconciled.length,
+      unreconciledCount:rows.length-reconciled.length,
+      treasuryDebitUsd:usdDebits,
+      treasuryCreditUsd:usdCredits,
+      treasuryNetUsd:usdCredits-usdDebits,
+      financeHistoryCount:financeHistory.length,
+      contracts:contracts
+    };
+  }
+  function tradeReportCurrencyTotals(rows) {
+    if (!rows || !rows.length) return '<div class="omega-v2-empty">No settled amount is recorded.</div>';
+    return '<div class="omega-v2-vehicle-stats">' + rows.map(function (row) {
+      return '<div><span>' + esc(row.currency) + '</span><strong>' + esc(tradeReportMoney(row.value,row.currency)) + '</strong></div>';
+    }).join('') + '</div>';
+  }
+  function tradeReportPartnerTable(rows) {
+    if (!rows || !rows.length) return '<div class="omega-v2-empty">No bilateral partner observations are available for the selected reference period.</div>';
+    return '<div class="omega-v2-table-wrap"><table><thead><tr><th>Partner country</th><th>Imports · USD</th><th>Exports · USD</th><th>Trade balance · USD</th><th>Years observed</th></tr></thead><tbody>' +
+      rows.map(function (row) {
+        var balance = finiteTradeNumber(row.averageTradeBalanceUsd);
+        var balanceText = balance === null ? 'Not recorded' : tradeReportMoney(balance,'USD');
+        return '<tr><td><strong>' + esc(row.partnerName || row.partnerCountryId) + '</strong><small>' + esc(row.partnerCountryId) + '</small></td>' +
+          '<td>' + esc(tradeReportMoney(row.averageImportsUsd,'USD')) + '</td>' +
+          '<td>' + esc(tradeReportMoney(row.averageExportsUsd,'USD')) + '</td>' +
+          '<td>' + esc(balanceText) + '</td><td>' + esc((row.observedYears || []).join(', ') || 'Not recorded') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  function tradeReportProducts(profile) {
+    var rows = profile && Array.isArray(profile.products) ? profile.products : [];
+    if (!rows.length) return '<div class="omega-v2-empty">Detailed commodity-group imports and exports are not yet available for this country.</div>';
+    return '<div class="omega-v2-table-wrap"><table><thead><tr><th>Product group</th><th>Classification</th><th>Imports · USD</th><th>Exports · USD</th></tr></thead><tbody>' +
+      rows.map(function (row) {
+        return '<tr><td><strong>' + esc(row.label || row.productId) + '</strong><small>' + esc(row.productId) + '</small></td>' +
+          '<td>' + esc(row.scope) + '</td><td>' + esc(tradeReportMoney(row.averageImportsUsd,'USD')) + '</td>' +
+          '<td>' + esc(tradeReportMoney(row.averageExportsUsd,'USD')) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  function tradeReportSettlementTable(snapshot) {
+    var rows = snapshot.rows || [];
+    if (!rows.length) return '<div class="omega-v2-empty">No completed game trade settlements are recorded for this country.</div>';
+    return '<div class="omega-v2-table-wrap"><table><thead><tr><th>Partner</th><th>Direction</th><th>Product</th><th>Trade amount</th><th>Bank / Finance</th><th>Settlement ID</th></tr></thead><tbody>' +
+      rows.slice(0,100).map(function (row) {
+        var badge = row.status === 'RECONCILED' ? 'omega-v2-status' : 'omega-v2-status';
+        return '<tr><td>' + esc(row.partnerCountryId || 'Not recorded') + '</td><td>' + esc(row.direction) + '</td>' +
+          '<td>' + esc(row.productId) + '<small>Qty: ' + esc(row.quantity === null ? 'Not recorded' : numberTrade(row.quantity)) + '</small></td>' +
+          '<td>' + esc(tradeReportMoney(row.amount,row.currency)) + '<small>Treasury USD: ' + esc(tradeReportMoney(row.bankUsd,'USD')) + '</small></td>' +
+          '<td><span class="' + badge + '" data-state="' + (row.status === 'RECONCILED' ? 'operational' : 'attention') + '">' + esc(tradeReportStatus(row.status)) + '</span>' +
+          '<small>Finance USD: ' + esc(tradeReportMoney(row.financeUsd,'USD')) + '</small></td>' +
+          '<td><small>' + esc(row.settlementId) + '</small></td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      (rows.length > 100 ? '<p class="omega-v2-source">Showing the latest 100 of ' + esc(rows.length) + ' settled records.</p>' : '');
+  }
+  function renderTradeCountryReport(country, profile, snapshot) {
+    var available = profile && profile.status === 'AVAILABLE';
+    var summary = available ? profile.summary || {} : {};
+    var period = available && profile.referencePeriod && profile.referencePeriod.years
+      ? profile.referencePeriod.years.join(', ') : 'Not loaded';
+    var partners = available && Array.isArray(profile.partners) ? profile.partners : [];
+    var top = partners.slice(0,10);
+    var partnerDisclosure = '<details class="omega-v2-card"><summary class="omega-v2-card-title">All ' +
+      esc(partners.length) + ' observed bilateral partners</summary>' + tradeReportPartnerTable(partners) + '</details>';
+    var annualRows = available && Array.isArray(profile.annualTotals) ? profile.annualTotals : [];
+    var annualMarkup = annualRows.length
+      ? '<div class="omega-v2-table-wrap"><table><thead><tr><th>Year</th><th>Imports · USD</th><th>Exports · USD</th><th>Balance · USD</th></tr></thead><tbody>' +
+        annualRows.map(function (row) {
+          return '<tr><td>' + esc(row.year) + '</td><td>' + esc(tradeReportMoney(row.importsUsd,'USD')) + '</td>' +
+            '<td>' + esc(tradeReportMoney(row.exportsUsd,'USD')) + '</td><td>' + esc(tradeReportMoney(row.tradeBalanceUsd,'USD')) + '</td></tr>';
+        }).join('') + '</tbody></table></div>'
+      : '<div class="omega-v2-empty">No historical annual totals are available yet.</div>';
+    var statusText = available ? 'HISTORICAL DATA AVAILABLE' :
+      profile && profile.status === 'NO_RETURNED_ROWS' ? 'NO REPORTED ROWS' : 'HISTORICAL DATA NOT LOADED';
+    var historyCoverage = available && profile.coverage ? profile.coverage : {};
+    var tradeDeficit = finiteTradeNumber(summary.averageTradeBalanceUsd);
+    return '<div class="omega-trade-country-report" data-omega-trade-country-report-ready="true">' +
+      '<section class="omega-v2-card"><div class="omega-v2-card-header"><div><span class="omega-v2-eyebrow">NATIONAL COMMERCE · ' + esc(country) + '</span>' +
+        '<h2 class="omega-v2-card-title">Country Trade Report</h2><p class="omega-v2-card-meta">UN Comtrade annual reported trade · ' + esc(period) + ' · nominal USD</p></div>' +
+        '<span class="omega-v2-status" data-state="' + (available ? 'operational' : 'attention') + '">' + esc(statusText) + '</span></div>' +
+        '<div class="omega-v2-grid">' +
+          '<article class="omega-v2-card"><div class="omega-v2-card-title">Annual average imports</div><div class="omega-v2-card-meta">' + esc(tradeReportMoney(summary.averageImportsUsd,'USD')) + '</div></article>' +
+          '<article class="omega-v2-card"><div class="omega-v2-card-title">Annual average exports</div><div class="omega-v2-card-meta">' + esc(tradeReportMoney(summary.averageExportsUsd,'USD')) + '</div></article>' +
+          '<article class="omega-v2-card"><div class="omega-v2-card-title">Trade balance</div><div class="omega-v2-card-meta">' + esc(tradeReportMoney(summary.averageTradeBalanceUsd,'USD')) + '</div>' +
+            '<small>' + esc(tradeDeficit === null ? 'Not recorded' : tradeDeficit < 0 ? 'Trade deficit' : tradeDeficit > 0 ? 'Trade surplus' : 'Balanced') + '</small></article>' +
+        '</div>' +
+        '<p class="omega-v2-source">Reported source: UN Comtrade. Coverage: ' + esc(historyCoverage.publicBilateralTotalsStatus || historyCoverage.status || 'Not loaded') +
+          ' · bilateral observations: ' + esc(historyCoverage.bilateralObservationCount || 0) +
+          ' · missing import/export values are not filled with zero. These historical USD observations are not game cash movements.</p></section>' +
+      '<section class="omega-v2-card"><h3 class="omega-v2-card-title">Year-by-year import, export and trade balance</h3>' + annualMarkup + '</section>' +
+      '<section class="omega-v2-card"><h3 class="omega-v2-card-title">Top commercial partners</h3>' +
+        tradeReportPartnerTable(top) + partnerDisclosure + '</section>' +
+      '<section class="omega-v2-card"><h3 class="omega-v2-card-title">Trade by game product group</h3>' + tradeReportProducts(profile) + '</section>' +
+      '<section class="omega-v2-card"><div class="omega-v2-card-header"><div><h3 class="omega-v2-card-title">Current game settlements</h3>' +
+        '<p class="omega-v2-card-meta">Only completed settlements are included. Contracts and offers are excluded from receipts.</p></div>' +
+        '<span class="omega-v2-status" data-state="' + (snapshot.unreconciledCount ? 'attention' : 'operational') + '">' +
+          esc(snapshot.reconciledCount) + ' / ' + esc(snapshot.settledCount) + ' reconciled</span></div>' +
+        '<div class="omega-v2-grid">' +
+          '<article class="omega-v2-card"><div class="omega-v2-card-title">Settled imports</div>' + tradeReportCurrencyTotals(snapshot.importsByCurrency) + '</article>' +
+          '<article class="omega-v2-card"><div class="omega-v2-card-title">Settled exports</div>' + tradeReportCurrencyTotals(snapshot.exportsByCurrency) + '</article>' +
+          '<article class="omega-v2-card"><div class="omega-v2-card-title">Treasury cash debited</div><div class="omega-v2-card-meta">' + esc(tradeReportMoney(snapshot.treasuryDebitUsd,'USD')) + '</div></article>' +
+          '<article class="omega-v2-card"><div class="omega-v2-card-title">Treasury cash credited</div><div class="omega-v2-card-meta">' + esc(tradeReportMoney(snapshot.treasuryCreditUsd,'USD')) + '</div></article>' +
+          '<article class="omega-v2-card"><div class="omega-v2-card-title">Net Treasury trade movement</div><div class="omega-v2-card-meta">' + esc(tradeReportMoney(snapshot.treasuryNetUsd,'USD')) + '</div></article>' +
+        '</div>' +
+        '<p class="omega-v2-source">Treasury USD amounts are summed only when the same settlement ID exists in Trade, Government Banking and Finance tradeSettlementHistory, and local amount, currency, country role and USD posting agree. Different local currencies are never added together.</p>' +
+        tradeReportSettlementTable(snapshot) + '</section>' +
+      '<section class="omega-v2-card"><h3 class="omega-v2-card-title">Active bilateral contracts</h3>' +
+        '<p class="omega-v2-card-meta">' + esc(snapshot.contracts.length) + ' current commitment(s). These are planned deliveries, not completed imports, exports or Treasury receipts.</p>' +
+        (snapshot.contracts.length ? tradePartnerGroupsMarkup(buildTradeSettlementModel(country).imports.concat(buildTradeSettlementModel(country).exports)) :
+          '<div class="omega-v2-empty">No active bilateral contract is recorded for this country.</div>') +
+      '</section></div>';
+  }
+  function hydrateTradeCountryReport(root, country) {
+    var host = root && root.querySelector && root.querySelector('[data-omega-trade-country-report-host]');
+    if (!host) return Promise.resolve(false);
+    var requestId = (Number(root.__omegaTradeCountryReportRequestId) || 0) + 1;
+    root.__omegaTradeCountryReportRequestId = requestId;
+    var api = g.OmegaCountryTradeIntelligenceV1;
+    var historicalTask = api && typeof api.getCountryProfile === 'function'
+      ? Promise.resolve(api.getCountryProfile(country))
+      : Promise.resolve({ status:'DATA_NOT_AVAILABLE', countryId:country });
+    return historicalTask.then(function (profile) {
+      if (root.__omegaTradeCountryReportRequestId !== requestId || !root.contains(host)) return false;
+      var snapshot = tradeReportSettlementSnapshot(country);
+      host.innerHTML = renderTradeCountryReport(country,profile,snapshot);
+      return true;
+    }).catch(function () {
+      if (root.__omegaTradeCountryReportRequestId !== requestId || !root.contains(host)) return false;
+      host.innerHTML = renderTradeCountryReport(country,{status:'DATA_UNAVAILABLE'},tradeReportSettlementSnapshot(country));
+      return false;
+    });
+  }
+
   function render(root, options) {
     options = options || {};
     if (!root) return { ok:false, code:'MINISTRY_DETAIL_ROOT_REQUIRED' };
