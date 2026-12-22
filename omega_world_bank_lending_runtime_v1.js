@@ -1741,6 +1741,25 @@
               inputs:['FI.RES.TOTL.CD','NY.GDP.MKTP.CD']
             };
           }
+          const fiscalBalancePctGdp = finite(point.values.fiscalBalancePctGdp);
+          if (fiscalBalancePctGdp !== null) {
+            point.values.fiscalBalanceToGdpPct = fiscalBalancePctGdp;
+            point.sources.fiscalBalanceToGdpPct = {
+              source:'WORLD_BANK_WDI_V2_HISTORICAL_DERIVED',
+              year:point.year,
+              derivedFrom:'World Bank fiscal balance (% of GDP) observation'
+            };
+          }
+          const currentAccount = finite(point.values.currentAccountUsd);
+          if (currentAccount !== null && gdp !== null && gdp > 0) {
+            point.values.currentAccountToGdpPct = currentAccount / gdp * 100;
+            point.sources.currentAccountToGdpPct = {
+              source:'WORLD_BANK_WDI_V2_HISTORICAL_DERIVED',
+              year:point.year,
+              derivedFrom:'currentAccountUsd / gdpUsd * 100',
+              inputs:['BN.CAB.XOKA.CD','NY.GDP.MKTP.CD']
+            };
+          }
         });
         const result = {
           countryCode:countryCode, iso3:iso3, countryName:profile.name || countryCode,
