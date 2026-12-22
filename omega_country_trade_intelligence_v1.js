@@ -249,7 +249,7 @@
           exportsNetWeightKg:world.exportsNetWeightKg !== null ? world.exportsNetWeightKg : partnerSum.exportsNetWeightKg,
           importsQuantity:world.importsQuantity !== null ? world.importsQuantity : partnerSum.importsQuantity,
           exportsQuantity:world.exportsQuantity !== null ? world.exportsQuantity : partnerSum.exportsQuantity,
-          importsQuantityUnit:world.importsQuantity !== null ? world.importsQuantityUnit : partnerSum.exportsQuantityUnit,
+          importsQuantityUnit:world.importsQuantity !== null ? world.importsQuantityUnit : partnerSum.importsQuantityUnit,
           exportsQuantityUnit:world.exportsQuantity !== null ? world.exportsQuantityUnit : partnerSum.exportsQuantityUnit,
           importsQuantityRecordCount:world.importsQuantityRecordCount || partnerSum.importsQuantityRecordCount,
           exportsQuantityRecordCount:world.exportsQuantityRecordCount || partnerSum.exportsQuantityRecordCount,
