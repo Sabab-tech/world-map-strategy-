@@ -963,7 +963,7 @@
   }
   function centralBankOverviewMarkup(country) {
     var banking = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
-    var record = banking && typeof banking.getCentralBank === 'function' ? banking.getCentralBank(country) : null;
+    var record = banking && typeof banking.getCentralBank === 'function' ? banking.getCentralBank(country,{includeTradeFlows:true}) : null;
     if (!record) {
       return '<div class="omega-v2-empty" role="status">Central Bank data are not ready for this country. No economic or monetary values have been guessed.</div>';
     }
@@ -1249,7 +1249,7 @@
           if (!selectedFound) selectedMetric = 'gdpUsd';
           var analyticsBanking = g.OmegaGovernmentBanking || (g.Omega && g.Omega.GovernmentBanking);
           var analyticsRecord = analyticsBanking && typeof analyticsBanking.getCentralBank === 'function'
-            ? analyticsBanking.getCentralBank(activeCountry) : null;
+            ? analyticsBanking.getCentralBank(activeCountry,{includeTradeFlows:true}) : null;
           var analyticsHistory = analyticsBanking && typeof analyticsBanking.getCentralBankAnalytics === 'function'
             ? analyticsBanking.getCentralBankAnalytics(activeCountry) : null;
           var analyticsPanel = replacementNode.querySelector('[data-omega-cb-analytics-panel]');
