@@ -15,6 +15,7 @@ test('all country profiles include 21 factory types and input/output records',()
  const index=read('country_industry_trade_readiness_index_v1.json'),shards=new Map();
  for(const row of Object.values(index.countries)){if(!shards.has(row.profilePath))shards.set(row.profilePath,read(row.profilePath));const p=shards.get(row.profilePath).countries[row.countryId];
   assert.equal(p.factoryNetwork.factories.length,21,row.countryId);assert.ok(Array.isArray(p.inputRequirements));assert.ok(Array.isArray(p.factoryOutputCapacity));
+  for(const output of p.factoryOutputCapacity)assert.ok((output.capacityBasis||[]).every(x=>['OBSERVED_PER_CYCLE_CAPACITY','CATALOG_DEFAULT_CAPACITY_PER_DAY'].includes(x)),row.countryId+':'+output.productId+' capacity basis');
   for(const input of p.inputRequirements)assert.ok(['ESTIMATED_IMPORT_GAP','DOMESTIC_CAPACITY_SURPLUS','CAPACITY_BALANCED','UPSTREAM_SUPPLY_NOT_QUANTIFIED','RAW_MATERIAL_UPSTREAM_SUPPLY_NOT_QUANTIFIED','PRODUCT_CROSSWALK_NOT_AVAILABLE'].includes(input.balanceStatus),row.countryId+':'+input.productId);}
 });
 test('Bangladesh textiles map to input shortages while unknown cotton supply remains unknown',()=>{

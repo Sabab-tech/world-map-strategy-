@@ -8,7 +8,7 @@ This dataset adds country-level industry input/output and supplier intelligence 
 
 Country profiles are derived from the canonical government factory baseline, private factory baseline, factory input inventory, industrial recipe catalog, country resource endowment index and trade-product crosswalk.
 
-Daily factory output capacity uses starting route allocation, recipe output coefficients, capacity per production cycle and cycle length. Private factory capacity is added in proportion to the allocated government route. Daily input demand is derived from the recipe input quantity and cycle length, including private factory units.
+Daily factory output capacity uses starting route allocation and recipe output coefficients. Where a source row supplies `capacityPerCycle`, daily output is allocated factory units × observed cycle capacity × output coefficient ÷ recipe cycle days. Where no observed cycle capacity exists, the catalog's `defaultCapacityPerDay` is already a daily amount and is multiplied by the output coefficient without a second cycle-day division. Private factory capacity is added in proportion to the allocated government route. Daily input demand is derived from the recipe input quantity and cycle length, including private factory units.
 
 An import gap is calculated only for an industrial intermediate with a mapped local factory producer type. If the country has no such factory, local factory capacity is zero and the recipe-derived input requirement is shown as an estimated gap. If an input depends on mines, farms or upstream production not quantified in the repository, its gap remains unknown rather than being set to full demand.
 
