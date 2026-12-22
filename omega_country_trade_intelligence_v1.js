@@ -224,7 +224,7 @@
         averageImportsUsd:importAverage,
         averageExportsUsd:exportAverage,
         averageTradeBalanceUsd:importAverage === null || exportAverage === null ? null : exportAverage - importAverage,
-        averageTotalTradeUsd:importAverage === null && exportAverage === null ? null : (importAverage || 0) + (exportAverage || 0),
+        averageTotalTradeUsd:importAverage === null || exportAverage === null ? null : importAverage + exportAverage,
         observedYears:yearRows.map(function (row) { return row.year; }),
         annual:yearRows
       };
@@ -289,7 +289,7 @@
           partnerName:index.countries[entry.partnerCountryId].countryName,
           averageImportsUsd:partnerImports,
           averageExportsUsd:partnerExports,
-          averageTotalTradeUsd:(partnerImports || 0) + (partnerExports || 0),
+          averageTotalTradeUsd:partnerImports === null || partnerExports === null ? null : partnerImports + partnerExports,
           annual:partnerAnnual
         });
       });
