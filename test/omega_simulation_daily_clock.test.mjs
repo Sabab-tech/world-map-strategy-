@@ -107,6 +107,20 @@ function attachLifecycle(win, sim, nodes = new Map(), DateCtor = Date) {
   return { documentListeners, lifecycle: win.Omega.GameLifecycle, nodes };
 }
 
+test('fresh campaigns start in 2025 while restored clock snapshots retain their original epoch', () => {
+  const { sim, gameState } = createRuntime();
+  assert.equal(sim.clock.simulationDate(), '2025-01-01T00:00:00.000Z');
+  assert.equal(gameState.simulation.startYear, 2025);
+  assert.equal(gameState.simulation.date, '2025-01-01T00:00:00.000Z');
+  const oldSaveClock = Object.assign({}, sim.clock.snapshot(), {
+    startEpochMs: Date.UTC(2015, 0, 1),
+    simulationTimeMs: 0
+  });
+  sim.clock.restore(oldSaveClock);
+  assert.equal(sim.clock.simulationDate(), '2015-01-01T00:00:00.000Z',
+    'loading a saved campaign must preserve its serialized start date');
+});
+
 test('one 15-second real-time interval advances exactly one shared game day', async () => {
   const { win, sim, gameState, dispatched, worldTicks } = createRuntime();
   assert.equal(sim.clock.stepDurationMs, DAY_MS);
@@ -1059,7 +1073,7 @@ test('daily tick supplies the same turn, duration and date to every subsystem', 
     assert.equal(pair.length, 2);
     assert.deepEqual(pair.map(row => row.subsystem), ['a', 'b']);
     assert.ok(pair.every(row => row.duration === DAY_MS));
-    assert.ok(pair.every(row => row.date === new Date(Date.UTC(2015, 0, 1 + turn)).toISOString()));
+    assert.ok(pair.every(row => row.date === new Date(Date.UTC(2025, 0, 1 + turn)).toISOString()));
   }
   assert.equal(dispatched.filter(event => event.type === 'OMEGA_SIMULATION_TURN_COMMITTED').length, 5);
 });
