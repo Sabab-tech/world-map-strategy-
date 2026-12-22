@@ -171,31 +171,45 @@
       });
     });
 
-    var hasWorldRows = worldYears.size > 0;
-    var totalYearMap = hasWorldRows ? worldYears : new Map();
-    if (!hasWorldRows) {
-      partnerYears.forEach(function (years) {
-        years.forEach(function (flow, year) {
-          var target = ensureYear(totalYearMap, Number(year));
-          target.importsUsd = addNullable(target.importsUsd, flow.importsUsd);
-          target.exportsUsd = addNullable(target.exportsUsd, flow.exportsUsd);
-          target.importRecordCount += flow.importRecordCount;
-          target.exportRecordCount += flow.exportRecordCount;
+    function annualWithFallback(worldMap, partnerMaps) {
+      var years = new Set(worldMap.keys());
+      partnerMaps.forEach(function (map) { map.forEach(function (_, year) { years.add(String(year)); }); });
+      return Array.from(years).sort(function (a,b) { return Number(a)-Number(b); }).map(function (yearKey) {
+        var world = worldMap.get(String(yearKey)) || emptyFlow();
+        var partnerSum = emptyFlow();
+        var useWorldImport = world.importsUsd !== null;
+        var useWorldExport = world.exportsUsd !== null;
+        partnerMaps.forEach(function (map) {
+          var flow = map.get(String(yearKey));
+          if (!flow) return;
+          if (!useWorldImport) partnerSum.importsUsd = addNullable(partnerSum.importsUsd, flow.importsUsd);
+          if (!useWorldExport) partnerSum.exportsUsd = addNullable(partnerSum.exportsUsd, flow.exportsUsd);
+          partnerSum.importRecordCount += flow.importRecordCount;
+          partnerSum.exportRecordCount += flow.exportRecordCount;
         });
+        var result = {
+          year:Number(yearKey),
+          importsUsd:useWorldImport ? world.importsUsd : partnerSum.importsUsd,
+          exportsUsd:useWorldExport ? world.exportsUsd : partnerSum.exportsUsd,
+          importRecordCount:useWorldImport ? world.importRecordCount : partnerSum.importRecordCount,
+          exportRecordCount:useWorldExport ? world.exportRecordCount : partnerSum.exportRecordCount,
+          dataScope:useWorldImport && useWorldExport ? 'WORLD_REPORTED' :
+            useWorldImport || useWorldExport ? 'MIXED_WORLD_AND_ROSTER_PARTNERS' : 'SUM_OF_RECORDED_197_COUNTRY_PARTNERS'
+        };
+        result.tradeBalanceUsd = result.importsUsd === null || result.exportsUsd === null ? null : result.exportsUsd - result.importsUsd;
+        return result;
       });
     }
-    var annualTotals = sortedYearRows(totalYearMap).map(function (row) {
-      var total = totalFromFlow(row);
-      total.year = row.year;
-      return total;
-    });
+    var annualTotals = annualWithFallback(worldYears, Array.from(partnerYears.values()));
     var summary = {
       averageImportsUsd:average(annualTotals.map(function (row) { return row.importsUsd; })),
       averageExportsUsd:average(annualTotals.map(function (row) { return row.exportsUsd; })),
       averageTradeBalanceUsd:average(annualTotals.map(function (row) { return row.tradeBalanceUsd; })),
       observedYears:annualTotals.filter(function (row) { return row.importsUsd !== null || row.exportsUsd !== null; }).map(function (row) { return row.year; }),
-      totalScope:hasWorldRows ? 'WORLD_REPORTED' : 'SUM_OF_RECORDED_197_COUNTRY_PARTNERS',
-      worldTotalsAvailable:hasWorldRows
+      totalScope:annualTotals.every(function (row) { return row.dataScope === 'WORLD_REPORTED'; }) ? 'WORLD_REPORTED' :
+        annualTotals.some(function (row) { return row.dataScope !== 'SUM_OF_RECORDED_197_COUNTRY_PARTNERS'; })
+          ? 'MIXED_WORLD_AND_ROSTER_PARTNERS' : 'SUM_OF_RECORDED_197_COUNTRY_PARTNERS',
+      worldTotalsAvailable:worldYears.size > 0
     };
 
     var partners = Array.from(partnerYears.keys()).map(function (partnerId) {
@@ -216,12 +230,12 @@
       };
     }).sort(function (a, b) { return (b.averageTotalTradeUsd || 0) - (a.averageTotalTradeUsd || 0); });
 
-    var chosenProductMap = hasWorldRows ? worldProducts : partnerProducts;
-    var productRows = Array.from(chosenProductMap.keys()).map(function (key) {
+    var productKeys = new Set(Array.from(worldProducts.keys()).concat(Array.from(partnerProducts.keys())));
+    var productRows = Array.from(productKeys).map(function (key) {
       var meta = labels.get(key) || {};
-      var annual = sortedYearRows(chosenProductMap.get(key)).map(function (row) {
-        var valueRow = totalFromFlow(row); valueRow.year = row.year; return valueRow;
-      });
+      var productPartnerMaps = [];
+      productPartnerYears.forEach(function (entry) { if (entry.mappingKey === key) productPartnerMaps.push(entry.years); });
+      var annual = annualWithFallback(worldProducts.get(key) || new Map(), productPartnerMaps);
       var imports = average(annual.map(function (row) { return row.importsUsd; }));
       var exports = average(annual.map(function (row) { return row.exportsUsd; }));
       var relatedPartners = [];
@@ -253,7 +267,7 @@
         annual:annual,
         partners:relatedPartners,
         partnerCount:relatedPartners.length,
-        totalsAreWorldReported:hasWorldRows
+        totalScope:annual.every(function (row) { return row.dataScope === 'WORLD_REPORTED'; }) ? 'WORLD_REPORTED' : 'PARTNER_SCOPE_OR_MIXED'
       };
     }).sort(function (a,b) { return ((b.averageImportsUsd || 0)+(b.averageExportsUsd || 0))-((a.averageImportsUsd || 0)+(a.averageExportsUsd || 0)); });
 
@@ -299,7 +313,14 @@
       }
       if (countryLoads.has(id)) return countryLoads.get(id);
       var row = indexData.countries[id];
-      if (!row || !/^data\/country-trade-intelligence\/[A-Z]{3}\.json$/.test(row.dataFile || '')) {
+      if (!row) return { status:'COUNTRY_FILE_NOT_REGISTERED', countryId:id };
+      if (row.status === 'NOT_INGESTED' || row.status === 'IN_PROGRESS') {
+        return { status:'DATA_NOT_AVAILABLE', countryId:id, countryName:row.countryName, recordCount:0 };
+      }
+      if (row.status === 'NO_RETURNED_ROWS') {
+        return { status:'NO_RETURNED_ROWS', countryId:id, countryName:row.countryName, recordCount:0 };
+      }
+      if (!/^data\\/country-trade-intelligence\\/[A-Z]{3}\\.json$/.test(row.dataFile || '')) {
         return { status:'COUNTRY_FILE_NOT_REGISTERED', countryId:id };
       }
       var task = loadJson('./' + row.dataFile).then(function (countryRecord) {
