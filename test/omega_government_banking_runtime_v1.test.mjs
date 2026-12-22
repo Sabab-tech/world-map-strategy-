@@ -1083,7 +1083,7 @@ test('Central Bank exposes country GDP, growth, inflation, FX reserves and only 
   assert.equal(row.reservesUsd,30_000_000_000);
   assert.equal(row.domesticMoneySupplyUsd,987_654_321);
   assert.equal(row.moneySupplySource,'RECORDED_GAME_ECONOMY');
-  assert.equal(row.moneySupplyGrowthPct,4);
+  assert.equal(row.moneySupplyGrowthPolicyPct,4);
   const noStock=r.bank.getCentralBank('NGA');
   assert.equal(noStock.domesticMoneySupplyUsd,null);
   assert.equal(noStock.moneySupplySource,'UNTRACKED');
@@ -1266,4 +1266,23 @@ test('Central Bank export and import indicators use latest settled game trade an
   const monthly=r.bank.getCentralBankAnalytics('BGD').history[0];
   assert.equal(monthly.values.exportsUsd,500);
   assert.equal(monthly.values.importsUsd,1_250);
+});
+
+
+test('Central Bank derives realized money-supply growth from consecutive live monthly money-stock snapshots',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  r.state.economy.BANGLADESH.moneySupplyUsd=20_000_000_000;
+  r.bank.captureCentralBankAnalyticsSnapshot('BGD','MONEY_STOCK_OPENING');
+  let history=r.bank.getCentralBankAnalytics('BGD');
+  assert.equal(history.history[0].values.moneySupplyGrowthPct,null,
+    'one live stock observation is not enough to claim a growth rate');
+  r.state.simulation.turn=31;
+  r.state.economy.BANGLADESH.moneySupplyUsd=22_000_000_000;
+  r.fire('OMEGA_SIMULATION_TURN_COMMITTED',{turn:31,updatedCountryCodes:['BGD']});
+  history=r.bank.getCentralBankAnalytics('BGD');
+  assert.equal(history.history[1].values.moneySupplyGrowthPct,10);
+  assert.equal(history.history[1].sources.moneySupplyGrowthPct.source,'OMEGA_LIVE_GAME_STATE_DERIVED');
+  assert.equal(history.history[1].values.moneySupplyGrowthPolicyPct,4,
+    'the policy target remains a separate variable from realized money-stock growth');
 });
