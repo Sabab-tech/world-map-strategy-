@@ -99,6 +99,33 @@ test('a missing import or export side is not treated as zero when computing tota
   assert.equal(china.averageTradeBalanceUsd,null);
 });
 
+test('historical trade aggregates observed net weight in kilograms without mixing quantity units', () => {
+  const api = globalThis.OmegaCountryTradeIntelligenceV1;
+  const index = read('country_trade_intelligence_index_v1.json');
+  const mapping = read('country_trade_intelligence_mapping_v1.json');
+  const profile = api.aggregateCountryRecord({
+    countryId:'BGD',countryName:'Bangladesh',
+    referencePeriod:{years:[2021,2022,2023]},source:{provider:'UN Comtrade'},coverage:{},
+    observations:[
+      {year:2021,partnerCountryId:'IND',hsCode:'2701',flow:'IMPORT',tradeValueUsd:100,
+       netWeightKg:10000,quantity:10,quantityUnit:'TNE',mappings:[{scope:'RESOURCE',productId:'coal',label:'Coal'}]},
+      {year:2021,partnerCountryId:'IND',hsCode:'2701',flow:'EXPORT',tradeValueUsd:30,
+       netWeightKg:2500,quantity:2500,quantityUnit:'KGM',mappings:[{scope:'RESOURCE',productId:'coal',label:'Coal'}]},
+      {year:2023,partnerCountryId:'IND',hsCode:'2701',flow:'IMPORT',tradeValueUsd:300,
+       netWeightKg:30000,quantity:30,quantityUnit:'TNE',mappings:[{scope:'RESOURCE',productId:'coal',label:'Coal'}]}
+    ]
+  },index,mapping);
+  assert.equal(profile.summary.averageImportsNetWeightKg,20000);
+  assert.equal(profile.summary.averageExportsNetWeightKg,2500);
+  const india = profile.partners.find(row => row.partnerCountryId === 'IND');
+  assert.equal(india.averageImportsNetWeightKg,20000);
+  assert.equal(india.averageExportsNetWeightKg,2500);
+  const coal = profile.products.find(row => row.productId === 'coal');
+  assert.equal(coal.averageImportsNetWeightKg,20000);
+  assert.equal(coal.averageExportsNetWeightKg,2500);
+  assert.equal(coal.partners[0].averageImportsNetWeightKg,20000);
+});
+
 test('country trade aggregation computes partner and product averages without zero-filling missing years', () => {
   const api = globalThis.OmegaCountryTradeIntelligenceV1;
   assert.ok(api && typeof api.aggregateCountryRecord === 'function');
