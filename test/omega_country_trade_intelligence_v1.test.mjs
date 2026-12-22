@@ -166,13 +166,13 @@ test('all-commodity bilateral totals rank partners without double-counting detai
     source:{provider:'UN Comtrade'},
     coverage:{publicBilateralTotalsStatus:'COMPLETE'},
     observations:[
-      {year:2023,partnerCountryId:'WORLD',hsCode:'TOTAL',flow:'IMPORT',tradeValueUsd:100,mappings:[]},
-      {year:2023,partnerCountryId:'WORLD',hsCode:'TOTAL',flow:'EXPORT',tradeValueUsd:60,mappings:[]},
-      {year:2023,partnerCountryId:'CHN',hsCode:'TOTAL',flow:'IMPORT',tradeValueUsd:70,mappings:[]},
-      {year:2023,partnerCountryId:'CHN',hsCode:'TOTAL',flow:'EXPORT',tradeValueUsd:30,mappings:[]},
-      {year:2023,partnerCountryId:'CHN',hsCode:'2701',flow:'IMPORT',tradeValueUsd:20,
+      {year:2023,partnerCountryId:'WORLD',hsCode:'TOTAL',flow:'IMPORT',tradeValueUsd:100,netWeightKg:30000,mappings:[]},
+      {year:2023,partnerCountryId:'WORLD',hsCode:'TOTAL',flow:'EXPORT',tradeValueUsd:60,netWeightKg:20000,mappings:[]},
+      {year:2023,partnerCountryId:'CHN',hsCode:'TOTAL',flow:'IMPORT',tradeValueUsd:70,netWeightKg:12000,mappings:[]},
+      {year:2023,partnerCountryId:'CHN',hsCode:'TOTAL',flow:'EXPORT',tradeValueUsd:30,netWeightKg:8000,mappings:[]},
+      {year:2023,partnerCountryId:'CHN',hsCode:'2701',flow:'IMPORT',tradeValueUsd:20,netWeightKg:1000,
         mappings:[{scope:'RESOURCE',productId:'coal',label:'Coal'}]},
-      {year:2023,partnerCountryId:'CHN',hsCode:'2701',flow:'EXPORT',tradeValueUsd:10,
+      {year:2023,partnerCountryId:'CHN',hsCode:'2701',flow:'EXPORT',tradeValueUsd:10,netWeightKg:500,
         mappings:[{scope:'RESOURCE',productId:'coal',label:'Coal'}]}
     ]
   };
@@ -180,11 +180,17 @@ test('all-commodity bilateral totals rank partners without double-counting detai
   assert.equal(profile.summary.averageImportsUsd,100);
   assert.equal(profile.summary.averageExportsUsd,60);
   assert.equal(profile.summary.averageTradeBalanceUsd,-40);
+  assert.equal(profile.summary.averageImportsNetWeightKg,30000);
+  assert.equal(profile.summary.averageExportsNetWeightKg,20000);
   const china = profile.partners.find(row => row.partnerCountryId === 'CHN');
   assert.equal(china.averageImportsUsd,70);
   assert.equal(china.averageExportsUsd,30);
   assert.equal(china.averageTotalTradeUsd,100);
+  assert.equal(china.averageImportsNetWeightKg,12000);
+  assert.equal(china.averageExportsNetWeightKg,8000);
   const coal = profile.products.find(row => row.scope === 'RESOURCE' && row.productId === 'coal');
   assert.equal(coal.averageImportsUsd,20);
   assert.equal(coal.averageExportsUsd,10);
+  assert.equal(coal.averageImportsNetWeightKg,1000);
+  assert.equal(coal.averageExportsNetWeightKg,500);
 });
