@@ -106,13 +106,16 @@
   function groupKey(mapping) {
     return mapping.scope + ':' + (mapping.productId || mapping.factoryType);
   }
-  function emptyFlow() { return { importsUsd:null, exportsUsd:null, importRecordCount:0, exportRecordCount:0 }; }
-  function pushFlow(target, flow, value) {
+  function emptyFlow() { return { importsUsd:null, exportsUsd:null, importsNetWeightKg:null, exportsNetWeightKg:null, importRecordCount:0, exportRecordCount:0 }; }
+  function pushFlow(target, flow, value, netWeightKg) {
+    var weight = number(netWeightKg);
     if (flow === 'IMPORT') {
       target.importsUsd = addNullable(target.importsUsd, value);
+      target.importsNetWeightKg = addNullable(target.importsNetWeightKg, weight);
       target.importRecordCount++;
     } else {
       target.exportsUsd = addNullable(target.exportsUsd, value);
+      target.exportsNetWeightKg = addNullable(target.exportsNetWeightKg, weight);
       target.exportRecordCount++;
     }
   }
@@ -120,6 +123,7 @@
     var imports = flow.importsUsd, exports = flow.exportsUsd;
     return {
       importsUsd:imports, exportsUsd:exports,
+      importsNetWeightKg:flow.importsNetWeightKg, exportsNetWeightKg:flow.exportsNetWeightKg,
       tradeBalanceUsd:imports === null || exports === null ? null : exports - imports,
       importRecordCount:flow.importRecordCount, exportRecordCount:flow.exportRecordCount
     };
@@ -148,15 +152,15 @@
       if (!map.has(key)) map.set(key, emptyFlow());
       return map.get(key);
     }
-    function addProduct(productMap, mappingRef, year, flow, value) {
+    function addProduct(productMap, mappingRef, year, flow, value, netWeightKg) {
       var key = groupKey(mappingRef);
       if (!productMap.has(key)) productMap.set(key, new Map());
-      pushFlow(ensureYear(productMap.get(key), year), flow, value);
+      pushFlow(ensureYear(productMap.get(key), year), flow, value, netWeightKg);
     }
-    function addPartnerProduct(mappingRef, partnerId, year, flow, value) {
+    function addPartnerProduct(mappingRef, partnerId, year, flow, value, netWeightKg) {
       var key = groupKey(mappingRef) + '|' + partnerId;
       if (!productPartnerYears.has(key)) productPartnerYears.set(key, { mappingKey:groupKey(mappingRef), partnerCountryId:partnerId, years:new Map() });
-      pushFlow(ensureYear(productPartnerYears.get(key).years, year), flow, value);
+      pushFlow(ensureYear(productPartnerYears.get(key).years, year), flow, value, netWeightKg);
     }
 
     observations.forEach(function (row) {
@@ -166,11 +170,11 @@
       var isBilateralTotal = String(row.hsCode || '').trim().toUpperCase() === 'TOTAL';
       if (row.partnerCountryId === 'WORLD') {
         if (!hasBilateralTotals || isBilateralTotal) {
-          pushFlow(ensureYear(worldYears, year), row.flow, value);
+          pushFlow(ensureYear(worldYears, year), row.flow, value, row.netWeightKg);
         }
         if (!isBilateralTotal) {
           (row.mappings || []).forEach(function (mappingRef) {
-            addProduct(worldProducts, mappingRef, year, row.flow, value);
+            addProduct(worldProducts, mappingRef, year, row.flow, value, row.netWeightKg);
           });
         }
         return;
@@ -180,12 +184,12 @@
       var partnerKey = partnerId;
       if (!partnerYears.has(partnerKey)) partnerYears.set(partnerKey, new Map());
       if (!hasBilateralTotals || isBilateralTotal) {
-        pushFlow(ensureYear(partnerYears.get(partnerKey), year), row.flow, value);
+        pushFlow(ensureYear(partnerYears.get(partnerKey), year), row.flow, value, row.netWeightKg);
       }
       if (isBilateralTotal) return;
       (row.mappings || []).forEach(function (mappingRef) {
-        addProduct(partnerProducts, mappingRef, year, row.flow, value);
-        addPartnerProduct(mappingRef, partnerId, year, row.flow, value);
+        addProduct(partnerProducts, mappingRef, year, row.flow, value, row.netWeightKg);
+        addPartnerProduct(mappingRef, partnerId, year, row.flow, value, row.netWeightKg);
       });
     });
 
@@ -202,6 +206,8 @@
           if (!flow) return;
           if (!useWorldImport) partnerSum.importsUsd = addNullable(partnerSum.importsUsd, flow.importsUsd);
           if (!useWorldExport) partnerSum.exportsUsd = addNullable(partnerSum.exportsUsd, flow.exportsUsd);
+          if (world.importsNetWeightKg === null) partnerSum.importsNetWeightKg = addNullable(partnerSum.importsNetWeightKg, flow.importsNetWeightKg);
+          if (world.exportsNetWeightKg === null) partnerSum.exportsNetWeightKg = addNullable(partnerSum.exportsNetWeightKg, flow.exportsNetWeightKg);
           partnerSum.importRecordCount += flow.importRecordCount;
           partnerSum.exportRecordCount += flow.exportRecordCount;
         });
@@ -209,6 +215,8 @@
           year:Number(yearKey),
           importsUsd:useWorldImport ? world.importsUsd : partnerSum.importsUsd,
           exportsUsd:useWorldExport ? world.exportsUsd : partnerSum.exportsUsd,
+          importsNetWeightKg:world.importsNetWeightKg !== null ? world.importsNetWeightKg : partnerSum.importsNetWeightKg,
+          exportsNetWeightKg:world.exportsNetWeightKg !== null ? world.exportsNetWeightKg : partnerSum.exportsNetWeightKg,
           importRecordCount:useWorldImport ? world.importRecordCount : partnerSum.importRecordCount,
           exportRecordCount:useWorldExport ? world.exportRecordCount : partnerSum.exportRecordCount,
           dataScope:useWorldImport && useWorldExport ? 'WORLD_REPORTED' :
@@ -222,6 +230,8 @@
     var summary = {
       averageImportsUsd:average(annualTotals.map(function (row) { return row.importsUsd; })),
       averageExportsUsd:average(annualTotals.map(function (row) { return row.exportsUsd; })),
+      averageImportsNetWeightKg:average(annualTotals.map(function (row) { return row.importsNetWeightKg; })),
+      averageExportsNetWeightKg:average(annualTotals.map(function (row) { return row.exportsNetWeightKg; })),
       averageTradeBalanceUsd:average(annualTotals.map(function (row) { return row.tradeBalanceUsd; })),
       observedYears:annualTotals.filter(function (row) { return row.importsUsd !== null || row.exportsUsd !== null; }).map(function (row) { return row.year; }),
       totalScope:annualTotals.length > 0 && annualTotals.every(function (row) { return row.dataScope === 'WORLD_REPORTED'; }) ? 'WORLD_REPORTED' :
@@ -241,6 +251,8 @@
         partnerName:index.countries[partnerId].countryName,
         averageImportsUsd:importAverage,
         averageExportsUsd:exportAverage,
+        averageImportsNetWeightKg:average(yearRows.map(function (row) { return row.importsNetWeightKg; })),
+        averageExportsNetWeightKg:average(yearRows.map(function (row) { return row.exportsNetWeightKg; })),
         averageTradeBalanceUsd:importAverage === null || exportAverage === null ? null : exportAverage - importAverage,
         averageTotalTradeUsd:importAverage === null || exportAverage === null ? null : importAverage + exportAverage,
         observedYears:yearRows.map(function (row) { return row.year; }),
@@ -307,6 +319,8 @@
           partnerName:index.countries[entry.partnerCountryId].countryName,
           averageImportsUsd:partnerImports,
           averageExportsUsd:partnerExports,
+          averageImportsNetWeightKg:average(partnerAnnual.map(function (row) { return row.importsNetWeightKg; })),
+          averageExportsNetWeightKg:average(partnerAnnual.map(function (row) { return row.exportsNetWeightKg; })),
           averageTotalTradeUsd:partnerImports === null || partnerExports === null ? null : partnerImports + partnerExports,
           annual:partnerAnnual
         });
@@ -319,6 +333,8 @@
         mappingPrecision:meta.mappingPrecision || null,
         averageImportsUsd:imports,
         averageExportsUsd:exports,
+        averageImportsNetWeightKg:average(annual.map(function (row) { return row.importsNetWeightKg; })),
+        averageExportsNetWeightKg:average(annual.map(function (row) { return row.exportsNetWeightKg; })),
         observedYears:annual.map(function (row) { return row.year; }),
         annual:annual,
         partners:relatedPartners,
