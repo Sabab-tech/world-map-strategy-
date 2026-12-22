@@ -663,6 +663,9 @@
           '</select></div><p class="omega-v2-card-meta">Showing <strong data-omega-v2-ministry-count>' + rows.length + '</strong> registered destinations.</p>' +
           ministryCardGrid(rows) + (root.__omegaV2RecruitingMinistry ? recruitmentPanel(root.__omegaV2RecruitingMinistry, countryId) : '') + '</section>') +
       '</section>';
+    if (view === 'executive-ministry' && g.OmegaUIV2Economy && typeof g.OmegaUIV2Economy.hydrateTradeIntelligencePanel === 'function') {
+      g.OmegaUIV2Economy.hydrateTradeIntelligencePanel(root, countryId);
+    }
 
     if (!root.__omegaV2GovernmentBound && typeof root.addEventListener === 'function') {
       root.addEventListener('click', function (event) {
