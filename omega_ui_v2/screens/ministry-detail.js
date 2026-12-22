@@ -699,8 +699,8 @@
     { key:'unemploymentPct', label:'Unemployment', format:'percent', color:'#f29bc4', note:'Labour-market pressure' },
     { key:'fiscalBalanceToGdpPct', label:'Fiscal balance / GDP', format:'percent', color:'#8fd0a8', note:'Government budget position' },
     { key:'currentAccountUsd', label:'Current account', format:'money', color:'#b0a4ff', note:'External current-account balance' },
-    { key:'exportsUsd', label:'Exports', format:'money', color:'#62c8dc', note:'Goods and services exports' },
-    { key:'importsUsd', label:'Imports', format:'money', color:'#f2a878', note:'Goods and services imports' },
+    { key:'exportsUsd', label:'Exports', format:'money', color:'#62c8dc', note:'Settled export value · last 30 game days' },
+    { key:'importsUsd', label:'Imports', format:'money', color:'#f2a878', note:'Settled import value · last 30 game days' },
     { key:'investmentUsd', label:'Gross investment', format:'money', color:'#d0b46a', note:'Gross capital formation' },
     { key:'fdiNetInflowsUsd', label:'Net FDI inflows', format:'money', color:'#70d6b3', note:'Foreign direct investment' },
     { key:'externalDebtUsd', label:'External debt', format:'money', color:'#e78e9f', note:'External debt stock' },
@@ -802,6 +802,11 @@
     if (metric.key === 'gdpUsd' || metric.key === 'gdpGrowthPct') return rising ? 'Economic output momentum is improving.' : 'Economic momentum is slowing.';
     if (metric.key === 'exchangeRateLocalPerUsd') return rising ? 'More local currency is required per US dollar.' : 'Fewer local currency units are required per US dollar.';
     if (metric.key === 'domesticMoneySupplyUsd' || metric.key === 'moneySupplyGrowthPct') return rising ? 'The recorded monetary measure is expanding.' : 'The recorded monetary measure is contracting.';
+    if (metric.key === 'exportsUsd') return rising ? 'Settled export receipts are increasing.' : 'Settled export receipts are decreasing.';
+    if (metric.key === 'importsUsd') return rising ? 'Recorded import spending is increasing.' : 'Recorded import spending is decreasing.';
+    if (metric.key === 'currentAccountUsd') return rising ? 'The external current-account balance is improving.' : 'The external current-account balance is weakening.';
+    if (metric.key === 'unemploymentPct') return rising ? 'Labour-market pressure is increasing.' : 'Labour-market pressure is easing.';
+    if (metric.key === 'fiscalBalanceToGdpPct') return rising ? 'The budget balance is moving toward surplus.' : 'The budget balance is moving toward deficit.';
     return 'Compare the latest reading with the previous recorded month.';
   }
   function centralBankChartSvg(history, metric) {
