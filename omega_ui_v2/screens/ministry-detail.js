@@ -757,9 +757,10 @@
   }
   function centralBankMetricDisplay(record, analytics, metric) {
     var value = pickNumber(record && record[metric.key]);
-    if (value !== null) {
-      return { value:value, source:record && record.metricSources && record.metricSources[metric.key] || {} };
-    }
+    var recordSource = record && record.metricSources && record.metricSources[metric.key] || {};
+    var sourceCode = String(recordSource.source || '').toUpperCase();
+    var isProfileBaseline = sourceCode.indexOf('OMEGA_COUNTRY_PROFILE_BASELINE') === 0;
+    if (value !== null && !isProfileBaseline) return { value:value, source:recordSource };
     var liveRows = centralBankMetricPoints(analytics && analytics.history, metric.key);
     if (liveRows.length) {
       var latestLive = liveRows[liveRows.length - 1];
@@ -772,7 +773,7 @@
       return { value:pickNumber(latestAnnual.values[metric.key]),
         source:latestAnnual.sources && latestAnnual.sources[metric.key] || { source:'WORLD_BANK_WDI_V2_HISTORICAL', year:latestAnnual.year } };
     }
-    return { value:null, source:record && record.metricSources && record.metricSources[metric.key] || {} };
+    return { value:value, source:recordSource };
   }
   function centralBankMetricTrend(history, metric) {
     var rows = centralBankMetricPoints(history, metric.key);
@@ -964,8 +965,10 @@
     var annualTrend = centralBankReferenceTrend(analytics, metric);
     var trend = liveTrend.rows.length >= 2 ? liveTrend : (annualTrend.rows.length >= 2 ? annualTrend : liveTrend);
     var displayed = centralBankMetricDisplay(record, analytics, metric);
-    var latest = displayed.value;
-    var source = displayed.source || {};
+    var annualLatest = referenceRows.length ? referenceRows[referenceRows.length - 1] : null;
+    var latest = annualLatest ? pickNumber(annualLatest.values[metric.key]) : displayed.value;
+    var source = annualLatest && annualLatest.sources && annualLatest.sources[metric.key]
+      ? annualLatest.sources[metric.key] : displayed.source || {};
     var trendLabel = trend.rows.length >= 2 ? trend.text
       : (referenceRows.length ? 'Annual reference · ' + referenceRows[0].year + '–' + referenceRows[referenceRows.length - 1].year : 'Live trend not started');
     var trendInsight = trend.rows.length >= 2 ? centralBankTrendInsight(metric,trend)
