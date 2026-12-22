@@ -1255,7 +1255,7 @@ test('Central Bank export and import indicators use latest settled game trade an
       ]
     }
   };
-  const record=r.bank.getCentralBank('BGD');
+  const record=r.bank.getCentralBank('BGD',{includeTradeFlows:true});
   assert.equal(record.exportsUsd,500,
     '50,000 BDT must be converted using the simulated 100 BDT per USD quote');
   assert.equal(record.importsUsd,1_250);
