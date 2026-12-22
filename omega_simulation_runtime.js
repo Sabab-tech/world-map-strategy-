@@ -1654,6 +1654,11 @@
 
     configure(options={}){
       if(options.state)this.world=new AuthoritativeWorldState(options.state);
+      const configuredSimulation=this.world.state.simulation;
+      const configuredStartYear=new Date(this.clock.startEpochMs).getUTCFullYear();
+      if(!Number.isFinite(Number(configuredSimulation.startYear))||Number(configuredSimulation.startYear)<1)
+        configuredSimulation.startYear=configuredStartYear;
+      if(!configuredSimulation.date)configuredSimulation.date=this.clock.simulationDate();
       if(options.interoperability)this.interoperability=options.interoperability;
       if(options.worldEngine)this.worldEngine=options.worldEngine;
       if(options.ministryRuntime)this.ministryRuntime=options.ministryRuntime;
