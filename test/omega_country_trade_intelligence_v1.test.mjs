@@ -70,6 +70,32 @@ test('resource and factory mapping overlaps are explicitly non-additive', () => 
 });
 
 
+test('a missing import or export side is not treated as zero when computing total partner trade', () => {
+  const api = globalThis.OmegaCountryTradeIntelligenceV1;
+  const index = read('country_trade_intelligence_index_v1.json');
+  const mapping = read('country_trade_intelligence_mapping_v1.json');
+  const profile = api.aggregateCountryRecord({
+    countryId:'AFG',
+    countryName:'Afghanistan',
+    referencePeriod:{years:[2021,2022,2023]},
+    source:{provider:'UN Comtrade'},
+    coverage:{},
+    observations:[{
+      year:2023,
+      partnerCountryId:'CHN',
+      hsCode:'2701',
+      flow:'IMPORT',
+      tradeValueUsd:25,
+      mappings:[{scope:'RESOURCE',productId:'coal',label:'Coal'}]
+    }]
+  },index,mapping);
+  const china = profile.partners.find(row => row.partnerCountryId === 'CHN');
+  assert.equal(china.averageImportsUsd,25);
+  assert.equal(china.averageExportsUsd,null);
+  assert.equal(china.averageTotalTradeUsd,null);
+  assert.equal(china.averageTradeBalanceUsd,null);
+});
+
 test('country trade aggregation computes partner and product averages without zero-filling missing years', () => {
   const api = globalThis.OmegaCountryTradeIntelligenceV1;
   assert.ok(api && typeof api.aggregateCountryRecord === 'function');
