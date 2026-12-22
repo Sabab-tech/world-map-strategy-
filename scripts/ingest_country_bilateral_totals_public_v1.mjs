@@ -66,8 +66,10 @@ function mergeObservation(target, source) {
   target.sourceRows = (target.sourceRows || 1) + (source.sourceRows || 1);
   if (target.netWeightKg !== null && source.netWeightKg !== null) target.netWeightKg += source.netWeightKg;
   else if (source.netWeightKg !== null) target.netWeightKg = source.netWeightKg;
-  if (target.quantity !== null && source.quantity !== null && target.quantityUnit === source.quantityUnit) target.quantity += source.quantity;
-  else if (target.quantityUnit !== source.quantityUnit) { target.quantity = null; target.quantityUnit = null; }
+  if (target.quantityUnit === source.quantityUnit && target.quantity !== null && source.quantity !== null) target.quantity += source.quantity;
+  else if (target.quantity === null && source.quantity !== null) {
+    target.quantity = source.quantity; target.quantityUnit = source.quantityUnit;
+  } else if (target.quantityUnit !== source.quantityUnit) { target.quantity = null; target.quantityUnit = null; }
 }
 function normalizeRows(rows, reporter, year, flow, countryByCode) {
   const aggregated = new Map();
@@ -186,6 +188,7 @@ async function main() {
     const completedRequests = new Set(checkpoint?.completedRequests || []);
     let excludedNonRosterPartnerRows = Number(checkpoint?.excludedNonRosterPartnerRows) || 0;
     index.countries[reporter.countryId].status = 'IN_PROGRESS';
+    index.countries[reporter.countryId].publicBilateralTotalsStatus = 'IN_PROGRESS';
     await writeJson(INDEX_PATH, index);
     let countryPaused = false;
 
@@ -269,6 +272,8 @@ async function main() {
     await writeJson(finalPath, record);
     try { await fs.unlink(checkpointFile(reporter.countryId)); } catch (_) {}
     index.countries[reporter.countryId].status = combined.length ? 'LOADED' : 'NO_RETURNED_ROWS';
+    index.countries[reporter.countryId].publicBilateralTotalsStatus = 'COMPLETE';
+    index.countries[reporter.countryId].publicBilateralTotalsObservationCount = publicObservations.length;
     index.countries[reporter.countryId].recordCount = combined.length;
     index.countries[reporter.countryId].observedYears = yearsObserved;
     index.countries[reporter.countryId].updatedAt = now;
@@ -282,7 +287,7 @@ async function main() {
     noReturnedRowsCountryCount: countryRows.filter(row => row.status === 'NO_RETURNED_ROWS').length,
     inProgressCountryCount: countryRows.filter(row => row.status === 'IN_PROGRESS').length,
     recordCount: countryRows.reduce((sum, row) => sum + (Number(row.recordCount) || 0), 0),
-    publicBilateralTotalsCountryCount: countryRows.filter(row => ['LOADED','NO_RETURNED_ROWS'].includes(row.status)).length,
+    publicBilateralTotalsCountryCount: countryRows.filter(row => row.publicBilateralTotalsStatus === 'COMPLETE').length,
     lastUpdated: new Date().toISOString(),
     requestedYears: args.years
   };
