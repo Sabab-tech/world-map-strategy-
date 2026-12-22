@@ -979,23 +979,86 @@
         centralBankCompactNumber(Math.abs(trend.delta), metric.format === 'percent' ? 'number' : metric.format) +
         (metric.format === 'percent' ? ' percentage points' : '');
     var liveRows = centralBankMetricPoints(history, metric.key);
-    var monthlyMarkup = liveRows.length
+    var hasAnnualData = referenceRows.length > 0;
+    var hasLiveData = liveRows.length > 0;
+    var chartHeading = hasAnnualData ? 'ANNUAL ECONOMIC HISTORY'
+      : hasLiveData ? 'LIVE GAME HISTORY' : latest !== null ? 'CURRENT READING' : 'HISTORY UNAVAILABLE';
+    var chartDescription = hasAnnualData ? 'Published annual observations'
+      : hasLiveData ? 'Recorded monthly game observations'
+      : latest !== null ? 'One available reading · trend history not recorded yet'
+      : 'No source-backed observations are available for this indicator.';
+    var chartGraphic = hasAnnualData ? centralBankReferenceChartSvg(analytics,metric)
+      : hasLiveData ? centralBankChartSvg(history,metric)
+      : latest !== null ? centralBankSingleObservationChartSvg(latest,metric,source)
+      : '<div class="omega-v2-central-bank-reference-empty"><strong>এই সূচকের জন্য এখনো কোনো তথ্য পাওয়া যায়নি</strong></div>';
+    var monthlyMarkup = hasAnnualData && hasLiveData
       ? '<section class="omega-v2-central-bank-live-history"><div><span class="omega-v2-central-bank-overline">LIVE GAME HISTORY</span><h4>Monthly trend</h4></div>' +
         centralBankChartSvg(history,metric) + '</section>' : '';
     return '<section class="omega-v2-central-bank-analytics" data-omega-cb-analytics-panel data-omega-cb-selected="' + esc(metric.key) + '">' +
       '<div class="omega-v2-central-bank-chart-column"><div class="omega-v2-central-bank-chart-heading">' +
-        '<div><span class="omega-v2-central-bank-overline">ANNUAL ECONOMIC HISTORY</span><h3>' + esc(metric.label) + '</h3>' +
-        '<p>Previous years · latest published data</p></div>' +
+        '<div><span class="omega-v2-central-bank-overline">' + chartHeading + '</span><h3>' + esc(metric.label) + '</h3>' +
+        '<p>' + chartDescription + '</p></div>' +
         '<strong class="omega-v2-central-bank-chart-latest" style="--cb-accent:' + metric.color + '">' + esc(centralBankCompactNumber(latest,metric.format)) + '</strong></div>' +
-        '<div class="omega-v2-central-bank-chart-frame">' + centralBankReferenceChartSvg(analytics,metric) + '</div>' +
+        '<div class="omega-v2-central-bank-chart-frame" data-chart-data-state="' + (hasAnnualData || hasLiveData || latest !== null ? 'has-data' : 'empty') + '">' + chartGraphic + '</div>' +
         monthlyMarkup +
       '</div><aside class="omega-v2-central-bank-reading"><span class="omega-v2-central-bank-overline">TREND</span>' +
         '<strong class="omega-v2-central-bank-trend" data-tone="' + esc(trend.rows.length >= 2 ? trend.tone : 'neutral') + '">' + esc(trendLabel) + '</strong>' +
         '<p>' + esc(trendInsight) + '</p>' +
         '<div class="omega-v2-central-bank-reading-row"><span>Latest reading</span><b>' + esc(centralBankCompactNumber(latest,metric.format)) + '</b></div>' +
-        '<div class="omega-v2-central-bank-reading-row"><span>' + esc(trend.rows.length >= 2 ? (trend.annual ? 'Year-on-year move' : (trend.periodGap === 1 ? 'Month-on-month move' : 'Change since last record')) : 'Annual coverage') + '</span><b>' + esc(previousText) + '</b></div>' +
+        '<div class="omega-v2-central-bank-reading-row"><span>' + esc(trend.rows.length >= 2 ? (trend.annual ? 'Year-on-year move' : (trend.periodGap === 1 ? 'Month-on-month move' : 'Change since last record')) : 'Available records') + '</span><b>' + esc(previousText) + '</b></div>' +
         '<div class="omega-v2-central-bank-reading-row"><span>Data source</span><b>' + esc(centralBankSourceLabel(source.source) + (source.year ? ' · ' + source.year : '')) + '</b></div>' +
       '</aside></section>';
+  }
+  function centralBankSingleObservationChartSvg(value, metric, source) {
+    var formatted = centralBankCompactNumber(value,metric.format);
+    var y = 105;
+    var grid = [28,64,100,136,172].map(function (lineY) {
+      return '<line x1="64" y1="' + lineY + '" x2="700" y2="' + lineY + '" stroke="#294055" stroke-width="1" stroke-dasharray="3 5"/>';
+    }).join('');
+    return '<svg class="omega-v2-central-bank-reference-svg omega-v2-central-bank-single-point" viewBox="0 0 720 238" role="img" aria-label="' +
+      esc(metric.label + ' current recorded value: ' + formatted) + '">' + grid +
+      '<line x1="64" y1="' + y + '" x2="700" y2="' + y + '" stroke="' + metric.color + '" stroke-opacity=".35" stroke-width="2"/>' +
+      '<circle cx="382" cy="' + y + '" r="8" fill="' + metric.color + '" stroke="#f3fbff" stroke-width="2"><title>' +
+      esc(formatted + (source && source.year ? ' · ' + source.year : '')) + '</title></circle>' +
+      '<text x="382" y="82" text-anchor="middle" fill="' + metric.color + '" font-size="19" font-weight="800">' + esc(formatted) + '</text>' +
+      '<text x="382" y="145" text-anchor="middle" fill="#9bb1c4" font-size="11">CURRENT RECORDED VALUE</text></svg>';
+  }
+  function centralBankChartModalMarkup() {
+    return '<div class="omega-v2-central-bank-modal" data-omega-cb-modal hidden aria-hidden="true">' +
+      '<div class="omega-v2-central-bank-modal-backdrop" data-omega-cb-modal-backdrop></div>' +
+      '<section class="omega-v2-central-bank-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="omega-cb-chart-dialog-title" tabindex="-1">' +
+      '<header class="omega-v2-central-bank-modal-header"><div><span class="omega-v2-central-bank-overline">CENTRAL BANK · ECONOMIC HISTORY</span>' +
+      '<h2 id="omega-cb-chart-dialog-title" data-omega-cb-modal-title>Economic indicator</h2></div>' +
+      '<button type="button" class="omega-v2-central-bank-modal-close" data-omega-cb-modal-close aria-label="Close chart">×</button></header>' +
+      '<div class="omega-v2-central-bank-modal-content" data-omega-cb-modal-content></div></section></div>';
+  }
+  function openCentralBankChartModal(root, record, analytics, metricKey) {
+    var modal = root && root.querySelector('[data-omega-cb-modal]');
+    if (!modal) return false;
+    var metric = CENTRAL_BANK_ANALYTIC_METRICS.find(function (row) { return row.key === metricKey; });
+    var content = modal.querySelector('[data-omega-cb-modal-content]');
+    var heading = modal.querySelector('[data-omega-cb-modal-title]');
+    if (!metric || !content) return false;
+    content.innerHTML = centralBankMetricChartMarkup(record,analytics,metric.key);
+    if (heading) heading.textContent = metric.label;
+    modal.hidden = false;
+    modal.setAttribute('aria-hidden','false');
+    modal.classList.add('is-open');
+    root.__omegaV2CentralBankModalMetric = metric.key;
+    var close = modal.querySelector('[data-omega-cb-modal-close]');
+    if (close && typeof close.focus === 'function') close.focus();
+    return true;
+  }
+  function closeCentralBankChartModal(root) {
+    var modal = root && root.querySelector('[data-omega-cb-modal]');
+    if (!modal) return false;
+    modal.hidden = true;
+    modal.setAttribute('aria-hidden','true');
+    modal.classList.remove('is-open');
+    if (root.__omegaV2CentralBankModalMetric) delete root.__omegaV2CentralBankModalMetric;
+    var selected = root.querySelector('[data-omega-cb-metric][aria-pressed="true"]');
+    if (selected && typeof selected.focus === 'function') selected.focus();
+    return true;
   }
   function centralBankSignalMarkup(record, key, label, kind) {
     var value = pickNumber(record && record[key]);
@@ -1084,7 +1147,6 @@
           '<span class="omega-v2-central-bank-kpi-bottom">' + centralBankSparklineMarkup(history,metric,analytics) +
           '<span class="omega-v2-central-bank-kpi-meta"><small>' + esc(sourceText + sourceYear) + '</small></span></span></button>';
       }).join('') + '</div>' +
-      centralBankMetricChartMarkup(record,analytics,'gdpUsd') +
       '<section class="omega-v2-central-bank-condition"><header><div><span class="omega-v2-central-bank-overline">ECONOMIC STATUS</span>' +
         '<h3>Economic condition</h3></div></header>' +
         '<div class="omega-v2-central-bank-signal-grid">' +
@@ -1097,7 +1159,7 @@
         return '<article class="omega-v2-central-bank-identity"><span>' + esc(item[0]) +
           '</span><strong>' + esc(item[1]) + '</strong></article>';
       }).join('') + '</div>' +
-
+      centralBankChartModalMarkup() +
       '</section>';
   }
 
@@ -1316,9 +1378,14 @@
           var analyticsHistory = analyticsBanking && typeof analyticsBanking.getCentralBankAnalytics === 'function'
             ? analyticsBanking.getCentralBankAnalytics(activeCountry) : null;
           var analyticsPanel = replacementNode.querySelector('[data-omega-cb-analytics-panel]');
-          if (analyticsPanel && analyticsRecord && selectedMetric !== 'gdpUsd')
-            analyticsPanel.outerHTML = centralBankMetricChartMarkup(analyticsRecord,analyticsHistory,selectedMetric);
           existingOverview.replaceWith(replacementNode);
+          if (analyticsRecord) Array.prototype.forEach.call(replacementNode.querySelectorAll('[data-omega-cb-metric]'), function (button) {
+            var active = button.getAttribute('data-omega-cb-metric') === selectedMetric;
+            button.classList.toggle('is-active',active);
+            button.setAttribute('aria-pressed',active ? 'true' : 'false');
+          });
+          var openMetric = root.__omegaV2CentralBankModalMetric;
+          if (openMetric && analyticsRecord) openCentralBankChartModal(root,analyticsRecord,analyticsHistory,openMetric);
         }
       };
       ['OMEGA_SIMULATION_TURN_COMMITTED','OMEGA_FINANCE_STATE_UPDATED',
@@ -1348,8 +1415,17 @@
             button.classList.toggle('is-active',active);
             button.setAttribute('aria-pressed',active ? 'true' : 'false');
           });
-          var analyticsPanel = root.querySelector('[data-omega-cb-analytics-panel]');
-          if (analyticsPanel && analyticsRecord) analyticsPanel.outerHTML = centralBankMetricChartMarkup(analyticsRecord,analyticsHistory,analyticsKey);
+          if (analyticsRecord) openCentralBankChartModal(root,analyticsRecord,analyticsHistory,analyticsKey);
+          return;
+        }
+        var closeChart = target.closest('[data-omega-cb-modal-close]');
+        if (closeChart && root.contains(closeChart)) {
+          closeCentralBankChartModal(root);
+          return;
+        }
+        var chartBackdrop = target.closest('[data-omega-cb-modal-backdrop]');
+        if (chartBackdrop && root.contains(chartBackdrop)) {
+          closeCentralBankChartModal(root);
           return;
         }
         var internationalBankShortcut = target.closest('[data-omega-v2-open-international-banking]');
@@ -1420,6 +1496,10 @@
           var valueNode = root.querySelector && root.querySelector('[data-omega-v2-tax-rate-value]');
           if (valueNode) valueNode.textContent = String(value) + '%';
         }
+      });
+      root.addEventListener('keydown', function (event) {
+        if (!event || event.key !== 'Escape' || !root.__omegaV2CentralBankModalMetric) return;
+        closeCentralBankChartModal(root);
       });
       root.__omegaV2MinistryDetailBound = true;
     }
