@@ -35,12 +35,28 @@ function installEconomyFixture() {
         { settlementId:'SET-EXPORT-KOR', type:'CREDIT', amount:4500, currency:'BDT' }
       ] } },
     economy:{ BGD:{ currencyCode:'BDT' } },
-    governmentBanking:{ accountsByCountry:{
-      BGD:{ homeCurrencyCode:'BDT', accounts:{
-        BDT:{ currencyCode:'BDT', currencyName:'Bangladeshi Taka', balance:450000, source:'GAME_LEDGER', lastUpdatedTurn:41 },
-        USD:{ currencyCode:'USD', currencyName:'US Dollar', balance:1250, source:'GAME_LEDGER', lastUpdatedTurn:40 }
-      } }
-    } },
+    governmentBanking:{
+      ledger:[
+        { transactionId:'SET-IMPORT-KOR', type:'TRADE_SETTLEMENT', status:'SETTLED',
+          buyerCountryCode:'BGD', sellerCountryCode:'KOR', buyerDebitUsd:8000/120,
+          sellerCreditUsd:8000/120, tariffUsd:0, source:'GOVERNMENT_BANKING' }
+      ],
+      accountsByCountry:{
+        BGD:{ homeCurrencyCode:'BDT', accounts:{
+          BDT:{ currencyCode:'BDT', currencyName:'Bangladeshi Taka', balance:450000, source:'GAME_LEDGER', lastUpdatedTurn:41 },
+          USD:{ currencyCode:'USD', currencyName:'US Dollar', balance:1250, source:'GAME_LEDGER', lastUpdatedTurn:40 }
+        }, ledger:[
+          { transactionId:'SET-IMPORT-KOR', authority:'OMEGA_GLOBAL_TRADE', type:'TRADE_PAYMENT',
+            direction:'DEBIT', currencyCode:'BDT', amount:8000, amountUsd:8000/120 },
+          { transactionId:'SET-IMPORT-KOR', authority:'OMEGA_GLOBAL_TRADE', type:'IMPORT_TARIFF_REVENUE',
+            direction:'CREDIT', currencyCode:'BDT', amount:0, amountUsd:0 }
+        ] },
+        KOR:{ homeCurrencyCode:'KRW', accounts:{}, ledger:[
+          { transactionId:'SET-IMPORT-KOR', authority:'OMEGA_GLOBAL_TRADE', type:'TRADE_RECEIPT',
+            direction:'CREDIT', currencyCode:'KRW', amount:80, amountUsd:8000/120 }
+        ] }
+      }
+    },
     trade:{ BGD:{ globalTradeLedger:{ settlements:[
       { settlementId:'SET-IMPORT-1', status:'SETTLED', buyerCountryId:'BGD', sellerCountryId:'IND', buyerValue:10000, buyerCurrency:'BDT', resourceId:'coal', turn:40 },
       { settlementId:'SET-IMPORT-1', status:'SETTLED', buyerCountryId:'BGD', sellerCountryId:'IND', buyerValue:10000, buyerCurrency:'BDT', resourceId:'coal', turn:40 },
@@ -227,6 +243,11 @@ test('Trade Report lists every settled partner and reconciles each transaction w
   assert.equal(model.reconciliation.mismatched,0);
   assert.equal(model.reconciliation.missing,0);
   assert.equal(model.reconciliation.privateCompany,0, 'one company identifier alone does not mean the payment used a private wallet');
+  assert.equal(model.reconciliation.bankMatched,1, 'Government Banking global settlement and buyer/seller account movements reconcile by the same transaction ID');
+  assert.equal(model.reconciliation.bankMismatched,0);
+  assert.equal(model.reconciliation.bankMissing,0);
+  assert.equal(model.reconciliation.bankNotUsed,3);
+  assert.equal(model.settlements.find(row => row.settlementId === 'SET-IMPORT-KOR').bankPostingStatus,'MATCHED');
   assert.equal(model.products.length,4);
   assert.ok(model.settlements.every(row => row.cashPostingStatus === 'MATCHED'));
 
@@ -247,6 +268,24 @@ test('Trade Report lists every settled partner and reconciles each transaction w
   assert.match(root.innerHTML,/data-omega-trade-report-country="BGD"/);
   assert.match(root.innerHTML,/data-omega-trade-report-body/);
   assert.match(root.innerHTML,/Trade<br>Reports/);
+});
+
+test('government-bank settlement is not reported matched when account cash movements are missing or differ', () => {
+  cleanGlobals();
+  installEconomyFixture();
+  const state = globalThis.Game.state;
+  state.governmentBanking.accountsByCountry.KOR.ledger[0].amountUsd = 1;
+  const mismatch = globalThis.OmegaUIV2MinistryDetail.buildTradeReportModel('BGD');
+  const row = mismatch.settlements.find(item => item.settlementId === 'SET-IMPORT-KOR');
+  assert.equal(row.bankPostingStatus,'AMOUNT_OR_DIRECTION_MISMATCH');
+  assert.equal(mismatch.reconciliation.bankMismatched,1);
+  assert.equal(mismatch.reconciliation.bankMatched,0);
+
+  delete state.governmentBanking.accountsByCountry.KOR.ledger[0];
+  const missing = globalThis.OmegaUIV2MinistryDetail.buildTradeReportModel('BGD');
+  const missingRow = missing.settlements.find(item => item.settlementId === 'SET-IMPORT-KOR');
+  assert.equal(missingRow.bankPostingStatus,'MISSING_ACCOUNT_MOVEMENT');
+  assert.equal(missing.reconciliation.bankMissing,1);
 });
 
 test('one-sided settled trade does not fall back to stale macro trade balance', () => {
