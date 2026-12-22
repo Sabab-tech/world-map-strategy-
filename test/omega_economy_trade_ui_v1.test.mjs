@@ -27,7 +27,13 @@ function installEconomyFixture() {
   installCountryRuntime();
   globalThis.Game = { state:{
     simulation:{ turn:42 },
-    finance:{ BGD:{ available:250000, reserves:125000, currencyCode:'BDT', ledger:[] } },
+    finance:{ BGD:{ available:250000, reserves:125000, currencyCode:'BDT', ledger:[],
+      tradeSettlementHistory:[
+        { settlementId:'SET-IMPORT-1', type:'DEBIT', amount:10000, currency:'BDT' },
+        { settlementId:'SET-EXPORT-1', type:'CREDIT', amount:5000, currency:'BDT' },
+        { settlementId:'SET-IMPORT-KOR', type:'DEBIT', amount:8000, currency:'BDT' },
+        { settlementId:'SET-EXPORT-KOR', type:'CREDIT', amount:4500, currency:'BDT' }
+      ] } },
     economy:{ BGD:{ currencyCode:'BDT' } },
     governmentBanking:{ accountsByCountry:{
       BGD:{ homeCurrencyCode:'BDT', accounts:{
@@ -116,6 +122,8 @@ test('Economy Overview keeps Treasury cash, domestic currency and FX reserves se
   assert.equal(model.tradePartner.countryId,'KOR', 'largest overall partner combines settled import and export value');
   assert.equal(model.tradePartner.value,12500);
   assert.equal(model.tradeDependencyProfile.label,'Import-dependent');
+  assert.equal(model.tradeReconciliation.matched,4, 'settled trade rows reconcile against the same-ID Treasury posting');
+  assert.equal(model.tradeReconciliation.missing,0);
 
   const root = { classList:{ add(){} }, addEventListener(){}, contains(){ return true; } };
   const rendered = globalThis.OmegaUIV2Economy.render(root,{ countryId:'BGD' });
@@ -203,6 +211,59 @@ test('trend display reports a percentage only when two actual historical points 
   const unknown = globalThis.OmegaUIV2Economy.trendFor('treasuryCash',[{}]);
   assert.equal(unknown.status,'NO_BASELINE');
   assert.equal(unknown.changePct,null);
+});
+
+test('Trade Report lists every settled partner and reconciles each transaction with Finance cash history', () => {
+  cleanGlobals();
+  installEconomyFixture();
+  const model = globalThis.OmegaUIV2MinistryDetail.buildTradeReportModel('BGD');
+  assert.equal(model.countryId,'BGD');
+  assert.equal(model.settlementCount,4, 'duplicate settlement IDs and pending offers are excluded');
+  assert.deepEqual(model.partners.map(row => row.countryId),['KOR','IND','CHN']);
+  assert.equal(model.partners[0].importCount,1);
+  assert.equal(model.partners[0].exportCount,1);
+  assert.equal(model.partners[0].importsText,'BDT 8,000.00');
+  assert.equal(model.reconciliation.matched,4);
+  assert.equal(model.reconciliation.mismatched,0);
+  assert.equal(model.reconciliation.missing,0);
+  assert.equal(model.products.length,4);
+  assert.ok(model.settlements.every(row => row.cashPostingStatus === 'MATCHED'));
+
+  globalThis.OmegaUIV2Government = {
+    getMinistryRows() { return [{ id:'trade', title:'Trade & Commerce', ministerName:'Not recorded' }]; }
+  };
+  const root = {
+    classList:{ add(){} }, addEventListener(){}, contains(){ return true; },
+    querySelector(){ return null; }, innerHTML:''
+  };
+  const result = globalThis.OmegaUIV2MinistryDetail.render(root,{
+    ministryId:'trade', countryId:'BGD', section:'reports'
+  });
+  assert.equal(result.ok,true);
+  assert.equal(result.section,'reports');
+  assert.equal(result.tradeReportMounted,true);
+  assert.match(root.innerHTML,/National Trade Report/);
+  assert.match(root.innerHTML,/data-omega-trade-report-country="BGD"/);
+  assert.match(root.innerHTML,/data-omega-trade-report-body/);
+  assert.match(root.innerHTML,/Trade<br>Reports/);
+});
+
+test('one-sided settled trade does not fall back to stale macro trade balance', () => {
+  cleanGlobals();
+  installEconomyFixture();
+  globalThis.Game.state.trade.BGD.globalTradeLedger.settlements = [
+    { settlementId:'ONLY-IMPORT', status:'SETTLED', buyerCountryId:'BGD', sellerCountryId:'IND',
+      buyerValue:10000, buyerCurrency:'BDT', resourceId:'coal', turn:42 }
+  ];
+  globalThis.Game.state.finance.BGD.tradeSettlementHistory = [
+    { settlementId:'ONLY-IMPORT', type:'DEBIT', amount:10000, currency:'BDT' }
+  ];
+  const model = globalThis.OmegaUIV2Economy.buildViewModel({ countryId:'BGD' });
+  assert.equal(model.imports.value,10000);
+  assert.equal(model.exports.value,0);
+  assert.equal(model.tradeBalance.value,-10000);
+  assert.equal(model.tradeBalance.unit,'BDT');
+  assert.equal(model.tradeBalance.source,'Settled trade ledger · recorded settlement scope only');
 });
 
 test('Trade Settlement reads only selected-country bilateral commitments and keeps totals currency-safe', () => {
@@ -498,7 +559,7 @@ test('Trade & Commerce opens directly on a selected-country financial and trade 
 });
 
 
-test('Trade & Commerce keeps all six navigation destinations fixed across every section', () => {
+test('Trade & Commerce keeps all seven navigation destinations fixed across every section', () => {
   cleanGlobals();
   installEconomyFixture();
   globalThis.OmegaUIV2Government = {
@@ -512,21 +573,22 @@ test('Trade & Commerce keeps all six navigation destinations fixed across every 
     { section:'dashboard', label:'Overview' },
     { section:'market', marketTab:'commodities', label:'Commodity<br>Market' },
     { section:'settlement', label:'Trade<br>Settlement' },
+    { section:'reports', label:'Trade<br>Reports' },
     { section:'market', marketTab:'transactions', label:'Transactions' },
     { section:'market', marketTab:'black-market', label:'Black<br>Market' },
     { section:'market', marketTab:'negotiate', label:'Negotiate' }
   ];
-  const ordered = ['Overview','Commodity<br>Market','Trade<br>Settlement','Transactions','Black<br>Market','Negotiate'];
+  const ordered = ['Overview','Commodity<br>Market','Trade<br>Settlement','Trade<br>Reports','Transactions','Black<br>Market','Negotiate'];
   routes.forEach(route => {
     const result = globalThis.OmegaUIV2MinistryDetail.render(root,{
       ministryId:'trade', countryId:'BGD', section:route.section, marketTab:route.marketTab
     });
     assert.equal(result.ok,true);
     assert.match(root.innerHTML,/data-omega-trade-command-nav/);
-    assert.equal((root.innerHTML.match(/class="omega-trade-command-button/g) || []).length,6);
+    assert.equal((root.innerHTML.match(/class="omega-trade-command-button/g) || []).length,7);
     const offsets = ordered.map(label => root.innerHTML.indexOf(label));
     assert.ok(offsets.every((offset,index) => offset >= 0 && (index === 0 || offset > offsets[index-1])),
-      'all six destinations remain in the same order');
+      'all seven destinations remain in the same order');
     assert.match(root.innerHTML,/aria-current="page"/);
     if (route.marketTab === 'black-market') {
       assert.match(root.innerHTML,/data-omega-v2-black-market-host/);
