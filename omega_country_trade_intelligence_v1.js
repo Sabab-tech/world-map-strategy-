@@ -230,6 +230,42 @@
       };
     }).sort(function (a, b) { return (b.averageTotalTradeUsd || 0) - (a.averageTotalTradeUsd || 0); });
 
+    function aggregateRegionalBlocs(partnerMap) {
+      return (mapping.regionalBlocs || []).map(function (bloc) {
+        var members = (bloc.memberCountryIds || []).filter(function (id) { return id !== countryRecord.countryId; });
+        var observed = members.map(function (id) {
+          return { id:id, years:partnerMap.get(id) || null };
+        }).filter(function (row) { return !!row.years; });
+        var annual = annualWithFallback(new Map(), observed.map(function (row) { return row.years; }));
+        annual.forEach(function (row) {
+          var key = String(row.year);
+          row.importPartnerCount = observed.filter(function (member) {
+            var item = member.years.get(key); return !!item && item.importsUsd !== null;
+          }).length;
+          row.exportPartnerCount = observed.filter(function (member) {
+            var item = member.years.get(key); return !!item && item.exportsUsd !== null;
+          }).length;
+          row.importPartnerCoveragePct = members.length ? row.importPartnerCount / members.length * 100 : null;
+          row.exportPartnerCoveragePct = members.length ? row.exportPartnerCount / members.length * 100 : null;
+        });
+        return {
+          blocId:bloc.id,
+          blocName:bloc.name,
+          blocType:bloc.type,
+          sourceUrl:bloc.sourceUrl,
+          memberCountryCount:members.length,
+          observedPartnerCountryCount:observed.length,
+          partnerCoveragePct:members.length ? observed.length / members.length * 100 : null,
+          coverageStatus:observed.length === 0 ? 'NO_OBSERVATIONS' : observed.length < members.length ? 'PARTIAL' : 'ALL_MEMBERS_HAVE_OBSERVATIONS',
+          averageImportsUsd:average(annual.filter(function (row) { return row.importsUsd !== null; }).map(function (row) { return row.importsUsd; })),
+          averageExportsUsd:average(annual.filter(function (row) { return row.exportsUsd !== null; }).map(function (row) { return row.exportsUsd; })),
+          averageTradeBalanceUsd:average(annual.filter(function (row) { return row.tradeBalanceUsd !== null; }).map(function (row) { return row.tradeBalanceUsd; })),
+          observedYears:annual.map(function (row) { return row.year; }),
+          annual:annual
+        };
+      });
+    }
+    var regionalBlocRows = aggregateRegionalBlocs(partnerYears);
     var productKeys = new Set(Array.from(worldProducts.keys()).concat(Array.from(partnerProducts.keys())));
     var productRows = Array.from(productKeys).map(function (key) {
       var meta = labels.get(key) || {};
@@ -238,9 +274,11 @@
       var annual = annualWithFallback(worldProducts.get(key) || new Map(), productPartnerMaps);
       var imports = average(annual.map(function (row) { return row.importsUsd; }));
       var exports = average(annual.map(function (row) { return row.exportsUsd; }));
+      var productPartnerMap = new Map();
       var relatedPartners = [];
       productPartnerYears.forEach(function (entry) {
         if (entry.mappingKey !== key) return;
+        productPartnerMap.set(entry.partnerCountryId, entry.years);
         var partnerAnnual = sortedYearRows(entry.years).map(function (row) {
           var valueRow = totalFromFlow(row); valueRow.year = row.year; return valueRow;
         });
@@ -267,6 +305,7 @@
         annual:annual,
         partners:relatedPartners,
         partnerCount:relatedPartners.length,
+        regionalBlocs:aggregateRegionalBlocs(productPartnerMap),
         totalScope:annual.length > 0 && annual.every(function (row) { return row.dataScope === 'WORLD_REPORTED'; }) ? 'WORLD_REPORTED' : 'PARTNER_SCOPE_OR_MIXED'
       };
     }).sort(function (a,b) { return ((b.averageImportsUsd || 0)+(b.averageExportsUsd || 0))-((a.averageImportsUsd || 0)+(a.averageExportsUsd || 0)); });
@@ -280,6 +319,7 @@
       summary:summary,
       annualTotals:annualTotals,
       partners:partners,
+      regionalBlocs:regionalBlocRows,
       products:productRows,
       dependency: {
         status:'UNAVAILABLE',
