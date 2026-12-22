@@ -227,8 +227,10 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
   assert.match(markup,/M2 \/ currency-in-circulation ledger is not recorded/);
   assert.match(markup,/One observation per 30 simulation days/);
   assert.match(markup,/No historical observations yet/);
-  assert.match(markup,/pickNumber\(point\.values\[key\]\) !== null/,
+  assert.match(markup,/pickNumber\(point\.values\[key\]\) === null/,
     'missing observations must be skipped rather than charted as zero');
+  assert.match(markup,/OMEGA_LIVE_GAME_STATE\(\?:_DERIVED\)\?/,
+    'annual reference rows from older saves must not enter the monthly game chart');
   assert.match(markup,/button\.setAttribute\('aria-pressed'/);
   assert.match(markup,/existingOverview\.replaceWith\(replacementNode\)/);
   assert.match(markup,/selectedMetric = selectedButton/);
