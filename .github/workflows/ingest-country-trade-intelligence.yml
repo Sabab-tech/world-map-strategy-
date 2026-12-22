@@ -33,6 +33,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Validate trade intelligence runtime and tests
+        run: |
+          node --check omega_country_trade_intelligence_v1.js
+          node --check scripts/ingest_country_trade_intelligence_v1.mjs
+          node --test test/omega_country_trade_intelligence_v1.test.mjs
       - name: Import official UN Comtrade observations
         env:
           UN_COMTRADE_API_KEY: ${{ secrets.UN_COMTRADE_API_KEY }}
