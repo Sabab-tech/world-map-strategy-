@@ -1539,7 +1539,9 @@ function captureStockFlowPeriod(stateTransaction) {
     bucket.globalTradeLedger.settlements=[...(bucket.globalTradeLedger.settlements||[]),{settlementId,requestId:p.requestId,status:req.status,turn:turn(),periodId:'GAME_TURN_'+turn(),
       quantity:req.quantity,resourceId:req.resourceId,buyerCountryId:c,sellerCountryId:req.targetCountryId,supplier:req.targetCountryId,
       buyerValue:num(p.buyerValue)??num(req.totalValue)??((num(req.quantity)||0)*(num(req.unitPrice)||0)),
-      sellerValue:num(p.sellerValue),buyerCurrency:p.buyerCurrency||null,sellerCurrency:p.sellerCurrency||null,fx:num(p.fx)}].slice(-MAX_HISTORY);
+      sellerValue:num(p.sellerValue),buyerCurrency:p.buyerCurrency||null,sellerCurrency:p.sellerCurrency||null,fx:num(p.fx),
+      buyerCompanyId:p.buyerCompanyId||null,sellerCompanyId:p.sellerCompanyId||null,
+      settlementAuthority:p.settlementAuthority||null,unit:p.unit||null}].slice(-MAX_HISTORY);
     if(nextStatus===TYPES.SETTLED&&!wasSettled){
       const buyerValue=num(p.buyerValue)??num(req.totalValue)??((num(req.quantity)||0)*(num(req.unitPrice)||0));
       if(buyerValue===null||buyerValue<0)return{accepted:false,reason:'BUYER_TRADE_VALUE_INVALID'};
@@ -2113,7 +2115,8 @@ function captureStockFlowPeriod(stateTransaction) {
       settlementId:sid,requestId:req.requestId,buyerCountryId:c,resourceId:req.resourceId,
       quantity:req.quantity,unitPrice:req.unitPrice,totalValue:check.sellerTotal,buyerValue:check.buyerTotal,
       fx:check.fx,buyerCurrency:check.buyerCurrency,sellerCurrency:check.sellerCurrency,status:'SETTLED',turn:turn(),
-      shipment:shipment
+      shipment:shipment,buyerCompanyId:req.buyerCompanyId||null,sellerCompanyId:req.sellerCompanyId||null,
+      settlementAuthority:privateCompanyPurchase?'PRIVATE_COMPANY_WALLETS':useBank?'GOVERNMENT_BANKING':'COUNTRY_FINANCE'
     });
     g.__OMEGA_SETTLEMENT_TRACE.sellerLedger=clone(sellerLedgerResult);
     if(!commandApplied(sellerLedgerResult)){
@@ -2124,7 +2127,10 @@ function captureStockFlowPeriod(stateTransaction) {
     const closeResult=command('trade','OMEGA_TRADE_CLOSE_REQUEST',c,{
       requestId:req.requestId,status:TYPES.SETTLED,stage:'SETTLED',settlementId:sid,
       buyerValue:check.buyerTotal,sellerValue:check.sellerTotal,sellerCountryId:s,
-      buyerCurrency:check.buyerCurrency,sellerCurrency:check.sellerCurrency,fx:check.fx,shipment:shipment
+      buyerCurrency:check.buyerCurrency,sellerCurrency:check.sellerCurrency,fx:check.fx,shipment:shipment,
+      buyerCompanyId:req.buyerCompanyId||null,sellerCompanyId:req.sellerCompanyId||null,
+      settlementAuthority:privateCompanyPurchase?'PRIVATE_COMPANY_WALLETS':useBank?'GOVERNMENT_BANKING':'COUNTRY_FINANCE',
+      unit:shipment.unit||null
     });
     g.__OMEGA_SETTLEMENT_TRACE.close=clone(closeResult);
     if(!commandApplied(closeResult)){
