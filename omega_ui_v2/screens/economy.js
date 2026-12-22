@@ -441,18 +441,43 @@
     var fdi = rawMetric(snapshot, ['foreignDirectInvestmentUsd','foreignInvestmentUsd','fdiUsd'], 'USD');
     var importDependency = rawMetric(snapshot, ['importDependencyPct','importDependency'], '%');
     var exportDependency = rawMetric(snapshot, ['exportDependencyPct','exportDependency'], '%');
-    var importsLive = settled.imports.count > 0
-      ? { value:settled.imports.totalValue, unit:settled.imports.currency, source:'Settled trade ledger', status:settled.imports.totalValue === null ? 'PARTIAL' : 'AVAILABLE' }
+    var hasSettledTrade = settled.settlementCount > 0;
+    function liveTradeRecord(side, other, label) {
+      if (!hasSettledTrade) return null;
+      if (side.count === 0) {
+        if (other.currency) return { value:0, unit:other.currency, source:'Settled trade ledger · no ' + label + ' settlements in retained ledger', status:'AVAILABLE' };
+        return { value:0, unit:'USD', source:'Settled trade ledger · no ' + label + ' settlements in retained ledger', status:'AVAILABLE' };
+      }
+      if (side.totalValue !== null && side.currency) {
+        return { value:side.totalValue, unit:side.currency, source:'Settled trade ledger', status:'AVAILABLE' };
+      }
+      if (side.totalUsdValue !== null) {
+        return { value:side.totalUsdValue, unit:'USD', source:'Settled trade ledger · FX-normalised', status:'AVAILABLE' };
+      }
+      return { value:null, unit:null, source:'Settled trade ledger · incomplete currency/value evidence', status:'PARTIAL' };
+    }
+    var importsLive = hasSettledTrade
+      ? liveTradeRecord(settled.imports, settled.exports, 'import')
       : importsBaseline;
-    var exportsLive = settled.exports.count > 0
-      ? { value:settled.exports.totalValue, unit:settled.exports.currency, source:'Settled trade ledger', status:settled.exports.totalValue === null ? 'PARTIAL' : 'AVAILABLE' }
+    var exportsLive = hasSettledTrade
+      ? liveTradeRecord(settled.exports, settled.imports, 'export')
       : exportsBaseline;
-    var comparableLiveTrade = settled.imports.count > 0 && settled.exports.count > 0 &&
-      settled.imports.totalValue !== null && settled.exports.totalValue !== null &&
-      settled.imports.currency === settled.exports.currency;
-    var tradeBalance = comparableLiveTrade
-      ? { value:settled.exports.totalValue - settled.imports.totalValue, unit:settled.exports.currency, source:'Settled trade ledger', status:'AVAILABLE' }
-      : tradeBalanceField;
+    var tradeBalance = tradeBalanceField;
+    if (hasSettledTrade) {
+      if (importsLive.value !== null && exportsLive.value !== null && importsLive.unit === exportsLive.unit) {
+        tradeBalance = {
+          value:exportsLive.value - importsLive.value, unit:exportsLive.unit,
+          source:'Settled trade ledger · recorded settlement scope only', status:'AVAILABLE'
+        };
+      } else if (settled.imports.totalUsdValue !== null && settled.exports.totalUsdValue !== null) {
+        tradeBalance = {
+          value:settled.exports.totalUsdValue - settled.imports.totalUsdValue, unit:'USD',
+          source:'Settled trade ledger · FX-normalised recorded settlement scope', status:'AVAILABLE'
+        };
+      } else {
+        tradeBalance = { value:null, unit:null, source:'Settled trade ledger · incomplete comparable values', status:'PARTIAL' };
+      }
+    }
     var topImport = settled.imports.topPartner;
     var topExport = settled.exports.topPartner;
     var importDependencyValue = num(importDependency.value);
@@ -523,6 +548,7 @@
       foreignDirectInvestment:fdiRecord,
       fxReserves:fxReserves,
       settledTradeCount:settled.settlementCount,
+      tradeReconciliation:settled.reconciliation,
       tradePosition:importPosition,
       fiscalLedgerCount:Array.isArray(finance.ledger) ? finance.ledger.length : Array.isArray(finance.transactions) ? finance.transactions.length : null,
       currentTurn:currentTurn(root),
