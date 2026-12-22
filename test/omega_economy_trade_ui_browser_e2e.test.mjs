@@ -73,7 +73,7 @@ function startStaticServer() {
   });
 }
 
-test('real Chromium keeps all six Trade & Commerce destinations available on every section', {
+test('real Chromium keeps all seven Trade & Commerce destinations available on every section', {
   timeout: 240000
 }, async () => {
   const artifactDir = process.env.OMEGA_TRADE_UI_ARTIFACT_DIR || path.join(ROOT, 'test-results', 'omega-economy-trade-browser');
@@ -215,7 +215,7 @@ test('real Chromium keeps all six Trade & Commerce destinations available on eve
     });
 
     const nav = page.locator('#cabinet-full-window [data-omega-v2-main] [data-omega-trade-command-nav]');
-    const expectedRouteOrder = ['overview','commodities','settlement','transactions','black-market','negotiate'];
+    const expectedRouteOrder = ['overview','commodities','settlement','transactions','black-market','negotiate','report'];
     const navRouteOrder = () => nav.locator('.omega-trade-command-button').evaluateAll(buttons =>
       buttons.map(button => button.getAttribute('data-omega-trade-route')));
     const actionSelectors = [
@@ -224,10 +224,11 @@ test('real Chromium keeps all six Trade & Commerce destinations available on eve
       { name:'Transactions', route:'transactions', selector:'[data-omega-trade-route="transactions"]', section:'market', tab:'transactions', host:'[data-omega-v2-trade-market-host]', heading:'Market Transactions' },
       { name:'Trade Settlement', route:'settlement', selector:'[data-omega-trade-route="settlement"]', section:'settlement', tab:null, host:'.omega-trade-settlement', heading:'Trade Settlement' },
       { name:'Overview', route:'overview', selector:'[data-omega-trade-route="overview"]', section:'dashboard', tab:null, host:'[data-omega-trade-overview="true"]', heading:'National trade overview' },
-      { name:'Bilateral Trade Negotiation', route:'negotiate', selector:'[data-omega-trade-route="negotiate"]', section:'market', tab:'negotiate', host:'[data-omega-v2-trade-market-host]', heading:'Negotiate with another country' }
+      { name:'Bilateral Trade Negotiation', route:'negotiate', selector:'[data-omega-trade-route="negotiate"]', section:'market', tab:'negotiate', host:'[data-omega-v2-trade-market-host]', heading:'Negotiate with another country' },
+      { name:'Trade Ministry Report', route:'report', selector:'[data-omega-trade-route="report"]', section:'report', tab:null, host:'[data-omega-v2-trade-report-host]', heading:'Trade Ministry Report' }
     ];
 
-    check('the six upper navigation destinations appear in the requested fixed order',
+    check('the seven upper navigation destinations appear in the requested fixed order',
       JSON.stringify(await navRouteOrder()) === JSON.stringify(expectedRouteOrder));
     check('the bottom TRADE OPERATIONS action block is removed',
       !/04 \/ TRADE OPERATIONS/.test(await main.innerText()));
@@ -247,7 +248,7 @@ test('real Chromium keeps all six Trade & Commerce destinations available on eve
       await nav.waitFor({ state:'visible', timeout:15000 });
       const actualRouteOrder = await navRouteOrder();
       check(action.name + ' keeps the same navigation and order',
-        await nav.locator('.omega-trade-command-button').count() === 6 &&
+        await nav.locator('.omega-trade-command-button').count() === 7 &&
         JSON.stringify(actualRouteOrder) === JSON.stringify(expectedRouteOrder),
         JSON.stringify(actualRouteOrder));
       check(action.name + ' is marked active', await nav.locator(action.selector).getAttribute('aria-current') === 'page');
@@ -257,6 +258,22 @@ test('real Chromium keeps all six Trade & Commerce destinations available on eve
         await main.locator(action.host).waitFor({ state:'attached', timeout:15000 });
         check(action.name + ' opens its existing screen', await main.locator(action.host).count() > 0);
         check(action.name + ' shows its existing screen heading', (await main.innerText()).includes(action.heading));
+        if (action.name === 'Trade Ministry Report') {
+          await page.waitForFunction(() => document.querySelectorAll('[data-omega-trade-report-partner-row]').length === 196, null, { timeout:45000 });
+          check('Trade Ministry Report renders every other country in the 197-country roster',
+            await main.locator('[data-omega-trade-report-partner-row]').count() === 196);
+          const firstInput = main.locator('[data-omega-trade-report-input-row]').first();
+          const firstOutput = main.locator('[data-omega-trade-report-output-row]').first();
+          check('Trade Ministry input demand reads the country readiness demand and required factory IDs',
+            await firstInput.getAttribute('data-demand-per-day') === '1050' &&
+            (await firstInput.innerText()).includes('CEMENT_CONCRETE_PLANT'));
+          check('Trade Ministry output capacity reads the country readiness capacity and producer IDs',
+            await firstOutput.getAttribute('data-capacity-per-day') === '8320' &&
+            (await firstOutput.innerText()).includes('FOOD_PROCESSING_COLD_CHAIN'));
+          check('Trade Ministry Report keeps historical customs values separate from live cash ledgers',
+            /Historical customs statistics remain a USD reference series/i.test(await main.innerText()) &&
+            /Settlement ID → Bank → Treasury/i.test(await main.innerText()));
+        }
         if (action.name === 'Commodity Market') {
           const intentions = main.locator('[data-market-intentions="true"]');
           await intentions.waitFor({state:'visible',timeout:15000});

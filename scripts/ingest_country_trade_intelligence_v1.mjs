@@ -124,7 +124,8 @@ function normalizeRows(rows, reporter, year, countryByCode, codeIndex) {
 }
 async function fetchComtrade(reporterCode, year, codes, apiKey) {
   const params = new URLSearchParams({
-    reporterCode: String(reporterCode), period: String(year), cmdCode: codes.join(','),
+    reporterCode: String(reporterCode), period: String(year),
+    partnerCode: 'all', cmdCode: Array.isArray(codes) ? codes.join(',') : String(codes),
     flowCode: 'M,X', maxRecords: String(MAX_RECORDS), includeDesc: 'true'
   });
   const url = API_ROOT + '?' + params.toString();
@@ -165,6 +166,10 @@ async function main() {
   if (Object.keys(index.countries || {}).length !== 197) throw new Error('Country index must contain exactly 197 playable countries.');
   if ((mapping.resourceProducts || []).length !== 41 || (mapping.factoryProfiles || []).length !== 21) throw new Error('Product crosswalk does not match the canonical 41-resource / 21-factory scope.');
   const codeIndex = buildCodeIndex(mapping);
+  const allCommodityCodeIndex = new Map([['TOTAL', [{
+    scope: 'NATIONAL_TOTAL', productId: 'all-commodities', label: 'All commodities',
+    mappingPrecision: 'UN_COMTRADE_TOTAL'
+  }]]]);
   const allCodes = [...codeIndex.keys()].sort();
   const chunks = [];
   for (let i = 0; i < allCodes.length; i += args.chunkSize) chunks.push(allCodes.slice(i, i + args.chunkSize));
@@ -174,6 +179,7 @@ async function main() {
   const reporters = Object.values(index.countries).filter(row => !args.country || row.countryId === args.country);
   if (args.country && reporters.length !== 1) throw new Error('Country is not in the canonical 197-country roster: ' + args.country);
 
+  const expectedRequests = args.years.length * (chunks.length + 1);
   let requestsUsed = 0, completedCountries = 0, pendingWork = false;
   const delayMs = Math.max(1000, Number(process.env.UN_COMTRADE_REQUEST_DELAY_MS) || 1100);
   for (const reporter of reporters) {
@@ -182,12 +188,16 @@ async function main() {
       try {
         const existing = await readJson(finalPath);
         if (existing.countryId === reporter.countryId && existing.referencePeriod?.years?.join(',') === args.years.join(',') &&
-            existing.mappingVersion === mapping.schemaVersion) { completedCountries++; continue; }
+            existing.mappingVersion === mapping.schemaVersion &&
+            existing.coverage?.allCommodityRequestCount === args.years.length &&
+            existing.coverage?.completedRequestCount === expectedRequests &&
+            existing.coverage?.expectedRequestCount === expectedRequests) { completedCountries++; continue; }
       } catch (_) {}
     }
     let checkpoint = null;
     try { checkpoint = await readJson(checkpointFile(reporter.countryId)); } catch (_) {}
-    if (checkpoint && (checkpoint.years?.join(',') !== args.years.join(',') || checkpoint.mappingVersion !== mapping.schemaVersion)) checkpoint = null;
+    if (checkpoint && (checkpoint.years?.join(',') !== args.years.join(',') ||
+        checkpoint.mappingVersion !== mapping.schemaVersion || checkpoint.allCommodityVersion !== 1)) checkpoint = null;
     const observationMap = new Map((checkpoint?.observations || []).map(row => [
       [row.year, row.partnerCountryId, row.hsCode, row.flow].join('|'), row
     ]));
@@ -211,12 +221,38 @@ async function main() {
         requestsUsed++;
         await writeJson(checkpointFile(reporter.countryId), {
           countryId: reporter.countryId, years: args.years, mappingVersion: mapping.schemaVersion,
-          completedRequests: [...completedRequests].sort(), expectedRequests: args.years.length * chunks.length,
+          allCommodityVersion: 1, completedRequests: [...completedRequests].sort(), expectedRequests,
+          allCommodityRequestCount: [...completedRequests].filter(key => key.endsWith(':TOTAL')).length,
           excludedPartnerRows, observations: stableObservations(observationMap)
         });
         if (requestsUsed < args.maxRequests) await sleep(delayMs);
       }
       if (reporterPaused) break;
+
+      // One TOTAL query per year returns the country's full merchandise trade with every
+      // reporter partner and the World aggregate. This is intentionally separate from
+      // the mapped product queries so overlapping HS crosswalks never inflate national totals.
+      const totalRequestKey = year + ':TOTAL';
+      if (!completedRequests.has(totalRequestKey)) {
+        if (requestsUsed >= args.maxRequests) { pendingWork = true; reporterPaused = true; break; }
+        const totalRows = await fetchComtrade(reporter.numericCode, year, 'TOTAL', apiKey);
+        const normalizedTotal = normalizeRows(totalRows, reporter, year, countryByCode, allCommodityCodeIndex);
+        excludedPartnerRows += normalizedTotal.excludedPartnerRows;
+        for (const row of normalizedTotal.observations) {
+          const key = [row.year, row.partnerCountryId, row.hsCode, row.flow].join('|');
+          if (observationMap.has(key)) mergeObservation(observationMap.get(key), row);
+          else observationMap.set(key, row);
+        }
+        completedRequests.add(totalRequestKey);
+        requestsUsed++;
+        await writeJson(checkpointFile(reporter.countryId), {
+          countryId: reporter.countryId, years: args.years, mappingVersion: mapping.schemaVersion,
+          allCommodityVersion: 1, completedRequests: [...completedRequests].sort(), expectedRequests,
+          allCommodityRequestCount: [...completedRequests].filter(key => key.endsWith(':TOTAL')).length,
+          excludedPartnerRows, observations: stableObservations(observationMap)
+        });
+        if (requestsUsed < args.maxRequests) await sleep(delayMs);
+      }
     }
     if (reporterPaused) break;
     const observations = stableObservations(observationMap);
@@ -240,7 +276,12 @@ async function main() {
       },
       coverage: {
         requestedYears: args.years, observedYears: yearsObserved, requestedHsCodeCount: allCodes.length,
-        completedRequestCount: completedRequests.size, expectedRequestCount: args.years.length * chunks.length,
+        completedRequestCount: completedRequests.size, expectedRequestCount,
+        allCommodityRequestCount: [...completedRequests].filter(key => key.endsWith(':TOTAL')).length,
+        allCommodityCoverageStatus: [...completedRequests].filter(key => key.endsWith(':TOTAL')).length === args.years.length ? 'COMPLETE' : 'INCOMPLETE',
+        allCommodityObservationCount: observations.filter(row => row.hsCode === 'TOTAL').length,
+        allCommodityPartnerObservationCount: observations.filter(row => row.hsCode === 'TOTAL' && row.partnerCountryId !== 'WORLD').length,
+        allCommodityWorldObservationCount: observations.filter(row => row.hsCode === 'TOTAL' && row.partnerCountryId === 'WORLD').length,
         observationCount: observations.length, bilateralObservationCount: partnerRows,
         worldAggregateObservationCount: worldRows, excludedNonRosterPartnerRows: excludedPartnerRows,
         status: observations.length ? 'LOADED' : 'NO_RETURNED_ROWS'
@@ -252,6 +293,9 @@ async function main() {
     index.countries[reporter.countryId].status = observations.length ? 'LOADED' : 'NO_RETURNED_ROWS';
     index.countries[reporter.countryId].recordCount = observations.length;
     index.countries[reporter.countryId].observedYears = yearsObserved;
+    index.countries[reporter.countryId].allCommodityCoverageStatus = countryRecord.coverage.allCommodityCoverageStatus;
+    index.countries[reporter.countryId].allCommodityRequestCount = countryRecord.coverage.allCommodityRequestCount;
+    index.countries[reporter.countryId].partnerObservationCount = countryRecord.coverage.allCommodityPartnerObservationCount;
     index.countries[reporter.countryId].updatedAt = importedAt;
     await writeJson(INDEX_PATH, index);
     completedCountries++;
@@ -261,7 +305,9 @@ async function main() {
   index.coverage = {
     loadedCountryCount,
     noReturnedRowsCountryCount: Object.values(index.countries).filter(row => row.status === 'NO_RETURNED_ROWS').length,
-    recordCount, lastUpdated: new Date().toISOString(), requestedYears: args.years
+    recordCount, allCommodityReadyCountryCount: Object.values(index.countries).filter(row => row.allCommodityCoverageStatus === 'COMPLETE').length,
+    expectedRequestCount: Object.values(index.countries).filter(row => row.status === 'LOADED').length * expectedRequests,
+    lastUpdated: new Date().toISOString(), requestedYears: args.years
   };
   await writeJson(INDEX_PATH, index);
   console.log(JSON.stringify({

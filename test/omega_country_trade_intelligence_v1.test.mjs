@@ -154,3 +154,102 @@ test('country trade aggregation computes partner and product averages without ze
   const coalSaarc = coal.regionalBlocs.find(row => row.blocId === 'SAARC');
   assert.equal(coalSaarc.averageImportsUsd,50);
 });
+
+
+test('UN Comtrade TOTAL rows drive national and bilateral totals separately from overlapping HS product mappings', () => {
+  const api = globalThis.OmegaCountryTradeIntelligenceV1;
+  const index = read('country_trade_intelligence_index_v1.json');
+  const mapping = read('country_trade_intelligence_mapping_v1.json');
+  const national = [{ scope:'NATIONAL_TOTAL', productId:'all-commodities', label:'All commodities', mappingPrecision:'UN_COMTRADE_TOTAL' }];
+  const coal = [{ scope:'RESOURCE', productId:'coal', label:'Coal', mappingPrecision:'HS4' }];
+  const profile = api.aggregateCountryRecord({
+    countryId:'BGD', countryName:'Bangladesh',
+    referencePeriod:{years:[2021,2022,2023]}, source:{provider:'UN Comtrade'},
+    coverage:{allCommodityCoverageStatus:'COMPLETE'},
+    observations:[
+      {year:2023,partnerCountryId:'WORLD',hsCode:'TOTAL',flow:'IMPORT',tradeValueUsd:1000,netWeightKg:900,mappings:national},
+      {year:2023,partnerCountryId:'WORLD',hsCode:'TOTAL',flow:'EXPORT',tradeValueUsd:700,netWeightKg:600,mappings:national},
+      {year:2023,partnerCountryId:'CHN',hsCode:'TOTAL',flow:'IMPORT',tradeValueUsd:400,netWeightKg:300,mappings:national},
+      {year:2023,partnerCountryId:'CHN',hsCode:'TOTAL',flow:'EXPORT',tradeValueUsd:150,netWeightKg:100,mappings:national},
+      {year:2023,partnerCountryId:'WORLD',hsCode:'2701',flow:'IMPORT',tradeValueUsd:9000,netWeightKg:8500,mappings:coal},
+      {year:2023,partnerCountryId:'CHN',hsCode:'2701',flow:'IMPORT',tradeValueUsd:8500,netWeightKg:8000,mappings:coal}
+    ]
+  },index,mapping);
+  assert.equal(profile.summary.averageImportsUsd,1000);
+  assert.equal(profile.summary.averageExportsUsd,700);
+  assert.equal(profile.summary.averageTradeBalanceUsd,-300);
+  assert.equal(profile.summary.averageImportsNetWeightKg,900);
+  assert.equal(profile.summary.averageExportsNetWeightKg,600);
+  const china = profile.partners.find(row => row.partnerCountryId === 'CHN');
+  assert.equal(china.averageImportsUsd,400);
+  assert.equal(china.averageExportsUsd,150);
+  assert.equal(china.averageImportsNetWeightKg,300);
+  assert.equal(china.averageTradeBalanceUsd,-250);
+  const coalRow = profile.products.find(row => row.scope === 'RESOURCE' && row.productId === 'coal');
+  assert.equal(coalRow.averageImportsUsd,9000,
+    'mapped commodity observations stay in product detail and do not inflate national totals');
+});
+
+test('integrated country report includes all 196 partners and reconciles each settled ID against Bank and Treasury', async () => {
+  const api = globalThis.OmegaCountryTradeIntelligenceV1;
+  const index = read('country_trade_intelligence_index_v1.json');
+  const mapping = read('country_trade_intelligence_mapping_v1.json');
+  const originalFetch = globalThis.fetch;
+  const originalGame = globalThis.Game;
+  const originalBanking = globalThis.OmegaGovernmentBanking;
+  const originalAccounts = globalThis.OmegaNationalAccounts;
+  globalThis.fetch = async url => ({
+    ok:true,
+    async json() {
+      if (String(url).includes('country_trade_intelligence_index_v1.json')) return index;
+      if (String(url).includes('country_trade_intelligence_mapping_v1.json')) return mapping;
+      throw new Error('Unexpected test fetch: ' + url);
+    }
+  });
+  globalThis.Game = { state:{
+    trade:{ BGD:{
+      importLedger:[{
+        settlementId:'TEST-SETTLEMENT-BGD-IND', status:'SETTLED',
+        sellerCountryId:'IND', buyerCountryId:'BGD', resourceId:'cotton',
+        quantity:25, unit:'tonne', totalValue:500000, buyerCurrency:'BDT'
+      }],
+      exportLedger:[],
+      globalTradeLedger:{requests:[],decisions:[],settlements:[]}
+    }},
+    finance:{ BGD:{tradeSettlementHistory:[
+      {settlementId:'TEST-SETTLEMENT-BGD-IND',type:'DEBIT',amount:4000}
+    ]}},
+    economy:{ BGD:{nationalAccounts:{status:'AVAILABLE'}}}
+  }};
+  globalThis.OmegaGovernmentBanking = {
+    getTransaction(id) {
+      assert.equal(id,'TEST-SETTLEMENT-BGD-IND');
+      return {status:'SETTLED',result:{
+        status:'SETTLED',buyerCountryCode:'BGD',sellerCountryCode:'IND',
+        buyerCurrencyCode:'BDT',sellerCurrencyCode:'INR',
+        buyerTotalLocal:500000,buyerDebitLocal:512000,sellerTotalLocal:500000,
+        buyerDebitUsd:4000,sellerCreditUsd:4000
+      }};
+    }
+  };
+  globalThis.OmegaNationalAccounts = { getSnapshot(){return {status:'AVAILABLE',gdp:{value:51000000000000,currency:'BDT',period:'FY2023'}};} };
+  try {
+    const report = await api.getIntegratedCountryReport('BGD');
+    assert.equal(report.status,'AVAILABLE');
+    assert.equal(report.partnerCount,196);
+    assert.equal(report.partners.length,196);
+    assert.equal(report.partners.find(row => row.partnerCountryId === 'IND').tradeStatus,'TRADE_OBSERVED');
+    const importRow = report.liveGame.reconciliation.find(row => row.settlementId === 'TEST-SETTLEMENT-BGD-IND');
+    assert.equal(importRow.bankStatus,'RECONCILED');
+    assert.equal(importRow.treasuryStatus,'RECONCILED');
+    assert.equal(importRow.bankGoodsAmount,500000,
+      'the invoice match uses buyerTotalLocal, not the tariff-inclusive buyerDebitLocal');
+    assert.equal(report.nationalAccounts.status,'AVAILABLE');
+    assert.equal(report.currentGdp.currency,'BDT');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalGame === undefined) delete globalThis.Game; else globalThis.Game = originalGame;
+    if (originalBanking === undefined) delete globalThis.OmegaGovernmentBanking; else globalThis.OmegaGovernmentBanking = originalBanking;
+    if (originalAccounts === undefined) delete globalThis.OmegaNationalAccounts; else globalThis.OmegaNationalAccounts = originalAccounts;
+  }
+});

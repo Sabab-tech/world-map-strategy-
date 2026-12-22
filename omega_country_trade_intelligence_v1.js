@@ -106,14 +106,30 @@
   function groupKey(mapping) {
     return mapping.scope + ':' + (mapping.productId || mapping.factoryType);
   }
-  function emptyFlow() { return { importsUsd:null, exportsUsd:null, importRecordCount:0, exportRecordCount:0 }; }
-  function pushFlow(target, flow, value) {
+  function emptyFlow() {
+    return {
+      importsUsd:null, exportsUsd:null,
+      importsNetWeightKg:null, exportsNetWeightKg:null,
+      importRecordCount:0, exportRecordCount:0,
+      importWeightRecordCount:0, exportWeightRecordCount:0
+    };
+  }
+  function pushFlow(target, flow, value, netWeightKg) {
+    var weight = number(netWeightKg);
     if (flow === 'IMPORT') {
       target.importsUsd = addNullable(target.importsUsd, value);
       target.importRecordCount++;
+      if (weight !== null) {
+        target.importsNetWeightKg = addNullable(target.importsNetWeightKg, weight);
+        target.importWeightRecordCount++;
+      }
     } else {
       target.exportsUsd = addNullable(target.exportsUsd, value);
       target.exportRecordCount++;
+      if (weight !== null) {
+        target.exportsNetWeightKg = addNullable(target.exportsNetWeightKg, weight);
+        target.exportWeightRecordCount++;
+      }
     }
   }
   function totalFromFlow(flow) {
@@ -121,7 +137,11 @@
     return {
       importsUsd:imports, exportsUsd:exports,
       tradeBalanceUsd:imports === null || exports === null ? null : exports - imports,
-      importRecordCount:flow.importRecordCount, exportRecordCount:flow.exportRecordCount
+      importsNetWeightKg:flow.importsNetWeightKg,
+      exportsNetWeightKg:flow.exportsNetWeightKg,
+      importRecordCount:flow.importRecordCount, exportRecordCount:flow.exportRecordCount,
+      importWeightRecordCount:flow.importWeightRecordCount,
+      exportWeightRecordCount:flow.exportWeightRecordCount
     };
   }
   function aggregateCountryRecord(countryRecord, index, mapping) {
@@ -134,6 +154,7 @@
 
     var partnerYears = new Map(), partnerProducts = new Map();
     var worldYears = new Map(), worldProducts = new Map();
+    var totalPartnerYears = new Map(), totalWorldYears = new Map(), hasNationalTotals = false;
     var productPartnerYears = new Map();
     var allYears = new Set();
 
@@ -142,39 +163,48 @@
       if (!map.has(key)) map.set(key, emptyFlow());
       return map.get(key);
     }
-    function addProduct(productMap, mappingRef, year, flow, value) {
+    function addProduct(productMap, mappingRef, year, flow, value, weight) {
       var key = groupKey(mappingRef);
       if (!productMap.has(key)) productMap.set(key, new Map());
-      pushFlow(ensureYear(productMap.get(key), year), flow, value);
+      pushFlow(ensureYear(productMap.get(key), year), flow, value, weight);
     }
-    function addPartnerProduct(mappingRef, partnerId, year, flow, value) {
+    function addPartnerProduct(mappingRef, partnerId, year, flow, value, weight) {
       var key = groupKey(mappingRef) + '|' + partnerId;
       if (!productPartnerYears.has(key)) productPartnerYears.set(key, { mappingKey:groupKey(mappingRef), partnerCountryId:partnerId, years:new Map() });
-      pushFlow(ensureYear(productPartnerYears.get(key).years, year), flow, value);
+      pushFlow(ensureYear(productPartnerYears.get(key).years, year), flow, value, weight);
     }
 
     observations.forEach(function (row) {
       var year = Number(row.year), value = number(row.tradeValueUsd);
       if (!Number.isInteger(year) || value === null) return;
       allYears.add(year);
+      var mappings = Array.isArray(row.mappings) ? row.mappings : [];
+      var isNationalTotal = mappings.some(function (mappingRef) {
+        return String(mappingRef && mappingRef.scope || '').toUpperCase() === 'NATIONAL_TOTAL';
+      });
+      if (isNationalTotal) hasNationalTotals = true;
       if (row.partnerCountryId === 'WORLD') {
-        pushFlow(ensureYear(worldYears, year), row.flow, value);
-        (row.mappings || []).forEach(function (mappingRef) {
-          addProduct(worldProducts, mappingRef, year, row.flow, value);
+        pushFlow(ensureYear(isNationalTotal ? totalWorldYears : worldYears, year), row.flow, value, row.netWeightKg);
+        if (isNationalTotal) return;
+        mappings.forEach(function (mappingRef) {
+          addProduct(worldProducts, mappingRef, year, row.flow, value, row.netWeightKg);
         });
         return;
       }
       var partnerId = code(row.partnerCountryId);
       if (!index.countries[partnerId]) return;
-      var partnerKey = partnerId;
-      if (!partnerYears.has(partnerKey)) partnerYears.set(partnerKey, new Map());
-      pushFlow(ensureYear(partnerYears.get(partnerKey), year), row.flow, value);
-      (row.mappings || []).forEach(function (mappingRef) {
-        addProduct(partnerProducts, mappingRef, year, row.flow, value);
-        addPartnerProduct(mappingRef, partnerId, year, row.flow, value);
+      if (isNationalTotal) {
+        if (!totalPartnerYears.has(partnerId)) totalPartnerYears.set(partnerId, new Map());
+        pushFlow(ensureYear(totalPartnerYears.get(partnerId), year), row.flow, value, row.netWeightKg);
+        return;
+      }
+      if (!partnerYears.has(partnerId)) partnerYears.set(partnerId, new Map());
+      pushFlow(ensureYear(partnerYears.get(partnerId), year), row.flow, value, row.netWeightKg);
+      mappings.forEach(function (mappingRef) {
+        addProduct(partnerProducts, mappingRef, year, row.flow, value, row.netWeightKg);
+        addPartnerProduct(mappingRef, partnerId, year, row.flow, value, row.netWeightKg);
       });
     });
-
     function annualWithFallback(worldMap, partnerMaps) {
       var years = new Set(worldMap.keys());
       partnerMaps.forEach(function (map) { map.forEach(function (_, year) { years.add(String(year)); }); });
@@ -186,8 +216,16 @@
         partnerMaps.forEach(function (map) {
           var flow = map.get(String(yearKey));
           if (!flow) return;
-          if (!useWorldImport) partnerSum.importsUsd = addNullable(partnerSum.importsUsd, flow.importsUsd);
-          if (!useWorldExport) partnerSum.exportsUsd = addNullable(partnerSum.exportsUsd, flow.exportsUsd);
+          if (!useWorldImport) {
+            partnerSum.importsUsd = addNullable(partnerSum.importsUsd, flow.importsUsd);
+            partnerSum.importsNetWeightKg = addNullable(partnerSum.importsNetWeightKg, flow.importsNetWeightKg);
+            partnerSum.importWeightRecordCount += flow.importWeightRecordCount;
+          }
+          if (!useWorldExport) {
+            partnerSum.exportsUsd = addNullable(partnerSum.exportsUsd, flow.exportsUsd);
+            partnerSum.exportsNetWeightKg = addNullable(partnerSum.exportsNetWeightKg, flow.exportsNetWeightKg);
+            partnerSum.exportWeightRecordCount += flow.exportWeightRecordCount;
+          }
           partnerSum.importRecordCount += flow.importRecordCount;
           partnerSum.exportRecordCount += flow.exportRecordCount;
         });
@@ -195,8 +233,12 @@
           year:Number(yearKey),
           importsUsd:useWorldImport ? world.importsUsd : partnerSum.importsUsd,
           exportsUsd:useWorldExport ? world.exportsUsd : partnerSum.exportsUsd,
+          importsNetWeightKg:useWorldImport ? world.importsNetWeightKg : partnerSum.importsNetWeightKg,
+          exportsNetWeightKg:useWorldExport ? world.exportsNetWeightKg : partnerSum.exportsNetWeightKg,
           importRecordCount:useWorldImport ? world.importRecordCount : partnerSum.importRecordCount,
           exportRecordCount:useWorldExport ? world.exportRecordCount : partnerSum.exportRecordCount,
+          importWeightRecordCount:useWorldImport ? world.importWeightRecordCount : partnerSum.importWeightRecordCount,
+          exportWeightRecordCount:useWorldExport ? world.exportWeightRecordCount : partnerSum.exportWeightRecordCount,
           dataScope:useWorldImport && useWorldExport ? 'WORLD_REPORTED' :
             useWorldImport || useWorldExport ? 'MIXED_WORLD_AND_ROSTER_PARTNERS' : 'SUM_OF_RECORDED_197_COUNTRY_PARTNERS'
         };
@@ -204,20 +246,26 @@
         return result;
       });
     }
-    var annualTotals = annualWithFallback(worldYears, Array.from(partnerYears.values()));
+    var reportingPartnerYears = hasNationalTotals ? totalPartnerYears : partnerYears;
+    var reportingWorldYears = hasNationalTotals ? totalWorldYears : worldYears;
+    
+    var annualTotals = annualWithFallback(reportingWorldYears, Array.from(reportingPartnerYears.values()));
     var summary = {
       averageImportsUsd:average(annualTotals.map(function (row) { return row.importsUsd; })),
       averageExportsUsd:average(annualTotals.map(function (row) { return row.exportsUsd; })),
       averageTradeBalanceUsd:average(annualTotals.map(function (row) { return row.tradeBalanceUsd; })),
+      averageImportsNetWeightKg:average(annualTotals.map(function (row) { return row.importsNetWeightKg; })),
+      averageExportsNetWeightKg:average(annualTotals.map(function (row) { return row.exportsNetWeightKg; })),
       observedYears:annualTotals.filter(function (row) { return row.importsUsd !== null || row.exportsUsd !== null; }).map(function (row) { return row.year; }),
       totalScope:annualTotals.length > 0 && annualTotals.every(function (row) { return row.dataScope === 'WORLD_REPORTED'; }) ? 'WORLD_REPORTED' :
         annualTotals.some(function (row) { return row.dataScope !== 'SUM_OF_RECORDED_197_COUNTRY_PARTNERS'; })
           ? 'MIXED_WORLD_AND_ROSTER_PARTNERS' : 'SUM_OF_RECORDED_197_COUNTRY_PARTNERS',
-      worldTotalsAvailable:worldYears.size > 0
+      worldTotalsAvailable:reportingWorldYears.size > 0,
+      totalSource:hasNationalTotals ? 'UN_COMTRADE_TOTAL' : 'LEGACY_MAPPED_CATEGORIES_ONLY'
     };
 
-    var partners = Array.from(partnerYears.keys()).map(function (partnerId) {
-      var yearRows = sortedYearRows(partnerYears.get(partnerId)).map(function (row) {
+    var partners = Array.from(reportingPartnerYears.keys()).map(function (partnerId) {
+      var yearRows = sortedYearRows(reportingPartnerYears.get(partnerId)).map(function (row) {
         var valueRow = totalFromFlow(row); valueRow.year = row.year; return valueRow;
       });
       var importAverage = average(yearRows.map(function (row) { return row.importsUsd; }));
@@ -229,6 +277,8 @@
         averageExportsUsd:exportAverage,
         averageTradeBalanceUsd:importAverage === null || exportAverage === null ? null : exportAverage - importAverage,
         averageTotalTradeUsd:importAverage === null || exportAverage === null ? null : importAverage + exportAverage,
+        averageImportsNetWeightKg:average(yearRows.map(function (row) { return row.importsNetWeightKg; })),
+        averageExportsNetWeightKg:average(yearRows.map(function (row) { return row.exportsNetWeightKg; })),
         observedYears:yearRows.map(function (row) { return row.year; }),
         annual:yearRows
       };
@@ -269,7 +319,7 @@
         };
       });
     }
-    var regionalBlocRows = aggregateRegionalBlocs(partnerYears);
+    var regionalBlocRows = aggregateRegionalBlocs(reportingPartnerYears);
     var productKeys = new Set(Array.from(worldProducts.keys()).concat(Array.from(partnerProducts.keys())));
     var productRows = Array.from(productKeys).map(function (key) {
       var meta = labels.get(key) || {};
@@ -305,6 +355,8 @@
         mappingPrecision:meta.mappingPrecision || null,
         averageImportsUsd:imports,
         averageExportsUsd:exports,
+        averageImportsNetWeightKg:average(annual.map(function (row) { return row.importsNetWeightKg; })),
+        averageExportsNetWeightKg:average(annual.map(function (row) { return row.exportsNetWeightKg; })),
         observedYears:annual.map(function (row) { return row.year; }),
         annual:annual,
         partners:relatedPartners,
@@ -387,6 +439,274 @@
       return { status:'DATA_UNAVAILABLE', countryId:null, error:String(error && error.message || error) };
     });
   }
+  function tradeRuntimeState() {
+    if (root.Game && root.Game.state && typeof root.Game.state === 'object') return root.Game.state;
+    if (root.gameState && typeof root.gameState === 'object') return root.gameState;
+    var simulation = root.Omega && root.Omega.Simulation;
+    return simulation && simulation.world && simulation.world.state || {};
+  }
+  function countryBucket(collection, countryId) {
+    if (!collection || typeof collection !== 'object') return null;
+    if (collection[countryId] && typeof collection[countryId] === 'object') return collection[countryId];
+    var keys = Object.keys(collection);
+    for (var i = 0; i < keys.length; i++) {
+      var row = collection[keys[i]];
+      if (row && typeof row === 'object' &&
+          code(row.countryId || row.countryCode || row.iso3 || row.country) === countryId) return row;
+    }
+    return null;
+  }
+  function getLiveSettlementReport(countryValue) {
+    var countryId = countryIdFor(countryValue) || code(countryValue);
+    var state = tradeRuntimeState();
+    var tradeRoot = state.trade && typeof state.trade === 'object' ? state.trade : {};
+    var bucket = countryBucket(tradeRoot, countryId) || (Array.isArray(tradeRoot.importLedger) ? tradeRoot : {});
+    var financeRoot = state.finance && typeof state.finance === 'object' ? state.finance : {};
+    var financeBucket = countryBucket(financeRoot, countryId) || financeRoot;
+    var settlements = bucket.globalTradeLedger && Array.isArray(bucket.globalTradeLedger.settlements)
+      ? bucket.globalTradeLedger.settlements : [];
+    var settledGlobalIds = new Set(settlements.filter(function (row) {
+      return String(row && row.status || '').toUpperCase() === 'SETTLED';
+    }).map(function (row) { return text(row && (row.settlementId || row.transactionId)); }).filter(Boolean));
+    var banking = root.OmegaGovernmentBanking || (root.Omega && root.Omega.GovernmentBanking);
+    var financeHistory = Array.isArray(financeBucket.tradeSettlementHistory) ? financeBucket.tradeSettlementHistory
+      : Array.isArray(state.financeTradeSettlementHistory) ? state.financeTradeSettlementHistory : [];
+    var partners = new Map(), byCurrency = new Map(), reconciliation = [];
+    var imports = [], exports = [], seenSettlementRows = new Set();
+    function txRecord(settlementId) {
+      if (!banking || typeof banking.getTransaction !== 'function') return null;
+      try {
+        var response = banking.getTransaction(settlementId);
+        if (!response) return null;
+        var transaction = response.result || response.transaction || response;
+        return { response:response, transaction:transaction };
+      } catch (_) { return null; }
+    }
+    function addMoney(target, key, amount) {
+      if (amount === null) return;
+      target[key] = (target[key] === undefined ? 0 : target[key]) + amount;
+    }
+    function include(row, direction) {
+      if (!row || String(row.status || '').toUpperCase() !== 'SETTLED') return;
+      var settlementId = text(row.settlementId || row.transactionId);
+      if (!settlementId) return;
+      var settlementRowKey = direction + ':' + settlementId;
+      if (seenSettlementRows.has(settlementRowKey)) return;
+      seenSettlementRows.add(settlementRowKey);
+      // A local import/export ledger row is already a completed settlement record.
+      // The national settlement list is used as corroborating identity, not as a
+      // filter, because older importer-side records may not mirror the seller list.
+      var partnerId = code(direction === 'IMPORT'
+        ? (row.sellerCountryId || row.sourceCountryId || row.counterpartyCountryId)
+        : (row.buyerCountryId || row.destinationCountryId || row.counterpartyCountryId));
+      var resourceId = text(row.resourceId || row.productId) || 'UNCLASSIFIED';
+      var quantity = number(row.quantity);
+      var currency = code(direction === 'IMPORT'
+        ? (row.buyerCurrency || row.buyerCurrencyCode || row.currency)
+        : (row.sellerCurrency || row.sellerCurrencyCode || row.currency));
+      var amount = number(row.totalValue);
+      if (amount === null) amount = number(direction === 'IMPORT' ? row.buyerValue : row.sellerValue);
+      var bankRecord = txRecord(settlementId);
+      var bank = bankRecord && bankRecord.transaction;
+      var bankStatus = bank ? code((bankRecord.response && bankRecord.response.status) || bank.status) : '';
+      var expectedCurrency = bank ? code(direction === 'IMPORT'
+        ? bank.buyerCurrencyCode : bank.sellerCurrencyCode) : '';
+      var expectedAmount = bank ? number(direction === 'IMPORT'
+        ? bank.buyerTotalLocal : bank.sellerTotalLocal) : null;
+      var bankSettlementStatus = !bank ? 'BANK_RECORD_NOT_FOUND'
+        : bankStatus !== 'SETTLED' ? 'BANK_NOT_SETTLED'
+        : !currency || !expectedCurrency ? 'BANK_CURRENCY_UNAVAILABLE'
+        : currency !== expectedCurrency ? 'CURRENCY_MISMATCH'
+        : amount === null || expectedAmount === null ? 'BANK_AMOUNT_UNAVAILABLE'
+        : Math.abs(amount - expectedAmount) > Math.max(0.01, Math.abs(amount) * 1e-8) ? 'AMOUNT_MISMATCH'
+        : 'RECONCILED';
+      var buyerId = code(bank && bank.buyerCountryCode);
+      var sellerId = code(bank && bank.sellerCountryCode);
+      if (bank && ((buyerId && direction === 'IMPORT' && buyerId !== countryId) ||
+          (sellerId && direction === 'EXPORT' && sellerId !== countryId) ||
+          (direction === 'IMPORT' && sellerId && partnerId && sellerId !== partnerId) ||
+          (direction === 'EXPORT' && buyerId && partnerId && buyerId !== partnerId))) {
+        bankSettlementStatus = 'COUNTRY_ID_MISMATCH';
+      }
+      var financeType = direction === 'IMPORT' ? 'DEBIT' : 'CREDIT';
+      var financeRow = financeHistory.find(function (item) {
+        return text(item && item.settlementId) === settlementId &&
+          code(item && item.type) === financeType;
+      });
+      var financeExpectedUsd = bank ? number(direction === 'IMPORT'
+        ? bank.buyerDebitUsd : bank.sellerCreditUsd) : null;
+      var financeAmount = number(financeRow && financeRow.amount);
+      var treasuryStatus = !financeRow ? 'TREASURY_POSTING_NOT_FOUND'
+        : financeExpectedUsd === null || financeAmount === null ? 'TREASURY_AMOUNT_UNAVAILABLE'
+        : Math.abs(financeAmount - financeExpectedUsd) > Math.max(0.01, Math.abs(financeExpectedUsd) * 1e-8)
+          ? 'TREASURY_AMOUNT_MISMATCH' : 'RECONCILED';
+      var entry = {
+        settlementId:settlementId, direction:direction, partnerCountryId:partnerId || null,
+        resourceId:resourceId, quantity:quantity, unit:row.unit || row.quantityUnit || null,
+        amount:amount, currency:currency || null, turn:number(row.turn || row.settledTurn),
+        bankStatus:bankSettlementStatus, bankCurrency:expectedCurrency || null,
+        bankGoodsAmount:expectedAmount, bankCashFlowUsd:financeExpectedUsd,
+        treasuryStatus:treasuryStatus,
+        globalSettlementListed:settledGlobalIds.has(settlementId)
+      };
+      (direction === 'IMPORT' ? imports : exports).push(entry);
+      reconciliation.push(entry);
+      if (!partnerId || !indexData.countries[partnerId]) return;
+      var partner = partners.get(partnerId);
+      if (!partner) {
+        partner = { countryId:partnerId, countryName:indexData.countries[partnerId].countryName, settlements:0, byCurrency:{} };
+        partners.set(partnerId, partner);
+      }
+      partner.settlements++;
+      if (currency) {
+        if (!partner.byCurrency[currency]) partner.byCurrency[currency] = {
+          imports:0, exports:0, importQuantity:0, exportQuantity:0, importCount:0, exportCount:0
+        };
+        var currencyRow = partner.byCurrency[currency];
+        if (amount !== null) {
+          addMoney(currencyRow, direction === 'IMPORT' ? 'imports' : 'exports', amount);
+          addMoney(byCurrency.get(currency) || (byCurrency.set(currency, {
+            currency:currency, imports:0, exports:0, importCount:0, exportCount:0
+          }), byCurrency.get(currency)), direction === 'IMPORT' ? 'imports' : 'exports', amount);
+        }
+        if (quantity !== null) addMoney(currencyRow, direction === 'IMPORT' ? 'importQuantity' : 'exportQuantity', quantity);
+        currencyRow[direction === 'IMPORT' ? 'importCount' : 'exportCount']++;
+      }
+    }
+    (Array.isArray(bucket.importLedger) ? bucket.importLedger : []).forEach(function (row) { include(row, 'IMPORT'); });
+    (Array.isArray(bucket.exportLedger) ? bucket.exportLedger : []).forEach(function (row) { include(row, 'EXPORT'); });
+    var currencyRows = Array.from(byCurrency.values()).map(function (row) {
+      return Object.assign({}, row, { tradeBalance:row.imports === null || row.exports === null ? null : row.exports - row.imports });
+    }).sort(function (a,b) { return (b.imports + b.exports) - (a.imports + a.exports); });
+    var partnerRows = Array.from(partners.values()).map(function (row) {
+      return Object.assign({}, row, { byCurrency:Object.keys(row.byCurrency).sort().map(function (key) {
+        var value = row.byCurrency[key];
+        return Object.assign({ currency:key }, value, {
+          tradeBalance:value.imports === null || value.exports === null ? null : value.exports - value.imports
+        });
+      }) });
+    }).sort(function (a,b) { return b.settlements - a.settlements || a.countryName.localeCompare(b.countryName); });
+    var statusCounts = {};
+    reconciliation.forEach(function (row) {
+      statusCounts[row.bankStatus] = (statusCounts[row.bankStatus] || 0) + 1;
+      statusCounts[row.treasuryStatus] = (statusCounts[row.treasuryStatus] || 0) + 1;
+    });
+    return {
+      status:'AVAILABLE', countryId:countryId,
+      settlementCount:reconciliation.length, imports:imports, exports:exports,
+      byCurrency:currencyRows, partners:partnerRows, reconciliation:reconciliation,
+      reconciliationCounts:statusCounts,
+      source:'Settled country import/export ledgers matched by settlement ID to Government Banking and Finance settlement history.'
+    };
+  }
+  function getIntegratedCountryReport(countryValue) {
+    return Promise.all([ensureIndex(), ensureMapping()]).then(function () {
+      var id = countryIdFor(countryValue);
+      if (!id || !indexData.countries[id]) return { status:'COUNTRY_NOT_FOUND', countryId:id || null, partners:[] };
+      return Promise.all([
+        getCountryProfile(id),
+        Promise.resolve(getLiveSettlementReport(id)),
+        (function () {
+          var readinessApi = root.OmegaCountryIndustryTradeReadinessV1 ||
+            (root.Omega && root.Omega.CountryIndustryTradeReadinessV1);
+          return readinessApi && typeof readinessApi.getCountryProfile === 'function'
+            ? Promise.resolve(readinessApi.getCountryProfile(id)).catch(function () { return null; })
+            : Promise.resolve(null);
+        })(),
+        (function () {
+          var accountsApi = root.OmegaNationalAccountsRuntimeV1 || root.OmegaNationalAccounts ||
+            (root.Omega && (root.Omega.NationalAccountsRuntimeV1 || root.Omega.NationalAccounts));
+          if (accountsApi && typeof accountsApi.getSnapshot === 'function') {
+            try { return Promise.resolve(accountsApi.getSnapshot(id)); } catch (_) {}
+          }
+          return Promise.resolve(null);
+        })()
+      ]).then(function (results) {
+        var history = results[0], live = results[1], readiness = results[2], accounts = results[3];
+        var historyReady = history && history.status === 'AVAILABLE';
+        var historyPartners = new Map((historyReady ? history.partners : []).map(function (row) {
+          return [row.partnerCountryId, row];
+        }));
+        var livePartners = new Map((live && live.partners || []).map(function (row) { return [row.countryId, row]; }));
+        var coverage = historyReady ? history.coverage || {} : {};
+        var totalsComplete = historyReady && coverage.allCommodityCoverageStatus === 'COMPLETE';
+        var partners = Object.keys(indexData.countries).filter(function (partnerId) {
+          return partnerId !== id;
+        }).map(function (partnerId) {
+          var profile = indexData.countries[partnerId];
+          var historical = historyPartners.get(partnerId) || null;
+          var current = livePartners.get(partnerId) || null;
+          var tradeStatus = historical || current ? 'TRADE_OBSERVED'
+            : !historyReady ? 'HISTORY_NOT_INGESTED'
+            : totalsComplete ? 'NO_REPORTED_TRADE_IN_REFERENCE_PERIOD'
+            : 'NO_PARTNER_OBSERVATION_IN_AVAILABLE_DATA';
+          return {
+            partnerCountryId:partnerId, partnerCountryName:profile.countryName, iso2:profile.iso2,
+            tradeStatus:tradeStatus, historical:historical, liveGameSettlements:current,
+            note:tradeStatus === 'NO_REPORTED_TRADE_IN_REFERENCE_PERIOD'
+              ? 'No trade row was returned for this partner in the covered years; this is not proof of zero trade.'
+              : null
+          };
+        }).sort(function (a,b) {
+          var av = number(a.historical && a.historical.averageTotalTradeUsd) || 0;
+          var bv = number(b.historical && b.historical.averageTotalTradeUsd) || 0;
+          return bv - av || a.partnerCountryName.localeCompare(b.partnerCountryName);
+        });
+        var catalog = []
+          .concat((mappingData.resourceProducts || []).map(function (row) { return Object.assign({ scope:'RESOURCE' }, row); }))
+          .concat((mappingData.factoryProfiles || []).map(function (row) { return Object.assign({ scope:'FACTORY' }, row); }))
+          .concat((mappingData.foodStaples || []).map(function (row) { return Object.assign({ scope:'FOOD' }, row); }))
+          .concat((mappingData.industrialInputProducts || []).map(function (row) { return Object.assign({ scope:'INDUSTRIAL_INPUT' }, row); }));
+        var productMap = new Map((historyReady ? history.products : []).map(function (row) {
+          return [row.scope + ':' + row.productId, row];
+        }));
+        var inputMap = new Map((readiness && Array.isArray(readiness.inputRequirements) ? readiness.inputRequirements : []).map(function (row) {
+          var scope = String(row.tradeScope || row.namespace || '').toUpperCase();
+          if (scope === 'FACTORY_INPUT') scope = 'FACTORY';
+          if (scope === 'RAW_RESOURCE') scope = 'RESOURCE';
+          var productId = row.productId || row.factoryType || row.inputProductId || '';
+          return [scope + ':' + String(productId), row];
+        }));
+        var products = catalog.map(function (item) {
+          var productId = item.productId || item.factoryType;
+          var product = productMap.get(item.scope + ':' + productId) || null;
+          var input = inputMap.get(item.scope + ':' + productId) || null;
+          return {
+            scope:item.scope, productId:productId, label:item.label || item.name || productId,
+            history:product, importRequirement:input,
+            hsCodes:item.hsCodes || [], mappingPrecision:item.mappingPrecision || item.classificationLevel || null
+          };
+        });
+        var state = tradeRuntimeState(), eco = state.economy && typeof state.economy === 'object' ? state.economy : {};
+        var economyCountry = countryBucket(eco, id) || {};
+        return {
+          status:'AVAILABLE', countryId:id, countryName:indexData.countries[id].countryName,
+          referencePeriod:historyReady ? history.referencePeriod : indexData.referencePeriod,
+          historyStatus:historyReady ? 'AVAILABLE' : history && history.status || 'HISTORY_NOT_INGESTED',
+          historicalTrade:historyReady ? history : null, coverage:coverage,
+          liveGame:live, partners:partners, partnerCount:partners.length,
+          topHistoricalPartners:partners.filter(function (row) { return !!row.historical; }).slice(0,10),
+          productCatalog:products,
+          industryReadiness:readiness && readiness.status === 'AVAILABLE' ? {
+            status:'AVAILABLE', inputRequirements:readiness.inputRequirements || [],
+            factoryOutputCapacity:readiness.factoryOutputCapacity || [],
+            factoryNetwork:readiness.factoryNetwork || null
+          } : { status:readiness && readiness.status || 'UNAVAILABLE' },
+          nationalAccounts:accounts || economyCountry.nationalAccounts || null,
+          currentGdp:accounts && accounts.gdp || economyCountry.gdp || null,
+          integrityRules:{
+            historicalUsdIsNotGameCash:true,
+            historicalTradeIsNotAddedToGdp:true,
+            onlySettledGameLedgerRowsEnterLiveTotals:true,
+            liveCurrencyTotalsAreNeverMixed:true,
+            bankAndTreasuryRowsAreMatchedBySettlementId:true
+          }
+        };
+      });
+    }).catch(function (error) {
+      return { status:'DATA_UNAVAILABLE', countryId:countryIdFor(countryValue), error:String(error && error.message || error), partners:[] };
+    });
+  }
   function getBilateral(countryValue, partnerValue) {
     return getCountryProfile(countryValue).then(function (profile) {
       if (profile.status !== 'AVAILABLE') return null;
@@ -421,6 +741,8 @@
     version:'1.0.0',
     init:init,
     getCountryProfile:getCountryProfile,
+    getIntegratedCountryReport:getIntegratedCountryReport,
+    getLiveSettlementReport:getLiveSettlementReport,
     getBilateral:getBilateral,
     getProductTrade:getProductTrade,
     listCountries:listCountries,
