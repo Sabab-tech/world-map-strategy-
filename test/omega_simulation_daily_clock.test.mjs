@@ -137,7 +137,7 @@ test('one 15-second real-time interval advances exactly one shared game day', as
   assert.equal(after.steps, 1);
   assert.equal(sim.clock.turn, 1);
   assert.equal(gameState.simulation.turn, 1);
-  assert.equal(gameState.simulation.date, '2015-01-02T00:00:00.000Z');
+  assert.equal(gameState.simulation.date, '2025-01-02T00:00:00.000Z');
   assert.deepEqual(worldTicks, [{ duration: DAY_MS, turn: 1 }]);
 
   const turnEvent = dispatched.find(event => event.type === 'OMEGA_SIMULATION_TURN_COMMITTED');
@@ -145,7 +145,7 @@ test('one 15-second real-time interval advances exactly one shared game day', as
   assert.equal(turnEvent.detail.simulationTurn, 1);
   assert.equal(turnEvent.detail.payload.stepDurationMs, DAY_MS);
   assert.equal(turnEvent.detail.payload.day, 2);
-  assert.equal(turnEvent.detail.payload.simulationDate, '2015-01-02T00:00:00.000Z');
+  assert.equal(turnEvent.detail.payload.simulationDate, '2025-01-02T00:00:00.000Z');
 });
 
 test('save slot restores selected country, game date and authoritative state', async () => {
@@ -170,7 +170,7 @@ test('save slot restores selected country, game date and authoritative state', a
 
   assert.equal(gameState.economy.BGD.treasury, 777);
   assert.equal(gameState.resource.BGD.inventory.crude_oil, 31);
-  assert.equal(gameState.simulation.date, '2015-01-05T00:00:00.000Z');
+  assert.equal(gameState.simulation.date, '2025-01-05T00:00:00.000Z');
   assert.equal(sim.getPlayerCountryId(), 'BGD');
   assert.equal(sim.clock.turn, 4);
 });
@@ -332,7 +332,7 @@ test('legacy hourly save is migrated to one calendar day per turn', () => {
   assert.equal(sim.clock.turn, 7);
   assert.equal(sim.clock.stepDurationMs, DAY_MS);
   assert.equal(sim.clock.simulationTimeMs, 7 * 3600000, 'migration preserves the exact saved simulation timestamp');
-  assert.equal(gameState.simulation.date, '2015-01-01T07:00:00.000Z');
+  assert.equal(gameState.simulation.date, '2025-01-01T07:00:00.000Z');
 });
 
 test('index, finance, bank and offline shell use the daily lifecycle assets', () => {
@@ -972,7 +972,7 @@ test('lifecycle autosaves only after async sector work and catches pagehide with
 
   let saved = JSON.parse(storage.get('omega.game.save.default'));
   assert.equal(saved.clock.turn, 1);
-  assert.equal(saved.worldState.simulation.date, '2015-01-02T00:00:00.000Z');
+  assert.equal(saved.worldState.simulation.date, '2025-01-02T00:00:00.000Z');
   assert.equal(saved.worldState.economy.BGD.treasury, 777777,
     'final-priority autosave must include completed async sector effects');
 
@@ -1165,12 +1165,12 @@ test('manual time HUD buttons step days, run selected days, pause/resume and exp
   await waitForManualFinish();
   assert.equal(sim.clock.turn, 2, 'RUN DAYS must use the numeric days input');
   assert.equal(sim.status, 'PAUSED', 'manual time testing must leave automatic time paused');
-  assert.equal(gameState.simulation.date, '2015-01-03T00:00:00.000Z');
+  assert.equal(gameState.simulation.date, '2025-01-03T00:00:00.000Z');
 
   dispatchAction('step-day');
   await waitForManualFinish();
   assert.equal(sim.clock.turn, 3, '+1 DAY must commit exactly one authoritative day');
-  assert.equal(gameState.simulation.date, '2015-01-04T00:00:00.000Z');
+  assert.equal(gameState.simulation.date, '2025-01-04T00:00:00.000Z');
 
   dispatchAction('diagnostics');
   assert.equal(diagnosticsPanel.hidden, false);
@@ -1657,7 +1657,7 @@ test('sub-day clock frames skip compatibility hydration until a real day commits
   assert.equal(hydrationCalls, 1,
     'the real day step must still hydrate compatibility state exactly once');
   assert.equal(sim.clock.turn, 1);
-  assert.equal(gameState.simulation.date, '2015-01-02T00:00:00.000Z');
+  assert.equal(gameState.simulation.date, '2025-01-02T00:00:00.000Z');
 });
 
 
