@@ -98,6 +98,9 @@
     (mappingData.foodStaples || []).forEach(function (row) {
       labels.set('FOOD:' + row.productId, { scope:'FOOD', id:row.productId, label:row.label, mappingPrecision:row.classificationLevel });
     });
+    (mappingData.industrialInputProducts || []).forEach(function (row) {
+      labels.set('INDUSTRIAL_INPUT:' + row.productId, { scope:'INDUSTRIAL_INPUT', id:row.productId, label:row.label, mappingPrecision:row.mappingPrecision });
+    });
     return labels;
   }
   function groupKey(mapping) {
@@ -127,6 +130,7 @@
     (mapping.resourceProducts || []).forEach(function (row) { labels.set('RESOURCE:' + row.productId, row); });
     (mapping.factoryProfiles || []).forEach(function (row) { labels.set('FACTORY:' + row.factoryType, row); });
     (mapping.foodStaples || []).forEach(function (row) { labels.set('FOOD:' + row.productId, row); });
+    (mapping.industrialInputProducts || []).forEach(function (row) { labels.set('INDUSTRIAL_INPUT:' + row.productId, row); });
 
     var partnerYears = new Map(), partnerProducts = new Map();
     var worldYears = new Map(), worldProducts = new Map();

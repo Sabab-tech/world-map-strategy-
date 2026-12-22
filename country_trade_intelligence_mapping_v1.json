@@ -990,7 +990,8 @@
     "excludedResourceIds": [
       "aragonite"
     ],
-    "excludedReason": "The canonical resource catalog explicitly marks aragonite as a scenario-only resource; it is not included in the real-world customs crosswalk."
+    "excludedReason": "The canonical resource catalog explicitly marks aragonite as a scenario-only resource; it is not included in the real-world customs crosswalk.",
+    "industrialInputProducts": 4
   },
   "aggregationRules": {
     "rowGrain": [
@@ -1004,7 +1005,12 @@
     "average": "Arithmetic mean of observed annual values only; missing years are excluded and reported in observedYears.",
     "distinctHsCodeCountedOnceInCountryTotals": true,
     "crosswalkOverlap": "Some HS headings map to more than one game label (for example rutile/ilmenite under HS 2614). Product-group totals can overlap and must not be summed across groups.",
-    "nominalUsd": "Values are the reported annual USD values and are not inflation-adjusted."
+    "nominalUsd": "Values are the reported annual USD values and are not inflation-adjusted.",
+    "nonAdditiveCompositeInputs": [
+      "Cereal grains composite overlaps wheat, barley, maize and rice food groups.",
+      "Vegetable oils composite overlaps palm and sunflower oil food groups.",
+      "Do not add composite input totals to their component staple-food totals."
+    ]
   },
   "regionalBlocs": [
     {
@@ -1328,5 +1334,50 @@
     "missingCoverage": "Show observed partner count and mark partial coverage; never convert unobserved partners to zero.",
     "overlaps": "Blocs overlap and their totals must not be added together.",
     "meaning": "Bloc grouping is for trade-partner analysis; it does not assert that every member uses identical tariffs or that all trade is treaty-preferential."
-  }
+  },
+  "industrialInputProducts": [
+    {
+      "productId": "cotton_fibre",
+      "label": "Raw cotton fibre",
+      "hsCodes": [
+        "5201"
+      ],
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "wool_fibre",
+      "label": "Raw wool fibre",
+      "hsCodes": [
+        "5101"
+      ],
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "grain",
+      "label": "Cereal grains composite",
+      "hsCodes": [
+        "1001",
+        "1003",
+        "1005",
+        "1006"
+      ],
+      "mappingPrecision": "COMPOSITE_HS4_NOT_ADDITIVE",
+      "sharedCodeGroup": "CEREAL_GRAINS_COMPOSITE",
+      "nonAdditive": true
+    },
+    {
+      "productId": "vegetable_oil",
+      "label": "Vegetable oils composite",
+      "hsCodes": [
+        "1507",
+        "1511",
+        "1512",
+        "1514",
+        "1515"
+      ],
+      "mappingPrecision": "COMPOSITE_HS4_NOT_ADDITIVE",
+      "sharedCodeGroup": "VEGETABLE_OILS_COMPOSITE",
+      "nonAdditive": true
+    }
+  ]
 }

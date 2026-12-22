@@ -73,6 +73,11 @@ function buildCodeIndex(mapping) {
     scope: 'FOOD', productId: row.productId, label: row.label,
     mappingPrecision: row.classificationLevel || 'HS4'
   });
+  for (const row of mapping.industrialInputProducts || []) for (const code of row.hsCodes || []) add(code, {
+    scope: 'INDUSTRIAL_INPUT', productId: row.productId, label: row.label,
+    mappingPrecision: row.mappingPrecision || 'HS4', sharedCodeGroup: row.sharedCodeGroup || null,
+    nonAdditive: row.nonAdditive === true
+  });
   return index;
 }
 function mergeObservation(target, source) {

@@ -1,0 +1,1840 @@
+{
+  "schemaVersion": "1.0.0",
+  "datasetId": "OMEGA_COUNTRY_INDUSTRY_TRADE_READINESS_V1",
+  "generatedOn": "2026-12-22",
+  "countryCount": 197,
+  "factoryTypeCount": 21,
+  "resourceProductCount": 41,
+  "foodProductCount": 10,
+  "industrialInputProductCount": 4,
+  "summary": {
+    "countryProfiles": 197,
+    "inputRequirementRows": 3686,
+    "outputProductRows": 4057,
+    "profilePayloadBytes": 9706032,
+    "unit": "country factory resource units per day"
+  },
+  "referencePeriod": {
+    "historicalTradeYears": [
+      2021,
+      2022,
+      2023
+    ],
+    "historicalCurrency": "USD"
+  },
+  "sourceFiles": {
+    "tradeIndex": "country_trade_intelligence_index_v1.json",
+    "tradeMapping": "country_trade_intelligence_mapping_v1.json",
+    "governmentFactories": "country_factory_starting_baseline_v1.json",
+    "privateFactories": "country_private_factory_starting_baseline_v1.json",
+    "factoryInputs": "country_factory_input_inventory_baseline_v1.json",
+    "industrialRecipes": "resource_industrial_catalog_v1.json",
+    "resourceEndowments": "resource_country_resource_context_index.json"
+  },
+  "tradeHubs": [
+    {
+      "countryId": "CHN",
+      "tier": "Tier 1",
+      "focus": "Industrial manufacturing, electronics and intermediate goods",
+      "priority": 100
+    },
+    {
+      "countryId": "USA",
+      "tier": "Tier 1",
+      "focus": "Technology, chemicals, machinery and agriculture",
+      "priority": 98
+    },
+    {
+      "countryId": "IND",
+      "tier": "Tier 1",
+      "focus": "Chemicals, pharmaceuticals, textiles and engineering",
+      "priority": 95
+    },
+    {
+      "countryId": "DEU",
+      "tier": "Tier 1",
+      "focus": "Industrial machinery, chemicals and vehicles",
+      "priority": 93
+    },
+    {
+      "countryId": "JPN",
+      "tier": "Tier 1",
+      "focus": "Electronics, machinery and vehicles",
+      "priority": 92
+    },
+    {
+      "countryId": "KOR",
+      "tier": "Tier 1",
+      "focus": "Electronics, batteries, shipbuilding and chemicals",
+      "priority": 91
+    },
+    {
+      "countryId": "FRA",
+      "tier": "Tier 1",
+      "focus": "Aerospace, pharmaceuticals, chemicals and food",
+      "priority": 89
+    },
+    {
+      "countryId": "GBR",
+      "tier": "Tier 1",
+      "focus": "Pharmaceuticals, aerospace, chemicals and machinery",
+      "priority": 88
+    },
+    {
+      "countryId": "SAU",
+      "tier": "Tier 1",
+      "focus": "Energy, petrochemicals and chemicals",
+      "priority": 87
+    },
+    {
+      "countryId": "ARE",
+      "tier": "Tier 1",
+      "focus": "Energy, petrochemicals, logistics and re-export trade",
+      "priority": 86
+    },
+    {
+      "countryId": "BRA",
+      "tier": "Tier 1",
+      "focus": "Agriculture, minerals, steel and food",
+      "priority": 85
+    },
+    {
+      "countryId": "AUS",
+      "tier": "Tier 1",
+      "focus": "Minerals, energy and agricultural commodities",
+      "priority": 84
+    },
+    {
+      "countryId": "CAN",
+      "tier": "Tier 1",
+      "focus": "Energy, minerals and agricultural commodities",
+      "priority": 83
+    },
+    {
+      "countryId": "RUS",
+      "tier": "Tier 1",
+      "focus": "Energy, metals, fertilizer and grain",
+      "priority": 82
+    },
+    {
+      "countryId": "ZAF",
+      "tier": "Tier 2",
+      "focus": "Minerals, metals and chemicals",
+      "priority": 80
+    },
+    {
+      "countryId": "NLD",
+      "tier": "Tier 2",
+      "focus": "Chemicals, machinery, food and logistics",
+      "priority": 79
+    },
+    {
+      "countryId": "ITA",
+      "tier": "Tier 2",
+      "focus": "Machinery, pharmaceuticals, vehicles and textiles",
+      "priority": 78
+    },
+    {
+      "countryId": "SGP",
+      "tier": "Tier 2",
+      "focus": "Regional logistics, electronics and chemicals",
+      "priority": 77
+    },
+    {
+      "countryId": "IDN",
+      "tier": "Tier 2",
+      "focus": "Palm oil, coal, nickel and chemicals",
+      "priority": 76
+    },
+    {
+      "countryId": "MYS",
+      "tier": "Tier 2",
+      "focus": "Electronics, palm oil, chemicals and rubber",
+      "priority": 75
+    },
+    {
+      "countryId": "TUR",
+      "tier": "Tier 2",
+      "focus": "Textiles, machinery, steel and chemicals",
+      "priority": 74
+    },
+    {
+      "countryId": "THA",
+      "tier": "Tier 2",
+      "focus": "Food, vehicles, electronics and chemicals",
+      "priority": 73
+    },
+    {
+      "countryId": "VNM",
+      "tier": "Tier 2",
+      "focus": "Textiles, electronics and food processing",
+      "priority": 72
+    }
+  ],
+  "regionalBlocs": [
+    {
+      "id": "EU",
+      "name": "European Union",
+      "type": "POLITICAL_ECONOMIC_UNION",
+      "memberCountryIds": [
+        "AUT",
+        "BEL",
+        "BGR",
+        "CYP",
+        "CZE",
+        "DEU",
+        "DNK",
+        "ESP",
+        "EST",
+        "FIN",
+        "FRA",
+        "GRC",
+        "HRV",
+        "HUN",
+        "IRL",
+        "ITA",
+        "LTU",
+        "LUX",
+        "LVA",
+        "MLT",
+        "NLD",
+        "POL",
+        "PRT",
+        "ROU",
+        "SVK",
+        "SVN",
+        "SWE"
+      ]
+    },
+    {
+      "id": "ASEAN",
+      "name": "Association of Southeast Asian Nations",
+      "type": "REGIONAL_ORGANIZATION",
+      "memberCountryIds": [
+        "BRN",
+        "IDN",
+        "KHM",
+        "LAO",
+        "MMR",
+        "MYS",
+        "PHL",
+        "SGP",
+        "THA",
+        "VNM"
+      ]
+    },
+    {
+      "id": "GCC",
+      "name": "Gulf Cooperation Council",
+      "type": "REGIONAL_POLITICAL_ECONOMIC_UNION",
+      "memberCountryIds": [
+        "ARE",
+        "BHR",
+        "KWT",
+        "OMN",
+        "QAT",
+        "SAU"
+      ]
+    },
+    {
+      "id": "USMCA",
+      "name": "United States–Mexico–Canada Agreement",
+      "type": "FREE_TRADE_AGREEMENT",
+      "memberCountryIds": [
+        "CAN",
+        "MEX",
+        "USA"
+      ]
+    },
+    {
+      "id": "RCEP",
+      "name": "Regional Comprehensive Economic Partnership",
+      "type": "FREE_TRADE_AGREEMENT",
+      "memberCountryIds": [
+        "AUS",
+        "BRN",
+        "CHN",
+        "IDN",
+        "JPN",
+        "KHM",
+        "KOR",
+        "LAO",
+        "MMR",
+        "MYS",
+        "NZL",
+        "PHL",
+        "SGP",
+        "THA",
+        "VNM"
+      ]
+    },
+    {
+      "id": "EFTA",
+      "name": "European Free Trade Association",
+      "type": "FREE_TRADE_ASSOCIATION",
+      "memberCountryIds": [
+        "CHE",
+        "ISL",
+        "LIE",
+        "NOR"
+      ]
+    },
+    {
+      "id": "MERCOSUR",
+      "name": "Southern Common Market",
+      "type": "CUSTOMS_UNION_TRADE_BLOC",
+      "memberCountryIds": [
+        "ARG",
+        "BRA",
+        "PRY",
+        "URY"
+      ]
+    },
+    {
+      "id": "SAARC",
+      "name": "South Asian Association for Regional Cooperation",
+      "type": "REGIONAL_ORGANIZATION",
+      "memberCountryIds": [
+        "AFG",
+        "BGD",
+        "BTN",
+        "IND",
+        "LKA",
+        "MDV",
+        "NPL",
+        "PAK"
+      ]
+    },
+    {
+      "id": "AU",
+      "name": "African Union",
+      "type": "CONTINENTAL_UNION",
+      "memberCountryIds": [
+        "AGO",
+        "BDI",
+        "BEN",
+        "BFA",
+        "BWA",
+        "CAF",
+        "CIV",
+        "CMR",
+        "COD",
+        "COG",
+        "COM",
+        "CPV",
+        "DJI",
+        "DZA",
+        "EGY",
+        "ERI",
+        "ESH",
+        "ETH",
+        "GAB",
+        "GHA",
+        "GIN",
+        "GMB",
+        "GNB",
+        "GNQ",
+        "KEN",
+        "LBR",
+        "LBY",
+        "LSO",
+        "MAR",
+        "MDG",
+        "MLI",
+        "MOZ",
+        "MRT",
+        "MUS",
+        "MWI",
+        "NAM",
+        "NER",
+        "NGA",
+        "RWA",
+        "SDN",
+        "SEN",
+        "SLE",
+        "SOM",
+        "SSD",
+        "STP",
+        "SWZ",
+        "SYC",
+        "TCD",
+        "TGO",
+        "TUN",
+        "TZA",
+        "UGA",
+        "ZAF",
+        "ZMB",
+        "ZWE"
+      ]
+    },
+    {
+      "id": "AfCFTA",
+      "name": "African Continental Free Trade Area signatories",
+      "type": "CONTINENTAL_FREE_TRADE_AREA",
+      "memberCountryIds": [
+        "AGO",
+        "BDI",
+        "BEN",
+        "BFA",
+        "BWA",
+        "CAF",
+        "CIV",
+        "CMR",
+        "COD",
+        "COG",
+        "COM",
+        "CPV",
+        "DJI",
+        "DZA",
+        "EGY",
+        "ESH",
+        "ETH",
+        "GAB",
+        "GHA",
+        "GIN",
+        "GMB",
+        "GNB",
+        "GNQ",
+        "KEN",
+        "LBR",
+        "LBY",
+        "LSO",
+        "MAR",
+        "MDG",
+        "MLI",
+        "MOZ",
+        "MRT",
+        "MUS",
+        "MWI",
+        "NAM",
+        "NER",
+        "NGA",
+        "RWA",
+        "SDN",
+        "SEN",
+        "SLE",
+        "SOM",
+        "SSD",
+        "STP",
+        "SWZ",
+        "SYC",
+        "TCD",
+        "TGO",
+        "TUN",
+        "TZA",
+        "UGA",
+        "ZAF",
+        "ZMB",
+        "ZWE"
+      ]
+    }
+  ],
+  "supplierCandidatePolicy": {
+    "maxCandidatesPerProduct": 5,
+    "rankOrder": [
+      "observed bilateral imports from country history",
+      "factory output capacity",
+      "resource endowment or published commodity-exporter signal",
+      "trade-hub priority",
+      "shared regional bloc"
+    ],
+    "candidatesAreNotConfirmedContracts": true,
+    "stockAndPriceMustBeVerifiedByLiveMarketBeforeProposal": true
+  },
+  "contractPolicy": {
+    "allowedDurationsMonths": [
+      12,
+      24,
+      60
+    ],
+    "deliveryIntervalDays": 30,
+    "durationRule": {
+      "food": 12,
+      "industrialInputs": 24,
+      "strategicRawMaterials": 60
+    },
+    "maxOffersPerAction": 8,
+    "counterpartyAcceptanceRequired": true
+  },
+  "countries": {
+    "AFG": {
+      "countryId": "AFG",
+      "countryName": "Afghanistan",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "AFG",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "AGO": {
+      "countryId": "AGO",
+      "countryName": "Angola",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "AGO",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ALB": {
+      "countryId": "ALB",
+      "countryName": "Albania",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "ALB",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "AND": {
+      "countryId": "AND",
+      "countryName": "Andorra",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "AND",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ARE": {
+      "countryId": "ARE",
+      "countryName": "United Arab Emirates",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "ARE",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ARG": {
+      "countryId": "ARG",
+      "countryName": "Argentina",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "ARG",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ARM": {
+      "countryId": "ARM",
+      "countryName": "Armenia",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "ARM",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ATG": {
+      "countryId": "ATG",
+      "countryName": "Antigua and Barbuda",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "ATG",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "AUS": {
+      "countryId": "AUS",
+      "countryName": "Australia",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "AUS",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "AUT": {
+      "countryId": "AUT",
+      "countryName": "Austria",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "AUT",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "AZE": {
+      "countryId": "AZE",
+      "countryName": "Azerbaijan",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "AZE",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BDI": {
+      "countryId": "BDI",
+      "countryName": "Burundi",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "BDI",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BEL": {
+      "countryId": "BEL",
+      "countryName": "Belgium",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "BEL",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BEN": {
+      "countryId": "BEN",
+      "countryName": "Benin",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "BEN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BFA": {
+      "countryId": "BFA",
+      "countryName": "Burkina Faso",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "BFA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BGD": {
+      "countryId": "BGD",
+      "countryName": "Bangladesh",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "BGD",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BGR": {
+      "countryId": "BGR",
+      "countryName": "Bulgaria",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "BGR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BHR": {
+      "countryId": "BHR",
+      "countryName": "Bahrain",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "BHR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BHS": {
+      "countryId": "BHS",
+      "countryName": "Bahamas",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "BHS",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BIH": {
+      "countryId": "BIH",
+      "countryName": "Bosnia and Herzegovina",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "BIH",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BLR": {
+      "countryId": "BLR",
+      "countryName": "Belarus",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "BLR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BLZ": {
+      "countryId": "BLZ",
+      "countryName": "Belize",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "BLZ",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BOL": {
+      "countryId": "BOL",
+      "countryName": "Bolivia, Plurinational State of",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "BOL",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BRA": {
+      "countryId": "BRA",
+      "countryName": "Brazil",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "BRA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BRB": {
+      "countryId": "BRB",
+      "countryName": "Barbados",
+      "profilePath": "data/country-industry-trade-readiness/part-01.json",
+      "profileKey": "BRB",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BRN": {
+      "countryId": "BRN",
+      "countryName": "Brunei Darussalam",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "BRN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BTN": {
+      "countryId": "BTN",
+      "countryName": "Bhutan",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "BTN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "BWA": {
+      "countryId": "BWA",
+      "countryName": "Botswana",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "BWA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "CAF": {
+      "countryId": "CAF",
+      "countryName": "Central African Republic",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "CAF",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "CAN": {
+      "countryId": "CAN",
+      "countryName": "Canada",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "CAN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "CHE": {
+      "countryId": "CHE",
+      "countryName": "Switzerland",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "CHE",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "CHL": {
+      "countryId": "CHL",
+      "countryName": "Chile",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "CHL",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "CHN": {
+      "countryId": "CHN",
+      "countryName": "China",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "CHN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "CIV": {
+      "countryId": "CIV",
+      "countryName": "Ivory Coast",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "CIV",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "CMR": {
+      "countryId": "CMR",
+      "countryName": "Cameroon",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "CMR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "COD": {
+      "countryId": "COD",
+      "countryName": "DR Congo",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "COD",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "COG": {
+      "countryId": "COG",
+      "countryName": "Congo Republic",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "COG",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "COL": {
+      "countryId": "COL",
+      "countryName": "Colombia",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "COL",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "COM": {
+      "countryId": "COM",
+      "countryName": "Comoros",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "COM",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "CPV": {
+      "countryId": "CPV",
+      "countryName": "Cabo Verde",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "CPV",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "CRI": {
+      "countryId": "CRI",
+      "countryName": "Costa Rica",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "CRI",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "CUB": {
+      "countryId": "CUB",
+      "countryName": "Cuba",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "CUB",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "CYP": {
+      "countryId": "CYP",
+      "countryName": "Cyprus",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "CYP",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "CZE": {
+      "countryId": "CZE",
+      "countryName": "Czechia",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "CZE",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "DEU": {
+      "countryId": "DEU",
+      "countryName": "Germany",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "DEU",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "DJI": {
+      "countryId": "DJI",
+      "countryName": "Djibouti",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "DJI",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "DMA": {
+      "countryId": "DMA",
+      "countryName": "Dominica",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "DMA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "DNK": {
+      "countryId": "DNK",
+      "countryName": "Denmark",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "DNK",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "DOM": {
+      "countryId": "DOM",
+      "countryName": "Dominican Republic",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "DOM",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "DZA": {
+      "countryId": "DZA",
+      "countryName": "Algeria",
+      "profilePath": "data/country-industry-trade-readiness/part-02.json",
+      "profileKey": "DZA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ECU": {
+      "countryId": "ECU",
+      "countryName": "Ecuador",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "ECU",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "EGY": {
+      "countryId": "EGY",
+      "countryName": "Egypt",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "EGY",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ERI": {
+      "countryId": "ERI",
+      "countryName": "Eritrea",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "ERI",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ESH": {
+      "countryId": "ESH",
+      "countryName": "Western Sahara",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "ESH",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ESP": {
+      "countryId": "ESP",
+      "countryName": "Spain",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "ESP",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "EST": {
+      "countryId": "EST",
+      "countryName": "Estonia",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "EST",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ETH": {
+      "countryId": "ETH",
+      "countryName": "Ethiopia",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "ETH",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "FIN": {
+      "countryId": "FIN",
+      "countryName": "Finland",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "FIN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "FJI": {
+      "countryId": "FJI",
+      "countryName": "Fiji",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "FJI",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "FRA": {
+      "countryId": "FRA",
+      "countryName": "France",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "FRA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "FSM": {
+      "countryId": "FSM",
+      "countryName": "Micronesia, Federated States of",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "FSM",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "GAB": {
+      "countryId": "GAB",
+      "countryName": "Gabon",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "GAB",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "GBR": {
+      "countryId": "GBR",
+      "countryName": "United Kingdom",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "GBR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "GEO": {
+      "countryId": "GEO",
+      "countryName": "Georgia",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "GEO",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "GHA": {
+      "countryId": "GHA",
+      "countryName": "Ghana",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "GHA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "GIN": {
+      "countryId": "GIN",
+      "countryName": "Guinea",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "GIN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "GMB": {
+      "countryId": "GMB",
+      "countryName": "Gambia",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "GMB",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "GNB": {
+      "countryId": "GNB",
+      "countryName": "Guinea-Bissau",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "GNB",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "GNQ": {
+      "countryId": "GNQ",
+      "countryName": "Equatorial Guinea",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "GNQ",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "GRC": {
+      "countryId": "GRC",
+      "countryName": "Greece",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "GRC",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "GRD": {
+      "countryId": "GRD",
+      "countryName": "Grenada",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "GRD",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "GTM": {
+      "countryId": "GTM",
+      "countryName": "Guatemala",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "GTM",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "GUY": {
+      "countryId": "GUY",
+      "countryName": "Guyana",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "GUY",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "HND": {
+      "countryId": "HND",
+      "countryName": "Honduras",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "HND",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "HRV": {
+      "countryId": "HRV",
+      "countryName": "Croatia",
+      "profilePath": "data/country-industry-trade-readiness/part-03.json",
+      "profileKey": "HRV",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "HTI": {
+      "countryId": "HTI",
+      "countryName": "Haiti",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "HTI",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "HUN": {
+      "countryId": "HUN",
+      "countryName": "Hungary",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "HUN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "IDN": {
+      "countryId": "IDN",
+      "countryName": "Indonesia",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "IDN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "IND": {
+      "countryId": "IND",
+      "countryName": "India",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "IND",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "IRL": {
+      "countryId": "IRL",
+      "countryName": "Ireland",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "IRL",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "IRN": {
+      "countryId": "IRN",
+      "countryName": "Iran",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "IRN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "IRQ": {
+      "countryId": "IRQ",
+      "countryName": "Iraq",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "IRQ",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ISL": {
+      "countryId": "ISL",
+      "countryName": "Iceland",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "ISL",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ISR": {
+      "countryId": "ISR",
+      "countryName": "Israel",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "ISR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ITA": {
+      "countryId": "ITA",
+      "countryName": "Italy",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "ITA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "JAM": {
+      "countryId": "JAM",
+      "countryName": "Jamaica",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "JAM",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "JOR": {
+      "countryId": "JOR",
+      "countryName": "Jordan",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "JOR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "JPN": {
+      "countryId": "JPN",
+      "countryName": "Japan",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "JPN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "KAZ": {
+      "countryId": "KAZ",
+      "countryName": "Kazakhstan",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "KAZ",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "KEN": {
+      "countryId": "KEN",
+      "countryName": "Kenya",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "KEN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "KGZ": {
+      "countryId": "KGZ",
+      "countryName": "Kyrgyzstan",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "KGZ",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "KHM": {
+      "countryId": "KHM",
+      "countryName": "Cambodia",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "KHM",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "KIR": {
+      "countryId": "KIR",
+      "countryName": "Kiribati",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "KIR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "KNA": {
+      "countryId": "KNA",
+      "countryName": "Saint Kitts and Nevis",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "KNA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "KOR": {
+      "countryId": "KOR",
+      "countryName": "South Korea",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "KOR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "KWT": {
+      "countryId": "KWT",
+      "countryName": "Kuwait",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "KWT",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "LAO": {
+      "countryId": "LAO",
+      "countryName": "Lao People's Democratic Republic",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "LAO",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "LBN": {
+      "countryId": "LBN",
+      "countryName": "Lebanon",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "LBN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "LBR": {
+      "countryId": "LBR",
+      "countryName": "Liberia",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "LBR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "LBY": {
+      "countryId": "LBY",
+      "countryName": "Libya",
+      "profilePath": "data/country-industry-trade-readiness/part-04.json",
+      "profileKey": "LBY",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "LCA": {
+      "countryId": "LCA",
+      "countryName": "Saint Lucia",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "LCA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "LIE": {
+      "countryId": "LIE",
+      "countryName": "Liechtenstein",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "LIE",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "LKA": {
+      "countryId": "LKA",
+      "countryName": "Sri Lanka",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "LKA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "LSO": {
+      "countryId": "LSO",
+      "countryName": "Lesotho",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "LSO",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "LTU": {
+      "countryId": "LTU",
+      "countryName": "Lithuania",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "LTU",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "LUX": {
+      "countryId": "LUX",
+      "countryName": "Luxembourg",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "LUX",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "LVA": {
+      "countryId": "LVA",
+      "countryName": "Latvia",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "LVA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MAR": {
+      "countryId": "MAR",
+      "countryName": "Morocco",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MAR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MCO": {
+      "countryId": "MCO",
+      "countryName": "Monaco",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MCO",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MDA": {
+      "countryId": "MDA",
+      "countryName": "Moldova, Republic of",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MDA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MDG": {
+      "countryId": "MDG",
+      "countryName": "Madagascar",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MDG",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MDV": {
+      "countryId": "MDV",
+      "countryName": "Maldives",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MDV",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MEX": {
+      "countryId": "MEX",
+      "countryName": "Mexico",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MEX",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MHL": {
+      "countryId": "MHL",
+      "countryName": "Marshall Islands",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MHL",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MKD": {
+      "countryId": "MKD",
+      "countryName": "North Macedonia",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MKD",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MLI": {
+      "countryId": "MLI",
+      "countryName": "Mali",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MLI",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MLT": {
+      "countryId": "MLT",
+      "countryName": "Malta",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MLT",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MMR": {
+      "countryId": "MMR",
+      "countryName": "Myanmar",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MMR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MNE": {
+      "countryId": "MNE",
+      "countryName": "Montenegro",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MNE",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MNG": {
+      "countryId": "MNG",
+      "countryName": "Mongolia",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MNG",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MOZ": {
+      "countryId": "MOZ",
+      "countryName": "Mozambique",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MOZ",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MRT": {
+      "countryId": "MRT",
+      "countryName": "Mauritania",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MRT",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MUS": {
+      "countryId": "MUS",
+      "countryName": "Mauritius",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MUS",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MWI": {
+      "countryId": "MWI",
+      "countryName": "Malawi",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MWI",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "MYS": {
+      "countryId": "MYS",
+      "countryName": "Malaysia",
+      "profilePath": "data/country-industry-trade-readiness/part-05.json",
+      "profileKey": "MYS",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "NAM": {
+      "countryId": "NAM",
+      "countryName": "Namibia",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "NAM",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "NER": {
+      "countryId": "NER",
+      "countryName": "Niger",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "NER",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "NGA": {
+      "countryId": "NGA",
+      "countryName": "Nigeria",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "NGA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "NIC": {
+      "countryId": "NIC",
+      "countryName": "Nicaragua",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "NIC",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "NLD": {
+      "countryId": "NLD",
+      "countryName": "Netherlands",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "NLD",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "NOR": {
+      "countryId": "NOR",
+      "countryName": "Norway",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "NOR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "NPL": {
+      "countryId": "NPL",
+      "countryName": "Nepal",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "NPL",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "NRU": {
+      "countryId": "NRU",
+      "countryName": "Nauru",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "NRU",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "NZL": {
+      "countryId": "NZL",
+      "countryName": "New Zealand",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "NZL",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "OMN": {
+      "countryId": "OMN",
+      "countryName": "Oman",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "OMN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "PAK": {
+      "countryId": "PAK",
+      "countryName": "Pakistan",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "PAK",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "PAN": {
+      "countryId": "PAN",
+      "countryName": "Panama",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "PAN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "PER": {
+      "countryId": "PER",
+      "countryName": "Peru",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "PER",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "PHL": {
+      "countryId": "PHL",
+      "countryName": "Philippines",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "PHL",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "PLW": {
+      "countryId": "PLW",
+      "countryName": "Palau",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "PLW",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "PNG": {
+      "countryId": "PNG",
+      "countryName": "Papua New Guinea",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "PNG",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "POL": {
+      "countryId": "POL",
+      "countryName": "Poland",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "POL",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "PRK": {
+      "countryId": "PRK",
+      "countryName": "Korea, Democratic People's Republic of",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "PRK",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "PRT": {
+      "countryId": "PRT",
+      "countryName": "Portugal",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "PRT",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "PRY": {
+      "countryId": "PRY",
+      "countryName": "Paraguay",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "PRY",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "PSE": {
+      "countryId": "PSE",
+      "countryName": "Palestine",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "PSE",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "QAT": {
+      "countryId": "QAT",
+      "countryName": "Qatar",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "QAT",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ROU": {
+      "countryId": "ROU",
+      "countryName": "Romania",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "ROU",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "RUS": {
+      "countryId": "RUS",
+      "countryName": "Russia",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "RUS",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "RWA": {
+      "countryId": "RWA",
+      "countryName": "Rwanda",
+      "profilePath": "data/country-industry-trade-readiness/part-06.json",
+      "profileKey": "RWA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SAU": {
+      "countryId": "SAU",
+      "countryName": "Saudi Arabia",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SAU",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SDN": {
+      "countryId": "SDN",
+      "countryName": "Sudan",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SDN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SEN": {
+      "countryId": "SEN",
+      "countryName": "Senegal",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SEN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SGP": {
+      "countryId": "SGP",
+      "countryName": "Singapore",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SGP",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SLB": {
+      "countryId": "SLB",
+      "countryName": "Solomon Islands",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SLB",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SLE": {
+      "countryId": "SLE",
+      "countryName": "Sierra Leone",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SLE",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SLV": {
+      "countryId": "SLV",
+      "countryName": "El Salvador",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SLV",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SMR": {
+      "countryId": "SMR",
+      "countryName": "San Marino",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SMR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SOM": {
+      "countryId": "SOM",
+      "countryName": "Somalia",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SOM",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SRB": {
+      "countryId": "SRB",
+      "countryName": "Serbia",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SRB",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SSD": {
+      "countryId": "SSD",
+      "countryName": "South Sudan",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SSD",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "STP": {
+      "countryId": "STP",
+      "countryName": "Sao Tome and Principe",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "STP",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SUR": {
+      "countryId": "SUR",
+      "countryName": "Suriname",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SUR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SVK": {
+      "countryId": "SVK",
+      "countryName": "Slovakia",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SVK",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SVN": {
+      "countryId": "SVN",
+      "countryName": "Slovenia",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SVN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SWE": {
+      "countryId": "SWE",
+      "countryName": "Sweden",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SWE",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SWZ": {
+      "countryId": "SWZ",
+      "countryName": "Eswatini",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SWZ",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SYC": {
+      "countryId": "SYC",
+      "countryName": "Seychelles",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SYC",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "SYR": {
+      "countryId": "SYR",
+      "countryName": "Syria",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "SYR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "TCD": {
+      "countryId": "TCD",
+      "countryName": "Chad",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "TCD",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "TGO": {
+      "countryId": "TGO",
+      "countryName": "Togo",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "TGO",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "THA": {
+      "countryId": "THA",
+      "countryName": "Thailand",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "THA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "TJK": {
+      "countryId": "TJK",
+      "countryName": "Tajikistan",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "TJK",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "TKM": {
+      "countryId": "TKM",
+      "countryName": "Turkmenistan",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "TKM",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "TLS": {
+      "countryId": "TLS",
+      "countryName": "Timor-Leste",
+      "profilePath": "data/country-industry-trade-readiness/part-07.json",
+      "profileKey": "TLS",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "TON": {
+      "countryId": "TON",
+      "countryName": "Tonga",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "TON",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "TTO": {
+      "countryId": "TTO",
+      "countryName": "Trinidad and Tobago",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "TTO",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "TUN": {
+      "countryId": "TUN",
+      "countryName": "Tunisia",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "TUN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "TUR": {
+      "countryId": "TUR",
+      "countryName": "Turkey",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "TUR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "TUV": {
+      "countryId": "TUV",
+      "countryName": "Tuvalu",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "TUV",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "TWN": {
+      "countryId": "TWN",
+      "countryName": "Taiwan, Province of China",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "TWN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "TZA": {
+      "countryId": "TZA",
+      "countryName": "Tanzania",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "TZA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "UGA": {
+      "countryId": "UGA",
+      "countryName": "Uganda",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "UGA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "UKR": {
+      "countryId": "UKR",
+      "countryName": "Ukraine",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "UKR",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "URY": {
+      "countryId": "URY",
+      "countryName": "Uruguay",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "URY",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "USA": {
+      "countryId": "USA",
+      "countryName": "United States",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "USA",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "UZB": {
+      "countryId": "UZB",
+      "countryName": "Uzbekistan",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "UZB",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "VAT": {
+      "countryId": "VAT",
+      "countryName": "Vatican City",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "VAT",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "VCT": {
+      "countryId": "VCT",
+      "countryName": "Saint Vincent and the Grenadines",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "VCT",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "VEN": {
+      "countryId": "VEN",
+      "countryName": "Venezuela",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "VEN",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "VNM": {
+      "countryId": "VNM",
+      "countryName": "Vietnam",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "VNM",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "VUT": {
+      "countryId": "VUT",
+      "countryName": "Vanuatu",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "VUT",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "WSM": {
+      "countryId": "WSM",
+      "countryName": "Samoa",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "WSM",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "YEM": {
+      "countryId": "YEM",
+      "countryName": "Yemen",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "YEM",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ZAF": {
+      "countryId": "ZAF",
+      "countryName": "South Africa",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "ZAF",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ZMB": {
+      "countryId": "ZMB",
+      "countryName": "Zambia",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "ZMB",
+      "historicalTradeStatus": "NOT_INGESTED"
+    },
+    "ZWE": {
+      "countryId": "ZWE",
+      "countryName": "Zimbabwe",
+      "profilePath": "data/country-industry-trade-readiness/part-08.json",
+      "profileKey": "ZWE",
+      "historicalTradeStatus": "NOT_INGESTED"
+    }
+  }
+}

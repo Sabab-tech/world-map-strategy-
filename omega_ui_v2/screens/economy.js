@@ -621,6 +621,95 @@
       '</span><h2>' + esc(title) + '</h2><p>' + esc(description) + '</p></div>' +
       (tag ? '<span class="omega-economy-v3-section-tag">' + esc(tag) + '</span>' : '') + '</div>';
   }
+
+  function industryReadinessPlaceholder(countryId) {
+    return '<section class="omega-economy-v3-section omega-economy-v3-industry-readiness" data-omega-industry-readiness-country="' + esc(countryId || '') + '">' +
+      '<div class="omega-economy-v3-section-heading"><span class="omega-economy-v3-section-icon">' + economySvgIcon('investment') +
+      '</span><div><span class="omega-economy-v3-section-eyebrow">INDUSTRY · INPUTS · SUPPLIERS</span><h2>Industrial Trade & Supply Readiness</h2>' +
+      '<p>Factory inputs, domestic production capacity, import gaps and supplier countries.</p></div></div>' +
+      '<div data-omega-industry-readiness-body><div class="omega-economy-v3-empty">তথ্য লোড হচ্ছে…</div></div></section>';
+  }
+  function industryUnitValue(value) {
+    return value === null || value === undefined || !Number.isFinite(Number(value))
+      ? 'তথ্য অনুপস্থিত' : number(Number(value), 2) + ' / day';
+  }
+  function renderIndustryReadinessBody(profile, canManage, operationResult) {
+    if (!profile || profile.status !== 'AVAILABLE') return '<div class="omega-economy-v3-empty">এই দেশের শিল্প ও সরবরাহ তথ্য পাওয়া যায়নি।</div>';
+    var gaps = (profile.inputRequirements || []).filter(function (row) {
+      return row.balanceStatus === 'ESTIMATED_IMPORT_GAP' && Number(row.estimatedImportGapPerDay) > 0;
+    }).sort(function (a, b) { return Number(b.estimatedImportGapPerDay) - Number(a.estimatedImportGapPerDay); });
+    var unknown = (profile.inputRequirements || []).filter(function (row) {
+      return row.balanceStatus !== 'ESTIMATED_IMPORT_GAP' && row.balanceStatus !== 'CAPACITY_BALANCED' && row.balanceStatus !== 'DOMESTIC_CAPACITY_SURPLUS';
+    });
+    var factories = profile.factoryNetwork || {}, factoryRows = (factories.factories || []).filter(function (row) { return row.present; });
+    var outputRows = (profile.factoryOutputCapacity || []).slice(0, 10);
+    var resultMarkup = operationResult ? '<div class="omega-economy-v3-data-note">' + esc(operationResult.createdCount || 0) +
+      ' offer(s) sent · ' + esc((operationResult.skipped || []).length) + ' item(s) skipped. ' + esc(operationResult.note || operationResult.status || '') + '</div>' : '';
+    var gapMarkup = gaps.length ? '<div class="omega-economy-v3-account-list"><div class="omega-economy-v3-account-heading"><span>FACTORY INPUT</span><span>REQUIRED / DAY</span><span>GAP / DAY</span></div>' +
+      gaps.map(function (row) {
+        var supplierMarkup = (row.supplierCandidates || []).slice(0, 5).map(function (supplier) {
+          var evidence = supplier.evidence === 'FACTORY_OUTPUT_CAPACITY' ? 'Factory output capacity' :
+            supplier.evidence === 'OBSERVED_HISTORICAL_IMPORT_SUPPLIER' ? 'Observed import partner' :
+            supplier.evidence === 'RESOURCE_ENDOWMENT_SIGNAL' ? 'Resource endowment' : 'Commodity exporter profile';
+          var hub = supplier.tradeHubTier ? ' · ' + supplier.tradeHubTier + ' trade hub' : '';
+          var capacity = supplier.capacityPerDay === null || supplier.capacityPerDay === undefined ? '' : ' · ' + industryUnitValue(supplier.capacityPerDay);
+          return '<div class="omega-economy-v3-account-row"><strong>' + esc(supplier.countryName || supplier.countryId) +
+            '</strong><small>' + esc(evidence + hub + capacity) + '</small></div>';
+        }).join('');
+        var requiredBy = (row.requiredBy || []).map(function (need) {
+          return '<div class="omega-economy-v3-account-row"><span>' + esc(need.factoryType) + '</span><small>' +
+            esc('Government ' + need.governmentUnits + ' · Private ' + need.privateUnits + ' · ' + industryUnitValue(need.demandPerDay)) + '</small></div>';
+        }).join('');
+        return '<details class="omega-economy-v3-account-row"><summary><div><strong>' + esc(row.label) + '</strong><small>' +
+          esc(row.productId + ' · ' + (row.requiredBy || []).length + ' industry link(s)') + '</small></div><b>' +
+          esc(industryUnitValue(row.demandPerDay)) + '</b><small>' + esc(industryUnitValue(row.estimatedImportGapPerDay)) +
+          '</small></summary><div class="omega-economy-v3-product-partners"><strong>Industries requiring this input</strong>' + requiredBy +
+          '<strong>Supplier candidates</strong>' + (supplierMarkup || '<div class="omega-economy-v3-empty">No supplier profile available</div>') + '</div></details>';
+      }).join('') + '</div>' : '<div class="omega-economy-v3-empty">কোনো পরিমাপযোগ্য কারখানা-ইনপুট ঘাটতি পাওয়া যায়নি।</div>';
+    var outputMarkup = outputRows.length ? '<div class="omega-economy-v3-account-list"><div class="omega-economy-v3-account-heading"><span>LOCAL FACTORY OUTPUT</span><span>CAPACITY / DAY</span><span>PRODUCER</span></div>' +
+      outputRows.map(function (row) { return '<div class="omega-economy-v3-account-row"><strong>' + esc(row.label) + '</strong><b>' +
+        esc(industryUnitValue(row.capacityPerDay)) + '</b><small>' + esc((row.producerFactoryTypes || []).join(', ')) + '</small></div>'; }).join('') +
+      '</div>' : '<div class="omega-economy-v3-empty">কোনো factory output profile নেই।</div>';
+    var foodMarkup = '<div class="omega-economy-v3-account-list"><div class="omega-economy-v3-account-heading"><span>FOOD PRODUCT</span><span>PRODUCT CODE</span><span>SUPPLIER PROFILE</span></div>' +
+      (profile.stapleFoods || []).map(function (row) { var candidates = (row.supplierCandidates || []).slice(0, 3).map(function (x) { return x.countryName || x.countryId; }).join(', ');
+        return '<div class="omega-economy-v3-account-row"><strong>' + esc(row.label) + '</strong><small>' + esc(row.productId + ' · HS ' + (row.hsCodes || []).join(', ')) +
+          '</small><small>' + esc(candidates || 'Trade record pending') + '</small></div>'; }).join('') + '</div>';
+    var history = profile.historicalTradeData && profile.historicalTradeData.status === 'AVAILABLE'
+      ? '<h3 class="omega-economy-v3-subheading">Observed historical trade partners</h3>' + tradePartnerRows(profile.historicalTradeData.partners || [])
+      : '<div class="omega-economy-v3-data-note">Historical bilateral values appear when country trade records are ingested.</div>';
+    var controls = canManage ? '<div class="omega-economy-v3-partners"><div class="omega-economy-v3-partners-title"><span>PROCUREMENT & SALES</span><strong>Automatic bilateral offers</strong></div>' +
+      '<p class="omega-economy-v3-data-note">Up to 8 offers · 30-day delivery · 1, 2 or 5-year terms. A proposed agreement becomes active only after the other country accepts.</p>' +
+      '<button type="button" class="omega-v2-button omega-v2-button--primary" data-omega-industry-contract-action="create">CREATE AUTOMATIC TRADE OFFERS</button>' +
+      '<div data-omega-industry-contract-result>' + resultMarkup + '</div></div>' :
+      '<div class="omega-economy-v3-data-note">Read-only country view.</div>';
+    return '<div class="omega-economy-v3-grid omega-economy-v3-grid--three">' +
+      '<article class="omega-economy-v3-metric"><span>Factory types present</span><strong>' + esc(number(factories.presentFactoryTypeCount || 0, 0)) + ' / 21</strong></article>' +
+      '<article class="omega-economy-v3-metric"><span>Government factory units</span><strong>' + esc(number(factories.governmentFactoryUnits || 0, 0)) + '</strong></article>' +
+      '<article class="omega-economy-v3-metric"><span>Private factory units</span><strong>' + esc(number(factories.privateFactoryUnits || 0, 0)) + '</strong></article></div>' +
+      '<h3 class="omega-economy-v3-subheading">Import gaps by factory input</h3>' + gapMarkup +
+      '<h3 class="omega-economy-v3-subheading">Domestic factory output capacity</h3>' + outputMarkup +
+      '<h3 class="omega-economy-v3-subheading">Staple food products</h3>' + foodMarkup +
+      (unknown.length ? '<details class="omega-economy-v3-all-partners"><summary>Other inputs with unquantified upstream production (' + unknown.length + ')</summary>' +
+        '<div class="omega-economy-v3-account-list">' + unknown.map(function (row) { return '<div class="omega-economy-v3-account-row"><strong>' +
+          esc(row.label) + '</strong><small>' + esc(row.balanceStatus + ' · ' + industryUnitValue(row.demandPerDay)) + '</small></div>'; }).join('') +
+        '</div></details>' : '') + history + controls;
+  }
+  async function hydrateIndustryReadinessPanel(root, countryId, operationResult) {
+    if (!root || typeof root.querySelector !== 'function') return false;
+    var panel = root.querySelector('[data-omega-industry-readiness-country]');
+    if (!panel || panel.getAttribute('data-omega-industry-readiness-country') !== String(countryId || '')) return false;
+    var body = panel.querySelector('[data-omega-industry-readiness-body]'), runtime = g.OmegaCountryIndustryTradeReadinessV1;
+    if (!body) return false;
+    if (!runtime || typeof runtime.getCountryProfile !== 'function') { body.innerHTML = '<div class="omega-economy-v3-empty">শিল্প তথ্য পাওয়া যায়নি।</div>'; return false; }
+    try {
+      await runtime.init();
+      var profile = await runtime.getCountryProfile(countryId);
+      if (!root.contains(panel)) return false;
+      body.innerHTML = renderIndustryReadinessBody(profile, runtime.isPlayerCountry(countryId), operationResult || null);
+      return profile.status === 'AVAILABLE';
+    } catch (_) { if (root.contains(panel)) body.innerHTML = '<div class="omega-economy-v3-empty">শিল্প তথ্য পাওয়া যায়নি।</div>'; return false; }
+  }
+
   function tradeIntelligencePlaceholder(countryId) {
     return '<section class="omega-economy-v3-section omega-economy-v3-historical-trade" data-omega-trade-intelligence-country="' + esc(countryId || '') + '">' +
       '<div class="omega-economy-v3-section-heading"><span class="omega-economy-v3-section-icon">' + economySvgIcon('balance') +
@@ -817,6 +906,7 @@
           '</div></div>' +
         '<p class="omega-economy-v3-data-note">Trade totals use this country’s deduplicated SETTLED ledger rows. Baseline values retain their source and year; pending agreements are not counted as completed trade.</p>' +
       tradeIntelligencePlaceholder(model.countryId) +
+      industryReadinessPlaceholder(model.countryId) +
       '</section>' +
       '<section class="omega-economy-v3-section">' +
         economySectionHeading('03','INVESTMENT & MACROECONOMY','Economic fundamentals','Capital inflows and national indicators from the existing country data registry.','investment','SOURCE-AWARE') +
@@ -865,10 +955,26 @@
     html = html.replace('<section class="omega-v2-shell omega-economy-overview omega-economy-v3" data-omega-economy-v3="true">', '<section class="omega-v2-shell omega-economy-overview omega-economy-v3" data-omega-economy-v3="true" data-omega-v2-finance-panel="' + panelId + '">');
     root.innerHTML = html;
     hydrateTradeIntelligencePanel(root, model.countryId);
+    hydrateIndustryReadinessPanel(root, model.countryId);
     if (!root.__omegaV2EconomyBound && typeof root.addEventListener === 'function') {
       root.addEventListener('click', function (event) {
         var target = event && event.target;
         if (!target || typeof target.closest !== 'function') return;
+        var industryAction = target.closest('[data-omega-industry-contract-action]');
+        if (industryAction && root.contains(industryAction) && !industryAction.disabled) {
+          var readiness = g.OmegaCountryIndustryTradeReadinessV1;
+          var selectedCountry = String(industryAction.closest('[data-omega-industry-readiness-country]')?.getAttribute('data-omega-industry-readiness-country') || '');
+          if (!readiness || !readiness.isPlayerCountry(selectedCountry)) return;
+          industryAction.disabled = true; industryAction.textContent = 'PREPARING OFFERS…';
+          readiness.createAutomaticContracts(selectedCountry,{maxOffers:8,direction:'BOTH'}).then(function(result) {
+            return hydrateIndustryReadinessPanel(root, selectedCountry, result);
+          }).catch(function() {
+            var resultNode = root.querySelector('[data-omega-industry-contract-result]');
+            if (resultNode) resultNode.textContent = 'Offers could not be prepared.';
+            industryAction.disabled = false; industryAction.textContent = 'CREATE AUTOMATIC TRADE OFFERS';
+          });
+          return;
+        }
         var tradeButton = target.closest('[data-omega-v2-open-trade-section]');
         if (tradeButton && root.contains(tradeButton) && !tradeButton.disabled) {
           var current = root.__omegaV2EconomyOptions || {};
