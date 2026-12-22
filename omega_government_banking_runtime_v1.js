@@ -1600,8 +1600,10 @@
     const wb=worldBankApi();
     const facts=profile&&wb&&typeof wb.getCountryFacts==='function'?wb.getCountryFacts(identity.countryCode):null;
     const macro=Object.assign({},liveMacro);
+    // Current game-state observations take precedence. Source-backed World Bank
+    // values are fallback/reference context only when the save has no live value.
     if(facts)for(const key of ['gdpUsd','debtToGdpPct','reservesUsd','inflationPct','reservesToGdpPct','gdpGrowthPct'])
-      if(num(facts[key])!==null)macro[key]=facts[key];
+      if(num(macro[key])===null && num(facts[key])!==null)macro[key]=facts[key];
     const code = profile ? currencyCode(profile) : null;
     const policy = code && fx && typeof fx.getPolicy === 'function' ? fx.getPolicy(code) : null;
     const rateValue = code ? rate(code, 'SIMULATION') : null;
@@ -1613,11 +1615,11 @@
       ? root.economy[profile.economyKey] : {};
     const indicatorValues = obj(profile && profile.indicators) ? profile.indicators : {};
     const metricSource = (key,value,liveFields,derived) => {
-      const evidence = facts && facts.dataSources && facts.dataSources[key];
-      if (evidence && evidence.source) return { source:String(evidence.source), year:num(evidence.year) };
       if (num(value) === null) return { source:'UNAVAILABLE', year:null };
       const isLive = (liveFields || []).some(field => num(liveEconomy[field]) !== null);
       if (isLive) return { source:derived ? 'OMEGA_LIVE_GAME_STATE_DERIVED' : 'OMEGA_LIVE_GAME_STATE', year:null };
+      const evidence = facts && facts.dataSources && facts.dataSources[key];
+      if (evidence && evidence.source) return { source:String(evidence.source), year:num(evidence.year) };
       return { source:'OMEGA_COUNTRY_PROFILE_BASELINE',
         year:num(indicatorValues.observationYear) ?? num(indicatorValues.baselineYear) ?? num(profile && profile.observationYear) };
     };
