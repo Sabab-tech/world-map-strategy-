@@ -608,8 +608,6 @@
       var row = products[key];
       row.importsText = tradeReportMoneyMap(row.importsByCurrency);
       row.exportsText = tradeReportMoneyMap(row.exportsByCurrency);
-      row.importQuantityText = tradeReportMoneyMap(row.importQuantityByUnit).replace(/([A-Z]{3})/g,'$1');
-      row.exportQuantityText = tradeReportMoneyMap(row.exportQuantityByUnit).replace(/([A-Z]{3})/g,'$1');
       row.importQuantityText = Object.keys(row.importQuantityByUnit).length
         ? Object.keys(row.importQuantityByUnit).sort().map(function (unit) { return numberTrade(row.importQuantityByUnit[unit]) + ' ' + unit; }).join(' · ')
         : 'Not recorded';
@@ -641,6 +639,8 @@
     var imports = finiteTradeNumber(summary.averageImportsUsd), exports = finiteTradeNumber(summary.averageExportsUsd);
     var gdpValue = finiteTradeNumber(gdp && gdp.value);
     var gdpUnit = String(gdp && gdp.unit || '').toUpperCase();
+    var tradeYears = (profile.referencePeriod && profile.referencePeriod.years || []).join('–') || 'observed years';
+    var gdpYear = gdp && gdp.year ? String(gdp.year) : 'year not recorded';
     var importRatio = imports !== null && gdpValue !== null && gdpUnit === 'USD' && gdpValue > 0 ? imports/gdpValue*100 : null;
     var exportRatio = exports !== null && gdpValue !== null && gdpUnit === 'USD' && gdpValue > 0 ? exports/gdpValue*100 : null;
     var annual = (profile.annualTotals || []).map(function (row) {
@@ -672,13 +672,13 @@
       '<div class="omega-trade-settlement-kpis"><div><small>Annual average imports</small><strong>' + esc(tradeReportMoney(imports,'USD')) + '</strong></div>' +
       '<div><small>Annual average exports</small><strong>' + esc(tradeReportMoney(exports,'USD')) + '</strong></div>' +
       '<div><small>Annual average trade balance</small><strong>' + esc(summary.averageTradeBalanceUsd === null ? 'Not comparable' : tradeReportMoney(summary.averageTradeBalanceUsd,'USD')) + '</strong></div></div>' +
-      '<div class="omega-trade-settlement-kpis"><div><small>Imports / GDP baseline</small><strong>' + esc(importRatio === null ? 'Unavailable' : importRatio.toFixed(2) + '%') + '</strong></div>' +
-      '<div><small>Exports / GDP baseline</small><strong>' + esc(exportRatio === null ? 'Unavailable' : exportRatio.toFixed(2) + '%') + '</strong></div>' +
+      '<div class="omega-trade-settlement-kpis"><div><small>Annual-average imports / GDP baseline</small><strong>' + esc(importRatio === null ? 'Unavailable' : importRatio.toFixed(2) + '%') + '</strong><small>' + esc(tradeYears + ' trade / ' + gdpYear + ' GDP') + '</small></div>' +
+      '<div><small>Annual-average exports / GDP baseline</small><strong>' + esc(exportRatio === null ? 'Unavailable' : exportRatio.toFixed(2) + '%') + '</strong><small>' + esc(tradeYears + ' trade / ' + gdpYear + ' GDP') + '</small></div>' +
       '<div><small>Reporting coverage</small><strong>' + esc(profile.coverage && profile.coverage.coverageStatus || 'Not recorded') + '</strong></div></div>' +
       '<details open><summary>Annual country totals</summary><div class="omega-v2-table-wrap"><table><thead><tr><th>Year</th><th>Imports</th><th>Exports</th><th>Balance</th><th>Import net weight</th><th>Export net weight</th></tr></thead><tbody>' + annual + '</tbody></table></div></details>' +
       '<details open><summary>All ' + (profile.partners || []).length + ' observed bilateral partners</summary><div class="omega-v2-table-wrap"><table><thead><tr><th>Partner</th><th>Average imports / year</th><th>Average exports / year</th><th>Balance</th><th>Import weight / year</th><th>Export weight / year</th></tr></thead><tbody>' + partners + '</tbody></table></div></details>' +
       '<details><summary>All ' + (profile.products || []).length + ' mapped product groups</summary><div class="omega-v2-table-wrap"><table><thead><tr><th>Product group</th><th>Average imports / year</th><th>Average exports / year</th><th>Import kg / year</th><th>Export kg / year</th></tr></thead><tbody>' + products + '</tbody></table></div></details>' +
-      '<p class="omega-v2-source">GDP remains the existing country economic baseline. Historical merchandise trade is shown as a comparison and is not added again to GDP, Treasury cash, or bank balances.</p></section>';
+      '<p class="omega-v2-source">Trade-to-GDP is a scale comparison between the observed-year annual trade average and the GDP baseline (' + esc(gdpYear) + '); the periods are not implied to be identical. GDP remains the existing country economic baseline. Historical merchandise trade is not added again to GDP, Treasury cash, or bank balances.</p></section>';
   }
   function tradeReportGameMarkup(model) {
     var partnerRows = model.partners.map(function (row) {
