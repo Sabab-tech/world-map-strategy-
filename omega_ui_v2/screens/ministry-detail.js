@@ -482,6 +482,14 @@
     var ownTrade = tradeCountryRecord('trade',country) || {};
     var finance = tradeCountryRecord('finance',country) || {};
     var financeHistory = Array.isArray(finance.tradeSettlementHistory) ? finance.tradeSettlementHistory : [];
+    var financePostingsByKey = Object.create(null);
+    financeHistory.forEach(function (entry) {
+      var key = String(entry && entry.settlementId || '').trim() + '|' +
+        String(entry && entry.type || '').trim().toUpperCase();
+      if (!key || key.charAt(0) === '|') return;
+      if (!financePostingsByKey[key]) financePostingsByKey[key] = [];
+      financePostingsByKey[key].push(entry);
+    });
     var ledger = ownTrade.globalTradeLedger && Array.isArray(ownTrade.globalTradeLedger.settlements)
       ? ownTrade.globalTradeLedger.settlements : [];
     var seen = Object.create(null), settlements = [];
@@ -517,10 +525,7 @@
       var isPrivate = !!(raw.privateCompanyPurchase ||
         (raw.buyerCompanyId && raw.sellerCompanyId) ||
         String(raw.settlementAuthority || '').toUpperCase() === 'PRIVATE_COMPANY_WALLETS');
-      var posts = financeHistory.filter(function (entry) {
-        return String(entry && entry.settlementId || '') === id &&
-          String(entry && entry.type || '').toUpperCase() === expectedType;
-      });
+      var posts = financePostingsByKey[id + '|' + expectedType] || [];
       var cash = posts.length === 1 ? posts[0] : null;
       var cashStatus = 'MISSING_POSTING';
       if (isPrivate) {
