@@ -31,15 +31,18 @@ function installEconomyFixture() {
       tradeSettlementHistory:[
         { settlementId:'SET-IMPORT-1', type:'DEBIT', amount:10000, currency:'BDT' },
         { settlementId:'SET-EXPORT-1', type:'CREDIT', amount:5000, currency:'BDT' },
-        { settlementId:'SET-IMPORT-KOR', type:'DEBIT', amount:8000, currency:'BDT' },
-        { settlementId:'SET-EXPORT-KOR', type:'CREDIT', amount:4500, currency:'BDT' }
+        { settlementId:'SET-IMPORT-KOR', type:'DEBIT', amount:8200/120, currency:'USD' },
+        { settlementId:'SET-EXPORT-KOR', type:'CREDIT', amount:4500/120, currency:'USD' }
       ] } },
     economy:{ BGD:{ currencyCode:'BDT' } },
     governmentBanking:{
       ledger:[
         { transactionId:'SET-IMPORT-KOR', type:'TRADE_SETTLEMENT', status:'SETTLED',
-          buyerCountryCode:'BGD', sellerCountryCode:'KOR', buyerDebitUsd:8000/120,
-          sellerCreditUsd:8000/120, tariffUsd:0, source:'GOVERNMENT_BANKING' }
+          buyerCountryCode:'BGD', sellerCountryCode:'KOR', buyerDebitUsd:8200/120,
+          sellerCreditUsd:8000/120, tariffUsd:200/120, source:'GOVERNMENT_BANKING' },
+        { transactionId:'SET-EXPORT-KOR', type:'TRADE_SETTLEMENT', status:'SETTLED',
+          buyerCountryCode:'KOR', sellerCountryCode:'BGD', buyerDebitUsd:4625/120,
+          sellerCreditUsd:4500/120, tariffUsd:125/120, source:'GOVERNMENT_BANKING' }
       ],
       accountsByCountry:{
         BGD:{ homeCurrencyCode:'BDT', accounts:{
@@ -47,13 +50,19 @@ function installEconomyFixture() {
           USD:{ currencyCode:'USD', currencyName:'US Dollar', balance:1250, source:'GAME_LEDGER', lastUpdatedTurn:40 }
         }, ledger:[
           { transactionId:'SET-IMPORT-KOR', authority:'OMEGA_GLOBAL_TRADE', type:'TRADE_PAYMENT',
-            direction:'DEBIT', currencyCode:'BDT', amount:8000, amountUsd:8000/120 },
+            direction:'DEBIT', currencyCode:'USD', amount:8200/120, amountUsd:8200/120 },
           { transactionId:'SET-IMPORT-KOR', authority:'OMEGA_GLOBAL_TRADE', type:'IMPORT_TARIFF_REVENUE',
-            direction:'CREDIT', currencyCode:'BDT', amount:0, amountUsd:0 }
+            direction:'CREDIT', currencyCode:'BDT', amount:200, amountUsd:200/120 },
+          { transactionId:'SET-EXPORT-KOR', authority:'OMEGA_GLOBAL_TRADE', type:'TRADE_RECEIPT',
+            direction:'CREDIT', currencyCode:'BDT', amount:4500, amountUsd:4500/120 }
         ] },
         KOR:{ homeCurrencyCode:'KRW', accounts:{}, ledger:[
           { transactionId:'SET-IMPORT-KOR', authority:'OMEGA_GLOBAL_TRADE', type:'TRADE_RECEIPT',
-            direction:'CREDIT', currencyCode:'KRW', amount:80, amountUsd:8000/120 }
+            direction:'CREDIT', currencyCode:'KRW', amount:80, amountUsd:8000/120 },
+          { transactionId:'SET-EXPORT-KOR', authority:'OMEGA_GLOBAL_TRADE', type:'TRADE_PAYMENT',
+            direction:'DEBIT', currencyCode:'USD', amount:4625/120, amountUsd:4625/120 },
+          { transactionId:'SET-EXPORT-KOR', authority:'OMEGA_GLOBAL_TRADE', type:'IMPORT_TARIFF_REVENUE',
+            direction:'CREDIT', currencyCode:'USD', amount:125/120, amountUsd:125/120 }
         ] }
       }
     },
@@ -243,10 +252,10 @@ test('Trade Report lists every settled partner and reconciles each transaction w
   assert.equal(model.reconciliation.mismatched,0);
   assert.equal(model.reconciliation.missing,0);
   assert.equal(model.reconciliation.privateCompany,0, 'one company identifier alone does not mean the payment used a private wallet');
-  assert.equal(model.reconciliation.bankMatched,1, 'Government Banking global settlement and buyer/seller account movements reconcile by the same transaction ID');
+  assert.equal(model.reconciliation.bankMatched,2, 'Government Banking import and export settlements reconcile by the same transaction ID');
   assert.equal(model.reconciliation.bankMismatched,0);
   assert.equal(model.reconciliation.bankMissing,0);
-  assert.equal(model.reconciliation.bankNotUsed,3);
+  assert.equal(model.reconciliation.bankNotUsed,2);
   assert.equal(model.settlements.find(row => row.settlementId === 'SET-IMPORT-KOR').bankPostingStatus,'MATCHED');
   assert.equal(model.products.length,4);
   assert.ok(model.settlements.every(row => row.cashPostingStatus === 'MATCHED'));
