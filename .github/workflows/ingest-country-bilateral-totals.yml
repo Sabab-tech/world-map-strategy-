@@ -6,7 +6,6 @@ on:
       - main
     paths:
       - "scripts/ingest_country_bilateral_totals_public_v1.mjs"
-      - "country_trade_intelligence_index_v1.json"
       - ".github/workflows/ingest-country-bilateral-totals.yml"
   workflow_dispatch:
     inputs:
@@ -15,15 +14,22 @@ on:
         required: false
         default: "2000"
       delay_ms:
-        description: Minimum delay between requests (UN public preview is rate-limited)
+        description: Minimum delay between requests in milliseconds
         required: false
         default: "1100"
+      years:
+        description: Comma-separated historical years
+        required: false
+        default: "2021,2022,2023"
       country:
         description: Optional ISO-3 country ID; leave blank for all 197 countries
         required: false
         default: ""
-  schedule:
-    - cron: "35 2 * * *"
+      force:
+        description: Re-download already complete country records
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -43,7 +49,7 @@ jobs:
           ref: main
           fetch-depth: 0
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d682002
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "22"
       - name: Validate importer and trade aggregation
@@ -56,16 +62,19 @@ jobs:
         env:
           MAX_REQUESTS: ${{ github.event.inputs.max_requests || '2000' }}
           DELAY_MS: ${{ github.event.inputs.delay_ms || '1100' }}
+          YEARS: ${{ github.event.inputs.years || '2021,2022,2023' }}
           COUNTRY_ID: ${{ github.event.inputs.country || '' }}
+          FORCE_INGEST: ${{ github.event.inputs.force || 'false' }}
         run: |
-          args=(--max-requests "$MAX_REQUESTS" --delay-ms "$DELAY_MS")
+          args=(--years "$YEARS" --max-requests "$MAX_REQUESTS" --delay-ms "$DELAY_MS")
           if [ -n "$COUNTRY_ID" ]; then args+=(--country "$COUNTRY_ID"); fi
+          if [ "$FORCE_INGEST" = "true" ]; then args+=(--force); fi
           node scripts/ingest_country_bilateral_totals_public_v1.mjs "${args[@]}"
-      - name: Commit complete country records and resumable checkpoints
+      - name: Commit completed country records and resumable checkpoints
         if: always()
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+users.noreply.github.com"
           git add country_trade_intelligence_index_v1.json data/country-trade-intelligence
           if ! git diff --cached --quiet; then
             git commit -m "data: ingest public bilateral trade totals by country"
