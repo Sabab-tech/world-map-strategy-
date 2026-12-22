@@ -239,6 +239,17 @@
       if (!financePostingsByKey[key]) financePostingsByKey[key] = [];
       financePostingsByKey[key].push(entry);
     });
+    var bankingRoot = root && root.governmentBanking && typeof root.governmentBanking === 'object'
+      ? root.governmentBanking : {};
+    var bankTradeRows = Array.isArray(bankingRoot.ledger) ? bankingRoot.ledger : [];
+    var bankSettlementsById = Object.create(null);
+    bankTradeRows.forEach(function (entry) {
+      if (!entry || String(entry.type || '').toUpperCase() !== 'TRADE_SETTLEMENT') return;
+      var id = String(entry.transactionId || entry.idempotencyKey || '').trim();
+      if (!id) return;
+      if (!bankSettlementsById[id]) bankSettlementsById[id] = [];
+      bankSettlementsById[id].push(entry);
+    });
     var seen = Object.create(null);
     var imports = [], exports = [];
     var reconciliation = { matched:0, mismatched:0, missing:0, privateCompany:0, unverified:0 };
@@ -295,13 +306,17 @@
         cashPosting = postings[0];
         var cashAmount = firstNum(cashPosting.amount);
         var cashCurrency = String(cashPosting.currency || '').trim().toUpperCase() || null;
-        var reportedUsd = usdEquivalent(value, currency);
+        var bankRowsForSettlement = bankSettlementsById[id] || [];
+        var bankSettlement = bankRowsForSettlement.length === 1 ? bankRowsForSettlement[0] : null;
+        var expectedFinanceUsd = bankSettlement
+          ? firstNum(direction === 'IMPORT' ? bankSettlement.buyerDebitUsd : bankSettlement.sellerCreditUsd)
+          : usdEquivalent(value, currency);
         var cashUsd = usdEquivalent(cashAmount, cashCurrency || currency);
         var sameCurrency = !!currency && !!cashCurrency && currency === cashCurrency;
-        var equal = sameCurrency && value !== null && cashAmount !== null
-          ? Math.abs(value - cashAmount) <= Math.max(0.01, Math.abs(value) * 1e-7)
-          : reportedUsd !== null && cashUsd !== null
-            ? Math.abs(reportedUsd - cashUsd) <= Math.max(0.01, Math.abs(reportedUsd) * 1e-6)
+        var equal = expectedFinanceUsd !== null && cashUsd !== null
+          ? Math.abs(expectedFinanceUsd - cashUsd) <= Math.max(0.05, Math.abs(expectedFinanceUsd) * 1e-6)
+          : sameCurrency && value !== null && cashAmount !== null
+            ? Math.abs(value - cashAmount) <= Math.max(0.01, Math.abs(value) * 1e-7)
             : false;
         cashPostingStatus = equal ? 'MATCHED' : (cashCurrency ? 'AMOUNT_MISMATCH' : 'CURRENCY_UNVERIFIED');
         reconciliation[equal ? 'matched' : cashCurrency ? 'mismatched' : 'unverified']++;
