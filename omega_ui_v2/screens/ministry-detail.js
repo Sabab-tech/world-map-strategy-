@@ -472,6 +472,7 @@
   function tradeCommandNavigationMarkup(section, marketTab) {
     var routes = [
       { id:'overview', label:'Overview', section:'dashboard', attributes:'data-omega-v2-ministry-section="dashboard"', icon:'overview' },
+      { id:'reports', label:'Country<br>Reports', section:'reports', attributes:'data-omega-v2-ministry-section="reports"', icon:'transactions' }
       { id:'commodities', label:'Commodity<br>Market', section:'market', tab:'commodities', attributes:'data-omega-v2-ministry-section="market" data-omega-v2-trade-market-tab="commodities"', icon:'commodities' },
       { id:'settlement', label:'Trade<br>Settlement', section:'settlement', attributes:'data-omega-v2-ministry-section="settlement"', icon:'settlement' },
       { id:'transactions', label:'Transactions', section:'market', tab:'transactions', attributes:'data-omega-v2-ministry-section="market" data-omega-v2-trade-market-tab="transactions"', icon:'transactions' },
@@ -1639,7 +1640,7 @@
     var country = String(options.countryId || g.OmegaMinistryViewCountry || (g.OmegaCabinetUI && g.OmegaCabinetUI.activeCountry) || g.currentActiveCountry || '').trim().toUpperCase();
     var row = getMinistry(id, country);
     var domain = domainRecord(country, id);
-    var allowedSections = id === 'trade' ? ['dashboard','settlement','market'] :
+    var allowedSections = id === 'trade' ? ['dashboard','reports','settlement','market'] :
       id === 'central_bank' || id === 'treasury_finance' ? ['dashboard','banking'] :
       SECTIONS.filter(function (key) { return key !== 'market' && key !== 'settlement'; });
     var section = allowedSections.indexOf(options.section) >= 0 ? options.section : 'dashboard';
@@ -1661,6 +1662,8 @@
       content = '<div class="omega-v2-central-bank-host" data-omega-v2-central-bank-summary role="region" aria-label="Central Bank">Loading country Central Bank profile…</div>';
     } else if (id === 'trade' && section === 'dashboard') {
       content = tradeDashboardOverviewMarkup(country);
+    } else if (id === 'trade' && section === 'reports') {
+      content = '<div class="omega-v2-card" data-omega-trade-country-report-host role="region" aria-label="Country Trade Report">Loading country trade intelligence and settlement reconciliation…</div>';
     } else if (id === 'trade' && section === 'settlement') {
       content = renderTradeSettlement(country, options.settlementTab);
     } else if (id === 'trade' && section === 'market') {
@@ -1748,6 +1751,7 @@
         '</section>';
     } else if (id === 'trade') {
       var tradePageTitle = section === 'dashboard' ? 'Overview'
+        : section === 'reports' ? 'Country Trade Report'
         : section === 'settlement' ? 'Trade Settlement'
         : marketTab === 'black-market' ? 'Black Market'
         : marketTab === 'transactions' ? 'Market Transactions'
@@ -1782,6 +1786,7 @@
         '<div class="omega-v2-section-title">' + esc(SECTION_LABELS[section]) + '</div>' + content +
         '<p class="omega-v2-source">The current panel is read-only. Procurement, recruitment, resource transfers and project execution must route through an authoritative handler and display a result only after game state confirms it.</p></section>';
     }
+    if (id === 'trade' && section === 'reports') hydrateTradeCountryReport(root,country);
     if (!root.__omegaV2CentralBankAnalyticsBound && typeof g.addEventListener === 'function') {
       var refreshCentralBankAnalytics = function (event) {
         var currentOptions = root.__omegaV2MinistryDetailOptions || options || {};
