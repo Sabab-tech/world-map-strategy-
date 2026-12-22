@@ -490,12 +490,44 @@
       if (!financePostingsByKey[key]) financePostingsByKey[key] = [];
       financePostingsByKey[key].push(entry);
     });
+    var stateRoot = tradeStateRoot();
+    var bankingRoot = stateRoot.governmentBanking && typeof stateRoot.governmentBanking === 'object'
+      ? stateRoot.governmentBanking : {};
+    var bankLedger = Array.isArray(bankingRoot.ledger) ? bankingRoot.ledger : [];
+    var bankSettlementsById = Object.create(null);
+    bankLedger.forEach(function (entry) {
+      if (!entry || String(entry.type || '').toUpperCase() !== 'TRADE_SETTLEMENT') return;
+      var id = String(entry.transactionId || entry.idempotencyKey || '').trim();
+      if (!id) return;
+      if (!bankSettlementsById[id]) bankSettlementsById[id] = [];
+      bankSettlementsById[id].push(entry);
+    });
+    var bankAccountsByCountry = bankingRoot.accountsByCountry && typeof bankingRoot.accountsByCountry === 'object'
+      ? bankingRoot.accountsByCountry : {};
+    var bankMovementCache = Object.create(null);
+    function getBankMovements(countryCode, settlementId, movementType) {
+      var code = canonicalTradeCountry(countryCode);
+      var key = code + '|' + settlementId + '|' + movementType;
+      if (Object.prototype.hasOwnProperty.call(bankMovementCache,key)) return bankMovementCache[key];
+      var book = bankAccountsByCountry[code] || {};
+      var rows = Array.isArray(book.ledger) ? book.ledger : [];
+      bankMovementCache[key] = rows.filter(function (entry) {
+        return String(entry && entry.transactionId || '') === settlementId &&
+          String(entry && entry.type || '').toUpperCase() === movementType;
+      });
+      return bankMovementCache[key];
+    }
+    function sameUsdAmount(actual, expected) {
+      var a = finiteTradeNumber(actual), e = finiteTradeNumber(expected);
+      return a !== null && e !== null && Math.abs(a-e) <= Math.max(0.05,Math.abs(e)*1e-6);
+    }
     var ledger = ownTrade.globalTradeLedger && Array.isArray(ownTrade.globalTradeLedger.settlements)
       ? ownTrade.globalTradeLedger.settlements : [];
     var seen = Object.create(null), settlements = [];
     var partners = Object.create(null), products = Object.create(null);
     var importTotals = Object.create(null), exportTotals = Object.create(null);
-    var reconciliation = { matched:0, mismatched:0, missing:0, unverified:0, privateCompany:0 };
+    var reconciliation = { matched:0, mismatched:0, missing:0, unverified:0, privateCompany:0,
+      bankMatched:0, bankMismatched:0, bankMissing:0, bankNotUsed:0, bankPrivateCompany:0, bankUnverified:0 };
     function bucketAmount(target, key, amount) {
       var value = finiteTradeNumber(amount);
       if (value === null) return;
@@ -525,6 +557,11 @@
       var isPrivate = !!(raw.privateCompanyPurchase ||
         (raw.buyerCompanyId && raw.sellerCompanyId) ||
         String(raw.settlementAuthority || '').toUpperCase() === 'PRIVATE_COMPANY_WALLETS');
+      var bankRows = bankSettlementsById[id] || [];
+      var bankTransaction = bankRows.length === 1 ? bankRows[0] : null;
+      var expectedFinanceUsd = bankTransaction
+        ? finiteTradeNumber(direction === 'IMPORT' ? bankTransaction.buyerDebitUsd : bankTransaction.sellerCreditUsd)
+        : tradeReportUsdValue(amount,currency);
       var posts = financePostingsByKey[id + '|' + expectedType] || [];
       var cash = posts.length === 1 ? posts[0] : null;
       var cashStatus = 'MISSING_POSTING';
@@ -537,16 +574,74 @@
       } else if (cash) {
         var cashAmount = finiteTradeNumber(cash.amount);
         var cashCurrency = String(cash.currency || '').trim().toUpperCase() || null;
-        var reportedUsd = tradeReportUsdValue(amount,currency);
         var cashUsd = tradeReportUsdValue(cashAmount,cashCurrency || currency);
-        var exact = currency && cashCurrency === currency && amount !== null && cashAmount !== null
-          ? Math.abs(amount-cashAmount) <= Math.max(0.01,Math.abs(amount)*1e-7)
-          : reportedUsd !== null && cashUsd !== null
-            ? Math.abs(reportedUsd-cashUsd) <= Math.max(0.01,Math.abs(reportedUsd)*1e-6) : false;
+        var exact = expectedFinanceUsd !== null && cashUsd !== null
+          ? sameUsdAmount(cashUsd,expectedFinanceUsd)
+          : currency && cashCurrency === currency && amount !== null && cashAmount !== null
+            ? Math.abs(amount-cashAmount) <= Math.max(0.01,Math.abs(amount)*1e-7) : false;
         cashStatus = exact ? 'MATCHED' : cashCurrency ? 'AMOUNT_MISMATCH' : 'CURRENCY_UNVERIFIED';
         reconciliation[exact ? 'matched' : cashCurrency ? 'mismatched' : 'unverified']++;
       } else {
         reconciliation.missing++;
+      }
+      var bankStatus = 'BANK_NOT_USED';
+      var bankPaymentUsd = null, bankTariffUsd = null, bankReceiptUsd = null;
+      var authority = String(raw.settlementAuthority || '').toUpperCase();
+      var bankRequired = authority === 'GOVERNMENT_BANKING' || bankRows.length > 0;
+      if (isPrivate) {
+        bankStatus = 'PRIVATE_COMPANY_WALLET';
+        reconciliation.bankPrivateCompany++;
+      } else if (!bankRequired) {
+        reconciliation.bankNotUsed++;
+      } else if (bankRows.length !== 1) {
+        bankStatus = bankRows.length > 1 ? 'MULTIPLE_BANK_SETTLEMENTS' : 'MISSING_BANK_SETTLEMENT';
+        reconciliation.bankMissing++;
+      } else {
+        var buyerCountry = canonicalTradeCountry(bankTransaction.buyerCountryCode);
+        var sellerCountry = canonicalTradeCountry(bankTransaction.sellerCountryCode);
+        var buyerPaymentRows = getBankMovements(buyerCountry,id,'TRADE_PAYMENT');
+        var buyerTariffRows = getBankMovements(buyerCountry,id,'IMPORT_TARIFF_REVENUE');
+        var sellerReceiptRows = getBankMovements(sellerCountry,id,'TRADE_RECEIPT');
+        var buyerPayment = buyerPaymentRows.length === 1 ? buyerPaymentRows[0] : null;
+        var buyerTariff = buyerTariffRows.length === 1 ? buyerTariffRows[0] : null;
+        var sellerReceipt = sellerReceiptRows.length === 1 ? sellerReceiptRows[0] : null;
+        bankPaymentUsd = buyerPayment ? finiteTradeNumber(buyerPayment.amountUsd) : null;
+        bankTariffUsd = buyerTariff ? finiteTradeNumber(buyerTariff.amountUsd) : null;
+        bankReceiptUsd = sellerReceipt ? finiteTradeNumber(sellerReceipt.amountUsd) : null;
+        var expectedPaymentUsd = finiteTradeNumber(bankTransaction.buyerDebitUsd);
+        var expectedTariffUsd = finiteTradeNumber(bankTransaction.tariffUsd);
+        var expectedReceiptUsd = finiteTradeNumber(bankTransaction.sellerCreditUsd);
+        var validBankIdentity = String(bankTransaction.status || '').toUpperCase() === 'SETTLED' &&
+          buyerCountry === (direction === 'IMPORT' ? country : partnerId) &&
+          sellerCountry === (direction === 'EXPORT' ? country : partnerId);
+        var movementMissing = buyerPaymentRows.length === 0 || buyerTariffRows.length === 0 || sellerReceiptRows.length === 0;
+        var movementDuplicate = buyerPaymentRows.length > 1 || buyerTariffRows.length > 1 || sellerReceiptRows.length > 1;
+        var movementValuesMatch = !!buyerPayment && !!buyerTariff && !!sellerReceipt &&
+          String(buyerPayment.direction || '').toUpperCase() === 'DEBIT' &&
+          String(buyerTariff.direction || '').toUpperCase() === 'CREDIT' &&
+          String(sellerReceipt.direction || '').toUpperCase() === 'CREDIT' &&
+          String(buyerPayment.authority || '').toUpperCase() === 'OMEGA_GLOBAL_TRADE' &&
+          String(buyerTariff.authority || '').toUpperCase() === 'OMEGA_GLOBAL_TRADE' &&
+          String(sellerReceipt.authority || '').toUpperCase() === 'OMEGA_GLOBAL_TRADE' &&
+          sameUsdAmount(bankPaymentUsd,expectedPaymentUsd) &&
+          sameUsdAmount(bankTariffUsd,expectedTariffUsd) &&
+          sameUsdAmount(bankReceiptUsd,expectedReceiptUsd);
+        if (!validBankIdentity) {
+          bankStatus = 'BANK_SETTLEMENT_IDENTITY_MISMATCH';
+          reconciliation.bankMismatched++;
+        } else if (movementDuplicate) {
+          bankStatus = 'MULTIPLE_ACCOUNT_MOVEMENTS';
+          reconciliation.bankMismatched++;
+        } else if (movementMissing) {
+          bankStatus = 'MISSING_ACCOUNT_MOVEMENT';
+          reconciliation.bankMissing++;
+        } else if (!movementValuesMatch) {
+          bankStatus = 'AMOUNT_OR_DIRECTION_MISMATCH';
+          reconciliation.bankMismatched++;
+        } else {
+          bankStatus = 'MATCHED';
+          reconciliation.bankMatched++;
+        }
       }
       var item = {
         settlementId:id, requestId:raw.requestId || null, direction:direction,
@@ -555,9 +650,10 @@
         quantity:finiteTradeNumber(raw.quantity), unit:String(raw.unit || raw.quantityUnit || '').trim() || null,
         value:amount, currency:currency || null,
         turn:finiteTradeNumber(raw.turn !== undefined ? raw.turn : raw.settledTurn),
-        cashPostingStatus:cashStatus,
+        cashPostingStatus:cashStatus, bankPostingStatus:bankStatus,
         cashPostingAmount:cash ? finiteTradeNumber(cash.amount) : null,
         cashPostingCurrency:cash ? String(cash.currency || currency || '').trim().toUpperCase() || null : null,
+        bankPaymentUsd:bankPaymentUsd, bankTariffUsd:bankTariffUsd, bankReceiptUsd:bankReceiptUsd,
         settlementAuthority:raw.settlementAuthority || (isPrivate ? 'PRIVATE_COMPANY_WALLETS' : null),
         buyerCompanyId:raw.buyerCompanyId || null, sellerCompanyId:raw.sellerCompanyId || null
       };
@@ -703,13 +799,19 @@
     }).join('') || '<tr><td colspan="3">No product movement is recorded.</td></tr>';
     var reconciliation = model.reconciliation;
     var cashRows = model.settlements.map(function (row) {
-      var status = row.cashPostingStatus;
+      var financeStatus = row.cashPostingStatus, bankStatus = row.bankPostingStatus;
+      var bankMovementText = bankStatus === 'MATCHED'
+        ? 'Payment ' + tradeReportMoney(row.bankPaymentUsd,'USD') + ' · Tariff ' +
+          tradeReportMoney(row.bankTariffUsd,'USD') + ' · Receipt ' + tradeReportMoney(row.bankReceiptUsd,'USD')
+        : bankStatus.replace(/_/g,' ');
       return '<tr><td><strong>' + esc(row.settlementId) + '</strong><small>Turn ' + esc(row.turn === null ? 'unknown' : row.turn) + '</small></td>' +
         '<td>' + esc(row.direction) + '</td><td>' + esc(row.partnerName + ' · ' + (row.partnerCountryId || 'UNKNOWN')) + '</td>' +
         '<td>' + esc(tradeReportMoney(row.value,row.currency)) + '</td><td>' +
         esc(row.cashPostingAmount === null ? 'Not recorded' : tradeReportMoney(row.cashPostingAmount,row.cashPostingCurrency)) + '</td>' +
-        '<td><span class="omega-trade-contract-status" data-status="' + esc(status) + '">' + esc(status.replace(/_/g,' ')) + '</span></td></tr>';
-    }).join('') || '<tr><td colspan="6">No settled payment records are available.</td></tr>';
+        '<td>' + esc(bankMovementText) + '</td>' +
+        '<td><span class="omega-trade-contract-status" data-status="' + esc(financeStatus) + '">' + esc(financeStatus.replace(/_/g,' ')) + '</span></td>' +
+        '<td><span class="omega-trade-contract-status" data-status="' + esc(bankStatus) + '">' + esc(bankStatus.replace(/_/g,' ')) + '</span></td></tr>';
+    }).join('') || '<tr><td colspan="8">No settled payment records are available.</td></tr>';
     var totalImport = tradeReportMoneyMap(model.importTotals);
     var totalExport = tradeReportMoneyMap(model.exportTotals);
     return '<section class="omega-v2-card"><h3>Settled trade · partner and product report</h3>' +
@@ -721,13 +823,17 @@
       '<details open><summary>All ' + model.partners.length + ' partner countries · top partners first</summary><div class="omega-v2-table-wrap"><table><thead><tr><th>Partner country</th><th>Imports / cost</th><th>Exports / income</th><th>Net position</th><th>Transactions</th></tr></thead><tbody>' + partnerRows + '</tbody></table></div></details>' +
       '<details><summary>All ' + model.products.length + ' moved product/resource types</summary><div class="omega-v2-table-wrap"><table><thead><tr><th>Resource / product</th><th>Imports</th><th>Exports</th></tr></thead><tbody>' + productRows + '</tbody></table></div></details>' +
       '<details><summary>Treasury reconciliation · ' + model.settlementCount + ' settlements</summary>' +
-      '<div class="omega-trade-settlement-kpis"><div><small>Matched</small><strong>' + esc(reconciliation.matched) + '</strong></div>' +
-      '<div><small>Amount mismatch / duplicate</small><strong>' + esc(reconciliation.mismatched) + '</strong></div>' +
-      '<div><small>Missing cash posting</small><strong>' + esc(reconciliation.missing) + '</strong></div>' +
-      '<div><small>Company-wallet settlements</small><strong>' + esc(reconciliation.privateCompany) + '</strong></div>' +
+      '<div class="omega-trade-settlement-kpis"><div><small>Finance / Treasury matched</small><strong>' + esc(reconciliation.matched) + '</strong></div>' +
+      '<div><small>Finance amount mismatch</small><strong>' + esc(reconciliation.mismatched) + '</strong></div>' +
+      '<div><small>Finance posting missing</small><strong>' + esc(reconciliation.missing) + '</strong></div>' +
+      '<div><small>Government Bank matched</small><strong>' + esc(reconciliation.bankMatched) + '</strong></div>' +
+      '<div><small>Bank journal mismatch</small><strong>' + esc(reconciliation.bankMismatched) + '</strong></div>' +
+      '<div><small>Bank journal missing</small><strong>' + esc(reconciliation.bankMissing) + '</strong></div>' +
+      '<div><small>Bank not used</small><strong>' + esc(reconciliation.bankNotUsed) + '</strong></div>' +
+      '<div><small>Private company wallet</small><strong>' + esc(reconciliation.bankPrivateCompany) + '</strong></div>' +
       '<div><small>Currency not verifiable</small><strong>' + esc(reconciliation.unverified) + '</strong></div></div>' +
-      '<div class="omega-v2-table-wrap"><table><thead><tr><th>Settlement ID</th><th>Flow</th><th>Counterparty</th><th>Trade value</th><th>Treasury posting</th><th>Reconciliation</th></tr></thead><tbody>' + cashRows + '</tbody></table></div></details>' +
-      '<p class="omega-v2-source">Treasury posting is matched by the same settlement ID and expected debit/credit side. Company-wallet payments are reported separately; missing or unverified records are not presented as reconciled.</p></section>';
+      '<div class="omega-v2-table-wrap"><table><thead><tr><th>Settlement ID</th><th>Flow</th><th>Counterparty</th><th>Trade value</th><th>Finance / Treasury cash</th><th>Government Bank movements (USD)</th><th>Finance status</th><th>Bank status</th></tr></thead><tbody>' + cashRows + '</tbody></table></div></details>' +
+      '<p class="omega-v2-source">Finance owns the authoritative USD Treasury cash movement. Government Banking separately records buyer payment, import-tariff credit and seller receipt against the same transaction ID; each amount and direction is checked. Private-company wallet settlements remain outside sovereign bank and Treasury totals. Bank movements no longer retained by the account journal are not shown as matched.</p></section>';
   }
   function tradeReportRequirementMarkup(profile) {
     if (!profile || profile.status !== 'AVAILABLE') {
