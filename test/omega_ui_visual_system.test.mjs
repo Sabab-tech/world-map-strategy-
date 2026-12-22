@@ -233,6 +233,10 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
     'annual reference rows from older saves must not enter the monthly game chart');
   assert.match(markup,/key === 'moneySupplyGrowthPct'.*OMEGA_LIVE_GAME_STATE_DERIVED/,
     'legacy policy-target snapshots must not appear as realized money-supply growth');
+  assert.match(markup,/latestPoint\.values\[metric\.key\]/,
+    'derived KPI values must fall back to the latest saved monthly observation');
+  assert.match(markup,/latestPoint\.sources && latestPoint\.sources\[metric\.key\]/,
+    'KPI source labels must follow the latest saved observation when a value is derived');
   assert.match(markup,/key === 'moneySupplyGrowthPolicyPct'.*SIMULATION_MONETARY_POLICY/);
   assert.match(markup,/button\.setAttribute\('aria-pressed'/);
   assert.match(markup,/existingOverview\.replaceWith\(replacementNode\)/);
