@@ -29,6 +29,28 @@ test('every HS code is four or six digits', () => {
     for (const code of group.hsCodes) assert.match(String(code), /^\d{4}(\d{2})?$/);
   }
 });
+test('major regional trade-bloc membership is reference-period scoped and within the 197-country roster', () => {
+  const mapping = read('country_trade_intelligence_mapping_v1.json');
+  const index = read('country_trade_intelligence_index_v1.json');
+  const ids = new Set(Object.keys(index.countries));
+  assert.equal(mapping.regionalBlocs.length, 10);
+  const counts = Object.fromEntries(mapping.regionalBlocs.map(row => [row.id, row.memberCountryIds.length]));
+  assert.equal(counts.EU, 27);
+  assert.equal(counts.ASEAN, 10);
+  assert.equal(counts.GCC, 6);
+  assert.equal(counts.USMCA, 3);
+  assert.equal(counts.RCEP, 15);
+  assert.equal(counts.EFTA, 4);
+  assert.equal(counts.MERCOSUR, 4);
+  assert.equal(counts.SAARC, 8);
+  assert.equal(counts.AU, 55);
+  assert.equal(counts.AfCFTA, 54);
+  assert.equal(mapping.regionalBlocs.find(row => row.id === 'ASEAN').memberCountryIds.includes('TLS'), false);
+  for (const bloc of mapping.regionalBlocs) {
+    for (const member of bloc.memberCountryIds) assert.equal(ids.has(member), true, bloc.id + ' includes non-roster member ' + member);
+  }
+});
+
 test('country index contains no invented zero-valued trade totals', () => {
   const index = read('country_trade_intelligence_index_v1.json');
   for (const row of Object.values(index.countries)) {
@@ -70,7 +92,15 @@ test('country trade aggregation computes partner and product averages without ze
       observation(2021,'CHN','IMPORT',40),
       observation(2021,'CHN','EXPORT',20),
       observation(2023,'CHN','IMPORT',100),
-      observation(2023,'CHN','EXPORT',90)
+      observation(2023,'CHN','EXPORT',90),
+      observation(2021,'IND','IMPORT',10),
+      observation(2021,'IND','EXPORT',5),
+      observation(2023,'IND','IMPORT',30),
+      observation(2023,'IND','EXPORT',15),
+      observation(2021,'PAK','IMPORT',20),
+      observation(2021,'PAK','EXPORT',10),
+      observation(2023,'PAK','IMPORT',40),
+      observation(2023,'PAK','EXPORT',20)
     ]
   };
   const profile = api.aggregateCountryRecord(record,index,mapping);
@@ -86,4 +116,12 @@ test('country trade aggregation computes partner and product averages without ze
   assert.equal(coal.averageImportsUsd,200);
   assert.equal(coal.averageExportsUsd,170);
   assert.equal(coal.partners.find(row => row.partnerCountryId === 'CHN').averageImportsUsd,70);
+  const saarc = profile.regionalBlocs.find(row => row.blocId === 'SAARC');
+  assert.equal(saarc.memberCountryCount,7);
+  assert.equal(saarc.observedPartnerCountryCount,2);
+  assert.equal(saarc.coverageStatus,'PARTIAL');
+  assert.equal(saarc.averageImportsUsd,50);
+  assert.equal(saarc.averageExportsUsd,25);
+  const coalSaarc = coal.regionalBlocs.find(row => row.blocId === 'SAARC');
+  assert.equal(coalSaarc.averageImportsUsd,50);
 });
