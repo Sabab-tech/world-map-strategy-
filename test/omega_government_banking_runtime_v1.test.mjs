@@ -1238,3 +1238,32 @@ test('Central Bank monthly charts exclude World Bank references while exposing e
   assert.equal(monthly.values.exchangeRateLocalPerUsd,1_000,
     'the simulation FX rate remains part of the in-game monthly history');
 });
+
+
+test('Central Bank export and import indicators use latest settled game trade and convert local currency to USD',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  r.state.trade = {
+    BGD:{
+      exportLedger:[
+        {settlementId:'EXP-30D-1',turn:1,totalValue:50_000,currency:'BDT',status:'SETTLED'},
+        {settlementId:'EXP-PENDING',turn:1,totalValue:99_000,currency:'BDT',status:'PENDING'},
+        {settlementId:'EXP-OLD',turn:-40,totalValue:70_000,currency:'BDT',status:'SETTLED'}
+      ],
+      importLedger:[
+        {settlementId:'IMP-30D-1',turn:1,totalValue:1_250,currency:'USD',status:'SETTLED'}
+      ]
+    }
+  };
+  const record=r.bank.getCentralBank('BGD');
+  assert.equal(record.exportsUsd,500,
+    '50,000 BDT must be converted using the simulated 100 BDT per USD quote');
+  assert.equal(record.importsUsd,1_250);
+  assert.equal(record.metricSources.exportsUsd.source,'OMEGA_LIVE_GAME_STATE_DERIVED');
+  assert.equal(record.metricSources.importsUsd.source,'OMEGA_LIVE_GAME_STATE_DERIVED');
+  const saved=r.bank.captureCentralBankAnalyticsSnapshot('BGD','SETTLED_TRADE_UPDATED');
+  assert.equal(saved.ok,true);
+  const monthly=r.bank.getCentralBankAnalytics('BGD').history[0];
+  assert.equal(monthly.values.exportsUsd,500);
+  assert.equal(monthly.values.importsUsd,1_250);
+});
