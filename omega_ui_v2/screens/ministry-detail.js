@@ -742,8 +742,10 @@
       var source = String(evidence.source || '').toUpperCase();
       // Older saves may contain annual reference values captured by a previous
       // renderer. Keep them off the in-game monthly axis even before migration.
-      return /^OMEGA_LIVE_GAME_STATE(?:_DERIVED)?$/.test(source)
-        || source === 'SIMULATION_MONETARY_POLICY' || source === 'SIMULATION_FX_MARKET';
+      if (key === 'moneySupplyGrowthPct') return source === 'OMEGA_LIVE_GAME_STATE_DERIVED';
+      if (key === 'moneySupplyGrowthPolicyPct') return source === 'SIMULATION_MONETARY_POLICY';
+      if (key === 'exchangeRateLocalPerUsd') return source === 'SIMULATION_FX_MARKET';
+      return /^OMEGA_LIVE_GAME_STATE(?:_DERIVED)?$/.test(source);
     }).slice(-180);
   }
   function centralBankMetricTrend(history, metric) {
