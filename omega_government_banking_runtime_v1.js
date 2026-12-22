@@ -1751,7 +1751,7 @@
     const currentMoney = num(values.domesticMoneySupplyUsd);
     const previousMoney = num(previousMoneyPoint && previousMoneyPoint.values.domesticMoneySupplyUsd);
     if (currentMoney !== null && currentMoney >= 0 && previousMoney !== null && previousMoney > 0) {
-      values.moneySupplyGrowthPct = (currentMoney / previousMoney - 1) * 100;
+      values.moneySupplyGrowthPct = Number(((currentMoney / previousMoney - 1) * 100).toFixed(4));
       sources.moneySupplyGrowthPct = {
         source:'OMEGA_LIVE_GAME_STATE_DERIVED',year:null,
         derivedFrom:'(monthly domesticMoneySupplyUsd / previous monthly domesticMoneySupplyUsd - 1) * 100'
