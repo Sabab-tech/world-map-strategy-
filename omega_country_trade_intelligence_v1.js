@@ -320,7 +320,7 @@
       if (row.status === 'NO_RETURNED_ROWS') {
         return { status:'NO_RETURNED_ROWS', countryId:id, countryName:row.countryName, recordCount:0 };
       }
-      if (!/^data\\/country-trade-intelligence\\/[A-Z]{3}\\.json$/.test(row.dataFile || '')) {
+      if (row.dataFile !== 'data/country-trade-intelligence/' + id + '.json') {
         return { status:'COUNTRY_FILE_NOT_REGISTERED', countryId:id };
       }
       var task = loadJson('./' + row.dataFile).then(function (countryRecord) {
