@@ -98,7 +98,8 @@ function normalizeRows(rows, reporter, year, countryByCode, codeIndex) {
     const hsCode = cleanCode(row.cmdCode);
     const mappings = codeIndex.get(hsCode);
     if (!mappings?.length) continue;
-    const partnerCode = cleanCode(row.partnerCode);
+    const partnerCodeRaw = cleanCode(row.partnerCode);
+    const partnerCode = partnerCodeRaw === '0' ? '0' : String(Number(partnerCodeRaw)).padStart(3, '0');
     const partner = partnerCode === '0' ? { countryId: 'WORLD', name: 'World' } : countryByCode.get(partnerCode);
     if (!partner) { excludedPartnerRows++; continue; }
     const tradeValueUsd = numeric(row.primaryValue);
