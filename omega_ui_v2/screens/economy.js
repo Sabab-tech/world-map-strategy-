@@ -229,8 +229,19 @@
     var trade = getBucket(root && root.trade, country) || {};
     var ledger = trade.globalTradeLedger && trade.globalTradeLedger.settlements;
     var rows = Array.isArray(ledger) ? ledger : [];
+    var finance = getBucket(root && root.finance, country) || {};
+    var financeHistory = Array.isArray(finance.tradeSettlementHistory) ? finance.tradeSettlementHistory : [];
     var seen = Object.create(null);
     var imports = [], exports = [];
+    var reconciliation = { matched:0, mismatched:0, missing:0, privateCompany:0, unverified:0 };
+    function usdEquivalent(amount, currency) {
+      if (amount === null || amount === undefined || !Number.isFinite(Number(amount))) return null;
+      var code = String(currency || '').trim().toUpperCase();
+      if (!code) return null;
+      if (code === 'USD') return Number(amount);
+      var rate = currencyRate(code);
+      return rate !== null && rate > 0 ? Number(amount) / rate : null;
+    }
     rows.forEach(function (row) {
       if (!row || String(row.status || '').toUpperCase() !== 'SETTLED') return;
       var id = String(row.settlementId || row.transactionId || '').trim();
@@ -260,20 +271,60 @@
           : row.buyerDebitLocal,
         row.totalValue
       );
+      var isPrivateCompany = !!(row.buyerCompanyId || row.sellerCompanyId ||
+        row.privateCompanyPurchase || String(row.settlementAuthority || '').toUpperCase() === 'PRIVATE_COMPANY_WALLETS');
+      var expectedType = direction === 'EXPORT' ? 'CREDIT' : 'DEBIT';
+      var postings = financeHistory.filter(function (entry) {
+        return String(entry && entry.settlementId || '') === id &&
+          String(entry && entry.type || '').toUpperCase() === expectedType;
+      });
+      var cashPosting = null, cashPostingStatus = 'MISSING_POSTING';
+      if (isPrivateCompany) {
+        cashPostingStatus = 'PRIVATE_COMPANY_WALLET';
+        reconciliation.privateCompany++;
+      } else if (postings.length > 1) {
+        cashPostingStatus = 'MULTIPLE_POSTINGS';
+        reconciliation.mismatched++;
+      } else if (postings.length === 1) {
+        cashPosting = postings[0];
+        var cashAmount = firstNum(cashPosting.amount);
+        var cashCurrency = String(cashPosting.currency || '').trim().toUpperCase() || null;
+        var reportedUsd = usdEquivalent(value, currency);
+        var cashUsd = usdEquivalent(cashAmount, cashCurrency || currency);
+        var sameCurrency = !!currency && !!cashCurrency && currency === cashCurrency;
+        var equal = sameCurrency && value !== null && cashAmount !== null
+          ? Math.abs(value - cashAmount) <= Math.max(0.01, Math.abs(value) * 1e-7)
+          : reportedUsd !== null && cashUsd !== null
+            ? Math.abs(reportedUsd - cashUsd) <= Math.max(0.01, Math.abs(reportedUsd) * 1e-6)
+            : false;
+        cashPostingStatus = equal ? 'MATCHED' : (cashCurrency ? 'AMOUNT_MISMATCH' : 'CURRENCY_UNVERIFIED');
+        reconciliation[equal ? 'matched' : cashCurrency ? 'mismatched' : 'unverified']++;
+      } else {
+        reconciliation.missing++;
+      }
       var item = {
         settlementId:id, direction:direction, partnerCountryId:String(partner || '').trim().toUpperCase() || null,
         resourceId:row.resourceId || row.productId || null,
         value:value, currency:currency || String(homeCurrency || '').toUpperCase() || null,
-        turn:firstNum(row.turn, row.settledTurn, row.simulationTurn)
+        turn:firstNum(row.turn, row.settledTurn, row.simulationTurn),
+        quantity:firstNum(row.quantity), unit:row.unit || row.quantityUnit || null,
+        cashPostingStatus:cashPostingStatus,
+        cashPostingAmount:cashPosting ? firstNum(cashPosting.amount) : null,
+        cashPostingCurrency:cashPosting ? String(cashPosting.currency || '').trim().toUpperCase() || currency || null : null,
+        cashPostingReason:cashPosting ? cashPosting.reason || null : null,
+        buyerCompanyId:row.buyerCompanyId || null, sellerCompanyId:row.sellerCompanyId || null
       };
       (direction === 'EXPORT' ? exports : imports).push(item);
     });
     function summarize(list) {
       var totals = Object.create(null), partners = Object.create(null);
-      var complete = list.length > 0;
+      var complete = list.length > 0, totalUsd = 0, usdComplete = list.length > 0;
       list.forEach(function (row) {
-        if (row.value === null || !row.currency) { complete = false; return; }
+        if (row.value === null || !row.currency) { complete = false; usdComplete = false; return; }
         totals[row.currency] = (totals[row.currency] || 0) + row.value;
+        var usd = usdEquivalent(row.value,row.currency);
+        if (usd === null) usdComplete = false;
+        else totalUsd += usd;
         if (row.partnerCountryId) {
           if (!partners[row.partnerCountryId]) partners[row.partnerCountryId] = { countryId:row.partnerCountryId, value:0, currency:row.currency, count:0 };
           if (partners[row.partnerCountryId].currency !== row.currency) {
@@ -292,13 +343,15 @@
         .sort(function (a, b) { return b.value - a.value; });
       return {
         count:list.length, totalValue:total, currency:commonCurrency,
+        totalUsdValue:!list.length ? 0 : usdComplete ? totalUsd : null,
         byCurrency:currencies.map(function (code) { return { currency:code, value:totals[code] }; }),
         topPartner:partnerRows[0] || null, rows:list
       };
     }
     return {
       imports:summarize(imports), exports:summarize(exports),
-      settlementCount:imports.length + exports.length
+      settlementCount:imports.length + exports.length,
+      reconciliation:reconciliation
     };
   }
   function summarizeTopTradePartner(importRows, exportRows) {
