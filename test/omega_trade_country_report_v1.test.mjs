@@ -137,6 +137,6 @@ test('Trade report renders every historical partner and keeps baseline history s
     assert.match(html,/Import gap \/ day/);
     assert.match(html,/125 units \/ day/);
     assert.match(html,/Factory output and potential export capacity/);
-    assert.match(html,/China · \$250,000 historical/);
+    assert.match(html,/China · \$250,000\.00 historical/);
   } finally { restore(); }
 });
