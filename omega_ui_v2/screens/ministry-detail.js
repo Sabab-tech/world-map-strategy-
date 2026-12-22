@@ -1017,11 +1017,12 @@
       '<div class="omega-v2-central-bank-kpis">' + CENTRAL_BANK_ANALYTIC_METRICS.map(function (metric,index) {
         var latestPoint = history.length ? history[history.length - 1] : null;
         var latestValue = pickNumber(record[metric.key]);
-        if (latestValue === null && latestPoint && latestPoint.values)
+        var latestFromSavedHistory = latestValue === null;
+        if (latestFromSavedHistory && latestPoint && latestPoint.values)
           latestValue = pickNumber(latestPoint.values[metric.key]);
         var value = centralBankCompactNumber(latestValue,metric.format);
         var trend = centralBankMetricTrend(history,metric);
-        var source = latestPoint && latestPoint.sources && latestPoint.sources[metric.key]
+        var source = latestFromSavedHistory && latestPoint && latestPoint.sources && latestPoint.sources[metric.key]
           ? latestPoint.sources[metric.key]
           : record.metricSources && record.metricSources[metric.key] || {};
         var sourceText = centralBankSourceLabel(source.source);
