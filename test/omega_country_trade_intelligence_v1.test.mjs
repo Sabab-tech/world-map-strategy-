@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import '../omega_country_trade_intelligence_v1.js';
 const root = process.cwd();
 const read = name => JSON.parse(fs.readFileSync(path.join(root, name), 'utf8'));
 
@@ -44,4 +45,45 @@ test('resource and factory mapping overlaps are explicitly non-additive', () => 
   assert.equal(universal.notAdditiveWithRawResources, true);
   const titanium = mapping.resourceProducts.filter(row => row.sharedCodeGroup === 'SHARED_TITANIUM_ORES');
   assert.deepEqual(titanium.map(row => row.productId).sort(), ['ilmenite', 'rutile']);
+});
+
+
+test('country trade aggregation computes partner and product averages without zero-filling missing years', () => {
+  const api = globalThis.OmegaCountryTradeIntelligenceV1;
+  assert.ok(api && typeof api.aggregateCountryRecord === 'function');
+  const index = read('country_trade_intelligence_index_v1.json');
+  const mapping = read('country_trade_intelligence_mapping_v1.json');
+  const coalMapping = [{ scope:'RESOURCE', productId:'coal', label:'Coal', mappingPrecision:'HS4' }];
+  const observation = (year, partnerCountryId, flow, value, mapped = coalMapping) => ({
+    year, partnerCountryId, hsCode:'2701', flow, tradeValueUsd:value, mappings:mapped
+  });
+  const record = {
+    countryId:'BGD', countryName:'Bangladesh',
+    referencePeriod:{years:[2021,2022,2023]},
+    source:{provider:'UN Comtrade'},
+    coverage:{observationCount:8},
+    observations:[
+      observation(2021,'WORLD','IMPORT',100),
+      observation(2021,'WORLD','EXPORT',80),
+      observation(2023,'WORLD','IMPORT',300),
+      observation(2023,'WORLD','EXPORT',260),
+      observation(2021,'CHN','IMPORT',40),
+      observation(2021,'CHN','EXPORT',20),
+      observation(2023,'CHN','IMPORT',100),
+      observation(2023,'CHN','EXPORT',90)
+    ]
+  };
+  const profile = api.aggregateCountryRecord(record,index,mapping);
+  assert.equal(profile.summary.averageImportsUsd,200);
+  assert.equal(profile.summary.averageExportsUsd,170);
+  assert.equal(profile.summary.averageTradeBalanceUsd,-30);
+  assert.deepEqual(profile.summary.observedYears,[2021,2023]);
+  assert.equal(profile.summary.totalScope,'WORLD_REPORTED');
+  const china = profile.partners.find(row => row.partnerCountryId === 'CHN');
+  assert.equal(china.averageImportsUsd,70);
+  assert.equal(china.averageExportsUsd,55);
+  const coal = profile.products.find(row => row.scope === 'RESOURCE' && row.productId === 'coal');
+  assert.equal(coal.averageImportsUsd,200);
+  assert.equal(coal.averageExportsUsd,170);
+  assert.equal(coal.partners.find(row => row.partnerCountryId === 'CHN').averageImportsUsd,70);
 });
