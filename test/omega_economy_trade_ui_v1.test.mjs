@@ -45,7 +45,7 @@ function installEconomyFixture() {
       { settlementId:'SET-IMPORT-1', status:'SETTLED', buyerCountryId:'BGD', sellerCountryId:'IND', buyerValue:10000, buyerCurrency:'BDT', resourceId:'coal', turn:40 },
       { settlementId:'SET-IMPORT-1', status:'SETTLED', buyerCountryId:'BGD', sellerCountryId:'IND', buyerValue:10000, buyerCurrency:'BDT', resourceId:'coal', turn:40 },
       { settlementId:'SET-EXPORT-1', status:'SETTLED', buyerCountryId:'CHN', sellerCountryId:'BGD', sellerValue:5000, sellerCurrency:'BDT', resourceId:'steel', turn:41 },
-      { settlementId:'SET-IMPORT-KOR', status:'SETTLED', buyerCountryId:'BGD', sellerCountryId:'KOR', buyerValue:8000, buyerCurrency:'BDT', resourceId:'machinery', turn:41 },
+      { settlementId:'SET-IMPORT-KOR', status:'SETTLED', buyerCountryId:'BGD', sellerCountryId:'KOR', buyerValue:8000, buyerCurrency:'BDT', buyerCompanyId:'BIZ-BGD-01', settlementAuthority:'GOVERNMENT_BANKING', resourceId:'machinery', turn:41 },
       { settlementId:'SET-EXPORT-KOR', status:'SETTLED', buyerCountryId:'KOR', sellerCountryId:'BGD', sellerValue:4500, sellerCurrency:'BDT', resourceId:'textiles', turn:42 },
       { settlementId:'SET-PENDING', status:'ACCEPTED', buyerCountryId:'BGD', sellerCountryId:'USA', buyerValue:90000, buyerCurrency:'BDT', resourceId:'oil' }
     ] } } }
@@ -226,6 +226,7 @@ test('Trade Report lists every settled partner and reconciles each transaction w
   assert.equal(model.reconciliation.matched,4);
   assert.equal(model.reconciliation.mismatched,0);
   assert.equal(model.reconciliation.missing,0);
+  assert.equal(model.reconciliation.privateCompany,0, 'one company identifier alone does not mean the payment used a private wallet');
   assert.equal(model.products.length,4);
   assert.ok(model.settlements.every(row => row.cashPostingStatus === 'MATCHED'));
 
