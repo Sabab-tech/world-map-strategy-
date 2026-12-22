@@ -197,7 +197,7 @@ test('selected Banking controls retain readable dark text on a contrasting selec
 });
 
 
-test('Central Bank Economic Pulse binds selectable KPI cards to persistent live monthly charts',()=>{
+test('Central Bank Economic Pulse binds colorful KPI cards to annual reference and live monthly charts',()=>{
   const markup=read('omega_ui_v2/screens/ministry-detail.js');
   const runtime=read('omega_government_banking_runtime_v1.js');
   const css=read('omega_ui_unified_visual_system_v1.css');
@@ -219,31 +219,38 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
   assert.match(markup,/captureCentralBankAnalyticsSnapshot\(record\.countryCode/);
   assert.match(runtime,/captureCentralBankAnalyticsSnapshot:recordCentralBankAnalyticsSnapshot/);
   assert.match(markup,/Month-on-month move/);
-  assert.match(markup,/WHAT IS HAPPENING/);
+  assert.match(markup,/TREND/);
   assert.match(markup,/Unstable across recent months/);
   assert.match(markup,/Change since last record/);
   assert.match(markup,/CONDITION MONITOR/);
-  assert.match(markup,/not a real-world credit rating/);
-  assert.match(markup,/M2 \/ currency-in-circulation ledger is not recorded/);
-  assert.match(markup,/One observation per 30 simulation days/);
-  assert.match(markup,/No historical observations yet/);
+  assert.doesNotMatch(markup,/not a real-world credit rating|Live monthly observations are captured|Central-bank roster:/i,
+    'the player-facing Central Bank view must not be padded with implementation disclaimers');
+  assert.match(markup,/centralBankMetricDisplay\(record,analytics,metric\)/,
+    'indicator cards should fall back to published annual history when live data is unavailable');
+  assert.match(markup,/centralBankReferenceMetricPoints\(analytics, metric\.key\)/,
+    'annual source values must feed the reference graph');
+  assert.match(markup,/Annual data unavailable/);
   assert.match(markup,/pickNumber\(point\.values\[key\]\) === null/,
     'missing observations must be skipped rather than charted as zero');
   assert.match(markup,/OMEGA_LIVE_GAME_STATE\(\?:_DERIVED\)\?/,
     'annual reference rows from older saves must not enter the monthly game chart');
   assert.match(markup,/key === 'moneySupplyGrowthPct'.*OMEGA_LIVE_GAME_STATE_DERIVED/,
     'legacy policy-target snapshots must not appear as realized money-supply growth');
-  assert.match(markup,/latestPoint\.values\[metric\.key\]/,
-    'derived KPI values must fall back to the latest saved monthly observation');
-  assert.match(markup,/latestPoint\.sources && latestPoint\.sources\[metric\.key\]/,
-    'KPI source labels must follow the latest saved observation when a value is derived');
+  assert.match(markup,/centralBankMetricDisplay\(record,analytics,metric\)/,
+    'card values should resolve current game, saved monthly, then annual reference observations');
+  assert.match(markup,/centralBankReferenceTrend\(analytics, metric\)/,
+    'the chart trend must use annual observations when no live monthly series exists');
+  assert.match(markup,/annualLatest\.values\[metric\.key\]/,
+    'annual chart headline value must match the final annual plotted point');
   assert.match(markup,/key === 'moneySupplyGrowthPolicyPct'.*SIMULATION_MONETARY_POLICY/);
   assert.match(markup,/button\.setAttribute\('aria-pressed'/);
   assert.match(markup,/existingOverview\.replaceWith\(replacementNode\)/);
   assert.match(markup,/selectedMetric = selectedButton/);
   assert.match(markup,/OMEGA_WORLD_BANK_LENDING_UPDATED/);
   assert.match(markup,/centralBankReferenceChartSvg\(analytics,metric\)/);
-  assert.match(markup,/PRE-GAME ECONOMIC HISTORY · WORLD BANK ANNUAL/);
+  assert.match(markup,/ANNUAL ECONOMIC HISTORY/);
+  assert.match(markup,/omega-v2-central-bank-chart-frame/);
+  assert.match(markup,/LIVE GAME HISTORY/);
   const fxRuntime=read('omega_forex_monetary_engine_v1.js');
   assert.match(fxRuntime,/getCurrencyStrengthBoard: getCurrencyStrengthBoard/);
   assert.match(fxRuntime,/const interventionMarkup = playerCode === 'USD'/);
@@ -252,6 +259,8 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
   const worldBankRuntime=read('omega_world_bank_lending_runtime_v1.js');
   assert.match(worldBankRuntime,/fetchCountryEconomicHistory/);
   assert.match(worldBankRuntime,/WORLD_BANK_WDI_V2_HISTORICAL/);
+  assert.match(worldBankRuntime,/HISTORICAL_INDICATORS\.slice\(offset, offset \+ 5\)/);
+  assert.match(worldBankRuntime,/fallbackRecords\.push\.apply/);
 
   assert.match(runtime,/recordCentralBankAnalyticsSnapshot/);
   assert.match(runtime,/MAX_CENTRAL_BANK_ANALYTICS_POINTS = 180/);
@@ -263,9 +272,11 @@ test('Central Bank Economic Pulse binds selectable KPI cards to persistent live 
     '.omega-v2-central-bank-signal-grid','@media (max-width:560px)',
     '@media (prefers-reduced-motion:reduce)']) assert.ok(css.includes(selector),'missing analytics UI contract: '+selector);
   assert.ok(css.includes('.omega-v2-central-bank-reference-history'));
+  assert.ok(css.includes('.omega-v2-central-bank-chart-frame'));
+  assert.ok(css.includes('grid-template-columns:repeat(4,minmax(0,1fr))'));
   assert.ok(css.includes('.omega-v2-central-bank-indicator-intro'));
   assert.ok(css.includes('grid-template-columns:repeat(4,minmax(0,1fr))'));
-  assert.ok(markup.includes('Live monthly observations are captured from this save'));
+  assert.doesNotMatch(markup,/Missing data is not plotted as zero|game emulation|real-world credit rating/i);
   assert.match(runtime,/Reference and baseline facts belong on the separate annual timeline/);
   assert.ok(css.includes('.omega-v2-central-bank-history-legend'));
     assert.ok(css.includes('.omega-v2-ministry-detail button.omega-v2-central-bank-kpi[aria-pressed="true"]'),
