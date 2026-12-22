@@ -16,6 +16,8 @@ on:
       - "scripts/ingest_country_bilateral_totals_public_v1.mjs"
       - "omega_ui_v2/screens/economy.js"
       - "omega_ui_v2/screens/ministry-detail.js"
+      - "omega_national_accounts_runtime_v1.js"
+      - "test/omega_national_accounts_runtime_v1.test.mjs"
       - "omega_ui_v2/screens/government.js"
       - "test/omega_country_trade_intelligence_v1.test.mjs"
       - "test/omega_country_industry_trade_readiness_v1.test.mjs"
@@ -62,6 +64,7 @@ jobs:
           node --check scripts/ingest_country_trade_intelligence_v1.mjs
           node --check scripts/ingest_country_bilateral_totals_public_v1.mjs
           node --check omega_ui_v2/screens/ministry-detail.js
+          node --check omega_national_accounts_runtime_v1.js
           node --check omega_country_industry_trade_readiness_v1.js
           node --check scripts/verify_country_industry_trade_readiness_v1.mjs
       - name: Run country trade intelligence tests
