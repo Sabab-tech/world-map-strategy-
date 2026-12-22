@@ -136,6 +136,7 @@ function createAutomaticContracts(value,options){
       .sort(function(a,b){var ah=a.evidence==='OBSERVED_HISTORICAL_IMPORT_SUPPLIER'?1:0,bh=b.evidence==='OBSERVED_HISTORICAL_IMPORT_SUPPLIER'?1:0;return bh-ah||(num(b.score)||0)-(num(a.score)||0);});
     if(!suppliers.length){skip('NO_VERIFIED_SUPPLIER_CANDIDATE',need.productId,null);continue;}
     for(var j=0;j<suppliers.length&&created.length<maximum;j++){
+     var createdBeforeSupplier=created.length;
      var supplier=suppliers[j],snapshot=currentMarketReport(api,country,supplier.countryId);
      if(snapshot.status!=='CURRENT'){skip(snapshot.status,need.productId,supplier.countryId);continue;}
      var item=productRow(snapshot.report.products,need.productId),price=knownPositive(item&&item.expectedPrice),stock=knownPositive(item&&item.exportableStock);
@@ -145,6 +146,7 @@ function createAutomaticContracts(value,options){
      var months=need.namespace==='RAW_RESOURCE'?60:need.namespace==='EXTERNAL_SECTOR_INPUT'?12:24;
      submit({targetCountryId:supplier.countryId,direction:'IMPORT',resourceId:need.productId,quantityPerDelivery:quantity,
       unitPrice:price,priceModel:'MARKET_LINKED',marketAdjustmentPct:0,durationMonths:months,intervalDays:interval,acceptUnknownRisk:false});
+     if(created.length>createdBeforeSupplier)break;
     }
    }
   }
@@ -152,7 +154,7 @@ function createAutomaticContracts(value,options){
   if((direction==='BOTH'||direction==='EXPORT')&&market&&typeof market.quote==='function'&&typeof market.localPrice==='function'){
    var outputs=(profile.factoryOutputCapacity||[]).slice().sort(function(a,b){return(b.potentialBuyerCountries||[]).reduce((s,x)=>s+num(x.demandPerDay),0)-(a.potentialBuyerCountries||[]).reduce((s,x)=>s+num(x.demandPerDay),0);});
    for(var oi=0;oi<outputs.length&&created.length<maximum;oi++){
-    var output=outputs[oi],buyers=output.potentialBuyerCountries||[];if(!buyers.length)continue;
+    var output=outputs[oi],buyers=output.potentialBuyerCountries||[],remainingOutputQuantity=num(output.capacityPerDay)*30;if(!buyers.length||remainingOutputQuantity<=0)continue;
     var quote=market.quote(output.productId),cleared=quote&&id(quote.status)==='CLEARED'?num(quote.clearingPriceUsd):null,local=num(market.localPrice(country,output.productId));
     if(cleared===null||cleared<=0||local===null||local<=0){skip('CLEARED_SELLER_PRICE_UNAVAILABLE',output.productId,null);continue;}
     for(var bi=0;bi<buyers.length&&created.length<maximum;bi++){
@@ -161,9 +163,11 @@ function createAutomaticContracts(value,options){
      if(snapshot.status!=='CURRENT'){skip(snapshot.status,output.productId,buyer.countryId);continue;}
      var item=productRow(snapshot.report.products,output.productId),unmet=knownPositive(item&&item.unmetDemand),demand=unmet!==null?unmet:knownPositive(item&&item.demandPerDay);
      if(demand===null){skip('BUYER_DEMAND_UNAVAILABLE',output.productId,buyer.countryId);continue;}
-     var quantity=Math.min(demand*30,num(output.capacityPerDay)*30);if(quantity<=0)continue;
+     var quantity=Math.min(demand*30,remainingOutputQuantity);if(quantity<=0)continue;
+     var createdBeforeBuyer=created.length;
      submit({targetCountryId:buyer.countryId,direction:'EXPORT',resourceId:output.productId,quantityPerDelivery:quantity,
       unitPrice:local,priceModel:'MARKET_LINKED',marketAdjustmentPct:0,durationMonths:60,intervalDays:30,acceptUnknownRisk:false});
+     if(created.length>createdBeforeBuyer)remainingOutputQuantity=Math.max(0,remainingOutputQuantity-quantity);
     }
    }
   }
