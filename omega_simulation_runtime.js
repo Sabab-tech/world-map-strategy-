@@ -707,7 +707,7 @@
       this.droppedScaledTimeMs=Math.max(0,finite(options.droppedScaledTimeMs,0));
       this.running=false;
       this.paused=false;
-      this.startEpochMs=finite(options.startEpochMs,Date.UTC(2015,0,1));
+      this.startEpochMs=finite(options.startEpochMs,Date.UTC(2025,0,1));
     }
 
     setSpeed(value){
@@ -1138,6 +1138,11 @@
       this.version=VERSION;
       this.clock=new SimulationClock(options.clock||{});
       this.world=new AuthoritativeWorldState(options.state);
+      const initialSimulation=this.world.state.simulation;
+      const clockStartYear=new Date(this.clock.startEpochMs).getUTCFullYear();
+      if(!Number.isFinite(Number(initialSimulation.startYear))||Number(initialSimulation.startYear)<1)
+        initialSimulation.startYear=clockStartYear;
+      if(!initialSimulation.date)initialSimulation.date=this.clock.simulationDate();
       this.dayPerformanceStats=normalizeDayPerformanceStats(
         this.world.state.simulation?.performanceMetricsV1?.dailyWork);
       this.commandQueue=new DeterministicQueue(MAX_COMMAND_HISTORY);
