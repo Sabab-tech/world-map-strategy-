@@ -281,6 +281,6 @@ test('Central Bank Economic Pulse binds colorful KPI cards to annual reference a
   assert.ok(css.includes('.omega-v2-central-bank-history-legend'));
     assert.ok(css.includes('.omega-v2-ministry-detail button.omega-v2-central-bank-kpi[aria-pressed="true"]'),
     'Central Bank selection must override the generic gold active-button theme');
-  assert.ok(offlineShellCacheVersion(serviceWorker)>=189,
+  assert.ok(offlineShellCacheVersion(serviceWorker)>=190,
     'installed clients must fetch the Central Bank analytics renderer and styles');
 });
