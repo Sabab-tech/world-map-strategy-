@@ -909,6 +909,15 @@
     });
     var path = coords.map(function (point,index) { return (index ? 'L' : 'M') + point.x.toFixed(1) + ',' + point.y.toFixed(1); }).join(' ');
     var area = path + ' L' + coords[coords.length - 1].x.toFixed(1) + ',' + bottom + ' L' + coords[0].x.toFixed(1) + ',' + bottom + ' Z';
+    var bars = coords.map(function (point) {
+      var slot = (right - left) / Math.max(1, rows.length);
+      var width = Math.min(18, Math.max(5, slot * 0.56));
+      var height = Math.max(4, bottom - point.y);
+      return '<rect x="' + (point.x - width / 2).toFixed(1) + '" y="' + (bottom - height).toFixed(1) +
+        '" width="' + width.toFixed(1) + '" height="' + height.toFixed(1) + '" rx="3" fill="' +
+        metric.color + '" fill-opacity=".2"><title>' + esc(point.row.monthLabel || 'Month') + ' · ' +
+        esc(centralBankCompactNumber(point.value,metric.format)) + '</title></rect>';
+    }).join('');
     var grid = [0,1,2,3].map(function (step) {
       var y = top + step * (bottom - top) / 3;
       var value = high - step * (high - low) / 3;
@@ -936,7 +945,7 @@
     return '<svg class="omega-v2-central-bank-chart-svg" viewBox="0 0 720 210" role="img" aria-label="' +
       esc(metric.label + ' monthly in-game history') + '">' +
       '<defs><linearGradient id="omega-cb-chart-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="' + metric.color + '"/><stop offset="100%" stop-color="' + metric.color + '" stop-opacity="0"/></linearGradient></defs>' +
-      grid + fill + line + markers + xLabels + '</svg>' +
+      grid + fill + bars + line + markers + xLabels + '</svg>' +
       (rows.length === 1 ? '<div class="omega-v2-central-bank-chart-hint">One genuine game snapshot is recorded. A trend line appears after the next 30-day simulation period.</div>' : '');
   }
   function centralBankReferenceChartSvg(analytics, metric) {
@@ -955,6 +964,15 @@
       var y = bottom - ((value - low) / (high - low)) * (bottom - top);
       return {x:x,y:y,value:value,row:rows[index]};
     });
+    var bars = points.map(function (point) {
+      var slot = (right - left) / Math.max(1, rows.length);
+      var width = Math.min(18, Math.max(5, slot * 0.56));
+      var height = Math.max(4, bottom - point.y);
+      return '<rect x="' + (point.x - width / 2).toFixed(1) + '" y="' + (bottom - height).toFixed(1) +
+        '" width="' + width.toFixed(1) + '" height="' + height.toFixed(1) + '" rx="3" fill="' +
+        metric.color + '" fill-opacity=".2"><title>' + esc(point.row.year) + ' · ' +
+        esc(centralBankCompactNumber(point.value,metric.format)) + '</title></rect>';
+    }).join('');
     var path = points.map(function (point,index) { return (index ? 'L' : 'M') + point.x.toFixed(1) + ',' + point.y.toFixed(1); }).join(' ');
     var grid = [0,1,2,3].map(function (step) {
       var y = top + step * (bottom - top) / 3;
@@ -980,7 +998,7 @@
     }).join('');
     var line = points.length > 1 ? '<path d="' + path + '" fill="none" stroke="' + metric.color + '" stroke-width="2.6" stroke-dasharray="6 4" stroke-linecap="round" stroke-linejoin="round"/>' : '';
     return '<svg class="omega-v2-central-bank-reference-svg" viewBox="0 0 720 238" role="img" aria-label="' +
-      esc(metric.label + ' annual World Bank reference history') + '">' + grid + line + markers + xLabels + '</svg>' +
+      esc(metric.label + ' annual World Bank reference history') + '">' + grid + bars + line + markers + xLabels + '</svg>' +
       '<div class="omega-v2-central-bank-reference-caption">' + esc(rows.length) + ' valid annual observations · ' +
       esc(rows[0].year) + '–' + esc(rows[rows.length - 1].year) + ' · ' +
       esc(reference.status || 'WORLD_BANK_WDI_V2') + '</div>';
