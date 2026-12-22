@@ -1182,3 +1182,59 @@ test('institutional loan servicing waits for a monthly due date and posts throug
   assert.equal(ledger[0].status,'SETTLED');
   assert.ok(ledger[0].amountUsd>0);
 });
+
+
+test('Central Bank monthly charts exclude World Bank references while exposing expanded historical indicators',async()=>{
+  const r=makeRuntime();
+  await r.bank.init();
+  r.state.economy.NIGERIA = {};
+  r.context.OmegaWorldBankLending = {
+    diagnostics:()=>({initialized:true,referenceUpdatedAt:'2026-12-22'}),
+    getCountryFacts:code=>code==='NGA'?{
+      gdpUsd:900_000_000,gdpGrowthPct:3.1,inflationPct:18.4,
+      unemploymentPct:9.2,reservesUsd:12_000_000_000,reservesToGdpPct:6.5,
+      debtToGdpPct:42,fiscalBalanceToGdpPct:-3.4,
+      currentAccountUsd:2_100_000_000,currentAccountToGdpPct:2.3,
+      tradeData:{
+        currentAccount:{value:2_100_000_000,year:2024,source:'WORLD_BANK_WDI_V2'},
+        exports:{value:85_000_000_000,year:2024,source:'WORLD_BANK_WDI_V2'},
+        imports:{value:71_000_000_000,year:2024,source:'WORLD_BANK_WDI_V2'},
+        investment:{value:19_000_000_000,year:2024,source:'WORLD_BANK_WDI_V2'},
+        fdiNetInflows:{value:3_500_000_000,year:2024,source:'WORLD_BANK_WDI_V2'},
+        externalDebt:{value:98_000_000_000,year:2024,source:'WORLD_BANK_WDI_V2'},
+        externalDebtService:{value:11_000_000_000,year:2024,source:'WORLD_BANK_WDI_V2'},
+        taxRevenuePctGdp:{value:8.2,year:2024,source:'WORLD_BANK_WDI_V2'},
+        manufacturingPctGdp:{value:13.5,year:2024,source:'WORLD_BANK_WDI_V2'},
+        grossSavingsPctGdp:{value:21.4,year:2024,source:'WORLD_BANK_WDI_V2'}
+      },
+      dataSources:{
+        gdpUsd:{source:'WORLD_BANK_WDI_V2',year:2024},
+        gdpGrowthPct:{source:'WORLD_BANK_WDI_V2',year:2024},
+        inflationPct:{source:'WORLD_BANK_WDI_V2',year:2024},
+        unemploymentPct:{source:'WORLD_BANK_WDI_V2',year:2024},
+        reservesUsd:{source:'WORLD_BANK_WDI_V2',year:2024},
+        reservesToGdpPct:{source:'WORLD_BANK_WDI_DERIVED',year:2024},
+        debtToGdpPct:{source:'WORLD_BANK_WDI_V2',year:2024},
+        fiscalBalanceToGdpPct:{source:'WORLD_BANK_WDI_V2',year:2024},
+        currentAccountUsd:{source:'WORLD_BANK_WDI_V2',year:2024},
+        currentAccountToGdpPct:{source:'WORLD_BANK_WDI_DERIVED',year:2024}
+      }
+    }:null
+  };
+  const record=r.bank.getCentralBank('NGA');
+  assert.equal(record.exportsUsd,85_000_000_000);
+  assert.equal(record.importsUsd,71_000_000_000);
+  assert.equal(record.unemploymentPct,9.2);
+  assert.equal(record.fiscalBalanceToGdpPct,-3.4);
+  assert.equal(record.metricSources.exportsUsd.source,'WORLD_BANK_WDI_V2');
+  assert.equal(record.metricSources.externalDebtUsd.year,2024);
+  const capture=r.bank.captureCentralBankAnalyticsSnapshot('NGA','REFERENCE_ONLY_CHECK');
+  assert.equal(capture.ok,true,'live FX/policy observations still allow a valid monthly record');
+  const monthly=r.bank.getCentralBankAnalytics('NGA').history[0];
+  assert.equal(monthly.values.gdpUsd,null,
+    'a source-backed annual GDP observation must not be relabelled as a monthly game result');
+  assert.equal(monthly.values.exportsUsd,null);
+  assert.equal(monthly.sources.gdpUsd.source,'WORLD_BANK_WDI_V2');
+  assert.equal(monthly.values.exchangeRateLocalPerUsd,100,
+    'the simulation FX rate remains part of the in-game monthly history');
+});
