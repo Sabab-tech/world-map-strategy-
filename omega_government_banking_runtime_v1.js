@@ -1590,7 +1590,9 @@
     });
     return { ok:centralBankRoster.length===197, code:centralBankRoster.length===197?'CANONICAL_197_COUNTRY_ROSTER_READY':'CANONICAL_ROSTER_INVALID', count:centralBankRoster.length };
   }
-  function getCentralBank(countryValue) {
+  function getCentralBank(countryValue, options) {
+    options = obj(options) ? options : {};
+    const includeTradeFlows = options.includeTradeFlows === true;
     const identity = centralBankByCode.get(norm(countryValue));
     if (!identity) return null;
     const profile = resolveProfile(identity.countryCode);
@@ -1620,8 +1622,8 @@
         year:num(indicatorValues.observationYear) ?? num(indicatorValues.baselineYear) ?? num(profile && profile.observationYear) };
     };
     const tradeData = facts && obj(facts.tradeData) ? facts.tradeData : {};
-    const liveExports = currentSettledTradeFlow(profile,'exportLedger');
-    const liveImports = currentSettledTradeFlow(profile,'importLedger');
+    const liveExports = includeTradeFlows ? currentSettledTradeFlow(profile,'exportLedger') : null;
+    const liveImports = includeTradeFlows ? currentSettledTradeFlow(profile,'importLedger') : null;
     function tradeMetricValue(key) {
       if (key === 'exports' && liveExports) return liveExports.value;
       if (key === 'imports' && liveImports) return liveImports.value;
@@ -1706,7 +1708,12 @@
     if (!profile) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_COUNTRY_UNAVAILABLE' };
     const code = profileId(profile);
     if (!code || !centralBankByCode.has(code)) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_COUNTRY_UNREGISTERED' };
-    const record = getCentralBank(code);
+    const player = playerProfile();
+    const reasonCode = String(reason || '').toUpperCase();
+    const includeTradeFlows = (!!player && profileId(player) === code)
+      || reasonCode.indexOf('CENTRAL_BANK_DASHBOARD_VIEWED') >= 0
+      || reasonCode.indexOf('TRADE') >= 0;
+    const record = getCentralBank(code,{includeTradeFlows});
     if (!record) return { ok:false, code:'CENTRAL_BANK_ANALYTICS_RECORD_UNAVAILABLE' };
     const values = {}, sources = {};
     let availableCount = 0;
