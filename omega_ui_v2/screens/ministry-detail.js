@@ -1412,6 +1412,14 @@
     try { return new Intl.NumberFormat('en-US',{style:'currency',currency:code,maximumFractionDigits:2}).format(amount); }
     catch (_) { return numberTrade(amount) + ' ' + code; }
   }
+  function tradeReportTonnes(netWeightKg) {
+    var amount = finiteTradeNumber(netWeightKg);
+    return amount === null ? 'Not reported' : numberTrade(amount / 1000) + ' t';
+  }
+  function tradeReportDailyQuantity(value) {
+    var amount = finiteTradeNumber(value);
+    return amount === null ? 'Not quantified' : numberTrade(amount) + ' units / day';
+  }
   function tradeReportStatus(status) {
     var value = String(status || 'UNOBSERVED').toUpperCase();
     var labels = {
@@ -1520,24 +1528,28 @@
   }
   function tradeReportPartnerTable(rows) {
     if (!rows || !rows.length) return '<div class="omega-v2-empty">No bilateral partner observations are available for the selected reference period.</div>';
-    return '<div class="omega-v2-table-wrap"><table><thead><tr><th>Partner country</th><th>Imports · USD</th><th>Exports · USD</th><th>Trade balance · USD</th><th>Years observed</th></tr></thead><tbody>' +
+    return '<div class="omega-v2-table-wrap"><table><thead><tr><th>Partner country</th><th>Imports · USD</th><th>Import weight · tonnes</th><th>Exports · USD</th><th>Export weight · tonnes</th><th>Trade balance · USD</th><th>Years observed</th></tr></thead><tbody>' +
       rows.map(function (row) {
         var balance = finiteTradeNumber(row.averageTradeBalanceUsd);
         var balanceText = balance === null ? 'Not recorded' : tradeReportMoney(balance,'USD');
         return '<tr><td><strong>' + esc(row.partnerName || row.partnerCountryId) + '</strong><small>' + esc(row.partnerCountryId) + '</small></td>' +
           '<td>' + esc(tradeReportMoney(row.averageImportsUsd,'USD')) + '</td>' +
+          '<td>' + esc(tradeReportTonnes(row.averageImportsNetWeightKg)) + '</td>' +
           '<td>' + esc(tradeReportMoney(row.averageExportsUsd,'USD')) + '</td>' +
+          '<td>' + esc(tradeReportTonnes(row.averageExportsNetWeightKg)) + '</td>' +
           '<td>' + esc(balanceText) + '</td><td>' + esc((row.observedYears || []).join(', ') || 'Not recorded') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
   function tradeReportProducts(profile) {
     var rows = profile && Array.isArray(profile.products) ? profile.products : [];
     if (!rows.length) return '<div class="omega-v2-empty">Detailed commodity-group imports and exports are not yet available for this country.</div>';
-    return '<div class="omega-v2-table-wrap"><table><thead><tr><th>Product group</th><th>Classification</th><th>Imports · USD</th><th>Exports · USD</th></tr></thead><tbody>' +
+    return '<div class="omega-v2-table-wrap"><table><thead><tr><th>Product group</th><th>Classification</th><th>Imports · USD</th><th>Import weight · tonnes</th><th>Exports · USD</th><th>Export weight · tonnes</th></tr></thead><tbody>' +
       rows.map(function (row) {
         return '<tr><td><strong>' + esc(row.label || row.productId) + '</strong><small>' + esc(row.productId) + '</small></td>' +
           '<td>' + esc(row.scope) + '</td><td>' + esc(tradeReportMoney(row.averageImportsUsd,'USD')) + '</td>' +
-          '<td>' + esc(tradeReportMoney(row.averageExportsUsd,'USD')) + '</td></tr>';
+          '<td>' + esc(tradeReportTonnes(row.averageImportsNetWeightKg)) + '</td>' +
+          '<td>' + esc(tradeReportMoney(row.averageExportsUsd,'USD')) + '</td>' +
+          '<td>' + esc(tradeReportTonnes(row.averageExportsNetWeightKg)) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
   function tradeReportSettlementTable(snapshot) {
@@ -1566,10 +1578,13 @@
       esc(partners.length) + ' observed bilateral partners</summary>' + tradeReportPartnerTable(partners) + '</details>';
     var annualRows = available && Array.isArray(profile.annualTotals) ? profile.annualTotals : [];
     var annualMarkup = annualRows.length
-      ? '<div class="omega-v2-table-wrap"><table><thead><tr><th>Year</th><th>Imports · USD</th><th>Exports · USD</th><th>Balance · USD</th></tr></thead><tbody>' +
+      ? '<div class="omega-v2-table-wrap"><table><thead><tr><th>Year</th><th>Imports · USD</th><th>Import weight · tonnes</th><th>Exports · USD</th><th>Export weight · tonnes</th><th>Balance · USD</th></tr></thead><tbody>' +
         annualRows.map(function (row) {
           return '<tr><td>' + esc(row.year) + '</td><td>' + esc(tradeReportMoney(row.importsUsd,'USD')) + '</td>' +
-            '<td>' + esc(tradeReportMoney(row.exportsUsd,'USD')) + '</td><td>' + esc(tradeReportMoney(row.tradeBalanceUsd,'USD')) + '</td></tr>';
+            '<td>' + esc(tradeReportTonnes(row.importsNetWeightKg)) + '</td>' +
+            '<td>' + esc(tradeReportMoney(row.exportsUsd,'USD')) + '</td>' +
+            '<td>' + esc(tradeReportTonnes(row.exportsNetWeightKg)) + '</td>' +
+            '<td>' + esc(tradeReportMoney(row.tradeBalanceUsd,'USD')) + '</td></tr>';
         }).join('') + '</tbody></table></div>'
       : '<div class="omega-v2-empty">No historical annual totals are available yet.</div>';
     var statusText = available ? 'HISTORICAL DATA AVAILABLE' :
@@ -1585,6 +1600,8 @@
           '<article class="omega-v2-card"><div class="omega-v2-card-title">Annual average exports</div><div class="omega-v2-card-meta">' + esc(tradeReportMoney(summary.averageExportsUsd,'USD')) + '</div></article>' +
           '<article class="omega-v2-card"><div class="omega-v2-card-title">Trade balance</div><div class="omega-v2-card-meta">' + esc(tradeReportMoney(summary.averageTradeBalanceUsd,'USD')) + '</div>' +
             '<small>' + esc(tradeDeficit === null ? 'Not recorded' : tradeDeficit < 0 ? 'Trade deficit' : tradeDeficit > 0 ? 'Trade surplus' : 'Balanced') + '</small></article>' +
+          '<article class="omega-v2-card"><div class="omega-v2-card-title">Average import weight</div><div class="omega-v2-card-meta">' + esc(tradeReportTonnes(summary.averageImportsNetWeightKg)) + '</div></article>' +
+          '<article class="omega-v2-card"><div class="omega-v2-card-title">Average export weight</div><div class="omega-v2-card-meta">' + esc(tradeReportTonnes(summary.averageExportsNetWeightKg)) + '</div></article>' +
         '</div>' +
         '<p class="omega-v2-source">Reported source: UN Comtrade. Coverage: ' + esc(historyCoverage.publicBilateralTotalsStatus || historyCoverage.status || 'Not loaded') +
           ' · bilateral observations: ' + esc(historyCoverage.bilateralObservationCount || 0) +
