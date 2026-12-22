@@ -1,0 +1,1009 @@
+{
+  "schemaVersion": "1.0.0",
+  "datasetId": "OMEGA_COUNTRY_TRADE_INTELLIGENCE_MAPPING_V1",
+  "sourceClassification": {
+    "provider": "UN Comtrade",
+    "tradeType": "Commodities",
+    "frequency": "Annual",
+    "classificationCode": "H5",
+    "classificationLabel": "Harmonized System 2017",
+    "currency": "USD",
+    "valueField": "primaryValue",
+    "quantityFields": [
+      "qty",
+      "qtyUnitAbbr",
+      "netWgt"
+    ],
+    "sourceUrl": "https://comtradeapi.un.org/",
+    "documentationUrl": "https://comtrade.un.org/en/api-docs"
+  },
+  "resourceProducts": [
+    {
+      "productId": "coal",
+      "label": "Coal",
+      "hsCodes": [
+        "2701"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "iron_ore",
+      "label": "Iron ores and concentrates",
+      "hsCodes": [
+        "2601"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "copper",
+      "label": "Copper ores and concentrates",
+      "hsCodes": [
+        "2603"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "gold",
+      "label": "Gold",
+      "hsCodes": [
+        "7108"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "silver",
+      "label": "Silver",
+      "hsCodes": [
+        "7106"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "bauxite",
+      "label": "Aluminium ores and concentrates",
+      "hsCodes": [
+        "2606"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "nickel",
+      "label": "Nickel ores and concentrates",
+      "hsCodes": [
+        "2604"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "cobalt",
+      "label": "Cobalt ores and concentrates",
+      "hsCodes": [
+        "2605"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "lithium",
+      "label": "Lithium compounds",
+      "hsCodes": [
+        "282520",
+        "283691"
+      ],
+      "classificationLevel": "HS6",
+      "mappingPrecision": "HS6"
+    },
+    {
+      "productId": "natural_gas",
+      "label": "Natural gas",
+      "hsCodes": [
+        "271111",
+        "271121"
+      ],
+      "classificationLevel": "HS6",
+      "mappingPrecision": "HS6"
+    },
+    {
+      "productId": "crude_oil",
+      "label": "Crude petroleum oils",
+      "hsCodes": [
+        "2709"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "uranium",
+      "label": "Uranium ores and compounds",
+      "hsCodes": [
+        "261210",
+        "284410"
+      ],
+      "classificationLevel": "HS6",
+      "mappingPrecision": "HS6"
+    },
+    {
+      "productId": "phosphate",
+      "label": "Natural phosphates",
+      "hsCodes": [
+        "251010",
+        "251020"
+      ],
+      "classificationLevel": "HS6",
+      "mappingPrecision": "HS6"
+    },
+    {
+      "productId": "potash",
+      "label": "Potassic fertilisers",
+      "hsCodes": [
+        "3104"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "graphite",
+      "label": "Natural graphite",
+      "hsCodes": [
+        "250410",
+        "250490"
+      ],
+      "classificationLevel": "HS6",
+      "mappingPrecision": "HS6"
+    },
+    {
+      "productId": "manganese",
+      "label": "Manganese ores and concentrates",
+      "hsCodes": [
+        "2602"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "chromite",
+      "label": "Chromium ores and concentrates",
+      "hsCodes": [
+        "2610"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "zinc",
+      "label": "Zinc ores and concentrates",
+      "hsCodes": [
+        "2608"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "tin",
+      "label": "Tin ores and concentrates",
+      "hsCodes": [
+        "2609"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "tungsten",
+      "label": "Tungsten ores and concentrates",
+      "hsCodes": [
+        "2611"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "platinum",
+      "label": "Platinum and platinum-group metals",
+      "hsCodes": [
+        "711011",
+        "711019",
+        "711021",
+        "711029"
+      ],
+      "classificationLevel": "HS6",
+      "mappingPrecision": "HS6"
+    },
+    {
+      "productId": "diamond",
+      "label": "Diamonds",
+      "hsCodes": [
+        "710210",
+        "710221",
+        "710231"
+      ],
+      "classificationLevel": "HS6",
+      "mappingPrecision": "HS6"
+    },
+    {
+      "productId": "rare_earth",
+      "label": "Rare-earth metals and compounds",
+      "hsCodes": [
+        "280530",
+        "284610",
+        "284690"
+      ],
+      "classificationLevel": "HS6",
+      "mappingPrecision": "HS6"
+    },
+    {
+      "productId": "rutile",
+      "label": "Titanium ores, including rutile",
+      "hsCodes": [
+        "2614"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "SHARED_CUSTOMS_HEADING",
+      "sharedCodeGroup": "SHARED_TITANIUM_ORES"
+    },
+    {
+      "productId": "ilmenite",
+      "label": "Titanium ores, including ilmenite",
+      "hsCodes": [
+        "2614"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "SHARED_CUSTOMS_HEADING",
+      "sharedCodeGroup": "SHARED_TITANIUM_ORES"
+    },
+    {
+      "productId": "limestone",
+      "label": "Limestone and calcareous stone",
+      "hsCodes": [
+        "2521"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "gypsum",
+      "label": "Gypsum and anhydrite",
+      "hsCodes": [
+        "2520"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "marble",
+      "label": "Marble and travertine",
+      "hsCodes": [
+        "2515"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "granite",
+      "label": "Granite and other monumental/building stone",
+      "hsCodes": [
+        "2516"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "silica_sand",
+      "label": "Silica sands and quartz sands",
+      "hsCodes": [
+        "250510"
+      ],
+      "classificationLevel": "HS6",
+      "mappingPrecision": "HS6"
+    },
+    {
+      "productId": "construction_aggregate",
+      "label": "Gravel, crushed stone and aggregate",
+      "hsCodes": [
+        "251710",
+        "251720",
+        "251730"
+      ],
+      "classificationLevel": "HS6",
+      "mappingPrecision": "HS6"
+    },
+    {
+      "productId": "basalt",
+      "label": "Basalt within crushed stone/aggregate headings",
+      "hsCodes": [
+        "251710",
+        "251720"
+      ],
+      "classificationLevel": "HS6",
+      "mappingPrecision": "BROAD_PROXY",
+      "sharedCodeGroup": "BROAD_AGGREGATE_PROXY"
+    },
+    {
+      "productId": "salt",
+      "label": "Salt",
+      "hsCodes": [
+        "2501"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "dolomite",
+      "label": "Dolomite",
+      "hsCodes": [
+        "2518"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "magnesite",
+      "label": "Magnesite and magnesia",
+      "hsCodes": [
+        "2519"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "oil_shale",
+      "label": "Bituminous shale and related mineral fuels",
+      "hsCodes": [
+        "2714"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "boron",
+      "label": "Natural borates and concentrates",
+      "hsCodes": [
+        "2528"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "niobium",
+      "label": "Niobium, tantalum and vanadium ores",
+      "hsCodes": [
+        "261590"
+      ],
+      "classificationLevel": "HS6",
+      "mappingPrecision": "HS6"
+    },
+    {
+      "productId": "ruby",
+      "label": "Rubies and other precious/semi-precious stones",
+      "hsCodes": [
+        "710310",
+        "710391",
+        "710399"
+      ],
+      "classificationLevel": "HS6",
+      "mappingPrecision": "HS6"
+    },
+    {
+      "productId": "diatomite",
+      "label": "Diatomite and similar siliceous earths",
+      "hsCodes": [
+        "2512"
+      ],
+      "classificationLevel": "HS4",
+      "mappingPrecision": "HS4"
+    },
+    {
+      "productId": "coral_aggregate",
+      "label": "Coral material within natural aggregate headings",
+      "hsCodes": [
+        "251710"
+      ],
+      "classificationLevel": "HS6",
+      "mappingPrecision": "BROAD_PROXY",
+      "sharedCodeGroup": "BROAD_AGGREGATE_PROXY"
+    }
+  ],
+  "factoryProfiles": [
+    {
+      "factoryType": "UNIVERSAL_MATERIALS_ELEMENTS_PROCESSING_PLANT",
+      "label": "Universal Materials & Elements Processing Plant",
+      "hsCodes": [
+        "2501",
+        "250410",
+        "250490",
+        "250510",
+        "251010",
+        "251020",
+        "2512",
+        "2515",
+        "2516",
+        "251710",
+        "251720",
+        "251730",
+        "2518",
+        "2519",
+        "2520",
+        "2521",
+        "2528",
+        "2601",
+        "2602",
+        "2603",
+        "2604",
+        "2605",
+        "2606",
+        "2608",
+        "2609",
+        "2610",
+        "2611",
+        "261210",
+        "2614",
+        "261590",
+        "2701",
+        "2709",
+        "271111",
+        "271121",
+        "2714",
+        "280530",
+        "282520",
+        "283691",
+        "284410",
+        "284610",
+        "284690",
+        "3104",
+        "710210",
+        "710221",
+        "710231",
+        "710310",
+        "710391",
+        "710399",
+        "7106",
+        "7108",
+        "711011",
+        "711019",
+        "711021",
+        "711029"
+      ],
+      "mappingPrecision": "SHARED_WITH_RAW_RESOURCE_HEADINGS",
+      "outputProductIds": [
+        "ALUMINA",
+        "ARAGONITE_SAND",
+        "BASALT_AGGREGATE",
+        "BAUXITE_RESIDUE",
+        "BORIC_ACID_OR_BORAX",
+        "BRINE_LOSS",
+        "CALCINED_GYPSUM",
+        "CEMENT_FEED",
+        "CHROMITE_CONCENTRATE",
+        "COAL_CONCENTRATE",
+        "COAL_REJECT",
+        "COBALT_HYDROXIDE",
+        "CONSTRUCTION_AGGREGATE",
+        "COPPER_CONCENTRATE",
+        "DIATOMITE_CONCENTRATE",
+        "DIESEL",
+        "DOLOMITE_PRODUCT",
+        "DORÉ",
+        "GASOLINE",
+        "GEMSTONE_WASTE",
+        "GLASS_SILICA_FEED",
+        "GRADED_AGGREGATE",
+        "GRANITE_BLOCK",
+        "GRAPHITE_CONCENTRATE",
+        "GRAVEL_TAILINGS",
+        "HEAVY_FUEL_OIL",
+        "IRON_CONCENTRATE",
+        "JET_FUEL",
+        "LITHIUM_CARBONATE_OR_HYDROXIDE",
+        "LOSS",
+        "MAGNESIA",
+        "MANGANESE_CONCENTRATE",
+        "MARBLE_BLOCK",
+        "MILL_TAILINGS",
+        "MOP_POTASH",
+        "NAPHTHA",
+        "NGL",
+        "NICKEL_CONCENTRATE",
+        "NIOBIUM_CONCENTRATE",
+        "ORE_TAILINGS",
+        "OTHER_REFINERY_PRODUCTS",
+        "PGM_CONCENTRATE",
+        "PHOSPHATE_CONCENTRATE",
+        "PIPELINE_GAS",
+        "PROCESSING_RESIDUE",
+        "QUARRY_LOSS",
+        "RARE_EARTH_CONCENTRATE",
+        "REFINED_SALT",
+        "RESIDUE",
+        "SALT_TAILINGS",
+        "SAWING_LOSS",
+        "SHALE_GAS",
+        "SHALE_OIL",
+        "SILVER_CONCENTRATE",
+        "SOLID_RESIDUE",
+        "SORTED_DIAMONDS",
+        "SORTED_RUBY_ROUGH",
+        "TAILINGS",
+        "TIN_CONCENTRATE",
+        "TITANIUM_FEED",
+        "TUNGSTEN_CONCENTRATE",
+        "Tailings",
+        "UPGRADED_RUTILE",
+        "YELLOWCAKE",
+        "ZINC_CONCENTRATE"
+      ],
+      "notAdditiveWithRawResources": true
+    },
+    {
+      "factoryType": "STEEL_AND_ALLOY_WORKS",
+      "label": "Steel and Alloy Works",
+      "hsCodes": [
+        "7206",
+        "7207",
+        "7208",
+        "7209",
+        "7210",
+        "7213",
+        "7214",
+        "7219",
+        "7225",
+        "7226"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "ALLOY_STEEL",
+        "BLAST_FURNACE_SLAG",
+        "PROCESSING_DUST",
+        "STEEL"
+      ]
+    },
+    {
+      "factoryType": "NON_FERROUS_METAL_SMELTER",
+      "label": "Non-Ferrous Metal Smelter",
+      "hsCodes": [
+        "7403",
+        "7502",
+        "7601",
+        "7801",
+        "7901"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "ALUMINA_RESIDUE",
+        "ALUMINUM_INGOT",
+        "COPPER_MATTE",
+        "PROCESSING_DUST",
+        "REFINED_COPPER",
+        "SMELTER_DROSS",
+        "SMELTER_SLAG"
+      ]
+    },
+    {
+      "factoryType": "PETROCHEMICAL_POLYMER_PLANT",
+      "label": "Petrochemical, Plastics and Polymers",
+      "hsCodes": [
+        "3901",
+        "3902",
+        "3903",
+        "3904",
+        "3907"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "CHEMICAL_PROCESS_RESIDUE",
+        "INDUSTRIAL_SOLVENTS",
+        "PLASTIC_WASTE",
+        "POLYMER_RESIN",
+        "PROPYLENE_FEEDSTOCK"
+      ]
+    },
+    {
+      "factoryType": "FERTILIZER_CHEMICAL_PLANT",
+      "label": "Fertilizer and Agrochemicals",
+      "hsCodes": [
+        "3102",
+        "3103",
+        "3104",
+        "3105"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "AMMONIA",
+        "CHEMICAL_PROCESS_RESIDUE",
+        "NPK_FERTILIZER"
+      ]
+    },
+    {
+      "factoryType": "INDUSTRIAL_CHEMICALS_GAS_PLANT",
+      "label": "Industrial Chemicals and Gases",
+      "hsCodes": [
+        "2804",
+        "2807",
+        "2814",
+        "2815",
+        "2828",
+        "2836",
+        "2842",
+        "2901",
+        "2902",
+        "2915",
+        "3814"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "CAUSTIC_SODA",
+        "CHEMICAL_PROCESS_RESIDUE",
+        "INDUSTRIAL_CHEMICALS",
+        "INDUSTRIAL_GASES"
+      ]
+    },
+    {
+      "factoryType": "CEMENT_CONCRETE_PLANT",
+      "label": "Cement and Concrete Works",
+      "hsCodes": [
+        "2523",
+        "6810"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "CEMENT",
+        "KILN_DUST",
+        "READY_MIX_CONCRETE"
+      ]
+    },
+    {
+      "factoryType": "GLASS_CERAMICS_PLANT",
+      "label": "Glass and Ceramics Works",
+      "hsCodes": [
+        "6907",
+        "6909",
+        "7005",
+        "7010"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "CERAMIC_COMPONENTS",
+        "CONTAINER_GLASS",
+        "FLAT_GLASS",
+        "GLASS_CULLET"
+      ]
+    },
+    {
+      "factoryType": "PAPER_PACKAGING_MILL",
+      "label": "Paper and Packaging Mill",
+      "hsCodes": [
+        "4801",
+        "4802",
+        "4819",
+        "4821"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "PACKAGING_BOARD",
+        "PACKAGING_WASTE",
+        "PAPER"
+      ]
+    },
+    {
+      "factoryType": "FOOD_PROCESSING_COLD_CHAIN",
+      "label": "Food Processing and Cold Chain",
+      "hsCodes": [
+        "1601",
+        "1602",
+        "1901",
+        "1905",
+        "2009",
+        "2106"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "FEED_BYPRODUCT",
+        "ORGANIC_PROCESSING_WASTE",
+        "PROCESSED_FOOD"
+      ]
+    },
+    {
+      "factoryType": "TEXTILE_GARMENT_MILL",
+      "label": "Textile and Garment Mill",
+      "hsCodes": [
+        "5208",
+        "5407",
+        "5509",
+        "6109",
+        "6203",
+        "6302"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "READYMADE_GARMENTS",
+        "SECONDARY_TEXTILE_FIBRE",
+        "TEXTILE_FABRIC",
+        "TEXTILE_WASTE"
+      ]
+    },
+    {
+      "factoryType": "INDUSTRIAL_MACHINERY_MACHINE_TOOLS",
+      "label": "Industrial Machinery and Machine Tools",
+      "hsCodes": [
+        "8407",
+        "8413",
+        "8429",
+        "8431",
+        "8466",
+        "8479",
+        "8481",
+        "8483"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "COMPOSITE_MATERIALS",
+        "INDUSTRIAL_MACHINERY",
+        "MACHINE_TOOL_PARTS",
+        "METAL_SCRAP"
+      ]
+    },
+    {
+      "factoryType": "GRID_EQUIPMENT_FACTORY",
+      "label": "Grid and Electrical Equipment",
+      "hsCodes": [
+        "8504",
+        "8535",
+        "8536",
+        "8544"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "ELECTRICAL_SCRAP",
+        "GRID_EQUIPMENT",
+        "GRID_TRANSFORMERS",
+        "POWER_CABLES",
+        "SWITCHGEAR"
+      ]
+    },
+    {
+      "factoryType": "ELECTRONICS_SEMICONDUCTOR_FAB",
+      "label": "Electronics and Semiconductor Fab",
+      "hsCodes": [
+        "8471",
+        "8517",
+        "8541",
+        "8542"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "CHEMICAL_PROCESS_RESIDUE",
+        "CONTROL_MODULES",
+        "ELECTRONIC_COMPONENTS",
+        "E_WASTE",
+        "PROCESSING_DUST",
+        "PROCESSING_LOSS",
+        "SEMICONDUCTOR_CHIPS",
+        "SILICON_WAFERS"
+      ]
+    },
+    {
+      "factoryType": "BATTERY_ENERGY_STORAGE_PLANT",
+      "label": "Battery and Energy Storage Plant",
+      "hsCodes": [
+        "8507"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "BATTERY_CELLS",
+        "BATTERY_PACKS",
+        "BATTERY_SCRAP"
+      ]
+    },
+    {
+      "factoryType": "VEHICLE_TRUCK_BUS_ASSEMBLY",
+      "label": "Vehicle, Truck and Bus Assembly",
+      "hsCodes": [
+        "8702",
+        "8703",
+        "8704",
+        "8708"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "ASSEMBLY_LOSS",
+        "METAL_SCRAP",
+        "VEHICLES",
+        "VEHICLE_SPARE_PARTS"
+      ]
+    },
+    {
+      "factoryType": "SHIP_RAIL_EQUIPMENT_YARD",
+      "label": "Shipbuilding and Rail Equipment Yard",
+      "hsCodes": [
+        "8601",
+        "8607",
+        "8901",
+        "8905"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "HEAVY_TRANSPORT_SPARES",
+        "METAL_SCRAP",
+        "SHIP_RAIL_EQUIPMENT"
+      ]
+    },
+    {
+      "factoryType": "AEROSPACE_EQUIPMENT_PLANT",
+      "label": "Aerospace and Aircraft Equipment",
+      "hsCodes": [
+        "8802",
+        "8803",
+        "8805"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "AEROSPACE_COMPONENTS",
+        "AIRCRAFT",
+        "ASSEMBLY_LOSS",
+        "PRECISION_SCRAP"
+      ]
+    },
+    {
+      "factoryType": "PHARMA_MEDICAL_SUPPLIES_PLANT",
+      "label": "Pharmaceuticals and Medical Supplies",
+      "hsCodes": [
+        "3003",
+        "3004",
+        "3006",
+        "9018"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "MEDICAL_SUPPLIES",
+        "PHARMACEUTICAL_GOODS",
+        "PHARMA_PROCESS_WASTE"
+      ]
+    },
+    {
+      "factoryType": "DEFENSE_EQUIPMENT_FACTORY",
+      "label": "Defence Equipment Factory",
+      "hsCodes": [
+        "9301",
+        "9305",
+        "9306"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "DEFENSE_EQUIPMENT",
+        "DEFENSE_SPARE_PARTS",
+        "MANUFACTURING_SCRAP"
+      ]
+    },
+    {
+      "factoryType": "RECYCLING_WASTE_PROCESSING_PLANT",
+      "label": "Recycling and Waste Processing Plant",
+      "hsCodes": [
+        "3915",
+        "7001",
+        "7204",
+        "7404"
+      ],
+      "mappingPrecision": "HS4_GROUP",
+      "outputProductIds": [
+        "DISPOSAL_RESIDUE",
+        "RECOVERED_COPPER",
+        "RECOVERED_GLASS",
+        "RECOVERED_STEEL",
+        "RECYCLED_FEEDSTOCK",
+        "RECYCLED_POLYMER"
+      ]
+    }
+  ],
+  "foodStaples": [
+    {
+      "productId": "wheat",
+      "label": "Wheat",
+      "hsCodes": [
+        "1001"
+      ],
+      "classificationLevel": "HS4"
+    },
+    {
+      "productId": "rice",
+      "label": "Rice",
+      "hsCodes": [
+        "1006"
+      ],
+      "classificationLevel": "HS4"
+    },
+    {
+      "productId": "maize",
+      "label": "Maize",
+      "hsCodes": [
+        "1005"
+      ],
+      "classificationLevel": "HS4"
+    },
+    {
+      "productId": "barley",
+      "label": "Barley",
+      "hsCodes": [
+        "1003"
+      ],
+      "classificationLevel": "HS4"
+    },
+    {
+      "productId": "soybeans",
+      "label": "Soybeans",
+      "hsCodes": [
+        "1201"
+      ],
+      "classificationLevel": "HS4"
+    },
+    {
+      "productId": "sugar",
+      "label": "Cane or beet sugar",
+      "hsCodes": [
+        "1701"
+      ],
+      "classificationLevel": "HS4"
+    },
+    {
+      "productId": "palm_oil",
+      "label": "Palm oil and fractions",
+      "hsCodes": [
+        "1511"
+      ],
+      "classificationLevel": "HS4"
+    },
+    {
+      "productId": "sunflower_oil",
+      "label": "Sunflower or safflower oil",
+      "hsCodes": [
+        "1512"
+      ],
+      "classificationLevel": "HS4"
+    },
+    {
+      "productId": "beef",
+      "label": "Bovine meat",
+      "hsCodes": [
+        "0201",
+        "0202"
+      ],
+      "classificationLevel": "HS4"
+    },
+    {
+      "productId": "poultry",
+      "label": "Poultry meat",
+      "hsCodes": [
+        "0207"
+      ],
+      "classificationLevel": "HS4"
+    }
+  ],
+  "productCoverage": {
+    "playableCountryCount": 197,
+    "rawResourceCount": 41,
+    "factoryProfileCount": 21,
+    "foodStapleCount": 10,
+    "excludedResourceIds": [
+      "aragonite"
+    ],
+    "excludedReason": "The canonical resource catalog explicitly marks aragonite as a scenario-only resource; it is not included in the real-world customs crosswalk."
+  },
+  "aggregationRules": {
+    "rowGrain": [
+      "reporterCountryId",
+      "partnerCountryId",
+      "year",
+      "hsCode",
+      "flow"
+    ],
+    "noMissingYearZeroFill": true,
+    "average": "Arithmetic mean of observed annual values only; missing years are excluded and reported in observedYears.",
+    "distinctHsCodeCountedOnceInCountryTotals": true,
+    "crosswalkOverlap": "Some HS headings map to more than one game label (for example rutile/ilmenite under HS 2614). Product-group totals can overlap and must not be summed across groups.",
+    "nominalUsd": "Values are the reported annual USD values and are not inflation-adjusted."
+  }
+}
