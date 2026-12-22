@@ -177,7 +177,8 @@ test('Central Bank page uses compact economic KPI cards and places International
     assert.ok(centralContent.includes(label),'missing Central Bank KPI: '+label);
   }
   assert.match(central,/তথ্য অনুপস্থিত/);
-  assert.match(central,/M2 \/ currency-in-circulation ledger is not recorded/);
+  assert.doesNotMatch(central,/M2 \/ currency-in-circulation ledger is not recorded/,
+    'the KPI cards should not repeat verbose missing-ledger warnings');
   const authority=markup.indexOf('MONETARY AUTHORITY');
   const shortcut=markup.indexOf('data-omega-v2-open-international-banking="true"',authority);
   assert.ok(shortcut>authority&&shortcut-authority<500,
