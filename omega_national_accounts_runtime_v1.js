@@ -236,20 +236,72 @@
     }
     return[...sums.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([currency,totalValue])=>({direction,currency,totalValue}));
   }
-  function summarizeTrade(bucket,maxRows,maxRequests){
+  function tradeBankTransaction(bankApi,settlementId){
+    try{return bankApi&&typeof bankApi.getTransaction==='function'?bankApi.getTransaction(settlementId):null;}catch(_){return null;}
+  }
+  function reconcileTradeDirection(entries,direction,settledById,countryId,bankApi,financeHistory){
+    const reconciled=[],statuses={RECONCILED:0,BANKING_RECORD_MISSING:0,BANK_NOT_SETTLED:0,FINANCE_POSTING_MISSING:0,AMOUNT_MISMATCH:0};
+    const financeType=direction==='IMPORT'?'DEBIT':'CREDIT';
+    for(const entry of Array.isArray(entries)?entries:[]){
+      const id=String(entry?.settlementId||'').trim(),settlement=settledById.get(id);
+      if(!id||!settlement||String(entry?.status||'SETTLED').toUpperCase()!=='SETTLED')continue;
+      const stored=tradeBankTransaction(bankApi,id);
+      const bankRow=isObject(stored?.result)?stored.result:(isObject(stored)?stored:null);
+      const bankStatus=String(stored?.status||bankRow?.status||'').toUpperCase();
+      let status='RECONCILED';
+      if(!bankRow)status='BANKING_RECORD_MISSING';
+      else if(bankStatus!=='SETTLED')status='BANK_NOT_SETTLED';
+      const bankCountry=String(direction==='IMPORT'?bankRow?.buyerCountryCode:bankRow?.sellerCountryCode||'').trim().toUpperCase();
+      const settlementCountry=String(direction==='IMPORT'?settlement?.buyerCountryId:settlement?.sellerCountryId||'').trim().toUpperCase();
+      const bankLocal=finite(direction==='IMPORT'?bankRow?.buyerTotalLocal:bankRow?.sellerTotalLocal);
+      const bankCurrency=String(direction==='IMPORT'?bankRow?.buyerCurrencyCode:bankRow?.sellerCurrencyCode||'').trim().toUpperCase();
+      const bankUsd=finite(direction==='IMPORT'?bankRow?.buyerDebitUsd:bankRow?.sellerCreditUsd);
+      const ledgerLocal=finite(entry?.totalValue),ledgerCurrency=String(entry?.currency||'').trim().toUpperCase();
+      const financeRow=(Array.isArray(financeHistory)?financeHistory:[]).find(row=>
+        String(row?.settlementId||'').trim()===id&&String(row?.type||'').toUpperCase()===financeType);
+      const financeUsd=finite(financeRow?.amount);
+      if(status==='RECONCILED'&&(!bankCountry||bankCountry!==countryId||
+         settlementCountry&&settlementCountry!==countryId||!ledgerCurrency||bankCurrency!==ledgerCurrency||
+         ledgerLocal===null||bankLocal===null||Math.abs(ledgerLocal-bankLocal)>Math.max(0.01,Math.abs(bankLocal)*1e-8)||
+         bankUsd===null||bankUsd<0))status='AMOUNT_MISMATCH';
+      if(status==='RECONCILED'&&!financeRow)status='FINANCE_POSTING_MISSING';
+      if(status==='RECONCILED'&&String(financeRow?.countryId||'').trim().toUpperCase()!==countryId)
+        status='AMOUNT_MISMATCH';
+      if(status==='RECONCILED'&&(financeUsd===null||Math.abs(financeUsd-bankUsd)>Math.max(0.01,Math.abs(bankUsd)*1e-8)))
+        status='AMOUNT_MISMATCH';
+      statuses[status]=(statuses[status]||0)+1;
+      if(status==='RECONCILED')reconciled.push(Object.assign({},entry,{settlementId:id,direction,
+        verifiedCurrency:ledgerCurrency,verifiedLocalValue:ledgerLocal,verifiedUsdValue:bankUsd}));
+    }
+    return{reconciled,statuses};
+  }
+  function summarizeTrade(bucket,maxRows,maxRequests,finance,countryId){
     const ledger=isObject(bucket?.globalTradeLedger)?bucket.globalTradeLedger:{};
     const rows=Array.isArray(ledger.settlements)?ledger.settlements.slice(-maxRows):[];
     const settled=rows.filter(row=>String(row?.status||'').toUpperCase()==='SETTLED' && String(row?.settlementId||'').trim());
-    const ids=new Set(settled.map(row=>String(row?.settlementId||'').trim()).filter(Boolean));
+    const settledById=new Map(settled.map(row=>[String(row.settlementId).trim(),row]));
     const imports=Array.isArray(bucket?.importLedger)?bucket.importLedger.slice(-maxRows):[];
     const exports=Array.isArray(bucket?.exportLedger)?bucket.exportLedger.slice(-maxRows):[];
     const requests=Array.isArray(bucket?.importRequests)?bucket.importRequests.slice(-maxRequests):[];
-    const importValues=groupTradeValues(imports,ids,'IMPORT'),exportValues=groupTradeValues(exports,ids,'EXPORT');
+    const financeHistory=Array.isArray(finance?.tradeSettlementHistory)?finance.tradeSettlementHistory.slice(-maxRows):[];
+    const bankApi=g.OmegaGovernmentBanking||g.Omega?.GovernmentBanking;
+    const importAudit=reconcileTradeDirection(imports,'IMPORT',settledById,countryId,bankApi,financeHistory);
+    const exportAudit=reconcileTradeDirection(exports,'EXPORT',settledById,countryId,bankApi,financeHistory);
+    const verifiedIds=new Set(importAudit.reconciled.concat(exportAudit.reconciled).map(row=>row.settlementId));
+    const importValues=groupTradeValues(importAudit.reconciled.map(row=>Object.assign({},row,{currency:row.verifiedCurrency,totalValue:row.verifiedLocalValue})),verifiedIds,'IMPORT');
+    const exportValues=groupTradeValues(exportAudit.reconciled.map(row=>Object.assign({},row,{currency:row.verifiedCurrency,totalValue:row.verifiedLocalValue})),verifiedIds,'EXPORT');
+    const statuses=Object.assign({},importAudit.statuses);
+    Object.keys(exportAudit.statuses).forEach(key=>{statuses[key]=(statuses[key]||0)+exportAudit.statuses[key];});
+    const auditableCount=Object.values(statuses).reduce((sum,value)=>sum+value,0);
+    const reconciledCount=statuses.RECONCILED||0;
+    const unreconciledCount=auditableCount-reconciledCount;
     const pendingRequestCount=requests.filter(row=>!['SETTLED','CANCELLED','REJECTED'].includes(String(row?.status||'').toUpperCase())).length;
     return{settlementCount:settled.length,settlementRowsObserved:rows.length,
       importLedgerRowsObserved:imports.length,exportLedgerRowsObserved:exports.length,
       importValueByCurrency:importValues,exportValueByCurrency:exportValues,
-      monetaryValueCoverage:importValues.length||exportValues.length?'SETTLED_VALUE_OBSERVED_BY_CURRENCY':'UNOBSERVED',
+      settlementReconciliation:{status:unreconciledCount?'PARTIAL_RECONCILIATION':reconciledCount?'RECONCILED':'UNOBSERVED',
+        auditableRows:auditableCount,reconciledCount,unreconciledCount,statuses},
+      monetaryValueCoverage:auditableCount?(unreconciledCount?'PARTIAL_RECONCILIATION':'BANK_AND_FINANCE_RECONCILED'):'UNOBSERVED',
       pendingRequestCount,pendingRequestRowsObserved:requests.length,
       pendingRequestCoverage:requests.length?(Array.isArray(bucket?.importRequests)&&bucket.importRequests.length>requests.length?'BOUNDED_LAST_N_RECORDS':'FULL_SOURCE_WINDOW'):'UNOBSERVED',
       pendingRequestWindowTruncated:Array.isArray(bucket?.importRequests)&&bucket.importRequests.length>requests.length,
@@ -392,10 +444,13 @@
     const expByCur=Array.isArray(tradeSummary?.exportValueByCurrency)?tradeSummary.exportValueByCurrency:[];
     let singleCurrencyBalance=null;
     const allExtCurs=new Set([...impByCur.map(r=>r.currency),...expByCur.map(r=>r.currency)].filter(Boolean));
-    if(allExtCurs.size===1){
-      const impTotal=impByCur.reduce((s,r)=>s+(finite(r.totalValue)||0),0);
-      const expTotal=expByCur.reduce((s,r)=>s+(finite(r.totalValue)||0),0);
-      singleCurrencyBalance={currency:[...allExtCurs][0],exports:expTotal,imports:impTotal,netExports:expTotal-impTotal};
+    // A missing side is unobserved, not zero. GDP expenditure can use net exports
+    // only when both directions are independently settled and reconciled in one currency.
+    if(allExtCurs.size===1&&impByCur.length===1&&expByCur.length===1&&
+       impByCur[0].currency===expByCur[0].currency){
+      const impTotal=finite(impByCur[0].totalValue),expTotal=finite(expByCur[0].totalValue);
+      if(impTotal!==null&&expTotal!==null)
+        singleCurrencyBalance={currency:[...allExtCurs][0],exports:expTotal,imports:impTotal,netExports:expTotal-impTotal};
     }
     const externalSector={
       sector:'EXTERNAL_SECTOR',
@@ -873,7 +928,7 @@
         settlementCount:trade.settlementCount,settlementRowsObserved:trade.settlementRowsObserved,
         importLedgerRowsObserved:trade.importLedgerRowsObserved,exportLedgerRowsObserved:trade.exportLedgerRowsObserved,
         importValueByCurrency:trade.importValueByCurrency,exportValueByCurrency:trade.exportValueByCurrency,
-        monetaryValueCoverage:trade.monetaryValueCoverage,pendingRequestCount:trade.pendingRequestCount,
+        monetaryValueCoverage:trade.monetaryValueCoverage,settlementReconciliation:trade.settlementReconciliation,pendingRequestCount:trade.pendingRequestCount,
         pendingRequestRowsObserved:trade.pendingRequestRowsObserved,pendingRequestCoverage:trade.pendingRequestCoverage,
         pendingRequestWindowTruncated:trade.pendingRequestWindowTruncated},
       industry:{status:completed.length?'COMPLETED_FACTORY_RECORDS_OBSERVED':'UNOBSERVED',

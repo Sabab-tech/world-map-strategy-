@@ -16,19 +16,29 @@ function alphaCode(value){
 function harness(){
   const state={
     simulation:{turn:8,session:{playerCountryId:'BGD'}},
-    finance:{BGD:{available:250,omegaFinance:{treasuryBalanceUsd:100000,treasurySource:'GAME_RULE_ESTIMATE',ledger:[
+    finance:{BGD:{available:250,tradeSettlementHistory:[
+      {settlementId:'S-IMPORT',type:'DEBIT',amount:0.25,countryId:'BGD'},
+      {settlementId:'S-EXPORT',type:'CREDIT',amount:0.02,countryId:'BGD'}
+    ],omegaFinance:{treasuryBalanceUsd:100000,treasurySource:'GAME_RULE_ESTIMATE',ledger:[
       {transactionId:'F-1',action:'EXPENSE',amountUsd:50},
       {transactionId:'F-2',action:'BORROW',amountUsd:100},
       {transactionId:'F-3',action:'BUDGET_TRANSFER_OUT',amountUsd:20}
     ]}}},
     trade:{BGD:{globalTradeLedger:{settlements:[
-      {settlementId:'S-SETTLED',status:'SETTLED',turn:8},
-      {settlementId:'S-PENDING',status:'PENDING',turn:8},
+      {settlementId:'S-IMPORT',status:'SETTLED',buyerCountryId:'BGD',sellerCountryId:'CHN',turn:8},
+      {settlementId:'S-EXPORT',status:'SETTLED',buyerCountryId:'IND',sellerCountryId:'BGD',turn:8},
+      {settlementId:'S-MISSING-FINANCE',status:'SETTLED',buyerCountryId:'BGD',sellerCountryId:'JPN',turn:8},
+      {settlementId:'S-MISSING-BANK',status:'SETTLED',buyerCountryId:'BGD',sellerCountryId:'USA',turn:8},
+      {settlementId:'S-PENDING',status:'PENDING',buyerCountryId:'BGD',sellerCountryId:'USA',turn:8},
       {status:'SETTLED',turn:8}
     ]},importRequests:[{status:'PENDING'}],
-      importLedger:[{settlementId:'S-SETTLED',totalValue:25,currency:'BDT'},
-        {settlementId:'S-PENDING',totalValue:90,currency:'BDT'}],
-      exportLedger:[{settlementId:'S-SETTLED',totalValue:2,currency:'USD'}]}},
+      importLedger:[
+        {settlementId:'S-IMPORT',status:'SETTLED',totalValue:25,currency:'BDT'},
+        {settlementId:'S-MISSING-FINANCE',status:'SETTLED',totalValue:10,currency:'BDT'},
+        {settlementId:'S-MISSING-BANK',status:'SETTLED',totalValue:20,currency:'BDT'},
+        {settlementId:'S-PENDING',status:'PENDING',totalValue:90,currency:'BDT'}
+      ],
+      exportLedger:[{settlementId:'S-EXPORT',status:'SETTLED',totalValue:2,currency:'BDT'}]}},
     resource:{BGD:{batches:[
       {batchId:'B-1',resourceId:'IRON_ORE',unit:'TONNE',quantity:10,remainingQuantity:8},
       {batchId:'B-2',resourceId:'IRON_ORE',unit:'TONNE',quantity:4,remainingQuantity:3},
@@ -82,6 +92,19 @@ function harness(){
         'ATLAS_TECHNOLOGY_CORPORATION','TERRA_INFRASTRUCTURE_GROUP'
       ]},
       Simulation:{world:{state},clock:{turn:8}}},
+    OmegaGovernmentBanking:{
+      getTransaction(id){
+        const rows={
+          'S-IMPORT':{status:'SETTLED',result:{status:'SETTLED',transactionId:'S-IMPORT',
+            buyerCountryCode:'BGD',sellerCountryCode:'CHN',buyerTotalLocal:25,buyerCurrencyCode:'BDT',buyerDebitUsd:0.25,sellerCreditUsd:0.25}},
+          'S-EXPORT':{status:'SETTLED',result:{status:'SETTLED',transactionId:'S-EXPORT',
+            buyerCountryCode:'IND',sellerCountryCode:'BGD',sellerTotalLocal:2,sellerCurrencyCode:'BDT',buyerDebitUsd:0.02,sellerCreditUsd:0.02}},
+          'S-MISSING-FINANCE':{status:'SETTLED',result:{status:'SETTLED',transactionId:'S-MISSING-FINANCE',
+            buyerCountryCode:'BGD',sellerCountryCode:'JPN',buyerTotalLocal:10,buyerCurrencyCode:'BDT',buyerDebitUsd:0.1,sellerCreditUsd:0.1}}
+        };
+        return rows[id]||null;
+      }
+    },
     addEventListener(type,handler){
       const set=eventHandlers.get(type)||new Set();set.add(handler);eventHandlers.set(type,set);
     },
@@ -151,8 +174,14 @@ test('Checkpoint reads existing authority and writes only Economy-owned national
   const statement=h.state.economy.BGD.nationalAccounts;
   assert.equal(statement.gdp.status,'UNOBSERVED');
   assert.equal(statement.gdp.modelledReference.value,500000);
-  assert.equal(statement.trade.settlementCount,1,'pending requests must not count as settled');
-  assert.equal(statement.trade.importValueByCurrency[0].totalValue,25);
+  assert.equal(statement.trade.settlementCount,4,'pending requests and ID-less settlement rows must not count');
+  assert.equal(statement.trade.importValueByCurrency[0]?.totalValue,25,'only bank- and Finance-matched imports enter the reconciled total: '+JSON.stringify(statement.trade.settlementReconciliation));
+  assert.equal(statement.trade.exportValueByCurrency[0].totalValue,2);
+  assert.equal(statement.trade.settlementReconciliation.reconciledCount,2);
+  assert.equal(statement.trade.settlementReconciliation.unreconciledCount,2);
+  assert.equal(statement.trade.settlementReconciliation.statuses.FINANCE_POSTING_MISSING,1);
+  assert.equal(statement.trade.settlementReconciliation.statuses.BANKING_RECORD_MISSING,1);
+  assert.equal(statement.sectorAccounts.externalSector.netExternalTrade.netExports,-23);
   assert.equal(statement.goods.inventory.closingStockByIdentity.find(row=>row.unit==='TONNE').closingQuantity,11);
   assert.equal(statement.goods.inventory.closingStockByIdentity.find(row=>row.unit==='KG').closingQuantity,700);
   assert.equal(statement.goods.inventory.closingStockByIdentity.find(row=>row.unit==='TONNE').status,'CLOSING_STOCK_ONLY');
@@ -742,4 +771,24 @@ test('Physical stock-flow separates committed production loss from ordinary inpu
   assert.equal(steel.production,18);
   assert.equal(steel.closingQuantity,18);
   assert.equal(h.window.Omega.NationalAccounts.reconcileGoodsFlow([iron,steel]).status,'RECONCILED');
+});
+test('GDP external net exports remain unobserved when one settlement direction is missing',async()=>{
+  const h=harness();await h.window.Omega.NationalAccounts.init();
+  delete h.state.trade.BGD.exportLedger;
+  const result=await h.window.Omega.NationalAccounts.processCountry('BGD',{turn:8,state:h.state});
+  assert.equal(result.status,'CHECKPOINTED');
+  const statement=h.state.economy.BGD.nationalAccounts;
+  assert.deepEqual(statement.trade.exportValueByCurrency,[]);
+  assert.equal(statement.sectorAccounts.externalSector.netExternalTrade,null);
+  assert.equal(statement.gdp.status,'UNOBSERVED');
+});
+
+test('Trade amount without a matching Finance posting is not treated as Treasury cash',async()=>{
+  const h=harness();await h.window.Omega.NationalAccounts.init();
+  const before=structuredClone(h.state.finance.BGD);
+  const result=await h.window.Omega.NationalAccounts.processCountry('BGD',{turn:8,state:h.state});
+  assert.equal(result.status,'CHECKPOINTED');
+  const statement=h.state.economy.BGD.nationalAccounts;
+  assert.equal(statement.trade.monetaryValueCoverage,'PARTIAL_RECONCILIATION');
+  assert.deepEqual(h.state.finance.BGD,before,'National Accounts remains read-only');
 });

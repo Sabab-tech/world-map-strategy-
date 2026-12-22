@@ -181,8 +181,11 @@ async function main() {
     if (!args.force) {
       try {
         const existing = await readJson(finalPath);
+        const expectedDetailRequests = args.years.length * chunks.length;
+        const detailAlreadyComplete = Number(existing.coverage?.requestedHsCodeCount) >= allCodes.length &&
+          Number(existing.coverage?.completedRequestCount) >= expectedDetailRequests;
         if (existing.countryId === reporter.countryId && existing.referencePeriod?.years?.join(',') === args.years.join(',') &&
-            existing.mappingVersion === mapping.schemaVersion) { completedCountries++; continue; }
+            existing.mappingVersion === mapping.schemaVersion && detailAlreadyComplete) { completedCountries++; continue; }
       } catch (_) {}
     }
     let checkpoint = null;
@@ -219,7 +222,12 @@ async function main() {
       if (reporterPaused) break;
     }
     if (reporterPaused) break;
-    const observations = stableObservations(observationMap);
+    const detailObservations = stableObservations(observationMap);
+    let priorCountryRecord = null;
+    try { priorCountryRecord = await readJson(finalPath); } catch (_) {}
+    const publicBilateralObservations = (Array.isArray(priorCountryRecord?.observations) ? priorCountryRecord.observations : [])
+      .filter(row => String(row.hsCode || '').trim().toUpperCase() === 'TOTAL');
+    const observations = stableObservations(detailObservations.concat(publicBilateralObservations));
     const yearsObserved = [...new Set(observations.map(row => row.year))].sort();
     const worldRows = observations.filter(row => row.partnerCountryId === 'WORLD').length;
     const partnerRows = observations.filter(row => row.partnerCountryId !== 'WORLD').length;
@@ -241,6 +249,11 @@ async function main() {
       coverage: {
         requestedYears: args.years, observedYears: yearsObserved, requestedHsCodeCount: allCodes.length,
         completedRequestCount: completedRequests.size, expectedRequestCount: args.years.length * chunks.length,
+        commodityDetailStatus: 'COMPLETE',
+        publicBilateralTotalsStatus: publicBilateralObservations.length || priorCountryRecord?.coverage?.publicBilateralTotalsStatus === 'COMPLETE'
+          ? 'COMPLETE' : (priorCountryRecord?.coverage?.publicBilateralTotalsStatus || 'NOT_INGESTED'),
+        publicBilateralTotalsObservationCount: publicBilateralObservations.length ||
+          Number(priorCountryRecord?.coverage?.publicBilateralTotalsObservationCount) || 0,
         observationCount: observations.length, bilateralObservationCount: partnerRows,
         worldAggregateObservationCount: worldRows, excludedNonRosterPartnerRows: excludedPartnerRows,
         status: observations.length ? 'LOADED' : 'NO_RETURNED_ROWS'

@@ -1,0 +1,84 @@
+name: Ingest 197-country UN Comtrade bilateral totals
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "scripts/ingest_country_bilateral_totals_public_v1.mjs"
+      - ".github/workflows/ingest-country-bilateral-totals.yml"
+  workflow_dispatch:
+    inputs:
+      max_requests:
+        description: Maximum public preview requests for this run
+        required: false
+        default: "2000"
+      delay_ms:
+        description: Minimum delay between requests in milliseconds
+        required: false
+        default: "1100"
+      years:
+        description: Comma-separated historical years
+        required: false
+        default: "2021,2022,2023"
+      country:
+        description: Optional ISO-3 country ID; leave blank for all 197 countries
+        required: false
+        default: ""
+      force:
+        description: Re-download already complete country records
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: omega-country-bilateral-totals-public-ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Validate importer and trade aggregation
+        run: |
+          node --check scripts/ingest_country_bilateral_totals_public_v1.mjs
+          node --check scripts/ingest_country_trade_intelligence_v1.mjs
+          node --check omega_country_trade_intelligence_v1.js
+          node --test test/omega_country_trade_intelligence_v1.test.mjs
+      - name: Download public all-commodity partner totals
+        env:
+          MAX_REQUESTS: ${{ github.event.inputs.max_requests || '2000' }}
+          DELAY_MS: ${{ github.event.inputs.delay_ms || '1100' }}
+          YEARS: ${{ github.event.inputs.years || '2021,2022,2023' }}
+          COUNTRY_ID: ${{ github.event.inputs.country || '' }}
+          FORCE_INGEST: ${{ github.event.inputs.force || 'false' }}
+        run: |
+          args=(--years "$YEARS" --max-requests "$MAX_REQUESTS" --delay-ms "$DELAY_MS")
+          if [ -n "$COUNTRY_ID" ]; then args+=(--country "$COUNTRY_ID"); fi
+          if [ "$FORCE_INGEST" = "true" ]; then args+=(--force); fi
+          node scripts/ingest_country_bilateral_totals_public_v1.mjs "${args[@]}"
+      - name: Commit completed country records and resumable checkpoints
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add country_trade_intelligence_index_v1.json data/country-trade-intelligence
+          if ! git diff --cached --quiet; then
+            git commit -m "data: ingest public bilateral trade totals by country"
+            git push origin HEAD:main
+          else
+            echo "No new trade data or checkpoint changes to commit."
+          fi
