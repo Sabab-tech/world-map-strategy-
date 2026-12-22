@@ -16,6 +16,12 @@ Country totals are computed from distinct HS-code observations, not from overlap
 
 Import dependency as a share of domestic apparent consumption is not derived from trade values alone. It needs comparable domestic production, imports, exports and consumption for the same historical years. The runtime leaves that metric unavailable until a matching historical production/consumption series is connected.
 
+## Regional blocs
+
+Historical partner groupings are also provided for the European Union, ASEAN, GCC, USMCA, RCEP, EFTA, MERCOSUR, SAARC, African Union and AfCFTA signatories. Membership lists are fixed to the historical reference window where necessary (for example, ASEAN's 2021–2023 grouping excludes Timor-Leste, which joined in 2025). MERCOSUR's 2021–2023 States Parties grouping excludes suspended Venezuela and Bolivia, which had not completed accession in that period.
+
+Bloc totals are calculated from each selected reporter's recorded bilateral partner-country rows. The selected country is excluded from its own bloc grouping. A bloc is marked partial when records are present for only some member partners; missing member observations are not silently treated as zero. Bloc memberships overlap, so their totals must not be added together. These are analytical groupings of partner trade, not a claim that all flows are treaty-preferential.
+
 ## Official source and access
 
 Primary source: UN Comtrade merchandise trade statistics and API:
