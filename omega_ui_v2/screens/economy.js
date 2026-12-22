@@ -621,6 +621,101 @@
       '</span><h2>' + esc(title) + '</h2><p>' + esc(description) + '</p></div>' +
       (tag ? '<span class="omega-economy-v3-section-tag">' + esc(tag) + '</span>' : '') + '</div>';
   }
+  function tradeIntelligencePlaceholder(countryId) {
+    return '<section class="omega-economy-v3-section omega-economy-v3-historical-trade" data-omega-trade-intelligence-country="' + esc(countryId || '') + '">' +
+      '<div class="omega-economy-v3-section-heading"><span class="omega-economy-v3-section-icon">' + economySvgIcon('balance') +
+      '</span><div><span class="omega-economy-v3-section-eyebrow">HISTORICAL COMMERCE · UN COMTRADE</span><h2>International Trade Intelligence</h2>' +
+      '<p>Selected-country imports, exports, partner countries and game-relevant product groups · 2021–2023 annual averages.</p></div></div>' +
+      '<div data-omega-trade-intelligence-body><div class="omega-economy-v3-empty">তথ্য অনুপস্থিত</div></div></section>';
+  }
+  function tradeMoney(value) {
+    return value === null || value === undefined || !Number.isFinite(Number(value)) ? 'তথ্য অনুপস্থিত' : money(Number(value), 'USD');
+  }
+  function tradeAnnualTable(rows) {
+    if (!rows || !rows.length) return '<div class="omega-economy-v3-empty">তথ্য অনুপস্থিত</div>';
+    return '<div class="omega-economy-v3-account-list"><div class="omega-economy-v3-account-heading"><span>YEAR</span><span>IMPORTS · USD</span><span>EXPORTS · USD</span></div>' +
+      rows.map(function (row) {
+        return '<div class="omega-economy-v3-account-row"><strong>' + esc(row.year) + '</strong><b>' + esc(tradeMoney(row.importsUsd)) +
+          '</b><small>' + esc(tradeMoney(row.exportsUsd)) + '</small></div>';
+      }).join('') + '</div>';
+  }
+  function tradePartnerRows(rows) {
+    if (!rows || !rows.length) return '<div class="omega-economy-v3-empty">তথ্য অনুপস্থিত</div>';
+    return '<div class="omega-economy-v3-account-list"><div class="omega-economy-v3-account-heading"><span>PARTNER COUNTRY</span><span>IMPORTS · USD/YR</span><span>EXPORTS · USD/YR</span></div>' +
+      rows.map(function (row) {
+        return '<div class="omega-economy-v3-account-row"><div><strong>' + esc(row.partnerName) + '</strong><small>' + esc(row.partnerCountryId) + '</small></div>' +
+          '<b>' + esc(tradeMoney(row.averageImportsUsd)) + '</b><small>' + esc(tradeMoney(row.averageExportsUsd)) + '</small></div>';
+      }).join('') + '</div>';
+  }
+  function tradeProductRows(rows) {
+    if (!rows || !rows.length) return '<div class="omega-economy-v3-empty">তথ্য অনুপস্থিত</div>';
+    return '<div class="omega-economy-v3-account-list"><div class="omega-economy-v3-account-heading"><span>PRODUCT GROUP</span><span>IMPORTS · USD/YR</span><span>EXPORTS · USD/YR</span></div>' +
+      rows.map(function (row) {
+        var partnerContent = tradePartnerRows(row.partners || []);
+        return '<details class="omega-economy-v3-account-row"><summary><div><strong>' + esc(row.label) + '</strong><small>' + esc(row.scope) +
+          ' · ' + esc((row.observedYears || []).join(', ')) + '</small></div><b>' + esc(tradeMoney(row.averageImportsUsd)) +
+          '</b><small>' + esc(tradeMoney(row.averageExportsUsd)) + '</small></summary>' +
+          '<div class="omega-economy-v3-product-partners"><strong>Partner-country breakdown</strong>' + partnerContent + '</div></details>';
+      }).join('') + '</div>';
+  }
+  function renderTradeIntelligenceBody(profile) {
+    if (!profile || profile.status !== 'AVAILABLE') {
+      var missing = profile && profile.status === 'NO_RETURNED_ROWS'
+        ? 'এই দেশের জন্য নির্বাচিত পণ্যগুলোর কোনো রেকর্ড পাওয়া যায়নি।'
+        : 'এই দেশের বাণিজ্য রেকর্ড এখনো পাওয়া যায়নি।';
+      return '<div class="omega-economy-v3-empty">' + esc(missing) + '</div>';
+    }
+    var average = profile.summary || {};
+    var scopeLabel = average.totalScope === 'WORLD_REPORTED'
+      ? 'Reported World totals'
+      : 'Recorded trade with countries in the 197-country roster';
+    var summaryCards = [
+      economyMetricCard('Annual average imports', tradeMoney(average.averageImportsUsd), scopeLabel, null, 'imports'),
+      economyMetricCard('Annual average exports', tradeMoney(average.averageExportsUsd), scopeLabel, null, 'exports'),
+      economyMetricCard('Average trade balance', tradeMoney(average.averageTradeBalanceUsd), 'Exports minus imports · reported years only', null, 'balance')
+    ].join('');
+    var allPartners = profile.partners || [];
+    var topPartners = allPartners.slice(0, 12);
+    var partnerContent = '<h3 class="omega-economy-v3-subheading">Leading trade partners</h3>' + tradePartnerRows(topPartners);
+    if (allPartners.length > topPartners.length) {
+      partnerContent += '<details class="omega-economy-v3-all-partners"><summary>All ' + allPartners.length + ' recorded partner countries</summary>' +
+        tradePartnerRows(allPartners) + '</details>';
+    }
+    var products = profile.products || [];
+    var years = (profile.referencePeriod && profile.referencePeriod.years || []).join(', ');
+    var annual = tradeAnnualTable(profile.annualTotals || []);
+    return '<div class="omega-economy-v3-grid omega-economy-v3-grid--three">' + summaryCards + '</div>' +
+      '<p class="omega-economy-v3-data-note">UN Comtrade · HS 2017 · USD · reference years ' + esc(years) +
+      ' · observed annual values only; missing years are not treated as zero.</p>' +
+      '<h3 class="omega-economy-v3-subheading">Year-by-year country totals</h3>' + annual +
+      partnerContent +
+      '<h3 class="omega-economy-v3-subheading">Resource, factory and staple-food trade</h3>' +
+      '<p class="omega-economy-v3-data-note">Product groups follow the game catalog. Shared customs headings are not additive across groups.</p>' +
+      tradeProductRows(products);
+  }
+  async function hydrateTradeIntelligencePanel(root, countryId) {
+    if (!root || typeof root.querySelector !== 'function') return false;
+    var panel = root.querySelector('[data-omega-trade-intelligence-country]');
+    if (!panel || panel.getAttribute('data-omega-trade-intelligence-country') !== String(countryId || '')) return false;
+    var body = panel.querySelector('[data-omega-trade-intelligence-body]');
+    if (!body) return false;
+    var runtime = g.OmegaCountryTradeIntelligenceV1;
+    if (!runtime || typeof runtime.getCountryProfile !== 'function') {
+      body.innerHTML = '<div class="omega-economy-v3-empty">তথ্য অনুপস্থিত</div>';
+      return false;
+    }
+    body.innerHTML = '<div class="omega-economy-v3-empty">বাণিজ্য রেকর্ড লোড হচ্ছে…</div>';
+    try {
+      await runtime.init();
+      var profile = await runtime.getCountryProfile(countryId);
+      if (!root.contains(panel)) return false;
+      body.innerHTML = renderTradeIntelligenceBody(profile);
+      return profile.status === 'AVAILABLE';
+    } catch (_) {
+      if (root.contains(panel)) body.innerHTML = '<div class="omega-economy-v3-empty">তথ্য অনুপস্থিত</div>';
+      return false;
+    }
+  }
   function renderEconomyDashboard(model, cover) {
     var trend = model.trends || {};
     var currencyTitle = model.currencyCode || 'Home currency';
@@ -694,6 +789,7 @@
             economyMetricCard('Largest overall trade partner',overallPartner,tradePartnerNote,null,'foreign') +
           '</div></div>' +
         '<p class="omega-economy-v3-data-note">Trade totals use this country’s deduplicated SETTLED ledger rows. Baseline values retain their source and year; pending agreements are not counted as completed trade.</p>' +
+      tradeIntelligencePlaceholder(model.countryId) +
       '</section>' +
       '<section class="omega-economy-v3-section">' +
         economySectionHeading('03','INVESTMENT & MACROECONOMY','Economic fundamentals','Capital inflows and national indicators from the existing country data registry.','investment','SOURCE-AWARE') +
@@ -741,6 +837,7 @@
     root.classList.add('omega-v2-screen');
     html = html.replace('<section class="omega-v2-shell omega-economy-overview omega-economy-v3" data-omega-economy-v3="true">', '<section class="omega-v2-shell omega-economy-overview omega-economy-v3" data-omega-economy-v3="true" data-omega-v2-finance-panel="' + panelId + '">');
     root.innerHTML = html;
+    hydrateTradeIntelligencePanel(root, model.countryId);
     if (!root.__omegaV2EconomyBound && typeof root.addEventListener === 'function') {
       root.addEventListener('click', function (event) {
         var target = event && event.target;
@@ -782,6 +879,7 @@
     ],
     buildViewModel:buildViewModel,
     renderOverviewMarkup:renderOverviewMarkup,
+    hydrateTradeIntelligencePanel:hydrateTradeIntelligencePanel,
     render:render,
     trendFor:trendFor,
     localSettlements:localSettlements
