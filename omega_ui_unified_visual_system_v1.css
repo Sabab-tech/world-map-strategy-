@@ -2060,3 +2060,8 @@ td { color: var(--omega-ui-text); }
 @media (prefers-reduced-motion:reduce) {
   .omega-v2-central-bank-modal-dialog { animation:none !important; }
 }
+
+
+body.omega-v2-central-bank-modal-open {
+  overflow:hidden !important;
+}
