@@ -2045,5 +2045,5 @@
       domainRecordAvailable:!!(domain && domain.record), centralBankMountScheduled:centralBankMountScheduled,
       centralBankMounted:centralBankMounted, internationalBankingMounted:internationalBankingMounted, marketMounted:marketMounted };
   }
-  g.OmegaUIV2MinistryDetail = Object.freeze({ version:'2.0.0', render:render, getMinistry:getMinistry, getDomainRecord:domainRecord, buildTradeSettlementModel:buildTradeSettlementModel });
+  g.OmegaUIV2MinistryDetail = Object.freeze({ version:'2.1.0', render:render, getMinistry:getMinistry, getDomainRecord:domainRecord, buildTradeSettlementModel:buildTradeSettlementModel, buildCountryTradeReportSnapshot:tradeReportSettlementSnapshot, renderCountryTradeReport:renderTradeCountryReport });
 })(typeof window !== 'undefined' ? window : globalThis);
