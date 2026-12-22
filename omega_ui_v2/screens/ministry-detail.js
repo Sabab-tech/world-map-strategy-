@@ -809,10 +809,28 @@
     var text = direction === 'VOLATILE' ? '↕ Unstable across recent months' :
       direction === 'FLAT' ? 'Stable vs ' + periodLabel : symbol + ' ' + movement + ' vs ' + periodLabel;
     return { direction:direction, text:text, tone:tone, delta:delta, previous:previous,
-      current:current, periodGap:periodGap, rows:rows };
+      current:current, periodGap:periodGap, rows:rows, annual:false };
   }
-  function centralBankSparklineMarkup(history, metric) {
+  function centralBankReferenceTrend(analytics, metric) {
+    var rows = centralBankReferenceMetricPoints(analytics, metric.key);
+    if (rows.length < 2) return { direction:'START', text:'Annual reference available', tone:'neutral', delta:null, rows:rows, annual:true };
+    var previous = pickNumber(rows[rows.length - 2].values[metric.key]);
+    var current = pickNumber(rows[rows.length - 1].values[metric.key]);
+    if (previous === null || current === null) return { direction:'START', text:'Annual reference available', tone:'neutral', delta:null, rows:rows, annual:true };
+    var delta = current - previous;
+    var threshold = Math.max(Math.abs(previous) * 0.0005, metric.format === 'money' ? 1 : 0.0001);
+    var direction = Math.abs(delta) <= threshold ? 'FLAT' : delta > 0 ? 'UP' : 'DOWN';
+    var symbol = direction === 'UP' ? '↑' : direction === 'DOWN' ? '↓' : '→';
+    var movement = metric.format === 'money' ? centralBankCompactNumber(Math.abs(delta),'money')
+      : Math.abs(delta).toLocaleString('en-US',{maximumFractionDigits:2}) + (metric.format === 'rate' ? '' : ' pp');
+    return { direction:direction, text:(direction === 'FLAT' ? 'Stable' : symbol + ' ' + movement) + ' vs previous year',
+      tone:direction === 'FLAT' ? 'neutral' : 'change', delta:delta, previous:previous, current:current,
+      periodGap:Math.max(1,Number(rows[rows.length - 1].year)-Number(rows[rows.length - 2].year)),
+      rows:rows, annual:true };
+  }
+  function centralBankSparklineMarkup(history, metric, analytics) {
     var rows = centralBankMetricPoints(history, metric.key);
+    if (!rows.length) rows = centralBankReferenceMetricPoints(analytics, metric.key);
     if (!rows.length) return '<span class="omega-v2-central-bank-spark-empty">NO HISTORY</span>';
     var values = rows.map(function (row) { return pickNumber(row.values[metric.key]); });
     var min = Math.min.apply(Math, values), max = Math.max.apply(Math, values);
@@ -941,12 +959,13 @@
   function centralBankMetricChartMarkup(record, analytics, metricKey) {
     var metric = CENTRAL_BANK_ANALYTIC_METRICS.find(function (row) { return row.key === metricKey; }) || CENTRAL_BANK_ANALYTIC_METRICS[0];
     var history = analytics && Array.isArray(analytics.history) ? analytics.history : [];
-    var trend = centralBankMetricTrend(history, metric);
+    var liveTrend = centralBankMetricTrend(history, metric);
     var referenceRows = centralBankReferenceMetricPoints(analytics, metric.key);
+    var annualTrend = centralBankReferenceTrend(analytics, metric);
+    var trend = liveTrend.rows.length >= 2 ? liveTrend : (annualTrend.rows.length >= 2 ? annualTrend : liveTrend);
     var displayed = centralBankMetricDisplay(record, analytics, metric);
     var latest = displayed.value;
     var source = displayed.source || {};
-    var lastPoint = trend.rows.length ? trend.rows[trend.rows.length - 1] : null;
     var trendLabel = trend.rows.length >= 2 ? trend.text
       : (referenceRows.length ? 'Annual reference · ' + referenceRows[0].year + '–' + referenceRows[referenceRows.length - 1].year : 'Live trend not started');
     var trendInsight = trend.rows.length >= 2 ? centralBankTrendInsight(metric,trend)
@@ -956,7 +975,8 @@
       : (trend.delta > 0 ? '+' : trend.delta < 0 ? '−' : '') +
         centralBankCompactNumber(Math.abs(trend.delta), metric.format === 'percent' ? 'number' : metric.format) +
         (metric.format === 'percent' ? ' percentage points' : '');
-    var monthlyMarkup = trend.rows.length
+    var liveRows = centralBankMetricPoints(history, metric.key);
+    var monthlyMarkup = liveRows.length
       ? '<section class="omega-v2-central-bank-live-history"><div><span class="omega-v2-central-bank-overline">LIVE GAME HISTORY</span><h4>Monthly trend</h4></div>' +
         centralBankChartSvg(history,metric) + '</section>' : '';
     return '<section class="omega-v2-central-bank-analytics" data-omega-cb-analytics-panel data-omega-cb-selected="' + esc(metric.key) + '">' +
@@ -970,7 +990,7 @@
         '<strong class="omega-v2-central-bank-trend" data-tone="' + esc(trend.rows.length >= 2 ? trend.tone : 'neutral') + '">' + esc(trendLabel) + '</strong>' +
         '<p>' + esc(trendInsight) + '</p>' +
         '<div class="omega-v2-central-bank-reading-row"><span>Latest reading</span><b>' + esc(centralBankCompactNumber(latest,metric.format)) + '</b></div>' +
-        '<div class="omega-v2-central-bank-reading-row"><span>' + esc(trend.rows.length ? (trend.periodGap === 1 ? 'Month-on-month move' : 'Change since last record') : 'Annual coverage') + '</span><b>' + esc(previousText) + '</b></div>' +
+        '<div class="omega-v2-central-bank-reading-row"><span>' + esc(trend.rows.length >= 2 ? (trend.annual ? 'Year-on-year move' : (trend.periodGap === 1 ? 'Month-on-month move' : 'Change since last record')) : 'Annual coverage') + '</span><b>' + esc(previousText) + '</b></div>' +
         '<div class="omega-v2-central-bank-reading-row"><span>Data source</span><b>' + esc(centralBankSourceLabel(source.source) + (source.year ? ' · ' + source.year : '')) + '</b></div>' +
       '</aside></section>';
   }
@@ -1015,9 +1035,6 @@
     var analytics = banking && typeof banking.getCentralBankAnalytics === 'function'
       ? banking.getCentralBankAnalytics(record.countryCode || country) : null;
     var history = analytics && Array.isArray(analytics.history) ? analytics.history : [];
-    var analytics = banking && typeof banking.getCentralBankAnalytics === 'function'
-      ? banking.getCentralBankAnalytics(record.countryCode || country) : null;
-    var history = analytics && Array.isArray(analytics.history) ? analytics.history : [];
     var availableMetrics = CENTRAL_BANK_ANALYTIC_METRICS.filter(function (metric) {
       return centralBankMetricDisplay(record,analytics,metric).value !== null;
     }).length;
@@ -1047,6 +1064,10 @@
         var displayed = centralBankMetricDisplay(record,analytics,metric);
         var value = centralBankCompactNumber(displayed.value,metric.format);
         var trend = centralBankMetricTrend(history,metric);
+        if (trend.rows.length < 2) {
+          var annualTrend = centralBankReferenceTrend(analytics,metric);
+          if (annualTrend.rows.length >= 2) trend = annualTrend;
+        }
         var source = displayed.source || {};
         var sourceText = centralBankSourceLabel(source.source);
         var sourceYear = source.year ? ' · ' + source.year : '';
@@ -1057,7 +1078,7 @@
           '</span><span class="omega-v2-central-bank-kpi-dot"></span></span>' +
           '<strong class="omega-v2-central-bank-kpi-value">' + esc(value) + '</strong>' +
           '<span class="omega-v2-central-bank-kpi-change" data-tone="' + esc(trend.direction === 'UP' ? 'up' : trend.direction === 'DOWN' ? 'down' : trend.direction === 'VOLATILE' ? 'volatile' : 'neutral') + '">' + esc(trend.text) + '</span>' +
-          '<span class="omega-v2-central-bank-kpi-bottom">' + centralBankSparklineMarkup(history,metric) +
+          '<span class="omega-v2-central-bank-kpi-bottom">' + centralBankSparklineMarkup(history,metric,analytics) +
           '<span class="omega-v2-central-bank-kpi-meta"><small>' + esc(sourceText + sourceYear) + '</small></span></span></button>';
       }).join('') + '</div>' +
       centralBankMetricChartMarkup(record,analytics,'gdpUsd') +
