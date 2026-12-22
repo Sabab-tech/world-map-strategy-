@@ -1469,6 +1469,7 @@
         var bankRoleMatches = !!bankRow && String(direction === 'IMPORT' ? bankRow.buyerCountryCode : bankRow.sellerCountryCode || '').toUpperCase() === country;
         var localAmountMatches = amount !== null && bankLocal !== null && Math.abs(amount - bankLocal) <= Math.max(0.01, Math.abs(bankLocal) * 1e-8);
         var currencyMatches = !!currency && !!bankCurrency && currency === bankCurrency;
+        var financeCountryMatches = !!financeRow && String(financeRow.countryId || '').trim().toUpperCase() === country;
         var financeAmount = financeRow ? finiteTradeNumber(financeRow.amount) : null;
         var financeAmountMatches = financeAmount !== null && bankUsd !== null &&
           Math.abs(financeAmount - bankUsd) <= Math.max(0.01, Math.abs(bankUsd) * 1e-8);
@@ -1476,7 +1477,7 @@
         if (!stored || !bankRow) status = 'BANKING_RECORD_MISSING';
         else if (bankStatus !== 'SETTLED') status = 'BANK_NOT_SETTLED';
         else if (!financeRow) status = 'FINANCE_POSTING_MISSING';
-        else if (!bankRoleMatches || !localAmountMatches || !currencyMatches || !financeAmountMatches) status = 'AMOUNT_MISMATCH';
+        else if (!bankRoleMatches || !financeCountryMatches || !localAmountMatches || !currencyMatches || !financeAmountMatches) status = 'AMOUNT_MISMATCH';
         rows.push({
           settlementId:settlementId, direction:direction, partnerCountryId:partnerId || null,
           productId:String(entry.resourceId || entry.productId || 'Product not recorded'),
