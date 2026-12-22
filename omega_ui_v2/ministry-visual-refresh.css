@@ -2405,3 +2405,11 @@
   height:52px;
   width:52px;
 }
+
+
+/* The seventh destination is the country-wide bilateral report; preserve the
+   compact three-column touch layout on narrow displays. */
+.omega-trade-command-nav { grid-template-columns:repeat(7,minmax(0,1fr)); }
+@media (max-width:560px) {
+  .omega-trade-command-nav { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
