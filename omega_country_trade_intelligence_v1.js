@@ -245,6 +245,14 @@
           year:Number(yearKey),
           importsUsd:useWorldImport ? world.importsUsd : partnerSum.importsUsd,
           exportsUsd:useWorldExport ? world.exportsUsd : partnerSum.exportsUsd,
+          importsNetWeightKg:useWorldImport ? world.importsNetWeightKg : partnerSum.importsNetWeightKg,
+          exportsNetWeightKg:useWorldExport ? world.exportsNetWeightKg : partnerSum.exportsNetWeightKg,
+          importsQuantity:useWorldImport ? world.importsQuantity : partnerSum.importsQuantity,
+          exportsQuantity:useWorldExport ? world.exportsQuantity : partnerSum.exportsQuantity,
+          importsQuantityUnit:useWorldImport ? world.importsQuantityUnit : partnerSum.importsQuantityUnit,
+          exportsQuantityUnit:useWorldExport ? world.exportsQuantityUnit : partnerSum.exportsQuantityUnit,
+          importsQuantityRecordCount:useWorldImport ? world.importsQuantityRecordCount : partnerSum.importsQuantityRecordCount,
+          exportsQuantityRecordCount:useWorldExport ? world.exportsQuantityRecordCount : partnerSum.exportsQuantityRecordCount,
           importRecordCount:useWorldImport ? world.importRecordCount : partnerSum.importRecordCount,
           exportRecordCount:useWorldExport ? world.exportRecordCount : partnerSum.exportRecordCount,
           dataScope:useWorldImport && useWorldExport ? 'WORLD_REPORTED' :
@@ -281,6 +289,8 @@
         averageExportsUsd:exportAverage,
         averageTradeBalanceUsd:importAverage === null || exportAverage === null ? null : exportAverage - importAverage,
         averageTotalTradeUsd:importAverage === null || exportAverage === null ? null : importAverage + exportAverage,
+        averageImportsNetWeightKg:average(yearRows.map(function (row) { return row.importsNetWeightKg; })),
+        averageExportsNetWeightKg:average(yearRows.map(function (row) { return row.exportsNetWeightKg; })),
         observedYears:yearRows.map(function (row) { return row.year; }),
         annual:yearRows
       };
