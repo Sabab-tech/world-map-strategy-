@@ -175,7 +175,7 @@ test('Checkpoint reads existing authority and writes only Economy-owned national
   assert.equal(statement.gdp.status,'UNOBSERVED');
   assert.equal(statement.gdp.modelledReference.value,500000);
   assert.equal(statement.trade.settlementCount,4,'pending requests and ID-less settlement rows must not count');
-  assert.equal(statement.trade.importValueByCurrency[0].totalValue,25,'only bank- and Finance-matched imports enter the reconciled total');
+  assert.equal(statement.trade.importValueByCurrency[0]?.totalValue,25,'only bank- and Finance-matched imports enter the reconciled total: '+JSON.stringify(statement.trade.settlementReconciliation));
   assert.equal(statement.trade.exportValueByCurrency[0].totalValue,2);
   assert.equal(statement.trade.settlementReconciliation.reconciledCount,2);
   assert.equal(statement.trade.settlementReconciliation.unreconciledCount,2);
