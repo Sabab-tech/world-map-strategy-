@@ -647,6 +647,17 @@
           '<b>' + esc(tradeMoney(row.averageImportsUsd)) + '</b><small>' + esc(tradeMoney(row.averageExportsUsd)) + '</small></div>';
       }).join('') + '</div>';
   }
+  function tradeBlocRows(rows) {
+    if (!rows || !rows.length) return '<div class="omega-economy-v3-empty">তথ্য অনুপস্থিত</div>';
+    return '<div class="omega-economy-v3-account-list"><div class="omega-economy-v3-account-heading"><span>REGIONAL BLOC</span><span>IMPORTS · USD/YR</span><span>EXPORTS · USD/YR</span></div>' +
+      rows.map(function (row) {
+        var coverage = row.coverageStatus === 'NO_OBSERVATIONS' ? 'No partner observations' :
+          row.observedPartnerCountryCount + '/' + row.memberCountryCount + ' partner countries reported' +
+          (row.coverageStatus === 'PARTIAL' ? ' · partial coverage' : '');
+        return '<div class="omega-economy-v3-account-row"><div><strong>' + esc(row.blocName) + '</strong><small>' + esc(coverage) + '</small></div>' +
+          '<b>' + esc(tradeMoney(row.averageImportsUsd)) + '</b><small>' + esc(tradeMoney(row.averageExportsUsd)) + '</small></div>';
+      }).join('') + '</div>';
+  }
   function tradeProductRows(rows) {
     if (!rows || !rows.length) return '<div class="omega-economy-v3-empty">তথ্য অনুপস্থিত</div>';
     return '<div class="omega-economy-v3-account-list"><div class="omega-economy-v3-account-heading"><span>PRODUCT GROUP</span><span>IMPORTS · USD/YR</span><span>EXPORTS · USD/YR</span></div>' +
@@ -655,7 +666,8 @@
         return '<details class="omega-economy-v3-account-row"><summary><div><strong>' + esc(row.label) + '</strong><small>' + esc(row.scope) +
           ' · ' + esc((row.observedYears || []).join(', ')) + '</small></div><b>' + esc(tradeMoney(row.averageImportsUsd)) +
           '</b><small>' + esc(tradeMoney(row.averageExportsUsd)) + '</small></summary>' +
-          '<div class="omega-economy-v3-product-partners"><strong>Partner-country breakdown</strong>' + partnerContent + '</div></details>';
+          '<div class="omega-economy-v3-product-partners"><strong>Partner-country breakdown</strong>' + partnerContent +
+          '<strong>Regional-bloc breakdown</strong>' + tradeBlocRows(row.regionalBlocs || []) + '</div></details>';
       }).join('') + '</div>';
   }
   function renderTradeIntelligenceBody(profile) {
@@ -677,6 +689,8 @@
     var allPartners = profile.partners || [];
     var topPartners = allPartners.slice(0, 12);
     var partnerContent = '<h3 class="omega-economy-v3-subheading">Leading trade partners</h3>' + tradePartnerRows(topPartners);
+    var blocContent = '<h3 class="omega-economy-v3-subheading">Major regional unions and trade blocs</h3>' +
+      tradeBlocRows(profile.regionalBlocs || []);
     if (allPartners.length > topPartners.length) {
       partnerContent += '<details class="omega-economy-v3-all-partners"><summary>All ' + allPartners.length + ' recorded partner countries</summary>' +
         tradePartnerRows(allPartners) + '</details>';
@@ -689,6 +703,7 @@
       ' · observed annual values only; missing years are not treated as zero.</p>' +
       '<h3 class="omega-economy-v3-subheading">Year-by-year country totals</h3>' + annual +
       partnerContent +
+      blocContent +
       '<h3 class="omega-economy-v3-subheading">Resource, factory and staple-food trade</h3>' +
       '<p class="omega-economy-v3-data-note">Product groups follow the game catalog. Shared customs headings are not additive across groups.</p>' +
       tradeProductRows(products);
