@@ -572,16 +572,14 @@
       var productKey = item.resourceId;
       var product = products[productKey] || (products[productKey] = {
         productId:productKey,importsByCurrency:Object.create(null),exportsByCurrency:Object.create(null),
-        importQuantity:0,exportQuantity:0,importQuantityCount:0,exportQuantityCount:0,
-        importUnits:Object.create(null),exportUnits:Object.create(null),importCount:0,exportCount:0
+        importQuantityByUnit:Object.create(null),exportQuantityByUnit:Object.create(null),
+        importCount:0,exportCount:0
       });
       if (currency && amount !== null) bucketAmount(direction === 'IMPORT' ? product.importsByCurrency : product.exportsByCurrency,currency,amount);
       if (direction === 'IMPORT') product.importCount++; else product.exportCount++;
       if (item.quantity !== null) {
-        var qKey = direction === 'IMPORT' ? 'import' : 'export';
-        product[qKey + 'Quantity'] += item.quantity;
-        product[qKey + 'QuantityCount']++;
-        if (item.unit) product[qKey + 'Units'][item.unit] = true;
+        var quantityMap = direction === 'IMPORT' ? product.importQuantityByUnit : product.exportQuantityByUnit;
+        bucketAmount(quantityMap,item.unit || 'units',item.quantity);
       }
     });
     settlements.sort(function (a,b) { return (b.turn || 0)-(a.turn || 0) || a.settlementId.localeCompare(b.settlementId); });
@@ -610,10 +608,14 @@
       var row = products[key];
       row.importsText = tradeReportMoneyMap(row.importsByCurrency);
       row.exportsText = tradeReportMoneyMap(row.exportsByCurrency);
-      row.importQuantityText = row.importQuantityCount
-        ? numberTrade(row.importQuantity) + ' ' + (Object.keys(row.importUnits).join('/') || 'units') : 'Not recorded';
-      row.exportQuantityText = row.exportQuantityCount
-        ? numberTrade(row.exportQuantity) + ' ' + (Object.keys(row.exportUnits).join('/') || 'units') : 'Not recorded';
+      row.importQuantityText = tradeReportMoneyMap(row.importQuantityByUnit).replace(/([A-Z]{3})/g,'$1');
+      row.exportQuantityText = tradeReportMoneyMap(row.exportQuantityByUnit).replace(/([A-Z]{3})/g,'$1');
+      row.importQuantityText = Object.keys(row.importQuantityByUnit).length
+        ? Object.keys(row.importQuantityByUnit).sort().map(function (unit) { return numberTrade(row.importQuantityByUnit[unit]) + ' ' + unit; }).join(' · ')
+        : 'Not recorded';
+      row.exportQuantityText = Object.keys(row.exportQuantityByUnit).length
+        ? Object.keys(row.exportQuantityByUnit).sort().map(function (unit) { return numberTrade(row.exportQuantityByUnit[unit]) + ' ' + unit; }).join(' · ')
+        : 'Not recorded';
       return row;
     }).sort(function (a,b) { return (b.importCount+b.exportCount)-(a.importCount+a.exportCount); });
     var gdp = null;
