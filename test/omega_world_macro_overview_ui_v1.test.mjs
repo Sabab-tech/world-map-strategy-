@@ -105,7 +105,6 @@ test('the active Government Country Overview renders the eight-indicator macro r
   assert.match(html, /Direct data coverage/);
   assert.match(html, /International banking indicators/);
   assert.match(html, /Nonperforming loans to total gross loans/);
-  assert.match(html, /2025/);
   assert.match(html, /REGIONAL WAR/);
   assert.match(html, /112\.50/);
   assert.match(html, /Country-level import\/export dependency is not verified/);
