@@ -697,6 +697,8 @@
       return { status: 'INVALID', canSend: false, reason: 'UNSUPPORTED_PAYMENT_SCHEDULE' };
     if (!['FIXED', 'MARKET_LINKED'].includes(id(p.priceModel || 'FIXED')))
       return { status: 'INVALID', canSend: false, reason: 'UNSUPPORTED_AGREEMENT_PRICE_MODEL' };
+    var seller = direction === 'EXPORT' ? player : target;
+    var buyer = direction === 'IMPORT' ? player : target;
     var structuralResourceContract = id(p.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY';
     if (structuralResourceContract) {
       var productAuthority = globalMarket(), productRecord = null;
@@ -708,8 +710,6 @@
     }
     var snapshot = structuralResourceContract ? { status: 'CURRENT', report: { snapshotId: 'BASELINE_STRUCTURAL_RESOURCE' } } : currentReport(player, target, true);
     if (snapshot.status !== 'CURRENT') return { status: snapshot.status, canSend: false, reason: snapshot.reason };
-    var seller = direction === 'EXPORT' ? player : target;
-    var buyer = direction === 'IMPORT' ? player : target;
     var intervalTurns = intervalToTurns(intervalDays);
     var supply = readProduct(seller, { id: resourceId });
     var finance = readFinance(buyer);
@@ -2289,9 +2289,10 @@
     var proposal = rows.find(function (row) { return String(row.proposalId) === String(proposalIdValue); });
     if (!proposal || id(proposal.status) !== 'COUNTER') return { accepted: false, reason: 'COUNTEROFFER_NOT_FOUND' };
     var terms = clone(proposal.counterTerms || {});
-    var report = currentReport(c, proposal.targetCountryId);
-    if (report.status !== 'CURRENT') return { accepted: false, reason: 'MARKET_INTELLIGENCE_STALE', detail: report };
-    var updated = Object.assign({}, proposal, terms, { marketSnapshotId: report.report.snapshotId });
+    var structuralResourceCounter = id(proposal.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY';
+    var report = structuralResourceCounter ? { status: 'CURRENT', report: { snapshotId: 'BASELINE_STRUCTURAL_RESOURCE' } } : currentReport(c, proposal.targetCountryId);
+    if (!structuralResourceCounter && report.status !== 'CURRENT') return { accepted: false, reason: 'MARKET_INTELLIGENCE_STALE', detail: report };
+    var updated = Object.assign({}, proposal, terms, { marketSnapshotId: report.report && report.report.snapshotId || 'BASELINE_STRUCTURAL_RESOURCE' });
     var preview = previewProposal(c, Object.assign({}, updated, { direction: updated.direction }));
     if (!preview.canSend) return { accepted: false, reason: preview.reason, feasibility: preview };
     var activated = activateContract(updated, terms);
