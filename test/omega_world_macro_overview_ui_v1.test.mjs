@@ -27,8 +27,8 @@ test('the active Government Country Overview renders the eight-indicator macro r
     'Political &amp; security stability'
   ];
   const indicators = Object.fromEntries(indicatorIds.map((id, index) => [id, {
-    score: index === 5 ? null : 60 + index,
-    availability: index === 5 ? 'UNOBSERVED' : 'AVAILABLE',
+    score: 60 + index,
+    availability: index === 5 ? 'ESTIMATED' : 'AVAILABLE',
     weight: [18,14,14,12,10,10,10,12][index],
     coveragePct: index === 5 ? 0 : 100,
     availableComponentCount: index === 5 ? 0 : 1,
@@ -93,7 +93,8 @@ test('the active Government Country Overview renders the eight-indicator macro r
   assert.match(html, /Weighted economic score/);
   assert.match(html, /Economic risk/);
   for (const title of names) assert.ok(html.includes(title), title);
-  assert.match(html, /Not recorded/);
+  assert.match(html, /65\.0 \/ 100/);
+  assert.match(html, /0%<\/td>/);
   assert.match(html, /REGIONAL WAR/);
   assert.match(html, /112\.50/);
   assert.match(html, /Country-level import\/export dependency is not verified/);
