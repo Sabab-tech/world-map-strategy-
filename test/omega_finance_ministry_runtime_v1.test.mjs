@@ -260,8 +260,8 @@ test('Finance catches up a 40-turn GDP gap and matches 40 sequential one-day upd
   assert.equal(duplicate.duplicate,true);
   assert.equal(catchUpEconomy.gdp,afterCatchUpGdp);
   const close=caughtUp.context.OmegaFinanceMinistry.getMonthlyFiscalClose('BGD');
-  assert.ok(close.history.some(row=>row.status==='PARTIAL' || row.status==='GAP'),
-    'a missed calendar interval is recorded as incomplete instead of falsely claiming daily fiscal coverage');
+  assert.ok(close.current && close.current.gapTurns > 0,
+    'the missed interval is tracked as a gap in the current fiscal month');
 });
 
 test('Finance commands cannot change a non-player country',async()=>{
