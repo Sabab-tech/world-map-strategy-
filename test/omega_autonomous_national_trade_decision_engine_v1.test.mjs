@@ -685,3 +685,49 @@ test('NPC trade planning uses the generated preferred network as its partner bou
   assert.equal(result.topCandidate.targetCountryId, 'CHN');
   assert.equal(runtime.metrics.supplierCalls, 1);
 });
+
+
+test('regular NPC countries reserve exactly one of 15 preferred-partner slots for the selected Player Country', async () => {
+  const ordinaryCountry = Object.values(worldPartnerNetwork.countries).find(row =>
+    row.networkTier === 'REGIONAL_MARKET' &&
+    !row.partners.slice(0, 15).some(partner => partner.countryId === 'USA'));
+  assert.ok(ordinaryCountry, 'fixture must contain a regular country whose first 15 partners do not include USA');
+
+  const runtime = createRuntime({
+    partnerNetwork: worldPartnerNetwork,
+    playerCountryId: 'USA',
+    noRelations: true,
+    enablePhase2: true,
+    suppliers: [{ countryId: 'USA', available: 100 }],
+    priceMap: { USA: 10 }
+  });
+  const api = runtime.context.Omega.AutonomousNationalTradeDecisionV1;
+  const preferred = api.getPreferredTradePartners(ordinaryCountry.countryId);
+  assert.equal(preferred.length, 15);
+  assert.equal(preferred.filter(row => row.playerCountrySlot === true).length, 1);
+  assert.ok(preferred.some(row => row.countryId === 'USA' && row.playerCountrySlot === true));
+
+  runtime.state.trade[ordinaryCountry.countryId] = {
+    importRequests: [], bilateralProposalOutbox: [], bilateralProposalInbox: [], bilateralContracts: []
+  };
+  runtime.state.resource[ordinaryCountry.countryId] = structuredClone(runtime.state.resource.AUS);
+  runtime.state.foreign[ordinaryCountry.countryId] = { relations: {} };
+  const npcPlan = await runtime.process(ordinaryCountry.countryId, 1);
+  assert.equal(npcPlan.status, 'PLANNED');
+  assert.equal(npcPlan.topCandidate.targetCountryId, 'USA',
+    'the reserved Player Country partner slot must be eligible for NPC-initiated trade');
+  const playerVisit = await runtime.process('USA', 2);
+  assert.equal(playerVisit.status, 'SKIPPED');
+  assert.equal(playerVisit.reason, 'PLAYER_COUNTRY_AUTOMATION_DISABLED');
+  assert.equal(runtime.metrics.proposalCalls, 0,
+    'including the Player Country as an NPC partner must not enable autonomous player-country decisions');
+});
+
+test('global hubs keep their wide networks while marking the selected Player Country partner', async () => {
+  const runtime = createRuntime({ partnerNetwork: worldPartnerNetwork, playerCountryId: 'BGD' });
+  const api = runtime.context.Omega.AutonomousNationalTradeDecisionV1;
+  const partners = api.getPreferredTradePartners('USA');
+  assert.ok(partners.length > 15);
+  assert.equal(partners.filter(row => row.playerCountrySlot === true).length, 1);
+  assert.ok(partners.some(row => row.countryId === 'BGD' && row.playerCountrySlot === true));
+});

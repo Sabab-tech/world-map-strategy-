@@ -162,6 +162,8 @@ export function buildWorldTradePartnerNetwork(rosterManifest, geographyRows) {
     },
     playerCountryPolicy: {
       selectedPlayerCountryMayAppearAsPartner: true,
+      everyNpcCountryReservesOnePlayerCountryPartnerSlot: true,
+      playerSlotAppliedAtRuntime: true,
       selectedPlayerCountryAutonomousDecisionEnabled: false,
       selectedPlayerCountryIsSkippedByExistingTradeDecisionEngine: true
     },

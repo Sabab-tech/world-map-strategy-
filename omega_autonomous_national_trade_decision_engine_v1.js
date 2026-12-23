@@ -236,11 +236,59 @@
       });
     return worldTradePartnerNetworkPromise;
   }
-  function commercialPartnerRows(countryId) {
+  function preferredWorldPartnerRows(countryId) {
     var network = getWorldTradePartnerNetwork();
-    var networkCountry = network && network.countries && network.countries[canonical(countryId)];
-    if (networkCountry && Array.isArray(networkCountry.partners)) {
-      return networkCountry.partners.map(function (row) {
+    var cid = canonical(countryId);
+    var networkCountry = network && network.countries && network.countries[cid];
+    if (!networkCountry || !Array.isArray(networkCountry.partners)) return null;
+
+    var partners = networkCountry.partners.map(function (row) { return clone(row); });
+    var playerId = playerCountryId();
+    var isWideNetwork = networkCountry.networkTier === 'GLOBAL_HUB' ||
+      networkCountry.networkTier === 'EU_CORE';
+    if (isWideNetwork) {
+      if (playerId && playerId !== cid) {
+        var widePlayer = partners.find(function (row) { return canonical(row.countryId) === playerId; });
+        if (widePlayer) widePlayer.playerCountrySlot = true;
+        else partners.push({
+          countryId: playerId, distanceKm: null, preferenceWeight: 84,
+          relationshipTypes: ['PLAYER_COUNTRY_RESERVED_SLOT'], playerCountrySlot: true
+        });
+      }
+      return partners.sort(function (a, b) {
+        return (finite(b.preferenceWeight) || 0) - (finite(a.preferenceWeight) || 0) ||
+          (finite(a.distanceKm) || Infinity) - (finite(b.distanceKm) || Infinity) ||
+          canonical(a.countryId).localeCompare(canonical(b.countryId));
+      });
+    }
+
+    // A regular NPC country gets 14 geographic/commercial choices plus one
+    // reserved slot for the selected human-controlled Player Country.
+    var selected = partners.slice(0, 15);
+    if (playerId && playerId !== cid) {
+      var playerInSelected = selected.find(function (row) { return canonical(row.countryId) === playerId; });
+      if (playerInSelected) playerInSelected.playerCountrySlot = true;
+      else {
+        var playerRow = partners.find(function (row) { return canonical(row.countryId) === playerId; });
+        if (!playerRow) playerRow = {
+          countryId: playerId, distanceKm: null, preferenceWeight: 84,
+          relationshipTypes: ['PLAYER_COUNTRY_RESERVED_SLOT']
+        };
+        playerRow.playerCountrySlot = true;
+        selected = partners.slice(0, 14);
+        selected.push(playerRow);
+      }
+    }
+    return selected.sort(function (a, b) {
+      return (finite(b.preferenceWeight) || 0) - (finite(a.preferenceWeight) || 0) ||
+        (finite(a.distanceKm) || Infinity) - (finite(b.distanceKm) || Infinity) ||
+        canonical(a.countryId).localeCompare(canonical(b.countryId));
+    });
+  }
+  function commercialPartnerRows(countryId) {
+    var preferred = preferredWorldPartnerRows(countryId);
+    if (preferred) {
+      return preferred.map(function (row) {
         return [canonical(row.countryId), finite(row.preferenceWeight)];
       }).filter(function (row) { return /^[A-Z]{3}$/.test(row[0]) && row[1] !== null; });
     }
@@ -695,11 +743,25 @@
     candidatePool.forEach(function (partner) {
       if (/^[A-Z]{3}$/.test(partner) && partner !== countryId) candidateMap[partner] = true;
     });
-    var partnerIds = Object.keys(candidateMap).map(function (partner) {
+    var rankedPartnerIds = Object.keys(candidateMap).map(function (partner) {
       return { countryId: partner, relation: relationEvidence(countryId, partner) };
     }).filter(function (item) { return item.relation.status === 'KNOWN'; })
-      .sort(function (a, b) { return b.relation.score - a.relation.score || a.countryId.localeCompare(b.countryId); })
-      .slice(0, activeRules.limits.maxRelationshipCandidates);
+      .sort(function (a, b) { return b.relation.score - a.relation.score || a.countryId.localeCompare(b.countryId); });
+    var partnerLimit = activeRules.limits.maxRelationshipCandidates;
+    var partnerIds = rankedPartnerIds.slice(0, partnerLimit);
+    var selectedPlayerId = playerCountryId();
+    var selectedPlayerPartner = rankedPartnerIds.find(function (item) {
+      return item.countryId === selectedPlayerId;
+    });
+    if (selectedPlayerPartner && !partnerIds.some(function (item) {
+      return item.countryId === selectedPlayerId;
+    })) {
+      if (partnerIds.length >= partnerLimit) partnerIds[partnerIds.length - 1] = selectedPlayerPartner;
+      else partnerIds.push(selectedPlayerPartner);
+      partnerIds.sort(function (a, b) {
+        return b.relation.score - a.relation.score || a.countryId.localeCompare(b.countryId);
+      });
+    }
     var knownPartners = {};
     partnerIds.forEach(function (item) { knownPartners[item.countryId] = item; });
 
@@ -1265,10 +1327,9 @@
     getCommercialBaselineProfile: commercialProductProfile,
     getWorldTradePartnerNetwork: getWorldTradePartnerNetwork,
     getPreferredTradePartners: function (countryId) {
-      var network = getWorldTradePartnerNetwork();
       var cid = canonical(countryId);
-      var row = network && network.countries && network.countries[cid];
-      if (row && Array.isArray(row.partners)) return clone(row.partners);
+      var preferred = preferredWorldPartnerRows(cid);
+      if (preferred) return clone(preferred);
       return commercialPartnerRows(cid).map(function (partner) {
         return { countryId: canonical(partner && partner[0]), preferenceWeight: finite(partner && partner[1]) };
       });

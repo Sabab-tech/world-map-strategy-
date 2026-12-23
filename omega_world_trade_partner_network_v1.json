@@ -96,7 +96,9 @@
   "playerCountryPolicy": {
     "selectedPlayerCountryMayAppearAsPartner": true,
     "selectedPlayerCountryAutonomousDecisionEnabled": false,
-    "selectedPlayerCountryIsSkippedByExistingTradeDecisionEngine": true
+    "selectedPlayerCountryIsSkippedByExistingTradeDecisionEngine": true,
+    "everyNpcCountryReservesOnePlayerCountryPartnerSlot": true,
+    "playerSlotAppliedAtRuntime": true
   },
   "policies": {
     "partnerRowsArePreferences": true,

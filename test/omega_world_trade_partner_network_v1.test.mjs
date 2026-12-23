@@ -110,6 +110,8 @@ test('partner rows are not treaties, executed trade, or player-country automatio
   assert.equal(network.policies.partnerRowsArePreferences, true);
   assert.equal(network.policies.partnerRowDoesNotCreateAgreement, true);
   assert.equal(network.policies.existingMarketPriceDemandFxSanctionsWarContractAndSettlementAuthoritiesRemainRequired, true);
+  assert.equal(network.playerCountryPolicy.everyNpcCountryReservesOnePlayerCountryPartnerSlot, true);
+  assert.equal(network.playerCountryPolicy.playerSlotAppliedAtRuntime, true);
   assert.equal(network.playerCountryPolicy.selectedPlayerCountryAutonomousDecisionEnabled, false);
   assert.equal(network.playerCountryPolicy.selectedPlayerCountryIsSkippedByExistingTradeDecisionEngine, true);
 });
