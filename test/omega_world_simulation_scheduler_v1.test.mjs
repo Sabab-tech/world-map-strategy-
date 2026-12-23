@@ -180,7 +180,7 @@ test('unselected player action targets run before background round-robin NPCs',a
  const result=await h.participant.handler({},{turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});
  assert.equal(result.status,'COMPLETED');
  assert.equal(result.active.selected,2);
- assert.deepEqual(result.active.results.map(row=>row.countryId),['BB','CC'],
+ assert.deepEqual(Array.from(result.active.results,row=>row.countryId),['BB','CC'],
    'highest-priority player targets should lead the constrained mobile active slice');
  assert.equal(result.macro.results[0].countryId,'EE',
    'the finance action target must be prioritized ahead of unrelated round-robin macro candidates');
