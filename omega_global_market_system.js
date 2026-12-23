@@ -949,22 +949,28 @@
         continue;
       }
       counters.stockCountriesScanned++;
-      const inv=countryValue(c,'resource.inventory')||{},prod=countryValue(c,'resource.production')||{},
-        tradeable=countryValue(c,'resource.tradeAvailability')||{},
-        availableStock=countryValue(c,'resource.strategicReserve')?.availableByResource||{};
+      const rs=countryValue(c,'resource')||{};
+      const inv=rs.inventory||{},tradeable=rs.tradeAvailability||{},
+        rawWarehouse=rs.warehouse?.availableByResource||{},
+        processedWarehouse=rs.processedWarehouse?.availableByResource||{},
+        availableStock=rs.strategicReserve?.availableByResource||{};
       stockIds.clear();
-      addStockKeys(inv);addStockKeys(prod);addStockKeys(tradeable);addStockKeys(availableStock);
+      addStockKeys(inv);addStockKeys(tradeable);addStockKeys(rawWarehouse);
+      addStockKeys(processedWarehouse);addStockKeys(availableStock);
       for(const rid of stockIds){
         counters.stockResourceRowsScanned++;
         if(!books[rid]){yield* maybeYield();continue;}
-        const product=products[rid],protectedStock=n(availableStock[rid])||0;
-        const available=n(tradeable[rid])??Math.max(0,(n(inv[rid])||0)-protectedStock)+(n(prod[rid])||0);
+        const product=products[rid],availability=supplierAvailableForCountry(c,rid,rs),
+          available=availability?.available??0;
         if(available>0){
           const ref=referencePrice(rid),usd=ref?(ref.numeraire==='USD'?ref.price:toUsd(c,ref.price)):null;
           if(ref&&usd!==null){
-            const order={resourceId:rid,side:'asks',countryId,quantity:available,price:ref.price,
-              priceUsd:usd,currency:currency(c),source:'OBSERVED_RESOURCE_LIQUIDITY_AT_REFERENCE',
-              referenceOnly:true,productType:product.productType,productRole:product.productRole,
+            const localReferencePrice=ref.numeraire==='USD'?localPriceFromUsd(c,ref.price):ref.price;
+            const order={resourceId:rid,side:'asks',countryId,quantity:available,price:localReferencePrice,
+              priceUsd:usd,currency:currency(c),source:'OBSERVED_STOCK_LIQUIDITY_AT_REFERENCE',
+              referenceOnly:true,availabilityAuthority:availability.authority,
+              priceAuthority:ref.source,priceProvenance:ref.priceProvenance||'REFERENCE',
+              productType:product.productType,productRole:product.productRole,
               unit:ref.unit||product.unit||null};
             if(order.quantity>0&&order.price!==null){books[rid].asks.push(order);counters.ordersIndexed++;}
           }
