@@ -289,11 +289,19 @@
   function compactEvent(raw){
     const detail=raw?.detail||raw||{},payload=detail?.payload||detail?.detail||detail||{};
     const type=String(detail?.eventType||raw?.type||payload?.eventType||'').trim().toUpperCase(),sequence=++eventSequence;
+    const actor=countryId(detail?.actorCountryId||detail?.initiatorCountryId||detail?.countryId||
+      raw?.countryId||payload?.actorCountryId||payload?.initiatorCountryId||payload?.countryId);
     const row={eventId:String(detail?.eventId||payload?.eventId||payload?.commandId||payload?.correlationId||('WSE-'+sequence)),
       eventType:type,simulationTurn:num(detail?.simulationTurn??payload?.simulationTurn??state()?.simulation?.turn),
-      priority:eventPriority(type),sequence,payload:{}};
-    for(const key of ['countryId','sourceCountryId','destinationCountryId','targetCountryId','buyerCountryId','sellerCountryId','actorCountryId','counterpartyCountryId','fromCountryId','toCountryId','recipientCountryId','ownerCountryId','decisionId','requestId','projectId','treatyId','status','reason'])
+      priority:eventPriority(type),sequence,sourceMinistryId:detail?.sourceMinistryId||raw?.sourceMinistryId||null,
+      correlationId:detail?.correlationId||payload?.correlationId||null,payload:{}};
+    for(const key of ['countryId','sourceCountryId','destinationCountryId','targetCountryId','buyerCountryId','sellerCountryId',
+      'actorCountryId','initiatorCountryId','requestorCountryId','requesterCountryId','senderCountryId','counterpartyCountryId',
+      'partnerCountryId','opponentCountryId','attackerCountryId','defenderCountryId','aggressorCountryId','victimCountryId',
+      'fromCountryId','toCountryId','recipientCountryId','ownerCountryId','decisionId','actionId','requestId','proposalId',
+      'negotiationId','loanApplicationId','projectId','treatyId','agreementId','status','reason','priorityTtlTurns'])
       if(payload?.[key]!==undefined)row.payload[key]=payload[key];
+    if(actor)row.payload.actorCountryId=actor;
     if(Array.isArray(payload?.affectedCountryIds))row.payload.affectedCountryIds=payload.affectedCountryIds.slice(0,16);
     return row;
   }
@@ -309,8 +317,13 @@
       return{status:'IGNORED',reason:'EVENT_NOT_WORLD_ACTIVATING'};
     const key=event.eventType+'::'+event.eventId;
     if(seenEventIds.has(key))return{status:'DUPLICATE',eventId:event.eventId};
-    const turn=Math.max(event.simulationTurn,num(root?.simulation?.turn)),ids=new Set();
-    for(const field of ['countryId','sourceCountryId','destinationCountryId','targetCountryId','buyerCountryId','sellerCountryId','actorCountryId','counterpartyCountryId','fromCountryId','toCountryId','recipientCountryId','ownerCountryId']){
+    const turn=Math.max(event.simulationTurn,num(root?.simulation?.turn));
+    const playerActionTargets=recordPlayerActionsFromEvent(event,root,meta,turn);
+    const ids=new Set();
+    for(const field of ['countryId','sourceCountryId','destinationCountryId','targetCountryId','buyerCountryId','sellerCountryId',
+      'actorCountryId','initiatorCountryId','requestorCountryId','requesterCountryId','senderCountryId','counterpartyCountryId',
+      'partnerCountryId','opponentCountryId','attackerCountryId','defenderCountryId','aggressorCountryId','victimCountryId',
+      'fromCountryId','toCountryId','recipientCountryId','ownerCountryId']){
       const cid=countryId(event.payload[field]);if(cid)ids.add(cid);
     }
     for(const rawId of event.payload.affectedCountryIds||[]){const cid=countryId(rawId);if(cid)ids.add(cid);}
@@ -326,7 +339,8 @@
     rememberEvent(key);
     for(const cid of ids){
       activateCountry(cid,{turn,reason:event.eventType,priority:event.priority});
-      try{(g.Omega?.OpponentCountryRules||g.OmegaOpponentCountryRules)?.markDirty?.(cid,['WORLD_EVENT',event.eventType],event.eventType);}catch(_){}
+      if(cid!==currentPlayerCountry(root))try{(g.Omega?.OpponentCountryRules||g.OmegaOpponentCountryRules)?.markDirty?.(cid,
+        playerActionTargets.some(row=>row.targetCountryId===cid)?['PLAYER_ACTION','WORLD_EVENT',event.eventType]:['WORLD_EVENT',event.eventType],event.eventType);}catch(_){}
     }
     if(meta)persistEventState(meta);
     return{status:'QUEUED',eventId:event.eventId,priority:event.priority,activatedCountryIds:[...ids]};
@@ -495,17 +509,46 @@
     }finally{activeTask=null;}
   }
   function selectActive(meta,turn,player){
-    const rows=[];for(const[cid,row]of Object.entries(meta.activeCountries)){if(cid===player){delete meta.activeCountries[cid];continue;}if(num(row?.expiresAtTurn,-1)<turn){delete meta.activeCountries[cid];continue;}rows.push({id:cid,row});}
-    rows.sort((a,b)=>num(b.row?.priority)-num(a.row?.priority)||num(a.row?.lastProcessedTurn,-1)-num(b.row?.lastProcessedTurn,-1)||num(a.row?.lastActivatedTurn)-num(b.row?.lastActivatedTurn)||a.id.localeCompare(b.id));return rows.slice(0,LIMITS.ACTIVE_COUNTRIES_PER_TURN);
+    const rows=[];for(const[cid,row]of Object.entries(meta.activeCountries)){
+      if(cid===player){delete meta.activeCountries[cid];continue;}
+      if(num(row?.expiresAtTurn,-1)<turn){delete meta.activeCountries[cid];continue;}
+      if(num(meta.lastProcessedTurn[cid],-1)===turn)continue;
+      rows.push({id:cid,row});
+    }
+    rows.sort((a,b)=>num(b.row?.priority)-num(a.row?.priority)||num(a.row?.lastProcessedTurn,-1)-num(b.row?.lastProcessedTurn,-1)||num(a.row?.lastActivatedTurn)-num(b.row?.lastActivatedTurn)||a.id.localeCompare(b.id));
+    return rows.slice(0,LIMITS.ACTIVE_COUNTRIES_PER_TURN);
   }
   function selectMacro(ids,meta,turn,player,limit=LIMITS.MACRO_COUNTRIES_PER_TURN,activeCountryIds){
     if(!ids.length)return{selected:[],nextCursor:0,cursorAfterSelected:[]};
-    const active=new Set(Array.isArray(activeCountryIds)?activeCountryIds:Object.keys(meta.activeCountries));let cursor=Math.max(0,Math.floor(num(meta.macroCursor)))%ids.length,scanned=0;
-    const selected=[],cursorAfterSelected=[];
+    const active=new Set(Array.isArray(activeCountryIds)?activeCountryIds:Object.keys(meta.activeCountries));
+    let cursor=Math.max(0,Math.floor(num(meta.macroCursor)))%ids.length,scanned=0;
+    const selected=[],cursorAfterSelected=[],selectedSet=new Set(active);
+    const priorityByCountry=new Map();
+    for(const[cid,row]of Object.entries(meta.activeCountries)){
+      if(cid===player||selectedSet.has(cid)||num(row?.expiresAtTurn,-1)<turn||num(meta.lastProcessedTurn[cid],-1)===turn)continue;
+      priorityByCountry.set(cid,{id:cid,priority:num(row?.priority),lastProcessedTurn:num(row?.lastProcessedTurn,-1),
+        lastActivityTurn:num(row?.lastActivatedTurn),reason:row?.reason||'ACTIVE_COUNTRY'});
+    }
+    for(const action of meta.playerActionLedger||[]){
+      const cid=countryId(action?.targetCountryId);
+      if(!cid||cid===player||selectedSet.has(cid)||String(action?.status||'PENDING').toUpperCase()!=='PENDING'||
+        num(action?.expiresAtTurn,-1)<turn||num(meta.lastProcessedTurn[cid],-1)===turn)continue;
+      const old=priorityByCountry.get(cid);
+      if(!old||num(action.priority)>old.priority)priorityByCountry.set(cid,{id:cid,priority:num(action.priority),
+        lastProcessedTurn:num(meta.lastProcessedTurn[cid],-1),lastActivityTurn:num(action.lastActivityTurn),
+        reason:'PLAYER_ACTION_'+String(action.category||'FOREIGN_ACTION')});
+    }
+    const prioritized=[...priorityByCountry.values()].sort((a,b)=>
+      b.priority-a.priority||a.lastProcessedTurn-b.lastProcessedTurn||a.lastActivityTurn-b.lastActivityTurn||a.id.localeCompare(b.id));
+    for(const row of prioritized){
+      if(selected.length>=limit)break;
+      if(!ids.includes(row.id))continue;
+      selected.push(row.id);selectedSet.add(row.id);cursorAfterSelected.push(cursor);
+    }
     while(scanned<ids.length&&selected.length<limit){
       const cid=ids[cursor];scanned++;cursor=(cursor+1)%ids.length;
-      if(cid===player||active.has(cid)||num(meta.lastProcessedTurn[cid],-1)===turn)continue;
-      selected.push(cid);cursorAfterSelected.push(cursor);
+      if(cid===player||selectedSet.has(cid)||num(meta.lastProcessedTurn[cid],-1)===turn)continue;
+      selected.push(cid);selectedSet.add(cid);cursorAfterSelected.push(cursor);
     }
     return{selected,nextCursor:cursor,cursorAfterSelected};
   }
@@ -529,13 +572,19 @@
     if(!player)return{status:'WAITING',reason:'PLAYER_COUNTRY_REQUIRED',turn,rosterCount:ids.length,evaluated:0};
     for(const id of Object.keys(meta.activeCountries))if(!known.has(id))delete meta.activeCountries[id];
     bootstrap(root,turn,ids);
+    prunePlayerActionLedger(meta,turn,known);
+    for(const action of meta.playerActionLedger){
+      if(String(action.status||'PENDING').toUpperCase()!=='PENDING'||num(action.expiresAtTurn,-1)<turn)continue;
+      const remainingTurns=Math.max(1,num(action.expiresAtTurn)-turn);
+      activateCountry(action.targetCountryId,{turn,reason:'PLAYER_ACTION_'+String(action.category||'FOREIGN_ACTION'),
+        priority:num(action.priority,150),ttlTurns:remainingTurns});
+    }
     const base={turn,day:turn+1,playerCountryId:player,simulationDate:ctx.simulationDate||null,
       stepDurationMs:ctx.stepDurationMs||sim()?.clock?.stepDurationMs||null};
     const events=await processEvents(base,meta),playerHandlers=await runHandlers(player,'PLAYER',base);
     meta.lastProcessedTurn[player]=turn;meta.lastSuccessfulTurn[player]=turn;meta.counters.player=num(meta.counters.player)+1;
     const activeCandidates=selectActive(meta,turn,player);
-    const activeReservations=activeCandidates.length;
-    const macroCountryCapacity=Math.max(0,Math.min(LIMITS.MAX_COUNTRY_EVALUATIONS_PER_TURN,ids.length-1-activeReservations));
+    const macroCountryCapacity=Math.max(0,Math.min(LIMITS.MAX_COUNTRY_EVALUATIONS_PER_TURN,ids.length-1));
     const remainingTurnBudgetMs=Math.max(0,turnBudgetMs-(clockNow()-turnStartedAt));
     const adaptiveLimits=adaptiveEvaluationLimits(meta,constrained,remainingTurnBudgetMs,activeCandidates.length,macroCountryCapacity);
     const activeLimit=adaptiveLimits.activeLimit;
