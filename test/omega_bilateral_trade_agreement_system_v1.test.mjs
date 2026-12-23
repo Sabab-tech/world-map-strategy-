@@ -1018,6 +1018,7 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
     settlementId: 'SETTLEMENT-STRUCTURAL-AUTO-RENEW',
     settledTurn: globalThis.Game.state.simulation.turn
   });
+  globalThis.Game.state.simulation.turn += 1;
   const finalStructuralDelivery = bilateral.processCountry('BGD');
   const contractAfterFinalDelivery = globalThis.Game.state.trade.BGD.bilateralContracts
     .find(row => row.agreementId === structuralAgreementId);
