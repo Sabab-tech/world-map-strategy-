@@ -1912,8 +1912,6 @@
       paymentTiming: 'AT_EACH_DELIVERY_SETTLEMENT',
       contractPurpose: id(terms.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY' ? 'STRUCTURAL_RESOURCE_SUPPLY' : null,
       pricingPolicy: id(terms.pricingPolicy || '') || null,
-      contractPurpose: id(terms.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY' ? 'STRUCTURAL_RESOURCE_SUPPLY' : null,
-      pricingPolicy: id(terms.pricingPolicy || '') || null,
       priceModel: id(terms.priceModel || 'FIXED'), marketAdjustmentPct: clamp(terms.marketAdjustmentPct ?? 0, -50, 100),
       priceHistory: [{ turn: turn(), unitPrice: num(terms.unitPrice), model: id(terms.priceModel || 'FIXED') }],
       durationMonths: durationMonths, durationTurns: durationTurns,
