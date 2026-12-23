@@ -382,6 +382,9 @@ test('Trade Settlement formats large currency values with M, B and T without cha
   globalThis.OmegaBilateralTradeAgreementV1 = {
     getContracts(country) { return country === 'BGD' ? globalThis.Game.state.trade.BGD.bilateralContracts : []; }
   };
+  globalThis.OmegaUIV2Government = {
+    getMinistryRows() { return [{id:'trade',title:'Trade & Commerce',ministerName:'Test Minister'}]; }
+  };
   const model = globalThis.OmegaUIV2MinistryDetail.buildTradeSettlementModel('BGD');
   assert.equal(model.imports[0].remainingValue,1500000000,
     'compact display must not mutate or round the underlying agreement total');
