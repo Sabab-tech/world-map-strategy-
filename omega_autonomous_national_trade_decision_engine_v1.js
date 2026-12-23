@@ -1055,7 +1055,7 @@
     var sellerId = id(counter.direction) === 'EXPORT' ? countryId : target;
     var marketApi = market(), referencePrice = null;
     if (structuralResourceCounter) {
-      try { var baseline = marketApi && marketApi.baselinePrice(counter.resourceId); referencePrice = baseline && baseline.status === 'KNOWN' && baseline.numeraire === 'USD' ? finite(baseline.price) : null; } catch (_) {}
+      try { var baseline = marketApi && marketApi.baselinePrice(counter.resourceId); referencePrice = baseline && baseline.status === 'KNOWN' && baseline.numeraire === 'USD' ? finite(marketApi.localPriceFromUsd(sellerId, baseline.price)) : null; } catch (_) {}
     } else {
       try { referencePrice = marketApi && finite(marketApi.executableLocalPrice(sellerId, counter.resourceId)); } catch (_) {}
     }
