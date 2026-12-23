@@ -6,7 +6,8 @@
     "maxFactoryRowsForUi": 24,
     "maxDemandRows": 32,
     "maxRecipesToInspect": 64,
-    "maxHistory": 32
+    "maxHistory": 32,
+    "maxFactoryAssetScanPerCountryTurn": 64
   },
   "policy": {
     "factoryReviewCooldownTurns": 90,
