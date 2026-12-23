@@ -1683,6 +1683,21 @@
     return { result, commandId };
   }
 
+  async function processNpcIndustryCountry(countryId, context, turn) {
+    const industry = g.Omega?.AutonomousNpcIndustryRuntime || g.OmegaAutonomousNpcIndustryRuntime;
+    if (!industry || typeof industry.processCountry !== 'function') {
+      return { status: 'DEFERRED', reason: 'NPC_INDUSTRY_RUNTIME_NOT_READY' };
+    }
+    try {
+      return await industry.processCountry(countryId, {
+        turn,
+        playerCountryId: context?.playerCountryId || null
+      });
+    } catch (error) {
+      return { status: 'FAILED', reason: String(error?.message || error) };
+    }
+  }
+
   async function processWorldCountry(countryId, context, worldState, eventSummary) {
     const countryProfile = runtime.worldProfilesByIso3.get(countryId);
     const financeProfile = findProfile(countryId);
@@ -1697,7 +1712,8 @@
         stepDurationMs: context.stepDurationMs,
         playerCountryId: context.playerCountryId
       });
-      return { status: 'ALREADY_CHECKPOINTED', countryId, turn, finance: replay || null };
+      const industry = await processNpcIndustryCountry(countryId, context, turn);
+      return { status: 'ALREADY_CHECKPOINTED', countryId, turn, finance: replay || null, industry };
     }
     const score = weightedEconomicScore(countryProfile);
     const risk = economicRisk(countryProfile, score);
@@ -1794,6 +1810,7 @@
     if (financeResult?.ok === false) {
       return { status: 'FAILED', countryId, turn, reason: financeResult.reason || 'FINANCE_MACRO_APPLICATION_REJECTED', commandId: committed.commandId, finance: financeResult };
     }
+    const industry = await processNpcIndustryCountry(countryId, context, turn);
     return {
       status: 'COMPLETED',
       countryId,
@@ -1801,7 +1818,8 @@
       checkpointCommandId: committed.commandId,
       annualGrowthRatePct: annualGrowth,
       economicRiskScore: risk.score,
-      finance: financeResult
+      finance: financeResult,
+      industry
     };
   }
 
