@@ -27,7 +27,7 @@
     schemaVersion: VERSION,
     enabled: true,
     limits: {
-      maxFactoriesPerCountryTurn: 24,
+      maxFactoriesPerCountryTurn: 2,
       maxFactoryRowsForUi: 24,
       maxDemandRows: 32,
       maxRecipesToInspect: 64,
@@ -164,7 +164,7 @@
   function validRules(input) {
     var limits = input && input.limits || {}, policy = input && input.policy || {};
     return !!input && input.schemaVersion === VERSION && input.enabled === true &&
-      finite(limits.maxFactoriesPerCountryTurn) >= 1 && finite(limits.maxFactoriesPerCountryTurn) <= 64 &&
+      finite(limits.maxFactoriesPerCountryTurn) >= 1 && finite(limits.maxFactoriesPerCountryTurn) <= 8 &&
       finite(limits.maxFactoryRowsForUi) >= 1 && finite(limits.maxFactoryRowsForUi) <= 64 &&
       finite(limits.maxDemandRows) >= 1 && finite(limits.maxDemandRows) <= 64 &&
       finite(limits.maxRecipesToInspect) >= 1 && finite(limits.maxRecipesToInspect) <= 128 &&
@@ -689,7 +689,7 @@
       next.factoryCursor = selected.nextCursor;
       var productionResult = { assets: [], records: [], executed: [], blocked: [] };
       var pipelineResult = { status: 'UNAVAILABLE', reason: 'RESOURCE_ECONOMY_PROCESS_COUNTRY_API_UNAVAILABLE' };
-      if (economyApi && typeof economyApi.processCountry === 'function') {
+      if (selected.ids.length && economyApi && typeof economyApi.processCountry === 'function') {
         try {
           pipelineResult = await Promise.resolve(economyApi.processCountry(cid, null, {
             factoryIds: selected.ids,
@@ -714,6 +714,9 @@
           stats.errors++;
         }
       }
+      if (!selected.ids.length) pipelineResult = {
+        status: 'SKIPPED', reason: 'NO_ELIGIBLE_FACTORY_IN_THIS_BOUNDED_SLICE'
+      };
       var buildDecision = { status: 'NOT_REVIEWED', reason: 'FACTORY_BUILD_REVIEW_COOLDOWN' };
       try { buildDecision = await considerFactoryBuild(cid, next, turn); }
       catch (error) {
@@ -722,7 +725,9 @@
       }
       next.factoryRows = buildFactoryRows(cid, productionResult);
       next.lastProduction = {
-        status: pipelineResult && pipelineResult.status || 'UNKNOWN',
+        status: pipelineResult && pipelineResult.status ||
+          (pipelineResult && pipelineResult.factoriesBlocked > 0 ? 'DEGRADED' :
+            (productionResult.executed.length ? 'COMPLETED' : 'NO_PRODUCTION')),
         turn: turn,
         factoriesVisited: selected.ids.length,
         factoriesExecuted: productionResult.executed.length,
