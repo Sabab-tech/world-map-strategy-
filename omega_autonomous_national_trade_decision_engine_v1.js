@@ -986,8 +986,9 @@
     if (!counter) return { handled: false };
     var target = canonical(counter.targetCountryId);
     if (!target || target === countryId) return { handled: false };
-    var report = api.getMarketReport(countryId, target);
-    if (!report || report.status !== 'CURRENT') {
+    var structuralResourceCounter = id(counter.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY';
+    var report = structuralResourceCounter ? { status: 'CURRENT' } : api.getMarketReport(countryId, target);
+    if (!structuralResourceCounter && (!report || report.status !== 'CURRENT')) {
       if (activeRules.marketIntelligenceSyncEnabled !== true) {
         checkpoint.counterofferRetryById[counter.proposalId] = turnNumber + activeRules.policy.counterofferRetryTurns;
         note(checkpoint, turnNumber, 'WAITING', 'COUNTEROFFER_MARKET_INTELLIGENCE_SYNC_DISABLED', null, {
@@ -1012,7 +1013,11 @@
     var terms = Object.assign({}, counter, clone(counter.counterTerms || {}));
     var sellerId = id(counter.direction) === 'EXPORT' ? countryId : target;
     var marketApi = market(), referencePrice = null;
-    try { referencePrice = marketApi && finite(marketApi.executableLocalPrice(sellerId, counter.resourceId)); } catch (_) {}
+    if (structuralResourceCounter) {
+      try { var baseline = marketApi && marketApi.baselinePrice(counter.resourceId); referencePrice = baseline && baseline.status === 'KNOWN' && baseline.numeraire === 'USD' ? finite(baseline.price) : null; } catch (_) {}
+    } else {
+      try { referencePrice = marketApi && finite(marketApi.executableLocalPrice(sellerId, counter.resourceId)); } catch (_) {}
+    }
     var counterPrice = finite(terms.unitPrice);
     if (referencePrice === null || referencePrice <= 0 || counterPrice === null || counterPrice <= 0) {
       checkpoint.counterofferRetryById[counter.proposalId] = turnNumber + activeRules.policy.counterofferRetryTurns;
@@ -1020,11 +1025,13 @@
       return { handled: true, status: 'WAITING_FOR_PRICE_EVIDENCE' };
     }
     var direction = id(counter.direction);
-    var withinCommercialPolicy = direction === 'IMPORT'
-      ? counterPrice <= referencePrice * (1 + activeRules.policy.maxCounterPremiumPct / 100)
-      : direction === 'EXPORT'
-        ? counterPrice >= referencePrice * activeRules.policy.minExportCounterPricePct / 100
-        : false;
+    var withinCommercialPolicy = structuralResourceCounter
+      ? referencePrice !== null && Math.abs(counterPrice - referencePrice) <= 1e-8
+      : direction === 'IMPORT'
+        ? counterPrice <= referencePrice * (1 + activeRules.policy.maxCounterPremiumPct / 100)
+        : direction === 'EXPORT'
+          ? counterPrice >= referencePrice * activeRules.policy.minExportCounterPricePct / 100
+          : false;
     var preview = api.previewProposal(countryId, terms);
     if (withinCommercialPolicy && preview && preview.canSend === true && preview.status === 'FEASIBLE') {
       var accepted = api.acceptCounteroffer(countryId, counter.proposalId);
