@@ -17,7 +17,7 @@ test('IMF DataMapper parser selects the newest valid year within the reference w
     }
   }, 'GGXWDG_NGDP');
   assert.deepEqual(parsed.get('BGD'), { year: 2025, value: 41.4 });
-  assert.equal(parsed.has('JPN'), false);
+  assert.deepEqual(parsed.get('JPN'), { year: 2021, value: 240.1 });
   assert.equal(parsed.has('USA'), false);
 });
 
@@ -38,7 +38,7 @@ test('IMF DataMapper parser retains real zero values and ignores non-country agg
 
 test('the IMF fallback series are the six approved WEO indicators', () => {
   assert.deepEqual(Object.values(IMF_WEO_SERIES).map(row => row.code).sort(), [
-    'GGXCNL_NGDP', 'GGR_NGDP', 'GGXWDG_NGDP', 'LUR', 'NID_NGDP', 'PCPIPCH'
+    'GGR_NGDP', 'GGXCNL_NGDP', 'GGXWDG_NGDP', 'LUR', 'NID_NGDP', 'PCPIPCH'
   ]);
   assert.equal(IMF_WEO_REFERENCE_YEAR, 2025);
 });
