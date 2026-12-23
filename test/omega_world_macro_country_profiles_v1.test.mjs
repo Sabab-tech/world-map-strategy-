@@ -6,6 +6,8 @@ const profiles = JSON.parse(readFileSync('omega_world_macro_country_profiles_v1.
 const manifest = JSON.parse(readFileSync('minister_country_roster_manifest_v1.json', 'utf8'));
 const countries = profiles.countries;
 const weights = profiles.metadata.weights;
+assert.equal(profiles.metadata.schemaVersion, '1.1.0');
+assert.equal(profiles.metadata.modelVersion, 'OMEGA_WORLD_MACRO_MODEL_V2');
 const indicatorIds = [
   'industrialProductionCapacity',
   'investmentCapitalFormation',
@@ -30,7 +32,7 @@ test('world macro profile dataset has an exact one-to-one join to the 197-countr
   }
 });
 
-test('all eight scores use the shared 100-point weight model and null remains UNOBSERVED', () => {
+test('all 197 countries have eight scores under the shared 100-point weight model', () => {
   assert.deepEqual(Object.keys(weights).sort(), indicatorIds.slice().sort());
   assert.equal(Object.values(weights).reduce((sum, weight) => sum + weight, 0), 100);
   for (const [countryId, country] of Object.entries(countries)) {
@@ -40,19 +42,26 @@ test('all eight scores use the shared 100-point weight model and null remains UN
       assert.equal(row.weight, weights[indicatorId], countryId + ':' + indicatorId);
       assert.ok(row.coveragePct >= 0 && row.coveragePct <= 100);
       assert.ok(row.availableComponentCount <= row.expectedComponentCount);
-      if (row.score === null) {
-        assert.equal(row.availability, 'UNOBSERVED', countryId + ':' + indicatorId);
-        assert.ok(row.missingComponents.length > 0, countryId + ':' + indicatorId);
-      } else {
-        assert.equal(row.availability, 'AVAILABLE', countryId + ':' + indicatorId);
-        assert.ok(Number.isFinite(row.score) && row.score >= 0 && row.score <= 100);
+      assert.ok(row.estimatedComponentCount >= 0);
+      assert.ok(Number.isFinite(row.score) && row.score >= 0 && row.score <= 100,
+        'Every country needs a finite ' + indicatorId + ' score: ' + countryId);
+      if (row.availability === 'AVAILABLE') {
         assert.ok(row.components.length > 0, countryId + ':' + indicatorId);
+        assert.equal(row.estimatedComponentCount, 0);
         for (const component of row.components) {
           assert.ok(Number.isFinite(component.value));
           assert.ok(Number.isFinite(component.score) && component.score >= 0 && component.score <= 100);
           assert.ok(component.year >= profiles.metadata.referenceYear - profiles.metadata.maxObservationAgeYears);
           assert.ok(component.sourceId);
         }
+      } else {
+        assert.equal(row.availability, 'ESTIMATED', countryId + ':' + indicatorId);
+        assert.equal(row.components.length, 0);
+        assert.equal(row.estimatedComponentCount, row.expectedComponentCount);
+        assert.equal(row.estimation?.method, 'OBSERVED_PEER_GROUP_ARITHMETIC_MEAN');
+        assert.ok(row.estimation.peerCountryCount >= 3);
+        assert.ok(row.estimation.observedCountryCount >= 3);
+        assert.ok(row.estimation.peerScope);
       }
     }
     if (country.baseAnnualGrowthPct === null) {
@@ -65,16 +74,30 @@ test('all eight scores use the shared 100-point weight model and null remains UN
   }
 });
 
-test('indicator coverage metadata matches the actual country-level score availability', () => {
+test('observed and peer-average score counts reconcile to all 197 countries', () => {
   for (const indicatorId of indicatorIds) {
-    const available = Object.values(countries).filter(country =>
+    const observed = Object.values(countries).filter(country =>
       country.indicators[indicatorId].availability === 'AVAILABLE').length;
+    const estimated = Object.values(countries).filter(country =>
+      country.indicators[indicatorId].availability === 'ESTIMATED').length;
     const unobserved = Object.values(countries).filter(country =>
       country.indicators[indicatorId].availability === 'UNOBSERVED').length;
-    assert.equal(profiles.metadata.indicatorCoverage[indicatorId].available, available);
-    assert.equal(profiles.metadata.indicatorCoverage[indicatorId].unobserved, unobserved);
-    assert.equal(available + unobserved, 197);
+    const coverage = profiles.metadata.indicatorCoverage[indicatorId];
+    assert.equal(coverage.available, observed);
+    assert.equal(coverage.estimated, estimated);
+    assert.equal(coverage.unobserved, 0);
+    assert.equal(observed + estimated + unobserved, 197);
   }
+});
+
+test('IMF and international banking ratios are part of fiscal stability inputs', () => {
+  const required = ['bankNonperformingLoansPct','bankCapitalToAssetsPct','bankLiquidReservesToAssetsPct'];
+  for (const key of required) {
+    assert.ok(Object.hasOwn(profiles.metadata.bankingStatisticsCoverage, key), key);
+    const coverage = profiles.metadata.bankingStatisticsCoverage[key];
+    assert.equal(coverage.available + coverage.unobserved, 197);
+  }
+  assert.ok(profiles.metadata.estimationPolicy.minimumPeerCount >= 3);
 });
 
 test('resource endowment is not promoted into unsupported commodity export or import exposure', () => {
