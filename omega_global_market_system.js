@@ -744,7 +744,7 @@
     return drainMarketWorkSync(resourceIdsWork());
   }
   function referencePrice(rid){
-    return rawReferencePrice(rid)||factoryPriceEstimate(rid);
+    return completedSettlementReferencePrice(rid)||rawReferencePrice(rid)||factoryPriceEstimate(rid);
   }
   function displayProductName(value){
     const raw=String(value||'').trim();
