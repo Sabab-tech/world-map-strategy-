@@ -443,6 +443,28 @@ test('central event publishing forwards the canonical actor and target to the wo
   assert.equal(received[0].sourceMinistryId,'foreign');
 });
 
+test('successful player commands hand off targeted trade/finance/diplomacy/military work to the action ledger',()=>{
+  const s=createSandbox();
+  const recorded=[];
+  s.sandbox.Omega.WorldSimulationScheduler={
+    recordPlayerAction(target,actionType,options){recorded.push({target,actionType,options});return{status:'RECORDED'};}
+  };
+  s.mesh.registerCommandHandler('PLAYER_SEND_TRADE_PROPOSAL','foreign',(command,{stateTransaction})=>{
+    const prior=stateTransaction.get('foreign.playerCommandAudit')||[];
+    stateTransaction.set('foreign.playerCommandAudit',prior.concat([{proposalId:command.payload.proposalId}]));
+    return{accepted:true};
+  });
+  const result=s.mesh.dispatchCommand('trade','PLAYER_SEND_TRADE_PROPOSAL',s.countryA,
+    {targetCountryId:s.countryB,proposalId:'PLAYER-PROPOSAL-1'},
+    {turn:2,commandType:'PLAYER_SEND_TRADE_PROPOSAL'});
+  assert.equal(result.status,'APPLIED');
+  assert.equal(recorded.length,1);
+  assert.equal(recorded[0].target,s.countryB);
+  assert.match(recorded[0].actionType,/TRADE|PROPOSAL/);
+  assert.equal(recorded[0].options.sourceCountryId,s.countryA);
+  assert.equal(recorded[0].options.actionId,'PLAYER-PROPOSAL-1');
+});
+
 test('Q: newly populated data is hot-plugged on the next publication',()=>{
   const s=createSandbox();
   delete s.state.finance[s.countryA].available;
