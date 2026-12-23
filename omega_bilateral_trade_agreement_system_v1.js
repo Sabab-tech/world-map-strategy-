@@ -2173,18 +2173,16 @@
           mirrorContract(c, partner, contract.agreementId, { renewalStatus: 'PROPOSED',
             renewalProposalId: renewed.proposal && renewed.proposal.proposalId || null,
             renewalProposedTurn: turn(), renewalBaselinePrice: eligibility.baselinePrice });
-          return { status: 'RENEWAL_PROPOSED', agreementId: contract.agreementId,
-            proposalId: renewed.proposal && renewed.proposal.proposalId || null };
+        } else {
+          mirrorContract(c, partner, contract.agreementId, { renewalStatus: 'DUE',
+            renewalRetryTurn: turn() + Math.max(1, num(contract.intervalTurns) || 1),
+            renewalLastFailureReason: renewed && renewed.reason || 'AUTOMATIC_RENEWAL_PROPOSAL_FAILED' });
         }
-        mirrorContract(c, partner, contract.agreementId, { renewalStatus: 'DUE',
-          renewalRetryTurn: turn() + Math.max(1, num(contract.intervalTurns) || 1),
-          renewalLastFailureReason: renewed && renewed.reason || 'AUTOMATIC_RENEWAL_PROPOSAL_FAILED' });
-        return { status: 'RENEWAL_RETRY_SCHEDULED', reason: renewed && renewed.reason || 'AUTOMATIC_RENEWAL_PROPOSAL_FAILED' };
+      } else {
+        mirrorContract(c, partner, contract.agreementId, { renewalStatus: 'NOT_ELIGIBLE',
+          renewalLastFailureReason: eligibility.reason, renewalReviewedTurn: turn(),
+          renewalRetryTurn: turn() + Math.max(1, num(contract.intervalTurns) || 1) });
       }
-      mirrorContract(c, partner, contract.agreementId, { renewalStatus: 'NOT_ELIGIBLE',
-        renewalLastFailureReason: eligibility.reason, renewalReviewedTurn: turn(),
-        renewalRetryTurn: turn() + Math.max(1, num(contract.intervalTurns) || 1) });
-      return { status: 'RENEWAL_NOT_ELIGIBLE', reason: eligibility.reason };
     }
     if (role !== 'BUYER') return { status: 'MONITORING' };
     if (turn() < (num(contract.retryEligibleTurn) || num(contract.nextDeliveryTurn) || 0)) return { status: 'NOT_DUE' };
