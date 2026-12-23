@@ -1751,11 +1751,20 @@
     return String(asset&&(asset.stage||asset.assetStage)||'').toUpperCase()||'UNKNOWN';
   }
 
-  function* executeFactorySteps(c){
-    var econ=bucket(c,'economy')||{},assets=Array.isArray(econ.productionAssets)?econ.productionAssets:[],inv=invObj(c),records=[],blocked=[],executed=[];
-    for(var index=0;index<assets.length;index++){
-      var asset=assets[index];
-      var fid=String(asset.projectId||asset.assetId||asset.id||asset.siteId||('ASSET_'+index)),st=stage(asset),rc=recipe(asset),
+  function* executeFactorySteps(c,options){
+    options=options||{};
+    var econ=bucket(c,'economy')||{},sourceAssets=Array.isArray(econ.productionAssets)?econ.productionAssets:[],
+      inv=invObj(c),records=[],blocked=[],executed=[],selectedAssets=[],
+      allowedIds=Array.isArray(options.factoryIds)?new Set(options.factoryIds.map(String)):null,
+      maximumFactories=num(options.maxFactories);
+    maximumFactories=maximumFactories===null?null:Math.max(0,Math.floor(maximumFactories));
+    for(var index=0;index<sourceAssets.length;index++){
+      var asset=sourceAssets[index];
+      var fid=String(asset.projectId||asset.assetId||asset.id||asset.siteId||('ASSET_'+index));
+      if(allowedIds&&!allowedIds.has(fid))continue;
+      if(maximumFactories!==null&&selectedAssets.length>=maximumFactories)break;
+      selectedAssets.push(asset);
+      var st=stage(asset),rc=recipe(asset),
         cap=num(asset.capacity!=null?asset.capacity:(asset.productionCapacity!=null?asset.productionCapacity:asset.throughput)),
         explicitOwner=String(asset.ownerCompanyId||asset.ownerId||'').trim(),
         ownerCompanyId=explicitOwner||'UNKNOWN_SOURCE',
@@ -1814,10 +1823,10 @@
       emit(row.stage==='PROCESSING'?'OMEGA_RESOURCE_PROCESSING_COMPLETED':'OMEGA_INDUSTRIAL_PRODUCTION_COMPLETED',c,done,'resource-economy');
       yield;
     }
-    return{assets:assets,records:records,executed:executed,blocked:blocked};
+    return{assets:selectedAssets,records:records,executed:executed,blocked:blocked};
   }
-  function executeFactories(c){
-    var iterator=executeFactorySteps(c),step;
+  function executeFactories(c,options){
+    var iterator=executeFactorySteps(c,options),step;
     do{step=iterator.next();}while(!step.done);
     return step.value;
   }
@@ -3669,8 +3678,8 @@
     return{countryId:cid,turn:turn(),mineCount:Array.isArray(rs.mines)?rs.mines.length:0,inventoryBefore:before,inventoryAfter:after,inventoryDelta:delta,
       extractionFiscal:extractionFiscal,factoriesExecuted:prod.executed.length,factoriesBlocked:prod.blocked.length,blockedFacilities:prod.blocked,nationalDemand:nationalDemand};
   }
-  function processCountry(c,industrialResult){
-    var cid=canonical(c),prod=industrialResult?productionSummaryFromIndustrialResult(cid,industrialResult):executeFactories(cid);
+  function processCountry(c,industrialResult,options){
+    var cid=canonical(c),prod=industrialResult?productionSummaryFromIndustrialResult(cid,industrialResult):executeFactories(cid,options);
     return finalizeCountryProcessing(cid,prod);
   }
   async function processCountryForTurn(c,industrialResult,industrialCheckpointed){
@@ -5036,7 +5045,7 @@
     processStorageDeterioration:function(c,p){return resourceCommand('OMEGA_RESOURCE_ECON_PROCESS_STORAGE_DETERIORATION',c,p);},
     recordShipmentLoss:function(c,p){return resourceCommand('OMEGA_RESOURCE_ECON_RECORD_SHIPMENT_LOSS',c,p);},
     attestStockLossCoverage:function(c,source){return resourceCommand('OMEGA_RESOURCE_ECON_ATTEST_STOCK_LOSS_COVERAGE',c,{source:source});},
-    executeCountryFactories:executeFactories,resolvePriceWithProvenance:resolvePriceWithProvenance,
+    processCountry:processCountry,executeCountryFactories:executeFactories,resolvePriceWithProvenance:resolvePriceWithProvenance,
     submitBuyerOrder:submitBuyerOrder,settleBuyerOrders:settleBuyerOrders,
     marketFreeQuantity:marketFreeQuantity,marketBatchAllocations:marketBatchAllocations,publishMarketOffers:publishMarketOffers};
   g.Omega=g.Omega||{};g.Omega.ResourceEconomy=API;g.OmegaResourceEconomy=API;boot();
