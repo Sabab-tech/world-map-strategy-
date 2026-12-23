@@ -2161,7 +2161,9 @@
       return { status: 'EXPIRED', agreementId: contract.agreementId };
     }
     if (turn() >= num(contract.endTurn) - (num(contract.intervalTurns) || 1) && contract.renewalStatus !== 'DUE') {
-      mirrorContract(c, partner, contract.agreementId, { renewalStatus: 'DUE', renewalReviewTurn: turn() });
+      var renewalDuePatch = { renewalStatus: 'DUE', renewalReviewTurn: turn() };
+      mirrorContract(c, partner, contract.agreementId, renewalDuePatch);
+      contract = Object.assign({}, contract, renewalDuePatch);
       emit('OMEGA_BILATERAL_TRADE_RENEWAL_DUE', c, { agreementId: contract.agreementId, partnerCountryId: partner, endTurn: contract.endTurn });
     }
     if (role === 'BUYER' && id(contract.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY' &&
