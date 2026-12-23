@@ -161,7 +161,7 @@ test('player-authored trade, finance, diplomacy and security actions create a pe
  assert.equal(run.macro.results.some(row=>row.countryId==='AA'),false);
  assert.ok(run.active.results.some(row=>row.countryId==='DD'||row.countryId==='CC'||row.countryId==='BB'));
  assert.ok(h.scheduler.diagnostics().playerActionLedger.pendingCount>=4,
-   'the action ledger should persist through the target's evaluation window');
+   'the action ledger should persist through the target evaluation window');
 });
 
 test('unselected player action targets run before background round-robin NPCs',async()=>{
