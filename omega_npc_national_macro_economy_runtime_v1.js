@@ -1165,7 +1165,7 @@
       if (!create) return null;
       state = {
         schemaVersion: 1,
-        modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V1',
+        modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V2',
         lastProcessedTurn: null,
         activeEvents: {},
         eventHistory: [],
@@ -1714,7 +1714,7 @@
     const previousHistory = Array.isArray(previous?.history) ? previous.history.slice() : [];
     const checkpoint = {
       schemaVersion: 2,
-      modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V1',
+      modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V2',
       countryId,
       lastProcessedTurn: turn,
       baseAnnualGrowthPct: baseGrowth === null ? null : Number(baseGrowth.toFixed(6)),
