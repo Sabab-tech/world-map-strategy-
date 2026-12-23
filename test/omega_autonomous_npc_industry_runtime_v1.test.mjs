@@ -139,7 +139,7 @@ function createHarness(options = {}) {
     }
   };
   const resourceEconomy = {
-    async processCountry(cid, industrialResult, processOptions){
+    async processCountryWithOptions(cid, processOptions){
       metrics.resourceProcessCalls++;
       metrics.processOptions.push(structuredClone(processOptions || {}));
       const rows=(processOptions.factoryIds || []).map((factoryId,index)=>({
