@@ -63,6 +63,27 @@ test('low-resource mobile starts with the conservative two-active/four-macro bas
  assert.equal(result.active.selected,2);assert.equal(result.macro.selected,4);
  assert.ok(h.yields()>=result.active.selected+result.macro.selected);
 });
+test('unselected active countries can fill unused macro slots without duplicate same-turn evaluation',async()=>{
+ const h=harness(197,null,'Mobile',0);
+ h.state.simulation.turn=1;h.simulation.clock.turn=1;
+ for(let index=1;index<=48;index++){
+   const id=h.ids[index];
+   h.scheduler.activateCountry(id,{turn:1,reason:'WAR',priority:100});
+ }
+ const result=await h.participant.handler({},{turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});
+ assert.equal(result.status,'COMPLETED');
+ assert.equal(result.active.selected,2);
+ assert.equal(result.macro.selected,4);
+ const activeIds=new Set(result.active.results.map(row=>row.countryId));
+ const macroIds=new Set(result.macro.results.map(row=>row.countryId));
+ assert.ok(result.macro.results.some(row=>h.scheduler.diagnostics().activeCountryCount>0&&
+   row.countryId===h.ids[3]||row.countryId===h.ids[4]||row.countryId===h.ids[5]),
+   'active countries not selected for the active tier must be eligible in the macro batch');
+ assert.equal([...macroIds].filter(id=>activeIds.has(id)).length,0,'one country must never run twice in the same turn');
+ assert.equal(h.evaluations.length,result.active.selected+result.macro.selected);
+ assert.equal(h.evaluations.some(row=>row.countryId==='AA'),false);
+});
+
 test('adaptive NPC AI budget reduces costly country evaluations and restores measured limits from save state',async()=>{
  const h=harness(197,null,'Mobile',12);
  h.state.simulation.turn=1;h.simulation.clock.turn=1;
