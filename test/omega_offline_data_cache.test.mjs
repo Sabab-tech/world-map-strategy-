@@ -109,6 +109,15 @@ test('offline install precaches the shell but not the large resource registry sh
     'the Food & Agriculture runtime must be available offline');
   assert.ok(requested.some(path=>path.endsWith('/food_agriculture_rules_v1.json')),
     'the Food & Agriculture rules must be available offline');
+  const commercialBaselineFiles = [
+    'omega_global_commercial_baseline_v1.json',
+    ...Array.from({ length: 9 }, (_, index) =>
+      'omega_global_commercial_baseline_v1_part_' + String(index + 1).padStart(2, '0') + '.json')
+  ];
+  for (const file of commercialBaselineFiles) {
+    assert.ok(requested.some(path => path.endsWith('/' + file)),
+      file + ' must be pre-cached in the app shell');
+  }
   assert.ok(h.cacheStores.has(shellCacheName),
     'the current app-shell revision must install so existing clients receive the latest clock runtime');
   assert.ok(!requested.some(path=>path.endsWith('/resource_site_master_registry_v1.json')));
@@ -160,7 +169,15 @@ test('cached shell scripts do not trigger another background network request on 
 test('boot-critical world and country economy JSON remain available from the shell cache offline',async()=>{
   const h=createCacheHarness();await h.install();
   h.setOffline(true);
-  for(const file of ['world.json','economy_global_profiles_v1.json','finance_runtime_rules_v1.json','omega_global_market_system.js']){
+  for(const file of [
+    'world.json',
+    'economy_global_profiles_v1.json',
+    'finance_runtime_rules_v1.json',
+    'omega_global_market_system.js',
+    'omega_global_commercial_baseline_v1.json',
+    ...Array.from({ length: 9 }, (_, index) =>
+      'omega_global_commercial_baseline_v1_part_' + String(index + 1).padStart(2, '0') + '.json')
+  ]){
     const response=await h.request('https://omega.test/game/'+file);
     assert.equal(response.status,200,file+' must be served from the app shell cache');
   }
