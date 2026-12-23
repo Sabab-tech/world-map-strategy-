@@ -363,7 +363,7 @@ function build() {
     if (!globalPeers.length) throw new Error('WORLD_MACRO_INDICATOR_HAS_NO_OBSERVED_PEERS:' + indicatorId);
     for (const id of ids) {
       const row = countries[id].indicators[indicatorId];
-      if (row?.score !== null) continue;
+      if (!row || row.score !== null) continue;
       let selected = null;
       for (const group of peerGroupsByCountry.get(id) || []) {
         const groupPeers = peersByGroup.get(group.key) || [];
