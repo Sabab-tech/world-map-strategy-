@@ -401,8 +401,16 @@
     const adaptiveLimits=adaptiveEvaluationLimits(meta,constrained,remainingTurnBudgetMs,activeCandidates.length,macroCountryCapacity);
     const activeLimit=adaptiveLimits.activeLimit;
     const active=activeCandidates.slice(0,activeLimit),activeResults=[];let budgetExhausted=false;
+    let estimatedCountryWorkCostMs=adaptiveLimits.estimatedEvaluationCostMs;
+    const refreshCountryWorkCostEstimate=()=>{
+      const latest=meta.evaluationPerformanceV1?.profiles?.[adaptiveLimits.profile]||{};
+      const duration=Math.max(0,num(latest.averageDurationMs));
+      const blocking=Number.isFinite(Number(latest.averageMainThreadBlockingMs))
+        ?Math.max(0,Number(latest.averageMainThreadBlockingMs)):0;
+      if(num(latest.sampleCount)>=1)estimatedCountryWorkCostMs=Math.max(duration,blocking*1.5,AI_BUDGET.MIN_MEASURED_COUNTRY_COST_MS);
+    };
     const hasCountryWorkBudget=()=>clockNow()-turnStartedAt<turnBudgetMs&&
-      clockNow()-turnStartedAt+adaptiveLimits.estimatedEvaluationCostMs<=turnBudgetMs;
+      clockNow()-turnStartedAt+estimatedCountryWorkCostMs<=turnBudgetMs;
     let evaluationsSinceYield=0,sliceStartedAt=clockNow();
     const yieldWithinBudget=async()=>{
       evaluationsSinceYield++;
@@ -415,6 +423,7 @@
       if(!hasCountryWorkBudget()){budgetExhausted=true;break;}
       const handlers=await runHandlers(item.id,'ACTIVE',base),result=await evaluateOpponent(item.id,turn,'ACTIVE');
       recordEvaluationSample(meta,adaptiveLimits.profile,'ACTIVE',combinedCountryWorkSample(handlers,result),turn);
+      refreshCountryWorkCostEstimate();
       activeResults.push({countryId:item.id,handlers,result});
       item.row.lastProcessedTurn=turn;item.row.lastEvaluationStatus=result.status;meta.lastProcessedTurn[item.id]=turn;
       if(result.status==='COMPLETE')meta.lastSuccessfulTurn[item.id]=turn;
@@ -429,6 +438,7 @@
       if(!hasCountryWorkBudget()){budgetExhausted=true;break;}
       const id=macro.selected[index],handlers=await runHandlers(id,'MACRO',base),result=await evaluateOpponent(id,turn,'MACRO');
       recordEvaluationSample(meta,adaptiveLimits.profile,'MACRO',combinedCountryWorkSample(handlers,result),turn);
+      refreshCountryWorkCostEstimate();
       macroResults.push({countryId:id,handlers,result});
       meta.lastProcessedTurn[id]=turn;if(result.status==='COMPLETE')meta.lastSuccessfulTurn[id]=turn;
       meta.macroCursor=macro.cursorAfterSelected[index]??macro.nextCursor;
