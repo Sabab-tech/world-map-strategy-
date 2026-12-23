@@ -989,4 +989,66 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.equal(playerAccepted.accepted, true);
   assert.equal(bilateral.resolveCurrencyAgreement('SAU', 'BGD', playerIncoming.proposal.agreementId).status, 'ACTIVE');
 
+  // Structural contracts must remain renewable after their final scheduled delivery.
+  const structuralAgreementId = 'BTA-STRUCTURAL-AUTO-RENEW';
+  const structuralRequestId = structuralAgreementId + '-DELIVERY-0001';
+  const structuralRenewalContract = {
+    agreementId: structuralAgreementId, proposalId: 'BTP-STRUCTURAL-AUTO-RENEW',
+    buyerCountryId: 'BGD', sellerCountryId: 'SAU', partnerCountryId: 'SAU', role: 'BUYER',
+    resourceId: 'crude_oil', quantityPerDelivery: 30, unitPrice: 200,
+    baselineUnitPriceUsd: 100, priceModel: 'FIXED',
+    contractPurpose: 'STRUCTURAL_RESOURCE_SUPPLY', pricingPolicy: 'FIXED_GLOBAL_BASELINE',
+    currency: 'USD', durationMonths: 36, durationTurns: 1095, intervalDays: 30, intervalTurns: 30,
+    quantityTolerancePct: 0, terminationPenaltyPct: 0, relationshipPenaltyPoints: 0,
+    startTurn: globalThis.Game.state.simulation.turn - 1000,
+    endTurn: globalThis.Game.state.simulation.turn + 20,
+    nextDeliveryTurn: globalThis.Game.state.simulation.turn,
+    plannedDeliveryCount: 1, deliveredQuantity: 0, completedDeliveries: 0,
+    currentRequestId: structuralRequestId, currentRequestUnitPrice: 200,
+    failedDeliveries: 0, deliveries: [], status: 'ACTIVE', renewalStatus: 'NOT_DUE'
+  };
+  globalThis.Game.state.trade.BGD.bilateralContracts.push(structuredClone(structuralRenewalContract));
+  globalThis.Game.state.trade.SAU.bilateralContracts.push({
+    ...structuredClone(structuralRenewalContract), partnerCountryId: 'BGD', role: 'SELLER'
+  });
+  globalThis.Game.state.trade.BGD.importRequests.push({
+    requestId: structuralRequestId, governmentContractId: structuralAgreementId,
+    targetCountryId: 'SAU', sellerCountryId: 'SAU', resourceId: 'crude_oil',
+    quantity: 30, unitPrice: 200, status: 'SETTLED',
+    settlementId: 'SETTLEMENT-STRUCTURAL-AUTO-RENEW',
+    settledTurn: globalThis.Game.state.simulation.turn
+  });
+  const finalStructuralDelivery = bilateral.processCountry('BGD');
+  const contractAfterFinalDelivery = globalThis.Game.state.trade.BGD.bilateralContracts
+    .find(row => row.agreementId === structuralAgreementId);
+  assert.equal(finalStructuralDelivery.contracts.find(row => row.agreementId === structuralAgreementId)?.status, 'DELIVERY_SETTLED');
+  assert.equal(contractAfterFinalDelivery.status, 'ACTIVE',
+    'the final scheduled delivery must not mark a structural agreement completed before renewal');
+  assert.equal(contractAfterFinalDelivery.completedDeliveries, 1);
+  globalThis.Game.state.simulation.turn += 1;
+  const automaticRenewalReview = bilateral.processCountry('BGD');
+  const contractAwaitingRenewal = globalThis.Game.state.trade.BGD.bilateralContracts
+    .find(row => row.agreementId === structuralAgreementId);
+  assert.equal(contractAwaitingRenewal.renewalStatus, 'PROPOSED',
+    'the buyer country must automatically propose renewal before the current agreement expires');
+  const automaticRenewalProposal = globalThis.Game.state.trade.BGD.bilateralProposalOutbox
+    .find(row => row.previousAgreementId === structuralAgreementId);
+  assert.ok(automaticRenewalProposal, JSON.stringify(automaticRenewalReview));
+  assert.equal(automaticRenewalProposal.contractPurpose, 'STRUCTURAL_RESOURCE_SUPPLY');
+  assert.equal(automaticRenewalProposal.durationMonths, 36);
+  assert.equal(automaticRenewalProposal.baselineUnitPriceUsd, 100);
+  assert.equal(automaticRenewalProposal.unitPrice, 200,
+    'the unchanged USD baseline must be renewed in the supplier local currency');
+  globalThis.Game.state.simulation.turn += 1;
+  const automaticSupplierDecision = bilateral.processCountry('SAU');
+  const automaticallyRenewedContract = globalThis.Game.state.trade.BGD.bilateralContracts
+    .find(row => row.proposalId === automaticRenewalProposal.proposalId);
+  assert.ok(automaticallyRenewedContract, JSON.stringify(automaticSupplierDecision));
+  assert.equal(automaticallyRenewedContract.status, 'ACTIVE');
+  assert.equal(automaticallyRenewedContract.contractPurpose, 'STRUCTURAL_RESOURCE_SUPPLY');
+  assert.equal(globalThis.Game.state.trade.BGD.bilateralContracts
+    .find(row => row.agreementId === structuralAgreementId).status, 'RENEWED');
+  assert.equal(globalThis.Game.state.trade.SAU.bilateralContracts
+    .find(row => row.agreementId === structuralAgreementId).status, 'RENEWED');
+
 });
