@@ -18,7 +18,8 @@ function createHarness(options = {}) {
       BBB: { gdp: 2500000, gdp_growth: 3, inflation: 5, unemployment_rate: 7,
         financialTransmission: { producerCostIndex: 102, cpiIndex: 104 },
         productionCapacity: 275, productionAssets: [{ id: 'asset-1' }, { id: 'asset-2' }] },
-      CCC: { productionCapacity: null, productionAssets: [] }
+      CCC: { productionCapacity: null, productionAssets: [] },
+      DDD: { gdp: 900000, gdp_growth: 2, productionCapacity: 80, productionAssets: [] }
     },
     projects: {
       BBB: { registry: [{ status: 'UNDER_CONSTRUCTION' }, { status: 'COMPLETED' }, { status: 'BLOCKED' }] },
@@ -44,6 +45,12 @@ function createHarness(options = {}) {
         },
         treaties: { AAA: { status:'ACTIVE', treatyType:'TRADE', activatedTurn:2 } },
         policy: { stance:'COOPERATIVE' }
+      },
+      DDD: {
+        relations: {
+          BBB: { overall:20, trade:30, trust:20, political:10,
+            border_tension:65, military_threat:55, war_state:false, sanctions:false }
+        }
       }
     },
     trade: {
@@ -60,7 +67,8 @@ function createHarness(options = {}) {
       }
     },
     finance: {
-      BBB: { available: 4000, omegaFinance: { ledger: [{ action: 'EXPENSE' }, { action: 'EXPENSE_REFUND' }] } }
+      BBB: { available: 4000, omegaFinance: { ledger: [{ action: 'EXPENSE' }, { action: 'EXPENSE_REFUND' }] } },
+      DDD: { available: 900 }
     }
   };
   const profiles = [
@@ -75,12 +83,16 @@ function createHarness(options = {}) {
       provenance: { economicSource: 'economy.json' } },
     { iso3: 'CCC', countryCode: 'CC', name: 'Gamma', economyKey: 'GAMMA', profileStatus: 'UNAVAILABLE',
       indicators: { gdpCurrentUsd: null, gdpGrowthPct: null }, metricAvailability: { gdpCurrentUsd: false, gdpGrowthPct: false },
-      provenance: {} }
+      provenance: {} },
+    { iso3: 'DDD', countryCode: 'DD', name: 'Delta', economyKey: 'DELTA', profileStatus: 'OBSERVED_LOCAL_BASELINE',
+      indicators: { gdpCurrentUsd: 900000, gdpGrowthPct: 2, inflationRatePct: 3, unemploymentRatePct: 5 },
+      metricAvailability: { gdpCurrentUsd: true, gdpGrowthPct: true, inflationRatePct: true, unemploymentRatePct: true },
+      provenance: { economicSource: 'economy.json' } }
   ];
   const metadata = { baselineYear: 2015, economicBaselineSource: 'economy.json',
     provenance: { status: 'EXISTING_GAME_BASELINE_NOT_EXTERNALLY_REVALIDATED' } };
   const manifest = { schemaVersion: '1.0.0', scope: 'fixture roster resolved through canonical country identities',
-    counts: { countryEntities: profiles.length }, countries: { AAA: {}, BBB: {}, CCC: {} } };
+    counts: { countryEntities: profiles.length }, countries: { AAA: {}, BBB: {}, CCC: {}, DDD: {} } };
   const fixtureRules = structuredClone(rules);
   const fixtureInputs = {
     metadata: {
@@ -115,11 +127,73 @@ function createHarness(options = {}) {
       }))
     }]))
   };
+  const worldWeights = {
+    industrialProductionCapacity:18, investmentCapitalFormation:14, internationalTradeExports:14,
+    energyInfrastructure:12, workforceProductivity:10, fiscalDebtStability:10,
+    inflationCurrencyStability:10, politicalSecurityStability:12
+  };
+  const worldProfiles = {
+    metadata: {
+      datasetId: 'OMEGA_WORLD_MACRO_COUNTRY_PROFILES_V1',
+      schemaVersion: '1.0.0',
+      modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V1',
+      referenceYear: 2025,
+      maxObservationAgeYears: 5,
+      countryCount: profiles.length,
+      weights: worldWeights,
+      countryCoverage: { withGrowthBaseline: 3, withGdp: 3 },
+      indicatorCoverage: {}
+    },
+    countries: Object.fromEntries(profiles.map(profile => {
+      const score = profile.iso3 === 'CCC' ? null : (profile.iso3 === 'AAA' ? 50 : 60);
+      const indicators = Object.fromEntries(Object.entries(worldWeights).map(([id, weight]) => [id, {
+        score,
+        availability: score === null ? 'UNOBSERVED' : 'AVAILABLE',
+        weight,
+        availableComponentCount: score === null ? 0 : 1,
+        expectedComponentCount: 1,
+        coveragePct: score === null ? 0 : 100,
+        components: [],
+        missingComponents: score === null ? [{ metricId:id, reason:'SOURCE_VALUE_MISSING' }] : []
+      }]));
+      return [profile.iso3, {
+        identity: {
+          iso3:profile.iso3,
+          iso2:profile.countryCode,
+          name:profile.name,
+          region:'Test Region',
+          subregion:profile.iso3 === 'AAA' ? 'Player Region' : 'Conflict Region',
+          borderingIso3:profile.iso3 === 'DDD' ? ['BBB'] : []
+        },
+        baseAnnualGrowthPct: profile.iso3 === 'BBB' ? 3 :
+          (profile.iso3 === 'DDD' || profile.iso3 === 'AAA' ? 2 : null),
+        baseAnnualGrowthAvailability: profile.iso3 === 'CCC' ? 'UNOBSERVED' : 'AVAILABLE',
+        baseAnnualGrowthSource: profile.iso3 === 'CCC' ? null : {
+          year:2025,status:'WORLD_BANK_API_OBSERVATION',sourceId:'WORLD_BANK_WDI',sourceUrl:null
+        },
+        referenceMetrics: {
+          gdpCurrentUsd:{value:profile.indicators.gdpCurrentUsd,year:2025,status:'WORLD_BANK_API_OBSERVATION'},
+          inflationPct:{value:profile.indicators.inflationRatePct ?? null,year:2025,status:profile.indicators.inflationRatePct===undefined?'MISSING':'WORLD_BANK_API_OBSERVATION'},
+          unemploymentRatePct:{value:profile.indicators.unemploymentRatePct ?? null,year:2025,status:profile.indicators.unemploymentRatePct===undefined?'MISSING':'WORLD_BANK_API_OBSERVATION'},
+          publicDebtToGdpPct:{value:40,year:2025,status:'WORLD_BANK_API_OBSERVATION'},
+          tradeBalanceToGdpPct:{value:0,year:2025,status:'DERIVED_SAME_YEAR_OBSERVATIONS'},
+          fxReservesToGdpPct:{value:10,year:2025,status:'DERIVED_SAME_YEAR_OBSERVATIONS'}
+        },
+        indicators,
+        tradeExposure:{exportsToGdpPct:10,tradeOpennessPctGdp:30,status:'AVAILABLE'},
+        resourceEndowment:{status:'UNOBSERVED',resourceIds:[],groups:{}}
+      }];
+    }))
+  };
+  const financeApplications = [];
+  const financeLastTurn = new Map();
+  let commodityQuotePrice = 100;
   let generalDataCalls = 0;
   const countryGeneralDataApi = {
     getCountryRecord() { generalDataCalls += 1; return null; }
   };
   const countryHandlers = new Map();
+  const finalizers = new Map();
   const commandHandlers = new Map();
   const commands = new Map();
   const events = [];
@@ -128,7 +202,14 @@ function createHarness(options = {}) {
     Game: { state },
     gameState: state,
     Omega: {
-      Simulation: { world: { state }, getPlayerCountryId: () => state.simulation?.session?.playerCountryId || null },
+      Simulation: {
+        world: { state }, clock: { turn:3, stepDurationMs:86400000 },
+        getPlayerCountryId: () => state.simulation?.session?.playerCountryId || null,
+        registerTurnFinalizer(id, handler, opts) {
+          finalizers.set(id, { handler, opts });
+          return () => finalizers.delete(id);
+        }
+      },
       WorldSimulationScheduler: {
         registerCountryHandler(id, handler, opts) {
           countryHandlers.set(id, { handler, opts });
@@ -166,14 +247,65 @@ function createHarness(options = {}) {
           }
         }
       },
-      CountryGeneralData: countryGeneralDataApi
+      CountryGeneralData: countryGeneralDataApi,
+      GlobalMarket: {
+        quote(productId) {
+          return productId === 'crude_oil'
+            ? { status:'CLEARED', clearingPriceUsd:commodityQuotePrice, settlementAuthority:'PRICE_DISCOVERY_ONLY' }
+            : { status:'UNAVAILABLE', clearingPriceUsd:null };
+        }
+      }
     },
     OmegaFinanceMinistry: {
       init: async () => ({ initialized: true }),
       getProfiles: () => profiles,
       resolveCountry: id => profiles.find(profile => profile.iso3 === String(id).toUpperCase() ||
         profile.countryCode === String(id).toUpperCase() || profile.economyKey === String(id).toUpperCase()) || null,
-      getProfileMetadata: () => metadata
+      getProfileMetadata: () => metadata,
+      applyNpcMacroGdp(countryId, options = {}) {
+        const profile = profiles.find(row => row.iso3 === String(countryId).toUpperCase());
+        if (!profile) return { ok:false, reason:'COUNTRY_NOT_FOUND', processed:0 };
+        const turn = Number(options.turn || state.simulation.turn || 0);
+        const economy = state.economy[profile.iso3] || state.economy[profile.economyKey] || null;
+        const macro = economy?.npcMacroEconomy || null;
+        const previousTurn = Number.isFinite(Number(macro?.financeGdpAppliedTurn))
+          ? Number(macro.financeGdpAppliedTurn) : null;
+        if (previousTurn !== null && turn <= previousTurn) {
+          financeApplications.push({ countryId:profile.iso3, turn, duplicate:true, options });
+          return { ok:true, processed:0, duplicate:true };
+        }
+        const growth = Number.isFinite(Number(macro?.annualGrowthRatePct))
+          ? Number(macro.annualGrowthRatePct) : null;
+        if (!economy || !Number.isFinite(Number(economy.gdp)) || growth === null) {
+          financeApplications.push({ countryId:profile.iso3, turn, unavailable:true, options });
+          return { ok:true, processed:0, unavailable:true };
+        }
+        const elapsedTurns = previousTurn === null ? 1 : Math.max(1, turn - previousTurn);
+        const years = (Number(options.stepDurationMs || 86400000) * elapsedTurns) / 31536000000;
+        const gdpBefore = economy.gdp;
+        economy.gdp = gdpBefore * Math.pow(1 + growth / 100, years);
+        economy.gdp_growth = growth;
+        macro.financeGdpAppliedTurn = turn;
+        macro.financeGdpAppliedAnnualRatePct = growth;
+        financeApplications.push({ countryId:profile.iso3, turn, duplicate:false, elapsedTurns,
+          gdpBefore, gdpAfter:economy.gdp, options });
+        return { ok:true, processed:1, elapsedTurns, gdpBefore, gdpAfter:economy.gdp };
+      },
+      advanceCountry(countryId, options = {}) {
+        const profile = profiles.find(row => row.iso3 === String(countryId).toUpperCase());
+        if (!profile) return { ok:false, reason:'COUNTRY_NOT_FOUND', processed:0 };
+        const turn = Number(options.turn || state.simulation.turn || 0);
+        const previousTurn = financeLastTurn.get(profile.iso3);
+        if (previousTurn !== undefined && turn <= previousTurn) {
+          financeApplications.push({ countryId:profile.iso3, turn, duplicate:true, options });
+          return { ok:true, processed:0, duplicate:true };
+        }
+        const elapsedTurns = previousTurn === undefined ? 1 : Math.max(1, turn - previousTurn);
+        financeLastTurn.set(profile.iso3, turn);
+        financeApplications.push({ countryId:profile.iso3, turn, duplicate:false, elapsedTurns, options });
+        return { ok:true, processed:profile.profileStatus === 'UNAVAILABLE' ? 0 : 1,
+          unavailable:profile.profileStatus === 'UNAVAILABLE', elapsedTurns };
+      }
     },
     OmegaCanonicalIdentityRegistry: {
       resolveCountry(value) {
@@ -182,28 +314,32 @@ function createHarness(options = {}) {
         return profile ? { id: profile.iso3, raw: { raw: profile } } : null;
       }
     },
-    __OMEGA_NPC_MACRO_FIXTURES__: { manifest, rules: fixtureRules, inputs: fixtureInputs },
+    __OMEGA_NPC_MACRO_FIXTURES__: { manifest, rules: fixtureRules, inputs: fixtureInputs, worldProfiles },
     addEventListener() {}
   };
   context.window = context;
   context.globalThis = context;
   vm.runInNewContext(transactionSource, context, { filename: 'omega_ministry_state_transaction.js' });
   vm.runInNewContext(runtimeSource, context, { filename: 'omega_npc_national_macro_economy_runtime_v1.js' });
-  return { context, state, profiles, countryHandlers, commandHandlers, commands, events,
+  return { context, state, profiles, countryHandlers, finalizers, commandHandlers, commands, events,
+    financeApplications, setCommodityQuotePrice(value) { commodityQuotePrice = value; },
     get generalDataCalls() { return generalDataCalls; } };
 }
 
-test('NPC macro runtime resolves the manifest dynamically and registers only ACTIVE/MACRO tiers', async () => {
+test('NPC macro runtime joins all profiles and registers one global turn finalizer, not a country rotation', async () => {
   const h = createHarness();
   const result = await h.context.Omega.NpcNationalMacroEconomy.init();
   assert.equal(result.ready, true);
-  assert.equal(result.coreCountryCount, 3);
-  assert.equal(result.baselineInputCountryCount, 3);
+  assert.equal(result.coreCountryCount, 4);
+  assert.equal(result.baselineInputCountryCount, 4);
+  assert.equal(result.worldProfileCountryCount, 4);
+  assert.equal(result.worldFinalizerRegistered, true);
   assert.equal(result.baselineInputMetricIds.length, 10);
   assert.equal(result.baselineInputSourceRegistry, 'country_general_data_registry_v1.json');
-  assert.equal(h.countryHandlers.size, 1);
-  const registration = [...h.countryHandlers.values()][0];
-  assert.deepEqual(Array.from(registration.opts.tiers), ['ACTIVE', 'MACRO']);
+  assert.equal(h.countryHandlers.size, 0, 'macro country evaluation must not use the bounded NPC decision rotation');
+  assert.equal(h.finalizers.size, 1);
+  const registration = [...h.finalizers.values()][0];
+  assert.equal(registration.opts.priority, 60);
   assert.equal(h.commandHandlers.size, 1);
   assert.equal([...h.commandHandlers.values()][0].owner, 'economy');
 });
@@ -211,7 +347,7 @@ test('NPC macro runtime resolves the manifest dynamically and registers only ACT
 test('197-country input bundle replaces the bounded lazy cache for all macro baseline metrics', async () => {
   const h = createHarness();
   const diagnostics = await h.context.Omega.NpcNationalMacroEconomy.init();
-  assert.equal(diagnostics.baselineInputCountryCount, 3);
+  assert.equal(diagnostics.baselineInputCountryCount, 4);
   assert.equal(diagnostics.baselineInputMetricIds.length, 10);
   await h.context.Omega.NpcNationalMacroEconomy.processCountry('BBB', { turn: 3, state: h.state });
   assert.equal(h.state.economy.BBB.npcMacroEconomy.baseline.metrics.gdpCurrentUsd.year, 2024);
@@ -398,6 +534,152 @@ test('checkpoint deltas never aggregate different resource or physical units', a
 });
 
 
+test('one authoritative world pass evaluates every non-player country and Finance applies GDP once', async () => {
+  const h = createHarness();
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  assert.ok(finalizer, 'one global macro finalizer must be registered');
+  const result = await finalizer.handler({
+    turn:3, stepDurationMs:86400000, state:h.state
+  });
+  assert.equal(result.status, 'COMPLETED', JSON.stringify(result));
+  assert.equal(result.countryCount, 4);
+  assert.equal(result.skippedPlayerCountry, 1);
+  assert.equal(result.processedCountries, 3);
+  assert.equal(result.failedCountries, 0);
+  assert.equal(h.financeApplications.length, 3);
+  assert.deepEqual(h.financeApplications.map(row => row.countryId).sort(), ['BBB','CCC','DDD']);
+  assert.equal(h.state.economy.AAA.npcMacroEconomy, undefined);
+  const beta = h.state.economy.BBB.npcMacroEconomy;
+  const delta = h.state.economy.DDD.npcMacroEconomy;
+  assert.equal(beta.countryId, 'BBB');
+  assert.equal(beta.weightedEconomicScore, 60);
+  assert.equal(beta.indexGrowthAdjustmentPp, 0.5);
+  assert.equal(beta.annualGrowthRatePct, -0.3,
+    'source baseline + index modifier + war, sanctions and observed border tension should produce one annual growth rate');
+  assert.equal(beta.authority, 'MACRO_RESULT_ONLY_FINANCE_MINISTRY_OWNS_ACTUAL_GDP');
+  assert.equal(delta.eventGrowthAdjustmentPp, -1.35,
+    'a neighbouring non-belligerent receives war/sanctions spillover plus its direct observed border-crisis exposure');
+  const tension = h.state.simulation.worldMacroEconomyV1.activeEvents['REGIONAL_TENSION:BBB:DDD'];
+  assert.equal(tension.eventType, 'BORDER_CRISIS_RISK');
+  assert.equal(tension.thresholdBand, '50-69');
+  assert.equal(tension.militaryConflictEligible, false,
+    'border tension without both political pressure and military support must not be elevated to military-conflict risk');
+  assert.equal(h.state.foreign.DDD.relations.BBB.war_state, false,
+    'risk classification must never declare a war or mutate the authoritative bilateral relation');
+  assert.equal(beta.levelShock.applied, false,
+    'the macro runtime must not invent physical damage or repeat GDP level deductions');
+  assert.notEqual(h.state.economy.BBB.gdp, 2500000,
+    'the Finance GDP-only adapter must apply the annual macro rate once');
+  assert.equal(beta.financeGdpAppliedTurn, 3);
+  assert.equal(h.state.finance.BBB.available, 4000,
+    'NPC GDP progression must not accrue Treasury revenue or spend the Treasury balance');
+  assert.equal(h.context.Omega.NpcNationalMacroEconomy.getSnapshot('BBB').lastProcessedTurn, 3);
+  assert.equal(h.context.Omega.NpcNationalMacroEconomy.getWorldOverview().lastProcessedTurn, 3);
+});
+
+test('global macro pass defers when the authoritative player country cannot be resolved', async () => {
+  const h = createHarness();
+  h.state.simulation.session.playerCountryId = null;
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  const result = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(result.status, 'DEFERRED');
+  assert.equal(result.reason, 'PLAYER_COUNTRY_ID_UNAVAILABLE');
+  assert.equal(h.financeApplications.length, 0,
+    'macro pass must not accidentally treat the unresolved player country as an NPC');
+  assert.equal(h.state.simulation.worldMacroEconomyV1.lastProcessedTurn, null);
+});
+
+test('Finance failure on first macro day preserves its prior applied turn and catches up next day', async () => {
+  const h = createHarness();
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finance = h.context.OmegaFinanceMinistry;
+  const apply = finance.applyNpcMacroGdp.bind(finance);
+  let failFirstBetaApplication = true;
+  finance.applyNpcMacroGdp = (countryId, options = {}) => {
+    if (countryId === 'BBB' && options.turn === 3 && failFirstBetaApplication) {
+      failFirstBetaApplication = false;
+      return { ok:false, reason:'TEMPORARY_FINANCE_FAILURE', processed:0 };
+    }
+    return apply(countryId, options);
+  };
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  const first = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(first.status, 'PARTIAL');
+  assert.equal(h.state.economy.BBB.npcMacroEconomy.financeGdpAppliedTurn, 2,
+    'the first uncommitted GDP day remains the Finance catch-up anchor');
+  assert.equal(h.state.economy.BBB.gdp, 2500000,
+    'failed NPC GDP application must not mutate GDP');
+  h.state.simulation.turn = 4;
+  const second = await finalizer.handler({ turn:4, stepDurationMs:86400000, state:h.state });
+  assert.equal(second.status, 'COMPLETED');
+  const betaApplication = h.financeApplications.find(row => row.countryId === 'BBB' && row.turn === 4);
+  assert.ok(betaApplication);
+  assert.equal(betaApplication.elapsedTurns, 2,
+    'Finance must apply the two elapsed game days from the last successful GDP checkpoint');
+  assert.equal(h.state.economy.BBB.npcMacroEconomy.financeGdpAppliedTurn, 4);
+});
+
+test('world finalizer is idempotent per turn and event end transitions into recovery without replaying shocks', async () => {
+  const h = createHarness();
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  const first = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(h.state.simulation.worldMacroEconomyV1.lastProcessedTurn, 3,
+    'the completed global turn marker must be persisted on the authoritative simulation state');
+  const calls = h.financeApplications.length;
+  const replay = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(first.status, 'COMPLETED');
+  assert.equal(replay.status, 'DUPLICATE');
+  assert.equal(h.financeApplications.length, calls,
+    'a replay of the same committed game day must not apply Finance a second time');
+  h.state.foreign.BBB.relations.CCC.war_state = false;
+  h.state.foreign.BBB.relations.CCC.sanctions = false;
+  h.state.simulation.turn = 4;
+  const next = await finalizer.handler({ turn:4, stepDurationMs:86400000, state:h.state });
+  assert.equal(next.status, 'COMPLETED');
+  const state = h.state.simulation.worldMacroEconomyV1;
+  assert.equal(state.activeEvents['REGIONAL_WAR:BBB:CCC'], undefined);
+  assert.ok(state.eventHistory.some(event => event.eventType === 'REGIONAL_WAR' &&
+    event.status === 'ENDED' && event.recoveryUntilTurn === 34));
+  assert.ok(h.state.economy.BBB.npcMacroEconomy.eventGrowthAdjustmentPp > 0,
+    'post-war reconstruction is a temporary annual modifier, not an immediate GDP level grant');
+});
+
+test('commodity market indices use cleared prices and keep country dependency unobserved without trade evidence', async () => {
+  const h = createHarness();
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  const macro = h.state.simulation.worldMacroEconomyV1;
+  assert.equal(macro.commodityIndices.crudeOil.index, 100);
+  h.setCommodityQuotePrice(110);
+  h.state.simulation.turn = 4;
+  await finalizer.handler({ turn:4, stepDurationMs:86400000, state:h.state });
+  assert.equal(macro.commodityIndices.crudeOil.index, 110);
+  assert.ok(macro.commodityEvents.some(event => event.eventType === 'GLOBAL_COMMODITY_PRICE_SHOCK' &&
+    event.groupId === 'crudeOil' && event.direction === 'UP'));
+  assert.equal(h.state.economy.BBB.npcMacroEconomy.commodityExposure.status, 'UNOBSERVED',
+    'recorded resource endowment or an orderbook price alone does not establish net import/export dependency');
+});
+
+test('country indicator weights renormalize over observed values and never turn UNOBSERVED into zero', async () => {
+  const h = createHarness();
+  const source = h.context.__OMEGA_NPC_MACRO_FIXTURES__.worldProfiles.countries.BBB;
+  source.indicators.inflationCurrencyStability.score = null;
+  source.indicators.inflationCurrencyStability.availability = 'UNOBSERVED';
+  const api = h.context.Omega.NpcNationalMacroEconomy;
+  await api.init();
+  const result = api.getCountryMacroProfile('BBB');
+  assert.equal(result.weightedEconomicScore, 60);
+  assert.equal(result.indicatorWeightAvailable, 90);
+  assert.equal(result.indicatorCoveragePct, 90);
+  assert.equal(result.indicators.inflationCurrencyStability.score, null);
+  assert.equal(result.indicators.inflationCurrencyStability.availability, 'UNOBSERVED');
+  assert.equal(result.indicators.inflationCurrencyStability.weight, 10);
+});
+
 test('static shell, server bootstrap and offline cache load the same runtime/config',()=>{
   const staticIndex=indexHtml.indexOf('omega_npc_national_macro_economy_runtime_v1.js');
   const staticTrade=indexHtml.indexOf('omega_global_trade_system.js');
@@ -424,8 +706,10 @@ test('static shell, server bootstrap and offline cache load the same runtime/con
   assert.match(offlineShell,/\.\/national_accounts_rules_v1\.json/);
   assert.match(offlineShell,/\.\/omega_national_accounts_runtime_v1\.js/);
   assert.match(offlineShell,/\.\/npc_national_macro_economy_rules_v1\.json/);
+  assert.match(offlineShell,/\.\/omega_world_macro_country_profiles_v1\.json/);
   assert.match(offlineShell,/\.\/omega_npc_national_macro_economy_runtime_v1\.js/);
-  assert.match(runtimeSource,/registerCountryHandler/);
+  assert.match(runtimeSource,/registerTurnFinalizer/);
+  assert.doesNotMatch(runtimeSource,/registerCountryHandler\s*\(/);
   assert.doesNotMatch(runtimeSource,/setInterval|requestAnimationFrame|new Worker\s*\(/);
 });
 function staticRuntimeAfterTrade(runtimeIndex,tradeIndex){return runtimeIndex>tradeIndex&&runtimeIndex>=0&&tradeIndex>=0;}

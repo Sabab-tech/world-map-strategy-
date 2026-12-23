@@ -287,5 +287,37 @@
     "maximumCombinedFactor": 1.25,
     "missingPolicyFactor": 1,
     "authority": "GLOBAL_SIMULATION_RULESET_ASSUMPTIONS_NOT_NATIONAL_STATISTICAL_ESTIMATES"
+  },
+  "worldMacro": {
+    "enabled": true,
+    "countryPassCount": 197,
+    "playerCountryUsesExistingFullSimulation": true,
+    "finalizerId": "omega.world-macro-economy.v1",
+    "finalizerPriority": 60,
+    "financeIsOnlyGdpWriter": true,
+    "sameTurnIdempotency": "WORLD_TURN_AND_COUNTRY_CHECKPOINT",
+    "eventDurationUsesGameTurns": true,
+    "physicalGdpLevelShockRequiresVerifiedDamage": true,
+    "regionalExposure": {
+      "directWarAnnualGrowthPenaltyPp": 2.2,
+      "directSanctionsAnnualGrowthPenaltyPp": 1.35,
+      "neighbourWarAnnualGrowthPenaltyPp": 0.75,
+      "sameSubregionWarAnnualGrowthPenaltyPp": 0.45,
+      "tradeLinkedAnnualGrowthPenaltyPp": 0.4,
+      "postWarRecoveryTurns": 30,
+      "postWarMaximumAnnualGrowthBoostPp": 0.75
+    },
+    "economicRisk": {
+      "criticalTrigger": 80,
+      "recoveryThreshold": 70,
+      "doesNotDirectlyReduceGdp": true
+    },
+    "commodityMarkets": {
+      "source": "EXISTING_GLOBAL_MARKET_CLEARED_ORDERBOOK_QUOTES",
+      "priceShockThresholdPct": 5,
+      "eventDurationTurns": 7,
+      "countryEffectsRequireVerifiedCommodityLevelTradeExposure": true
+    },
+    "cooperativeYieldEveryCountries": 24
   }
 }

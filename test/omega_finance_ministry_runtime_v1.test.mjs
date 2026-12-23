@@ -168,13 +168,13 @@ test('Finance advances GDP and debt using simulation duration and ignores duplic
   const gdpAfter=e.gdp;const repeat=context.OmegaFinanceMinistry.advanceTurn(25,financeRules.annualizationMs);
   assert.equal(repeat.processed,0);assert.equal(e.gdp,gdpAfter);
 });
-test('Finance advances only scheduler-selected countries, preserves same-turn peers and is idempotent per country',async()=>{
+test('Finance scheduler retains only the player tier while macro callers can advance one NPC checkpoint',async()=>{
   const {context,state,schedulerHandlers,handlers}=createRuntime();
   const boot=await context.OmegaFinanceMinistry.init();
   assert.equal(boot.schedulerHandlerRegistered,true);
   const registered=schedulerHandlers.get('omega-finance-ministry');
   assert.ok(registered,'Finance must register with the existing bounded world scheduler');
-  assert.deepEqual(Array.from(registered.options.tiers),['PLAYER','ACTIVE','MACRO']);
+  assert.deepEqual(Array.from(registered.options.tiers),['PLAYER']);
   assert.equal(registered.options.priority,15);
   assert.equal(handlers.has('OMEGA_SIMULATION_TURN_COMMITTED'),false,
     'Finance must not retain its automatic all-profile committed-turn listener');
@@ -195,10 +195,22 @@ test('Finance advances only scheduler-selected countries, preserves same-turn pe
   assert.equal(replay.duplicate,true);
   assert.equal(bgdEconomy.gdp,bgdAfter);
 
-  const npc=await registered.handler('NGA',{turn,stepDurationMs:duration,tier:'MACRO',playerCountryId:'BGD'});
+  const ngaFinance=context.OmegaFinanceMinistry.getFinanceState('NGA');
+  const ngaTreasury=ngaFinance.treasuryBalanceUsd;
+  const ngaDebt=ngaEconomy.debt;
+  const ngaLedgerCount=ngaFinance.ledger.length;
+  ngaEconomy.npcMacroEconomy={lastProcessedTurn:turn,annualGrowthRatePct:2,financeGdpAppliedTurn:turn-1};
+  const npc=context.OmegaFinanceMinistry.applyNpcMacroGdp('NGA',{
+    turn,stepDurationMs:duration,playerCountryId:'BGD'
+  });
   assert.equal(npc.processed,1,JSON.stringify(npc));
-  assert.ok(ngaEconomy.gdp>ngaGdp,'A different scheduler-selected NPC must advance during the same committed turn');
-  assert.equal(context.OmegaFinanceMinistry.getFinanceState('NGA').lastProcessedTurn,turn);
+  assert.ok(ngaEconomy.gdp>ngaGdp,'NPC GDP must use the country macro annual growth rate');
+  assert.equal(ngaEconomy.debt,ngaDebt,'NPC macro-only GDP progression must not accrue national debt interest');
+  assert.equal(context.OmegaFinanceMinistry.getFinanceState('NGA').treasuryBalanceUsd,ngaTreasury,
+    'NPC macro-only progression must not update Treasury revenue or cash');
+  assert.equal(context.OmegaFinanceMinistry.getFinanceState('NGA').ledger.length,ngaLedgerCount,
+    'NPC macro-only progression must not post Finance ledger transactions');
+  assert.equal(ngaEconomy.npcMacroEconomy.financeGdpAppliedTurn,turn);
 
   const beforeWrongTier=ngaEconomy.gdp;
   const wrongPlayerTier=await registered.handler('NGA',{turn:turn+1,stepDurationMs:duration,tier:'PLAYER',playerCountryId:'BGD'});
@@ -210,6 +222,49 @@ test('Finance advances only scheduler-selected countries, preserves same-turn pe
   assert.equal(wrongNpcTier.reason,'PLAYER_COUNTRY_OUTSIDE_NPC_TIERS');
   assert.equal(bgdEconomy.gdp,bgdAfter);
 });
+test('Finance catches up a 40-turn GDP gap and matches 40 sequential one-day updates',async()=>{
+  const daily=createRuntime();
+  await daily.context.OmegaFinanceMinistry.init();
+  const dailyEconomy=daily.state.economy.BANGLADESH;
+  const openingGdp=dailyEconomy.gdp;
+  for(let turn=2;turn<=41;turn++){
+    daily.state.simulation.turn=turn;
+    daily.context.Omega.Simulation.clock.turn=turn;
+    const step=daily.context.OmegaFinanceMinistry.advanceCountry('BGD',{
+      turn,stepDurationMs:86400000,tier:'PLAYER',playerCountryId:'BGD'
+    });
+    assert.equal(step.ok,true);
+    assert.equal(step.processed,1);
+  }
+  const sequentialGdp=dailyEconomy.gdp;
+
+  const caughtUp=createRuntime();
+  await caughtUp.context.OmegaFinanceMinistry.init();
+  const catchUpEconomy=caughtUp.state.economy.BANGLADESH;
+  assert.equal(catchUpEconomy.gdp,openingGdp);
+  caughtUp.state.simulation.turn=41;
+  caughtUp.context.Omega.Simulation.clock.turn=41;
+  const oneStep=caughtUp.context.OmegaFinanceMinistry.advanceCountry('BGD',{
+    turn:41,stepDurationMs:86400000,tier:'PLAYER',playerCountryId:'BGD'
+  });
+  assert.equal(oneStep.ok,true);
+  assert.equal(oneStep.processed,1);
+  assert.equal(oneStep.elapsedTurns,40);
+  assert.ok(Math.abs(catchUpEconomy.gdp-sequentialGdp) <= Math.max(1e-6,sequentialGdp*1e-12),
+    'the 40-day compound GDP result must match repeated daily compounding');
+
+  const afterCatchUpGdp=catchUpEconomy.gdp;
+  const duplicate=caughtUp.context.OmegaFinanceMinistry.advanceCountry('BGD',{
+    turn:41,stepDurationMs:86400000,tier:'PLAYER',playerCountryId:'BGD'
+  });
+  assert.equal(duplicate.duplicate,true);
+  assert.equal(catchUpEconomy.gdp,afterCatchUpGdp);
+  const close=caughtUp.context.OmegaFinanceMinistry.getMonthlyFiscalClose('BGD');
+  assert.ok(close.current && close.current.processedTurns === 1,
+    'a one-step catch-up must not fabricate 40 daily Finance ledger turns');
+  assert.equal(close.current.processedDateKeys.length, 1);
+});
+
 test('Finance commands cannot change a non-player country',async()=>{
   const {context}=createRuntime();await context.OmegaFinanceMinistry.init();
   const result=context.OmegaFinanceMinistry.applyAction({type:'set-tax-rate',countryId:'USA',value:40});

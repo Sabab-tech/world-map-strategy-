@@ -9,6 +9,9 @@
   const HANDLER_ID = 'omega.npc-national-macro-economy.v1';
   const RULES_URL = 'npc_national_macro_economy_rules_v1.json';
   const INPUTS_URL = 'npc_national_macro_economy_inputs_v1.json';
+  const WORLD_PROFILES_URL = 'omega_world_macro_country_profiles_v1.json';
+  const WORLD_FINALIZER_ID = 'omega.world-macro-economy.v1';
+  const WORLD_STATE_KEY = 'worldMacroEconomyV1';
   const runtime = {
     initialized: false,
     initPromise: null,
@@ -21,8 +24,15 @@
     baselineInputMetadata: null,
     profilesByIso3: new Map(),
     coreCountryIds: new Set(),
+    worldProfilesByIso3: new Map(),
+    worldProfileMetadata: null,
     unregisterCountryHandler: null,
+    unregisterWorldFinalizer: null,
     commandHandlerRegistered: false,
+    worldPassProcessedCountries: 0,
+    worldPassFailedCountries: 0,
+    worldPassLastTurn: null,
+    worldPassLastResult: null,
     processedCountries: 0,
     skippedCountries: 0,
     deferredCountries: 0,
@@ -39,6 +49,8 @@
     if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value);
     return null;
   };
+  const clamp = (value, minimum = 0, maximum = 100) =>
+    Math.max(minimum, Math.min(maximum, value));
   const clone = (value, seen = new WeakMap()) => {
     if (value === null || typeof value !== 'object') return value;
     if (seen.has(value)) return seen.get(value);
@@ -175,6 +187,50 @@
       baselineInputsByIso3.set(iso3, country);
     }
 
+    const worldProfiles = fixtures?.worldProfiles || await fetchJson(WORLD_PROFILES_URL);
+    const worldProfileIds = isObject(worldProfiles?.countries)
+      ? Object.keys(worldProfiles.countries).map(value => String(value).trim().toUpperCase()).sort()
+      : [];
+    const worldWeights = worldProfiles?.metadata?.weights;
+    const worldWeightTotal = isObject(worldWeights)
+      ? Object.values(worldWeights).reduce((sum, value) => sum + (finite(value) ?? 0), 0)
+      : 0;
+    const requiredWorldIndicators = [
+      'industrialProductionCapacity', 'investmentCapitalFormation', 'internationalTradeExports',
+      'energyInfrastructure', 'workforceProductivity', 'fiscalDebtStability',
+      'inflationCurrencyStability', 'politicalSecurityStability'
+    ];
+    if (!isObject(worldProfiles?.metadata) ||
+        worldProfiles.metadata.datasetId !== 'OMEGA_WORLD_MACRO_COUNTRY_PROFILES_V1' ||
+        Number(worldProfiles.metadata.countryCount) !== coreIds.length ||
+        stable(worldProfileIds) !== stable(coreIds) ||
+        Math.abs(worldWeightTotal - 100) > 1e-8 ||
+        stable(Object.keys(worldWeights || {}).sort()) !== stable(requiredWorldIndicators.slice().sort())) {
+      throw new Error('NPC_MACRO_WORLD_PROFILE_ROSTER_OR_WEIGHT_SCHEMA_MISMATCH');
+    }
+    const worldProfilesByIso3 = new Map();
+    for (const iso3 of coreIds) {
+      const country = worldProfiles.countries[iso3];
+      if (!isObject(country) || !isObject(country.indicators) ||
+          stable(Object.keys(country.indicators).sort()) !== stable(requiredWorldIndicators.slice().sort())) {
+        throw new Error('NPC_MACRO_WORLD_PROFILE_COUNTRY_INDICATORS_INVALID:' + iso3);
+      }
+      for (const indicatorId of requiredWorldIndicators) {
+        const indicator = country.indicators[indicatorId];
+        const score = indicator?.score;
+        if (!isObject(indicator) || finite(indicator.weight) !== finite(worldWeights[indicatorId]) ||
+            (score !== null && (finite(score) === null || finite(score) < 0 || finite(score) > 100)) ||
+            (score === null && indicator.availability !== 'UNOBSERVED') ||
+            (score !== null && indicator.availability !== 'AVAILABLE')) {
+          throw new Error('NPC_MACRO_WORLD_PROFILE_INDICATOR_INVALID:' + iso3 + ':' + indicatorId);
+        }
+      }
+      if (country.baseAnnualGrowthPct !== null && finite(country.baseAnnualGrowthPct) === null) {
+        throw new Error('NPC_MACRO_WORLD_PROFILE_GROWTH_INVALID:' + iso3);
+      }
+      worldProfilesByIso3.set(iso3, country);
+    }
+
     const finance = g.OmegaFinanceMinistry || g.Omega?.FinanceMinistry;
     if (!finance || typeof finance.getProfiles !== 'function' || typeof finance.resolveCountry !== 'function' ||
         typeof finance.getProfileMetadata !== 'function') throw new Error('NPC_MACRO_FINANCE_PROFILE_API_UNAVAILABLE');
@@ -206,6 +262,21 @@
       coverage: clone(inputs.coverage || {})
     };
     runtime.coreCountryIds = new Set(coreIds);
+    runtime.worldProfilesByIso3 = worldProfilesByIso3;
+    runtime.worldProfileMetadata = {
+      datasetId: worldProfiles.metadata.datasetId,
+      modelVersion: worldProfiles.metadata.modelVersion || null,
+      referenceYear: finite(worldProfiles.metadata.referenceYear),
+      maxObservationAgeYears: finite(worldProfiles.metadata.maxObservationAgeYears),
+      countryCount: worldProfiles.metadata.countryCount,
+      weights: clone(worldWeights),
+      countryCoverage: clone(worldProfiles.metadata.countryCoverage || {}),
+      indicatorCoverage: clone(worldProfiles.metadata.indicatorCoverage || {}),
+      sourceRegistry: worldProfiles.metadata.sourceRegistry || null,
+      sourceRegistryGeneratedAt: worldProfiles.metadata.sourceRegistryGeneratedAt || null,
+      scoreMethod: worldProfiles.metadata.scoreMethod || null,
+      missingValuePolicy: worldProfiles.metadata.missingValuePolicy || null
+    };
     runtime.manifest = manifest;
     runtime.rules = rules;
   }
@@ -965,20 +1036,24 @@
 
   function registerIntegrations() {
     const interop = g.Omega?.MinistryInteroperability || g.OmegaMinistryInteroperability || null;
-    const scheduler = g.Omega?.WorldSimulationScheduler || g.OmegaWorldSimulationScheduler || null;
-    if (!interop || typeof interop.registerCommandHandler !== 'function' || typeof interop.dispatchCommand !== 'function') {
+    const simulation = g.Omega?.Simulation || g.Omega?.SimulationRuntime || null;
+    if (!interop || typeof interop.registerCommandHandler !== 'function' ||
+        typeof interop.dispatchCommand !== 'function') {
       throw new Error('NPC_MACRO_MINISTRY_INTEROPERABILITY_UNAVAILABLE');
     }
-    if (!scheduler || typeof scheduler.registerCountryHandler !== 'function') throw new Error('NPC_MACRO_WORLD_SCHEDULER_UNAVAILABLE');
+    if (!simulation || typeof simulation.registerTurnFinalizer !== 'function') {
+      throw new Error('NPC_MACRO_AUTHORITATIVE_TURN_FINALIZER_UNAVAILABLE');
+    }
     if (!runtime.commandHandlerRegistered) {
       interop.registerCommandHandler(runtime.rules.persistence.commandType, runtime.rules.persistence.ownerMinistry, checkpointHandler);
       runtime.commandHandlerRegistered = true;
     }
-    if (!runtime.unregisterCountryHandler) {
-      runtime.unregisterCountryHandler = scheduler.registerCountryHandler(HANDLER_ID, processCountry, {
-        tiers: runtime.rules.scheduler?.tiers || ['ACTIVE', 'MACRO'],
-        priority: finite(runtime.rules.scheduler?.priority) ?? 30
-      });
+    if (!runtime.unregisterWorldFinalizer) {
+      runtime.unregisterWorldFinalizer = simulation.registerTurnFinalizer(
+        WORLD_FINALIZER_ID,
+        processWorldTurn,
+        { priority: finite(runtime.rules.worldMacro?.finalizerPriority) ?? 60 }
+      );
     }
   }
 
@@ -1078,6 +1153,743 @@
     return { status: 'CHECKPOINTED', countryId, turn, sourceFingerprint, baselineMetricCount: Object.keys(baseline.metrics).length, liveSignalCount: Object.keys(liveActivity).length, progressionStatus: progression.status, commandId };
   }
 
+
+  function getWorldMacroState(root, create = true) {
+    if (!isObject(root)) return null;
+    if (!isObject(root.simulation)) {
+      if (!create) return null;
+      root.simulation = {};
+    }
+    let state = root.simulation[WORLD_STATE_KEY];
+    if (!isObject(state)) {
+      if (!create) return null;
+      state = {
+        schemaVersion: 1,
+        modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V1',
+        lastProcessedTurn: null,
+        activeEvents: {},
+        eventHistory: [],
+        seenEventIds: [],
+        commodityPriceBaselines: {},
+        commodityIndices: {},
+        commodityEvents: [],
+        lastResult: null
+      };
+      root.simulation[WORLD_STATE_KEY] = state;
+    }
+    if (!isObject(state.activeEvents)) state.activeEvents = {};
+    if (!Array.isArray(state.eventHistory)) state.eventHistory = [];
+    if (!Array.isArray(state.seenEventIds)) state.seenEventIds = [];
+    if (!isObject(state.commodityPriceBaselines)) state.commodityPriceBaselines = {};
+    if (!isObject(state.commodityIndices)) state.commodityIndices = {};
+    if (!Array.isArray(state.commodityEvents)) state.commodityEvents = [];
+    return state;
+  }
+
+  function weightedEconomicScore(countryProfile) {
+    const indicators = countryProfile?.indicators || {};
+    let total = 0, availableWeight = 0;
+    const coverage = {};
+    for (const [indicatorId, row] of Object.entries(indicators)) {
+      const score = row?.availability === 'AVAILABLE' ? finite(row.score) : null;
+      const weight = Math.max(0, finite(row?.weight) ?? 0);
+      coverage[indicatorId] = {
+        score,
+        weight,
+        availability: score === null ? 'UNOBSERVED' : 'AVAILABLE',
+        availableComponentCount: finite(row?.availableComponentCount) ?? 0,
+        expectedComponentCount: finite(row?.expectedComponentCount) ?? 0,
+        coveragePct: finite(row?.coveragePct)
+      };
+      if (score === null || weight <= 0) continue;
+      total += score * weight;
+      availableWeight += weight;
+    }
+    return {
+      score: availableWeight > 0 ? Number((total / availableWeight).toFixed(4)) : null,
+      availableWeight: Number(availableWeight.toFixed(4)),
+      expectedWeight: 100,
+      coveragePct: Number(availableWeight.toFixed(2)),
+      indicators: coverage
+    };
+  }
+
+  function readWorldReference(countryProfile, metricId) {
+    const row = countryProfile?.referenceMetrics?.[metricId];
+    if (!isObject(row) || row.availability === 'UNOBSERVED') return null;
+    return finite(row.value);
+  }
+
+  function economicRisk(countryProfile, scoreResult) {
+    const parts = [];
+    const add = (metricId, value, weight, transform) => {
+      const number = finite(value);
+      if (number === null) return;
+      parts.push({ metricId, risk: Number(clamp(transform(number)).toFixed(4)), weight });
+    };
+    add('inflationPct', readWorldReference(countryProfile, 'inflationPct'), 20,
+      value => Math.abs(value - 2.5) / 30 * 100);
+    add('publicDebtToGdpPct', readWorldReference(countryProfile, 'publicDebtToGdpPct'), 25,
+      value => value / 150 * 100);
+    add('unemploymentRatePct', readWorldReference(countryProfile, 'unemploymentRatePct'), 15,
+      value => value / 25 * 100);
+    add('fxReservesToGdpPct', readWorldReference(countryProfile, 'fxReservesToGdpPct'), 15,
+      value => 100 - value * 5);
+    add('tradeBalanceToGdpPct', readWorldReference(countryProfile, 'tradeBalanceToGdpPct'), 10,
+      value => Math.max(0, -value) / 20 * 100);
+    const politicalScore = finite(scoreResult?.indicators?.politicalSecurityStability?.score);
+    if (politicalScore !== null) parts.push({
+      metricId: 'politicalSecurityStability', risk: 100 - politicalScore, weight: 15
+    });
+    const totalWeight = parts.reduce((sum, item) => sum + item.weight, 0);
+    const riskScore = totalWeight > 0
+      ? Number((parts.reduce((sum, item) => sum + item.risk * item.weight, 0) / totalWeight).toFixed(2))
+      : null;
+    const level = riskScore === null ? 'UNOBSERVED' :
+      riskScore >= 80 ? 'CRITICAL' :
+        riskScore >= 60 ? 'HIGH' :
+          riskScore >= 40 ? 'MODERATE' :
+            riskScore >= 20 ? 'LOW' : 'VERY_LOW';
+    return {
+      score: riskScore,
+      availableWeight: totalWeight,
+      expectedWeight: 100,
+      coveragePct: Number(totalWeight.toFixed(2)),
+      components: parts,
+      level
+    };
+  }
+
+  function marketCommodityDefinitions() {
+    return {
+      crudeOil: ['crude_oil'],
+      naturalGas: ['natural_gas'],
+      food: ['rice', 'wheat', 'corn'],
+      industrialMetals: ['copper', 'iron_ore', 'bauxite', 'steel'],
+      fertilizers: ['phosphate', 'potash'],
+      criticalIndustrialInputs: ['lithium', 'cobalt', 'rare_earth', 'nickel']
+    };
+  }
+
+  function updateCommodityIndices(worldState, turn) {
+    const market = g.OmegaGlobalMarket || g.Omega?.GlobalMarket || null;
+    const definitions = marketCommodityDefinitions();
+    const previous = worldState.commodityIndices || {};
+    const next = {};
+    let observedProductCount = 0;
+    for (const [groupId, productIds] of Object.entries(definitions)) {
+      const products = [];
+      for (const productId of productIds) {
+        let quote = null;
+        try { quote = market?.quote?.(productId) || null; } catch (_) {}
+        const price = quote?.status === 'CLEARED' ? finite(quote.clearingPriceUsd) : null;
+        if (price === null || price <= 0) continue;
+        observedProductCount += 1;
+        if (!finite(worldState.commodityPriceBaselines[productId]) ||
+            finite(worldState.commodityPriceBaselines[productId]) <= 0) {
+          worldState.commodityPriceBaselines[productId] = price;
+        }
+        const baseline = finite(worldState.commodityPriceBaselines[productId]);
+        if (baseline === null || baseline <= 0) continue;
+        products.push({
+          productId,
+          priceUsd: Number(price.toFixed(8)),
+          baselinePriceUsd: Number(baseline.toFixed(8)),
+          index: Number((price / baseline * 100).toFixed(4)),
+          quoteStatus: quote.status,
+          settlementAuthority: quote.settlementAuthority || 'PRICE_DISCOVERY_ONLY'
+        });
+      }
+      const index = products.length
+        ? Number((products.reduce((sum, row) => sum + row.index, 0) / products.length).toFixed(4))
+        : null;
+      const priorIndex = finite(previous[groupId]?.index);
+      const changePct = index !== null && priorIndex !== null && priorIndex > 0
+        ? Number(((index / priorIndex - 1) * 100).toFixed(4)) : null;
+      next[groupId] = {
+        index,
+        changePct,
+        status: index === null ? 'UNOBSERVED' : 'OBSERVED_ORDERBOOK_CLEARED_QUOTES',
+        productCount: products.length,
+        products,
+        turn
+      };
+      if (index !== null && changePct !== null && Math.abs(changePct) >= 5) {
+        const direction = changePct > 0 ? 'UP' : 'DOWN';
+        const eventId = 'GLOBAL-COMMODITY-' + groupId.toUpperCase() + '-' + direction + '-T' + turn;
+        if (!worldState.seenEventIds.includes(eventId)) {
+          worldState.commodityEvents.push({
+            eventId,
+            eventType: 'GLOBAL_COMMODITY_PRICE_SHOCK',
+            groupId,
+            direction,
+            changePct,
+            index,
+            startTurn: turn,
+            expiresAtTurn: turn + 7,
+            status: 'ACTIVE',
+            affectedCountryIds: [],
+            countryExposureStatus: 'UNOBSERVED_NO_VERIFIED_COMMODITY_LEVEL_IMPORT_EXPORT_SHARES'
+          });
+          worldState.seenEventIds.push(eventId);
+        }
+      }
+    }
+    worldState.commodityIndices = next;
+    worldState.commodityEvents = worldState.commodityEvents
+      .filter(row => row && row.status === 'ACTIVE' && finite(row.expiresAtTurn) >= turn)
+      .slice(-64);
+    worldState.seenEventIds = worldState.seenEventIds.slice(-512);
+    return {
+      groupCount: Object.keys(definitions).length,
+      observedGroupCount: Object.values(next).filter(row => row.status === 'OBSERVED_ORDERBOOK_CLEARED_QUOTES').length,
+      observedProductCount,
+      commodityEvents: worldState.commodityEvents.length
+    };
+  }
+
+  function relationshipTension(relation) {
+    if (!isObject(relation)) return null;
+    if (relation.war_state === true || String(relation.status || '').toUpperCase() === 'WAR') {
+      return {
+        score:100, relationshipStrength:0, politicalPressure:true, militarySupport:true,
+        borderTension:finite(relation.border_tension), militaryThreat:finite(relation.military_threat),
+        activeEscalationSignals:['WAR_STATE']
+      };
+    }
+    if (relation.sanctions === true || relation.embargo === true) {
+      return {
+        score:75, relationshipStrength:0, politicalPressure:true, militarySupport:false,
+        borderTension:finite(relation.border_tension), militaryThreat:finite(relation.military_threat),
+        activeEscalationSignals:['SANCTIONS_OR_EMBARGO']
+      };
+    }
+    const normalized = value => {
+      const n = finite(value);
+      if (n === null) return null;
+      return clamp(n > 1 ? n / 100 : n, 0, 1);
+    };
+    const relationshipParts = [
+      ['overall',0.35], ['trust',0.20], ['trade',0.35], ['political',0.10]
+    ].map(([key,weight]) => ({ key, value:normalized(relation[key]), weight }))
+      .filter(row => row.value !== null);
+    if (!relationshipParts.length &&
+        finite(relation.border_tension) === null &&
+        finite(relation.military_threat) === null) return null;
+    const totalRelationshipWeight = relationshipParts.reduce((sum,row)=>sum+row.weight,0);
+    const relationshipStrength = totalRelationshipWeight > 0
+      ? relationshipParts.reduce((sum,row)=>sum+row.value*row.weight,0)/totalRelationshipWeight
+      : null;
+    const border = normalized(relation.border_tension);
+    const militaryThreat = normalized(relation.military_threat);
+    const tensionParts = [];
+    if (relationshipStrength !== null) tensionParts.push({value:1-relationshipStrength,weight:0.45});
+    if (border !== null) tensionParts.push({value:border,weight:0.35});
+    if (militaryThreat !== null) tensionParts.push({value:militaryThreat,weight:0.20});
+    const totalWeight = tensionParts.reduce((sum,row)=>sum+row.weight,0);
+    if (!totalWeight) return null;
+    const modifiers = Array.isArray(relation.active_modifiers) ? relation.active_modifiers : [];
+    const activeEscalationSignals = modifiers.map(row => String(row?.type || '').toUpperCase())
+      .filter(type => /BORDER|DISPUTE|MOBIL|DEPLOY|ESCALAT|THREAT/.test(type)).slice(0,8);
+    const modifierPressure = Math.min(10, activeEscalationSignals.length * 2.5);
+    const score = Number(clamp(
+      tensionParts.reduce((sum,row)=>sum+row.value*row.weight,0)/totalWeight*100 + modifierPressure,
+      0,100
+    ).toFixed(4));
+    const political = normalized(relation.political);
+    const politicalPressure = political !== null && political <= 0.25;
+    const militarySupport = (militaryThreat !== null && militaryThreat >= 0.70) ||
+      activeEscalationSignals.some(type => /MOBIL|DEPLOY/.test(type));
+    return {
+      score,
+      relationshipStrength: relationshipStrength === null ? null : Number((relationshipStrength*100).toFixed(4)),
+      politicalPressure,
+      militarySupport,
+      borderTension: finite(relation.border_tension),
+      militaryThreat: finite(relation.military_threat),
+      activeEscalationSignals
+    };
+  }
+
+  function tensionEventType(tension) {
+    if (tension.score >= 85 && tension.politicalPressure && tension.militarySupport) return 'MILITARY_CONFLICT_RISK';
+    if (tension.score >= 85) return 'SEVERE_REGIONAL_TENSION';
+    if (tension.score >= 70) return 'REGIONAL_CONFLICT_RISK';
+    if (tension.score >= 50) return 'BORDER_CRISIS_RISK';
+    if (tension.score >= 30) return 'DIPLOMATIC_TENSION';
+    return null;
+  }
+
+  function relationEvents(root) {
+    const candidates = new Map();
+    const bilateralRows = new Map();
+    const foreign = isObject(root?.foreign) ? root.foreign : {};
+    for (const [rawCountryId, countryState] of Object.entries(foreign)) {
+      const countryId = canonicalIso3(rawCountryId);
+      if (!countryId || !runtime.coreCountryIds.has(countryId)) continue;
+      const relations = isObject(countryState?.relations) ? countryState.relations : {};
+      for (const [rawOtherId, relation] of Object.entries(relations)) {
+        if (!isObject(relation)) continue;
+        const otherId = canonicalIso3(rawOtherId);
+        if (!otherId || otherId === countryId || !runtime.coreCountryIds.has(otherId)) continue;
+        const pair = [countryId, otherId].sort();
+        for (const [flag, eventType, severity] of [
+          ['war_state', 'REGIONAL_WAR', 90],
+          ['sanctions', 'BILATERAL_SANCTIONS', 58]
+        ]) {
+          if (relation[flag] !== true) continue;
+          const eventKey = eventType + ':' + pair.join(':');
+          if (!candidates.has(eventKey)) candidates.set(eventKey, {
+            eventKey,
+            eventType,
+            sourceCountryIds: pair,
+            severity,
+            source: 'OBSERVED_FOREIGN_RELATION_STATE',
+            tradeAgreementObserved: relation.trade_agreement === true
+          });
+        }
+        if (relation.war_state === true || relation.sanctions === true ||
+            relation.embargo === true || String(relation.status || '').toUpperCase() === 'WAR') continue;
+        const tension = relationshipTension(relation);
+        if (!tension || tension.score < 30) continue;
+        const eventKey = 'REGIONAL_TENSION:' + pair.join(':');
+        const eventType = tensionEventType(tension);
+        const prior = bilateralRows.get(eventKey);
+        if (!prior || tension.score > prior.regionalTensionScore) {
+          bilateralRows.set(eventKey, {
+            eventKey,
+            eventType,
+            sourceCountryIds: pair,
+            severity: tension.score,
+            regionalTensionScore: tension.score,
+            thresholdBand: tension.score >= 85 ? '85-100' :
+              tension.score >= 70 ? '70-84' : tension.score >= 50 ? '50-69' : '30-49',
+            politicalEscalationObserved: tension.politicalPressure,
+            militaryEscalationObserved: tension.militarySupport,
+            militaryConflictEligible: eventType === 'MILITARY_CONFLICT_RISK',
+            relationshipStrength: tension.relationshipStrength,
+            borderTension: tension.borderTension,
+            militaryThreat: tension.militaryThreat,
+            activeEscalationSignals: tension.activeEscalationSignals,
+            source: 'OBSERVED_BILATERAL_RELATIONS_SCORE'
+          });
+        }
+      }
+    }
+    for (const [eventKey, event] of bilateralRows.entries()) candidates.set(eventKey,event);
+    return candidates;
+  }
+
+  function candidateEvents(root, turn, profilesById) {
+    const candidates = relationEvents(root);
+    for (const countryId of runtime.coreCountryIds) {
+      const countryProfile = profilesById.get(countryId);
+      if (!countryProfile) continue;
+      const score = weightedEconomicScore(countryProfile);
+      const risk = economicRisk(countryProfile, score);
+      const political = finite(score.indicators?.politicalSecurityStability?.score);
+      if (risk.score !== null && risk.score >= 80) {
+        const eventKey = 'ECONOMIC_STRESS:' + countryId;
+        candidates.set(eventKey, {
+          eventKey, eventType: 'NATIONAL_ECONOMIC_STRESS', countryId,
+          sourceCountryIds: [countryId], severity: 82,
+          source: 'COUNTRY_MACRO_RISK_THRESHOLD'
+        });
+      }
+      if (political !== null && political < 20) {
+        const eventKey = 'DOMESTIC_POLITICAL_INSTABILITY:' + countryId;
+        candidates.set(eventKey, {
+          eventKey, eventType: 'DOMESTIC_POLITICAL_INSTABILITY', countryId,
+          sourceCountryIds: [countryId], severity: 78,
+          source: 'COUNTRY_POLITICAL_STABILITY_INDICATOR'
+        });
+      }
+    }
+    return candidates;
+  }
+
+  function reconcileWorldEvents(worldState, candidates, turn) {
+    const previous = worldState.activeEvents || {};
+    const next = {};
+    for (const [eventKey, candidate] of candidates.entries()) {
+      const prior = previous[eventKey];
+      next[eventKey] = prior && prior.status === 'ACTIVE'
+        ? Object.assign({}, prior, {
+            lastSeenTurn: turn,
+            durationTurns: Math.max(1, turn - prior.startTurn + 1),
+            severity: finite(candidate.severity) ?? prior.severity,
+            regionalTensionScore: finite(candidate.regionalTensionScore) ?? prior.regionalTensionScore,
+            thresholdBand: candidate.thresholdBand || prior.thresholdBand,
+            politicalEscalationObserved: candidate.politicalEscalationObserved ?? prior.politicalEscalationObserved,
+            militaryEscalationObserved: candidate.militaryEscalationObserved ?? prior.militaryEscalationObserved,
+            militaryConflictEligible: candidate.militaryConflictEligible ?? prior.militaryConflictEligible,
+            activeEscalationSignals: candidate.activeEscalationSignals || prior.activeEscalationSignals
+          })
+        : {
+            eventId: 'OMEGA-WORLD-EVENT-' + eventKey.replace(/[^A-Z0-9]+/gi, '-') + '-T' + turn,
+            eventKey,
+            eventType: candidate.eventType,
+            sourceCountryIds: clone(candidate.sourceCountryIds || []),
+            countryId: candidate.countryId || null,
+            severity: finite(candidate.severity) ?? 50,
+            regionalTensionScore: finite(candidate.regionalTensionScore),
+            thresholdBand: candidate.thresholdBand || null,
+            politicalEscalationObserved: candidate.politicalEscalationObserved ?? false,
+            militaryEscalationObserved: candidate.militaryEscalationObserved ?? false,
+            militaryConflictEligible: candidate.militaryConflictEligible ?? false,
+            relationshipStrength: finite(candidate.relationshipStrength),
+            borderTension: finite(candidate.borderTension),
+            militaryThreat: finite(candidate.militaryThreat),
+            activeEscalationSignals: clone(candidate.activeEscalationSignals || []),
+            source: candidate.source || 'OBSERVED_WORLD_STATE',
+            startTurn: turn,
+            lastSeenTurn: turn,
+            durationTurns: 1,
+            status: 'ACTIVE',
+            createdTurn: turn,
+            updatedTurn: turn,
+            levelShockApplied: false,
+            levelShockAuthority: 'NO_VERIFIED_PHYSICAL_DAMAGE_SIGNAL'
+          };
+      next[eventKey].updatedTurn = turn;
+    }
+    for (const [eventKey, event] of Object.entries(previous)) {
+      if (event?.status !== 'ACTIVE' || Object.prototype.hasOwnProperty.call(next, eventKey)) continue;
+      const ended = Object.assign({}, event, {
+        status: 'ENDED',
+        endedTurn: turn,
+        recoveryUntilTurn: event.eventType === 'REGIONAL_WAR' ? turn + 30 : null,
+        updatedTurn: turn
+      });
+      worldState.eventHistory.push(ended);
+    }
+    worldState.eventHistory = worldState.eventHistory.slice(-256);
+    worldState.activeEvents = next;
+    return Object.values(next);
+  }
+
+  function hasObservedTradeLink(root, countryId, partnerId) {
+    const own = countryRecord(root, 'foreign', findProfile(countryId), countryId);
+    const relations = isObject(own?.relations) ? own.relations : {};
+    const row = relations[partnerId] ||
+      Object.entries(relations).find(([key]) => canonicalIso3(key) === partnerId)?.[1] || null;
+    return row?.trade_agreement === true;
+  }
+
+  function isAdjacentTo(countryProfile, partyId) {
+    const borders = Array.isArray(countryProfile?.identity?.borderingIso3)
+      ? countryProfile.identity.borderingIso3.map(canonicalIso3).filter(Boolean) : [];
+    return borders.includes(partyId);
+  }
+
+  function countryEventAdjustment(countryId, countryProfile, worldState, turn, root) {
+    let adjustment = 0;
+    const subregion = String(countryProfile?.identity?.subregion || '').trim().toLowerCase();
+    const active = Object.values(worldState.activeEvents || {});
+    for (const event of active) {
+      if (!event || event.status !== 'ACTIVE') continue;
+      const parties = Array.isArray(event.sourceCountryIds) ? event.sourceCountryIds : [];
+      if (event.eventType === 'REGIONAL_WAR' || event.eventType === 'BILATERAL_SANCTIONS') {
+        if (parties.includes(countryId)) {
+          adjustment -= event.eventType === 'REGIONAL_WAR' ? 2.2 : 1.35;
+          continue;
+        }
+        const directProfile = parties.map(id => runtime.worldProfilesByIso3.get(id)).filter(Boolean);
+        const neighbor = directProfile.some(profile => isAdjacentTo(countryProfile, profile.identity?.iso3) ||
+          isAdjacentTo(profile, countryId));
+        const sameSubregion = !!subregion && directProfile.some(profile =>
+          String(profile.identity?.subregion || '').trim().toLowerCase() === subregion);
+        const tradeExposure = parties.some(id => hasObservedTradeLink(root, countryId, id));
+        if (neighbor) adjustment -= event.eventType === 'REGIONAL_WAR' ? 0.75 : 0.35;
+        else if (sameSubregion) adjustment -= event.eventType === 'REGIONAL_WAR' ? 0.45 : 0.25;
+        if (tradeExposure) adjustment -= 0.4;
+      } else if ([
+        'DIPLOMATIC_TENSION','BORDER_CRISIS_RISK','REGIONAL_CONFLICT_RISK',
+        'SEVERE_REGIONAL_TENSION','MILITARY_CONFLICT_RISK'
+      ].includes(event.eventType)) {
+        const directTension = parties.includes(countryId);
+        const tensionProfiles = parties.map(id => runtime.worldProfilesByIso3.get(id)).filter(Boolean);
+        const neighboringTension = tensionProfiles.some(profile =>
+          isAdjacentTo(countryProfile, profile.identity?.iso3) || isAdjacentTo(profile, countryId));
+        const sameSubregionTension = !!subregion && tensionProfiles.some(profile =>
+          String(profile.identity?.subregion || '').trim().toLowerCase() === subregion);
+        const eventTradeLink = parties.some(id => hasObservedTradeLink(root, countryId, id));
+        if (directTension) {
+          adjustment -= event.eventType === 'DIPLOMATIC_TENSION' ? 0.10 :
+            event.eventType === 'BORDER_CRISIS_RISK' ? 0.25 :
+            event.eventType === 'REGIONAL_CONFLICT_RISK' ? 0.40 :
+            event.eventType === 'MILITARY_CONFLICT_RISK' ? 0.65 : 0.45;
+        } else if (neighboringTension) {
+          adjustment -= event.eventType === 'DIPLOMATIC_TENSION' ? 0.03 :
+            event.eventType === 'BORDER_CRISIS_RISK' ? 0.08 : 0.15;
+        } else if (sameSubregionTension) {
+          adjustment -= event.eventType === 'DIPLOMATIC_TENSION' ? 0.02 : 0.06;
+        }
+        if (eventTradeLink) adjustment -= 0.08;
+      } else if (event.eventType === 'NATIONAL_ECONOMIC_STRESS' && event.countryId === countryId) {
+        adjustment -= 0.65;
+      } else if (event.eventType === 'DOMESTIC_POLITICAL_INSTABILITY' && event.countryId === countryId) {
+        adjustment -= 0.85;
+      }
+    }
+    for (const event of worldState.eventHistory || []) {
+      if (event?.eventType !== 'REGIONAL_WAR' || event.status !== 'ENDED' ||
+          !Array.isArray(event.sourceCountryIds) || !event.sourceCountryIds.includes(countryId)) continue;
+      const recoveryUntil = finite(event.recoveryUntilTurn);
+      const endedTurn = finite(event.endedTurn);
+      if (recoveryUntil === null || endedTurn === null || turn > recoveryUntil) continue;
+      const remaining = Math.max(0, recoveryUntil - turn);
+      adjustment += 0.75 * (remaining / 30);
+    }
+    return Number(clamp(adjustment, -6, 1.5).toFixed(4));
+  }
+
+  function growthRatePeriods(annualGrowthRatePct) {
+    const annual = finite(annualGrowthRatePct);
+    if (annual === null || annual <= -100) return {
+      dailyGrowthRatePct: null,
+      monthlyGrowthRatePct: null,
+      annualGrowthRatePct: annual
+    };
+    const factor = 1 + annual / 100;
+    return {
+      dailyGrowthRatePct: Number(((Math.pow(factor, 1 / 365) - 1) * 100).toFixed(8)),
+      monthlyGrowthRatePct: Number(((Math.pow(factor, 30.4375 / 365) - 1) * 100).toFixed(8)),
+      annualGrowthRatePct: Number(annual.toFixed(8)),
+      derivation: 'DAILY_AND_MONTHLY_DERIVED_FROM_ONE_EFFECTIVE_ANNUAL_RATE',
+      daysPerYear: 365,
+      averageDaysPerMonth: 30.4375
+    };
+  }
+
+  function dispatchWorldCheckpoint(countryId, checkpoint, turn) {
+    const interop = g.Omega?.MinistryInteroperability || g.OmegaMinistryInteroperability;
+    const commandType = runtime.rules.persistence.commandType;
+    const ownerMinistry = runtime.rules.persistence.ownerMinistry;
+    const commandId = 'NPC-MACRO-CHECKPOINT-' + countryId + '-T' + turn;
+    const result = interop.dispatchCommand(ownerMinistry, commandType, countryId,
+      { countryId, checkpoint }, {
+        turn, commandId, commandType, ownerMinistry,
+        correlationId: commandId,
+        provenance: { source: WORLD_FINALIZER_ID, modelVersion: checkpoint.modelVersion }
+      });
+    return { result, commandId };
+  }
+
+  async function processWorldCountry(countryId, context, worldState, eventSummary) {
+    const countryProfile = runtime.worldProfilesByIso3.get(countryId);
+    const financeProfile = findProfile(countryId);
+    if (!countryProfile || !financeProfile) return { status: 'DEFERRED', countryId, reason: 'COUNTRY_PROFILE_JOIN_UNAVAILABLE' };
+    const root = rootState(context);
+    const previous = readPath(root, financeProfile, countryId, runtime.rules.persistence.statePath);
+    const turn = currentTurn(context);
+    if (isObject(previous) && finite(previous.lastProcessedTurn) !== null && previous.lastProcessedTurn >= turn) {
+      const finance = g.OmegaFinanceMinistry || g.Omega?.FinanceMinistry;
+      const replay = finance?.applyNpcMacroGdp?.(countryId, {
+        turn,
+        stepDurationMs: context.stepDurationMs,
+        playerCountryId: context.playerCountryId
+      });
+      return { status: 'ALREADY_CHECKPOINTED', countryId, turn, finance: replay || null };
+    }
+    const score = weightedEconomicScore(countryProfile);
+    const risk = economicRisk(countryProfile, score);
+    const baseFromDataset = finite(countryProfile.baseAnnualGrowthPct);
+    const priorBase = finite(previous?.baseAnnualGrowthPct);
+    const economy = countryRecord(root, 'economy', financeProfile, countryId) || {};
+    const liveGrowth = finite(economy.gdp_growth);
+    const baseGrowth = priorBase ?? baseFromDataset ?? liveGrowth;
+    const indexAdjustment = score.score === null ? 0 : 2.5 * ((score.score - 50) / 50);
+    const eventAdjustment = countryEventAdjustment(countryId, countryProfile, worldState, turn, root);
+    const annualGrowth = baseGrowth === null ? null :
+      Number(clamp(baseGrowth + indexAdjustment + eventAdjustment, -25, 25).toFixed(6));
+    const growthRates = growthRatePeriods(annualGrowth);
+    const previousHistory = Array.isArray(previous?.history) ? previous.history.slice() : [];
+    const checkpoint = {
+      schemaVersion: 2,
+      modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V1',
+      countryId,
+      lastProcessedTurn: turn,
+      baseAnnualGrowthPct: baseGrowth === null ? null : Number(baseGrowth.toFixed(6)),
+      baseAnnualGrowthSource: priorBase !== null ? previous?.baseAnnualGrowthSource :
+        (baseFromDataset !== null ? countryProfile.baseAnnualGrowthSource : (liveGrowth !== null
+          ? { status: 'EXISTING_FINANCE_RUNTIME_VALUE', sourceId: 'OMEGA_FINANCE_MINISTRY' } : null)),
+      weightedEconomicScore: score.score,
+      indicatorWeightAvailable: score.availableWeight,
+      indicatorCoveragePct: score.coveragePct,
+      indicatorScores: clone(score.indicators),
+      indexGrowthAdjustmentPp: Number(indexAdjustment.toFixed(6)),
+      eventGrowthAdjustmentPp: eventAdjustment,
+      annualGrowthRatePct: annualGrowth,
+      dailyGrowthRatePct: growthRates.dailyGrowthRatePct,
+      monthlyGrowthRatePct: growthRates.monthlyGrowthRatePct,
+      growthRates,
+      economicRiskScore: risk.score,
+      economicRiskLevel: risk.level,
+      economicRiskCoveragePct: risk.coveragePct,
+      economicRiskComponents: clone(risk.components),
+      activeEventIds: eventSummary.activeEvents
+        .filter(event => (event.sourceCountryIds || []).includes(countryId) || event.countryId === countryId)
+        .map(event => event.eventId),
+      activeWorldEventCount: eventSummary.activeEvents.length,
+      commodityExposure: {
+        status: 'UNOBSERVED',
+        reason: 'NO_VERIFIED_COMMODITY_LEVEL_IMPORT_EXPORT_DEPENDENCY',
+        countryGroupExposure: {}
+      },
+      financeGdpAppliedTurn: finite(previous?.financeGdpAppliedTurn) ??
+        finite(previous?.lastProcessedTurn) ?? Math.max(0, turn - 1),
+      appliedTurn: turn,
+      lastCheckpointAuthority: 'OMEGA_NPC_NATIONAL_MACRO_ECONOMY_WORLD_FINALIZER',
+      authority: 'MACRO_RESULT_ONLY_FINANCE_MINISTRY_OWNS_ACTUAL_GDP',
+      levelShock: { applied: false, reason: 'NO_VERIFIED_PHYSICAL_DAMAGE_SIGNAL' },
+      referenceMetrics: clone(countryProfile.referenceMetrics || {}),
+      tradeExposure: clone(countryProfile.tradeExposure || {}),
+      resourceEndowment: clone(countryProfile.resourceEndowment || {}),
+      eventState: {
+        status: eventAdjustment === 0 ? 'NO_ACTIVE_GROWTH_MODIFIER' : 'ACTIVE_ANNUAL_GROWTH_MODIFIER',
+        durationPolicy: 'ANNUAL_GROWTH_MODIFIER_NOT_REPEATED_DAILY_GDP_DEDUCTION'
+      },
+      history: previousHistory.concat([{
+        turn,
+        weightedEconomicScore: score.score,
+        annualGrowthRatePct: annualGrowth,
+        indexGrowthAdjustmentPp: Number(indexAdjustment.toFixed(6)),
+        eventGrowthAdjustmentPp: eventAdjustment,
+        economicRiskScore: risk.score,
+        activeEventIds: []
+      }]).slice(-40)
+    };
+    const committed = dispatchWorldCheckpoint(countryId, checkpoint, turn);
+    if (committed.result?.status !== 'APPLIED') {
+      return {
+        status: 'FAILED',
+        countryId,
+        turn,
+        reason: committed.result?.reason || committed.result?.result?.reason || committed.result?.status || 'NPC_MACRO_CHECKPOINT_COMMIT_FAILED',
+        commandId: committed.commandId
+      };
+    }
+    const finance = g.OmegaFinanceMinistry || g.Omega?.FinanceMinistry;
+    if (!finance || typeof finance.applyNpcMacroGdp !== 'function') {
+      return { status: 'FAILED', countryId, turn, reason: 'FINANCE_NPC_MACRO_GDP_ADAPTER_UNAVAILABLE', commandId: committed.commandId };
+    }
+    let financeResult = null;
+    try {
+      financeResult = finance.applyNpcMacroGdp(countryId, {
+        turn,
+        stepDurationMs: context.stepDurationMs,
+        playerCountryId: context.playerCountryId
+      });
+    } catch (error) {
+      return { status: 'FAILED', countryId, turn, reason: 'FINANCE_MACRO_APPLICATION_FAILED:' + String(error?.message || error), commandId: committed.commandId };
+    }
+    if (financeResult?.ok === false) {
+      return { status: 'FAILED', countryId, turn, reason: financeResult.reason || 'FINANCE_MACRO_APPLICATION_REJECTED', commandId: committed.commandId, finance: financeResult };
+    }
+    return {
+      status: 'COMPLETED',
+      countryId,
+      turn,
+      checkpointCommandId: committed.commandId,
+      annualGrowthRatePct: annualGrowth,
+      economicRiskScore: risk.score,
+      finance: financeResult
+    };
+  }
+
+  async function processWorldTurn(context = {}) {
+    if (!runtime.ready) {
+      runtime.deferredCountries += 1;
+      return { status: 'DEFERRED', reason: 'NPC_WORLD_MACRO_RUNTIME_NOT_READY' };
+    }
+    const root = rootState(context);
+    if (!isObject(root)) return { status: 'DEFERRED', reason: 'AUTHORITATIVE_WORLD_STATE_UNAVAILABLE' };
+    const turn = currentTurn(context);
+    const worldState = getWorldMacroState(root, true);
+    const persistedTurn = finite(worldState.lastProcessedTurn);
+    if ((persistedTurn !== null && persistedTurn >= turn) ||
+        (persistedTurn === null && finite(runtime.worldPassLastTurn) === turn)) {
+      return Object.assign({}, clone(worldState.lastResult || runtime.worldPassLastResult || {}),
+        { status: 'DUPLICATE', turn });
+    }
+    const playerId = playerCountryId(root);
+    if (!playerId || !runtime.coreCountryIds.has(playerId)) {
+      return {
+        status: 'DEFERRED',
+        reason: 'PLAYER_COUNTRY_ID_UNAVAILABLE',
+        turn,
+        playerCountryId: playerId
+      };
+    }
+    const contextForTurn = Object.assign({}, context, {
+      turn,
+      stepDurationMs: Math.max(0, finite(context.stepDurationMs) ??
+        finite(g.Omega?.Simulation?.clock?.stepDurationMs) ??
+        finite(runtime.rules.progression?.simulationTurnDurationMs) ?? 86400000),
+      playerCountryId: playerId
+    });
+    const commoditySummary = updateCommodityIndices(worldState, turn);
+    const candidates = candidateEvents(root, turn, runtime.worldProfilesByIso3);
+    const activeEvents = reconcileWorldEvents(worldState, candidates, turn)
+      .concat(worldState.commodityEvents.filter(event => event.status === 'ACTIVE'));
+    const results = { processed: 0, failed: 0, unavailable: 0, skippedPlayer: playerId ? 1 : 0 };
+    const failures = [];
+    let iteration = 0;
+    for (const countryId of runtime.coreCountryIds) {
+      if (countryId === playerId) continue;
+      try {
+        const result = await processWorldCountry(countryId, contextForTurn, worldState, { activeEvents });
+        if (result.status === 'COMPLETED' || result.status === 'ALREADY_CHECKPOINTED') {
+          results.processed += 1;
+          if (result.finance?.unavailable) results.unavailable += 1;
+          runtime.worldPassProcessedCountries += result.status === 'COMPLETED' ? 1 : 0;
+        } else {
+          results.failed += 1;
+          runtime.worldPassFailedCountries += 1;
+          failures.push({ countryId, status: result.status, reason: result.reason || null });
+        }
+      } catch (error) {
+        results.failed += 1;
+        runtime.worldPassFailedCountries += 1;
+        failures.push({ countryId, status: 'FAILED', reason: String(error?.message || error) });
+      }
+      iteration += 1;
+      if (iteration % 24 === 0 && typeof g.setTimeout === 'function') {
+        await new Promise(resolve => g.setTimeout(resolve, 0));
+      }
+    }
+    const complete = results.failed === 0 && results.processed === runtime.coreCountryIds.size - results.skippedPlayer;
+    const summary = {
+      status: complete ? 'COMPLETED' : 'PARTIAL',
+      turn,
+      countryCount: runtime.coreCountryIds.size,
+      processedCountries: results.processed,
+      failedCountries: results.failed,
+      unavailableGdpCountries: results.unavailable,
+      playerCountryId: playerId,
+      skippedPlayerCountry: results.skippedPlayer,
+      weightedIndicatorCoverage: clone(runtime.worldProfileMetadata?.indicatorCoverage || {}),
+      eventCount: activeEvents.length,
+      commoditySummary,
+      failures: failures.slice(0, 32)
+    };
+    // Country checkpoints are committed through the ministry transaction.
+    // Re-resolve the simulation container after those commits so a replaced
+    // simulation object cannot leave the global turn marker on a detached object.
+    const persistedWorldState = getWorldMacroState(root, true);
+    if (persistedWorldState !== worldState) Object.assign(persistedWorldState, clone(worldState));
+    if (complete) {
+      persistedWorldState.lastProcessedTurn = turn;
+      runtime.worldPassLastTurn = turn;
+      runtime.lastProcessedTurn = turn;
+    }
+    persistedWorldState.lastResult = clone(summary);
+    runtime.worldPassLastResult = clone(summary);
+    runtime.worldPassFailedCountries = results.failed;
+    return summary;
+  }
+
   async function init() {
     if (runtime.ready) return diagnostics();
     if (runtime.initPromise) return runtime.initPromise;
@@ -1110,6 +1922,46 @@
     return isObject(value) ? clone(value) : null;
   }
 
+  function getCountryMacroProfile(countryValue) {
+    const countryId = canonicalIso3(countryValue);
+    if (!countryId || !runtime.coreCountryIds.has(countryId)) return null;
+    const profile = runtime.worldProfilesByIso3.get(countryId);
+    if (!profile) return null;
+    const score = weightedEconomicScore(profile);
+    const risk = economicRisk(profile, score);
+    return {
+      countryId,
+      identity: clone(profile.identity || {}),
+      baseAnnualGrowthPct: profile.baseAnnualGrowthPct,
+      baseAnnualGrowthAvailability: profile.baseAnnualGrowthAvailability,
+      weightedEconomicScore: score.score,
+      indicatorWeightAvailable: score.availableWeight,
+      indicatorCoveragePct: score.coveragePct,
+      indicators: clone(score.indicators),
+      economicRiskScore: risk.score,
+      economicRiskLevel: risk.level,
+      economicRiskCoveragePct: risk.coveragePct,
+      referenceMetrics: clone(profile.referenceMetrics || {}),
+      tradeExposure: clone(profile.tradeExposure || {}),
+      resourceEndowment: clone(profile.resourceEndowment || {}),
+      checkpoint: getSnapshot(countryId)
+    };
+  }
+
+  function getWorldOverview() {
+    const root = rootState();
+    const worldState = getWorldMacroState(root, false);
+    return {
+      metadata: clone(runtime.worldProfileMetadata),
+      diagnostics: diagnostics(),
+      lastResult: clone(worldState?.lastResult || runtime.worldPassLastResult),
+      lastProcessedTurn: finite(worldState?.lastProcessedTurn) ?? runtime.worldPassLastTurn,
+      activeEvents: clone(Object.values(worldState?.activeEvents || {})),
+      commodityIndices: clone(worldState?.commodityIndices || {}),
+      commodityEvents: clone(worldState?.commodityEvents || [])
+    };
+  }
+
   function diagnostics() {
     return {
       version: VERSION,
@@ -1118,6 +1970,11 @@
       error: runtime.error,
       coreCountryCount: runtime.coreCountryIds.size,
       resolvedProfileCount: runtime.profilesByIso3.size,
+      worldProfileCountryCount: runtime.worldProfilesByIso3.size,
+      worldProfileMetadata: clone(runtime.worldProfileMetadata),
+      worldFinalizerRegistered: typeof runtime.unregisterWorldFinalizer === 'function',
+      worldPassLastTurn: runtime.worldPassLastTurn,
+      worldPassLastResult: clone(runtime.worldPassLastResult),
       manifestSchemaVersion: runtime.manifest?.schemaVersion || null,
       modelVersion: runtime.rules?.modelVersion || null,
       profileBaselineYear: runtime.profileMetadata?.baselineYear ?? null,
@@ -1129,7 +1986,7 @@
       baselineInputCoverage: clone(runtime.baselineInputMetadata?.coverage || {}),
       commandHandlerRegistered: runtime.commandHandlerRegistered,
       schedulerHandlerRegistered: typeof runtime.unregisterCountryHandler === 'function',
-      schedulerTiers: clone(runtime.rules?.scheduler?.tiers || []),
+      schedulerTiers: [],
       processedCountries: runtime.processedCountries,
       skippedCountries: runtime.skippedCountries,
       deferredCountries: runtime.deferredCountries,
@@ -1139,13 +1996,14 @@
       lastProgressionTurn: runtime.lastProgressionTurn,
       lastProgressionStatus: runtime.lastProgressionStatus,
       progressionModelVersion: runtime.rules?.modelVersion || null,
-      progressionMode: 'EVIDENCE_BACKED_BOUNDED_PER_COUNTRY'
+      progressionMode: 'FULL_197_COUNTRY_GLOBAL_MACRO_PASS'
     };
   }
 
-  const API = Object.freeze({ VERSION, init, processCountry, getSnapshot,
+  const API = Object.freeze({ VERSION, init, processCountry, processWorldTurn, getSnapshot,
     getProgression: countryValue => getSnapshot(countryValue)?.progression || null,
-    evaluateAutonomousActions, applyAutonomousEconomicDecisions, diagnostics });
+    getCountryMacroProfile, getWorldOverview, evaluateAutonomousActions,
+    applyAutonomousEconomicDecisions, diagnostics });
   g.Omega = g.Omega || {};
   g.Omega.NpcNationalMacroEconomy = API;
   g.OmegaNpcNationalMacroEconomy = API;

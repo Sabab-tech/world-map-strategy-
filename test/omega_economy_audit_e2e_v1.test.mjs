@@ -89,6 +89,76 @@ function makeHarness(initialState = {}) {
     }]))
   };
 
+  const auditWorldWeights = {
+    industrialProductionCapacity:18, investmentCapitalFormation:14, internationalTradeExports:14,
+    energyInfrastructure:12, workforceProductivity:10, fiscalDebtStability:10,
+    inflationCurrencyStability:10, politicalSecurityStability:12
+  };
+  // This audit uses a three-country synthetic identity roster. Supply the matching
+  // world-profile fixture explicitly so the production runtime can enforce the same
+  // roster, indicator, and 100-point weight contract as the full 197-country dataset.
+  const auditWorldProfiles = {
+    metadata: {
+      datasetId: 'OMEGA_WORLD_MACRO_COUNTRY_PROFILES_V1',
+      schemaVersion: '1.0.0',
+      modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V1',
+      referenceYear: 2025,
+      maxObservationAgeYears: 5,
+      countryCount: identityRows.length,
+      weights: auditWorldWeights,
+      countryCoverage: { withGrowthBaseline: identityRows.length, withGdp: identityRows.length },
+      indicatorCoverage: {}
+    },
+    countries: Object.fromEntries(identityRows.map(profile => {
+      const score = profile.iso3 === 'AAA' ? 50 : 60;
+      const indicators = Object.fromEntries(Object.entries(auditWorldWeights).map(([id, weight]) => [id, {
+        score,
+        availability: 'AVAILABLE',
+        weight,
+        availableComponentCount: 1,
+        expectedComponentCount: 1,
+        coveragePct: 100,
+        components: [{ metricId: id, value: score, status: 'TEST_FIXTURE' }],
+        missingComponents: []
+      }]));
+      const reference = value => ({
+        value: typeof value === 'number' && Number.isFinite(value) ? value : null,
+        availability: typeof value === 'number' && Number.isFinite(value) ? 'AVAILABLE' : 'UNOBSERVED',
+        year: 2024,
+        sourceStatus: 'TEST_FIXTURE'
+      });
+      return [profile.iso3, {
+        identity: {
+          iso3: profile.iso3,
+          iso2: profile.iso2,
+          name: profile.name,
+          region: 'Test Region',
+          subregion: 'Test Subregion',
+          borderingIso3: []
+        },
+        baseAnnualGrowthPct: profile.indicators.gdpGrowthPct,
+        baseAnnualGrowthAvailability: 'AVAILABLE',
+        baseAnnualGrowthSource: {
+          year: 2024,
+          status: 'TEST_FIXTURE_OBSERVATION',
+          sourceId: 'test-economy-fixture',
+          sourceUrl: null
+        },
+        referenceMetrics: {
+          gdpCurrentUsd: reference(profile.indicators.gdpCurrentUsd),
+          inflationPct: reference(profile.indicators.inflationRatePct),
+          unemploymentRatePct: reference(profile.indicators.unemploymentRatePct),
+          publicDebtToGdpPct: reference(null),
+          tradeBalanceToGdpPct: reference(null),
+          fxReservesToGdpPct: reference(null)
+        },
+        indicators,
+        tradeExposure: { status: 'UNOBSERVED', exportsToGdpPct: null, tradeOpennessPctGdp: null },
+        resourceEndowment: { status: 'UNOBSERVED', resourceIds: [], groups: {} }
+      }];
+    }))
+  };
+
   const events = [];
   const handlers = new Map();
   const schedulerHandlers = new Map();
@@ -202,7 +272,12 @@ function makeHarness(initialState = {}) {
     Game: { state },
     gameState: state,
     Omega: {
-      Simulation: { world: { state }, clock: { turn: state.simulation?.turn ?? 1 }, getPlayerCountryId: () => state.simulation?.session?.playerCountryId || 'BGD' },
+      Simulation: {
+        world: { state },
+        clock: { turn: state.simulation?.turn ?? 1 },
+        getPlayerCountryId: () => state.simulation?.session?.playerCountryId || 'BGD',
+        registerTurnFinalizer() { return () => {}; }
+      },
       MinistryInteroperability: interop,
       CanonicalIdentity: identity,
       FinanceMinistry: financeApi,
@@ -220,7 +295,8 @@ function makeHarness(initialState = {}) {
     __OMEGA_NPC_MACRO_FIXTURES__: {
       manifest: { schemaVersion: '1.0.0', scope: 'TEST_NPC_ROSTER', counts: { countryEntities: 3 }, countries: { BGD: {}, SAU: {}, AAA: {} } },
       rules: structuredClone(npcRules),
-      inputs: npcMacroInputs
+      inputs: npcMacroInputs,
+      worldProfiles: auditWorldProfiles
     },
     // Test-scoped SAB34 certificate (production omega_sab34_live_browser_proof_v1.js remains untouched)
     OmegaSab34LiveBrowserProofV1: {

@@ -1615,7 +1615,11 @@
   function advanceFinanceProfile(p,root,turnNumber,dt,years,newYearIndex){
     if(!isPlayable(p))return{processed:0,unavailable:true,duplicate:false,externalTreasuryChanged:false};
     const fm=ensureFinanceState(p,root);
-    const alreadyProcessed=finite(fm.lastProcessedTurn)!==null&&turnNumber<=fm.lastProcessedTurn;
+    const previousFinanceTurn=finite(fm.lastProcessedTurn);
+    const financeAnchorTurn=previousFinanceTurn!==null?previousFinanceTurn:finite(fm.initializedTurn);
+    const elapsedTurns=Math.max(1,turnNumber-(financeAnchorTurn!==null?financeAnchorTurn:turnNumber-1));
+    const progressionYears=years*elapsedTurns;
+    const alreadyProcessed=previousFinanceTurn!==null&&turnNumber<=previousFinanceTurn;
     if(alreadyProcessed){
       const externalTreasuryChanged=reconcileExternalTreasury(p,fm,root,turnNumber,dt);
       if(externalTreasuryChanged){
@@ -1639,8 +1643,11 @@
     const gdpBefore=finite(e.gdp)??finite(p.indicators?.gdpCurrentUsd);
     if(gdpBefore===null||gdpBefore<=0)return{processed:0,unavailable:true,duplicate:false,externalTreasuryChanged};
     prepareMonthlyFiscalPeriod(fm,p,turnNumber,dt,root);
-    const growth=clamp(finite(e.gdp_growth)??finite(p.indicators?.gdpGrowthPct)??0,-99,100);
-    const gdpAfter=Math.max(0,gdpBefore*Math.pow(1+growth/100,years));e.gdp=gdpAfter;
+    const macroGrowth=String(p.countryCode||'').toUpperCase()!==String(getPlayerCode()||'').toUpperCase()
+      ?finite(e.npcMacroEconomy?.annualGrowthRatePct):null;
+    const growth=clamp(macroGrowth??finite(e.gdp_growth)??finite(p.indicators?.gdpGrowthPct)??0,-99,100);
+    const gdpAfter=Math.max(0,gdpBefore*Math.pow(1+growth/100,progressionYears));e.gdp=gdpAfter;
+    e.gdp_growth=Number(growth.toFixed(6));
     const debtBefore=Math.max(0,finite(e.debt)??finite(p.indicators?.publicDebtUsd)??0);
     const rate=clamp(finite(fm.policy?.interestRateAnnualPct)??Number(rules.defaultPolicyInterestRatePct||3),0,100);
     // World Bank contract principal/interest are handled by the separate loan ledger.
@@ -1651,7 +1658,7 @@
       const state=worldBankApi&&typeof worldBankApi.diagnostics==='function'?worldBankApi.diagnostics():null;
       if(state?.initialized&&typeof worldBankApi.getOutstandingBalance==='function'&&typeof worldBankApi.accrueInterest==='function'){
         worldBankBalance=Math.min(debtBefore,Math.max(0,finite(worldBankApi.getOutstandingBalance(p.countryCode))||0));
-        worldBankInterest=Math.max(0,finite(worldBankApi.accrueInterest(p.countryCode,years,turnNumber))||0);
+        worldBankInterest=Math.max(0,finite(worldBankApi.accrueInterest(p.countryCode,progressionYears,turnNumber))||0);
       }
     }catch(_){}
     const governmentBanking=global.OmegaGovernmentBanking||(global.Omega&&global.Omega.GovernmentBanking);
@@ -1662,10 +1669,10 @@
           Math.max(0,finite(governmentBanking.getInstitutionOutstandingBalance(p.countryCode))||0));
     }catch(_){}
     const nonWorldBankDebt=Math.max(0,debtBefore-worldBankBalance-institutionBalance);
-    const interest=nonWorldBankDebt*(Math.pow(1+rate/100,years)-1);
+    const interest=nonWorldBankDebt*(Math.pow(1+rate/100,progressionYears)-1);
     const debtAfter=debtBefore+interest+worldBankInterest;
     recalculateFiscal(p,fm,e);
-    const income=(finite(fm.fiscalModel.annualRevenueUsd)||0)*years;
+    const income=(finite(fm.fiscalModel.annualRevenueUsd)||0)*progressionYears;
     fm.treasuryBalanceUsd=Math.max(0,(finite(fm.treasuryBalanceUsd)||0)+income-interest);
     recordMonthlyFiscalTurn(fm,turnNumber,dt,income,interest,root);
     fm.cumulativeRevenueUsd=(finite(fm.cumulativeRevenueUsd)||0)+income;
@@ -1681,7 +1688,7 @@
     fb.taxRevenue=(finite(fb.taxRevenue)||0)+income;
     fb.revenue=(finite(fb.revenue)||0)+income;
     const inflation=finite(e.inflation)??finite(p.indicators?.inflationRatePct)??0;
-    fm.priceIndex=(finite(fm.priceIndex)||100)*Math.pow(Math.max(.0001,1+inflation/100),years);
+    fm.priceIndex=(finite(fm.priceIndex)||100)*Math.pow(Math.max(.0001,1+inflation/100),progressionYears);
     fm.lastProcessedTurn=turnNumber;fm.revision=(finite(fm.revision)||0)+1;
     updateFiscalPeriodAccount(fm,turnNumber);
     updateAutomaticNationalReserve(p,fm,turnNumber);
@@ -1689,7 +1696,8 @@
     e.revenue=finite(fb.revenue)??fm.fiscalModel.annualRevenueUsd;
     e.expenditure=finite(fb.spending)??fm.fiscalModel.annualSpendingUsd;
     syncEconomyRecord(p,fm,root);
-    return{processed:1,unavailable:false,duplicate:false,externalTreasuryChanged,revision:fm.revision};
+    return{processed:1,unavailable:false,duplicate:false,externalTreasuryChanged,revision:fm.revision,
+      elapsedTurns,progressionYears,appliedGrowthRatePct:growth};
   }
   function advanceCountry(countryValue,context={}){
     if(!initialized)return{ok:false,reason:'NOT_INITIALIZED',processed:0};
@@ -1715,8 +1723,58 @@
     }
     if(p.countryCode===getPlayerCode())refreshVisibleMetrics();
     return{ok:true,turn:turnNumber,processed:row.processed,unavailable:row.unavailable,duplicate:row.duplicate,
+      elapsedTurns:row.elapsedTurns??null,progressionYears:row.progressionYears??null,
+      appliedGrowthRatePct:row.appliedGrowthRatePct??null,
       externalTreasuryChanged:row.externalTreasuryChanged,countryCode:p.countryCode};
   }
+  // NPC countries receive a macro-only GDP application from the world finalizer.
+  // This deliberately does not initialise or advance NPC Treasury, debt, tax, reserve,
+  // banking, or monthly fiscal accounts.
+  function applyNpcMacroGdp(countryValue,context={}){
+    if(!initialized)return{ok:false,reason:'NOT_INITIALIZED',processed:0};
+    const p=resolveProfile(countryValue);
+    if(!p)return{ok:false,reason:'COUNTRY_NOT_FOUND',processed:0,countryId:countryValue||null};
+    if(p.countryCode===getPlayerCode())
+      return{ok:true,processed:0,skipped:true,reason:'PLAYER_COUNTRY_REMAINS_FULL_FINANCE_CONTROLLED',countryCode:p.countryCode};
+    const root=rootState();
+    const e=root?.economy?.[p.economyKey]||getEconomyRecord(p);
+    if(!isObject(e))return{ok:true,processed:0,unavailable:true,reason:'COUNTRY_ECONOMY_RECORD_UNAVAILABLE',countryCode:p.countryCode};
+    const macro=isObject(e.npcMacroEconomy)?e.npcMacroEconomy:null;
+    const turnNumber=finite(context.turn)??currentTurn()+1;
+    if(!macro)return{ok:true,processed:0,unavailable:true,reason:'NPC_MACRO_CHECKPOINT_UNAVAILABLE',countryCode:p.countryCode};
+    const lastAppliedTurn=finite(macro.financeGdpAppliedTurn);
+    if(lastAppliedTurn!==null&&turnNumber<=lastAppliedTurn)
+      return{ok:true,processed:0,duplicate:true,countryCode:p.countryCode,lastAppliedTurn};
+    const annualGrowth=finite(macro.annualGrowthRatePct);
+    if(annualGrowth===null)
+      return{ok:true,processed:0,unavailable:true,reason:'NPC_MACRO_ANNUAL_GROWTH_UNOBSERVED',countryCode:p.countryCode};
+    const gdpBefore=finite(e.gdp)??finite(p.indicators?.gdpCurrentUsd);
+    if(gdpBefore===null||gdpBefore<=0)
+      return{ok:true,processed:0,unavailable:true,reason:'COUNTRY_GDP_UNAVAILABLE',countryCode:p.countryCode};
+    const dt=Math.max(0,finite(context.stepDurationMs)??finite(global.Omega?.Simulation?.clock?.stepDurationMs)??Number(rules.simulationTurnDurationMs||DAY_MS));
+    const anchorTurn=lastAppliedTurn??Math.max(0,turnNumber-1);
+    const elapsedTurns=Math.max(1,turnNumber-anchorTurn);
+    const annualizationMs=Math.max(1,finite(rules.annualizationMs)??YEAR_MS);
+    const elapsedYears=(dt*elapsedTurns)/annualizationMs;
+    if(elapsedYears<=0)return{ok:true,processed:0,countryCode:p.countryCode,elapsedTurns};
+    const growth=clamp(annualGrowth,-99,100);
+    const gdpAfter=Math.max(0,gdpBefore*Math.pow(1+growth/100,elapsedYears));
+    e.gdp=gdpAfter;
+    e.gdp_growth=Number(growth.toFixed(6));
+    macro.financeGdpAppliedTurn=turnNumber;
+    macro.financeGdpAppliedAnnualRatePct=Number(growth.toFixed(6));
+    macro.financeGdpAppliedYears=Number(elapsedYears.toFixed(12));
+    safeDispatch('OMEGA_FINANCE_STATE_UPDATED',{
+      countryCode:p.countryCode,turn:turnNumber,action:'NPC_MACRO_GDP_ONLY',
+      gdpBefore,gdpAfter,annualGrowthRatePct:growth,elapsedTurns
+    });
+    return{
+      ok:true,processed:1,unavailable:false,duplicate:false,countryCode:p.countryCode,
+      turn:turnNumber,gdpBefore,gdpAfter,appliedGrowthRatePct:growth,
+      elapsedTurns,progressionYears:elapsedYears,authority:'OMEGA_FINANCE_MINISTRY_GDP_ONLY'
+    };
+  }
+
   // Explicit whole-roster compatibility API for maintenance and existing offline tests.
   // Normal committed turns use the bounded country scheduler handler below.
   function advanceTurn(turn,stepDurationMs){
@@ -1738,7 +1796,7 @@
     if(typeof scheduler?.registerCountryHandler!=='function')return false;
     if(unregisterSchedulerHandler)return true;
     unregisterSchedulerHandler=scheduler.registerCountryHandler('omega-finance-ministry',advanceCountry,
-      {tiers:['PLAYER','ACTIVE','MACRO'],priority:15});
+      {tiers:['PLAYER'],priority:15});
     return typeof unregisterSchedulerHandler==='function';
   }
   function departmentOptions(selected){
@@ -2225,7 +2283,7 @@
     selectTab:function(v,options){const tab=String(v||'menu');if(!['menu','overview','budget','income','treasury','reports','macro','analytics','investment'].includes(tab))return {ok:false,code:'FINANCE_TAB_INVALID'};activeTab=tab;if(!(options&&options.render===false))renderDashboard('finance');return {ok:true,tab};},
     getBudgetSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState());return {countryCode:p.countryCode,...budgetTotals(fm)};},
     getRevenueSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState()),m=worldSnapshot().byCode.get(p.countryCode)||currentMetrics(p);return revenueState(p,fm,m,rootState());},
-    applyAction,advanceCountry,advanceTurn,renderDashboard,isFinanceMinistryId};
+    applyAction,advanceCountry,applyNpcMacroGdp,advanceTurn,renderDashboard,isFinanceMinistryId};
   global.OmegaFinanceMinistry=api;
   attachSimulationEventBus();
   if(global.document){

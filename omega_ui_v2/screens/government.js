@@ -186,10 +186,103 @@
     var detail = source + year + (metric.status && metric.status !== 'AVAILABLE' ? ' · ' + metric.status : '');
     return '<div class="omega-v2-kpi"><span>' + esc(title) + '</span><strong>' + fmt(metric.value, metric.unit) + '</strong><small>' + esc(detail) + '</small></div>';
   }
+  function macroOverviewMarkup(countryId) {
+    var api = g.OmegaNpcNationalMacroEconomy || (g.Omega && g.Omega.NpcNationalMacroEconomy);
+    if (!api || typeof api.getCountryMacroProfile !== 'function') return '';
+    var profile = null;
+    var world = null;
+    try {
+      profile = api.getCountryMacroProfile(countryId);
+      world = typeof api.getWorldOverview === 'function' ? api.getWorldOverview() : null;
+    } catch (_) {}
+    if (!profile) return '';
+    var checkpoint = profile.checkpoint || {};
+    var annual = finite(checkpoint.annualGrowthRatePct);
+    var daily = finite(checkpoint.dailyGrowthRatePct);
+    var monthly = finite(checkpoint.monthlyGrowthRatePct);
+    var base = finite(profile.baseAnnualGrowthPct);
+    var score = finite(profile.weightedEconomicScore);
+    var risk = finite(checkpoint.economicRiskScore) ?? finite(profile.economicRiskScore);
+    var riskLevel = checkpoint.economicRiskLevel || profile.economicRiskLevel || 'Not recorded';
+    var rateValue = annual !== null ? annual : base;
+    var rateTitle = annual !== null ? 'Applied annual growth' : 'Baseline annual growth';
+    var pct = function (value) { return value === null ? 'Not recorded' : (value >= 0 ? '+' : '') + value.toFixed(3) + '%'; };
+    var kpis = [
+      [rateTitle, pct(rateValue), annual !== null ? 'Effective rate after indicator and event modifiers' : 'Source country baseline; first committed macro turn not processed yet'],
+      ['Daily growth', pct(daily), 'Derived from one annual growth rate'],
+      ['Monthly growth', pct(monthly), 'Derived from one annual growth rate'],
+      ['Weighted economic score', score === null ? 'Not recorded' : score.toFixed(2) + ' / 100',
+        (finite(profile.indicatorCoveragePct) ?? 0).toFixed(1) + '% indicator weight observed'],
+      ['Economic risk', risk === null ? 'Not recorded' : risk.toFixed(1) + ' / 100', riskLevel]
+    ].map(function (item) {
+      return '<div class="omega-v2-kpi"><span>' + esc(item[0]) + '</span><strong>' + esc(item[1]) + '</strong><small>' + esc(item[2]) + '</small></div>';
+    }).join('');
+    var names = {
+      industrialProductionCapacity:'Industrial & production capacity',
+      investmentCapitalFormation:'Investment & capital formation',
+      internationalTradeExports:'International trade & exports',
+      energyInfrastructure:'Energy & infrastructure',
+      workforceProductivity:'Workforce & productivity',
+      fiscalDebtStability:'Fiscal & public debt stability',
+      inflationCurrencyStability:'Inflation & currency stability',
+      politicalSecurityStability:'Political & security stability'
+    };
+    var indicators = profile.indicators || {};
+    var rows = Object.keys(names).map(function (id) {
+      var row = indicators[id] || {};
+      var indicatorScore = finite(row.score);
+      var coverage = finite(row.coveragePct);
+      return '<tr><td>' + esc(names[id]) + '</td><td>' +
+        esc(indicatorScore === null ? 'Not recorded' : indicatorScore.toFixed(1) + ' / 100') +
+        '</td><td>' + esc(finite(row.weight) === null ? 'Not recorded' : row.weight + '%') +
+        '</td><td>' + esc(coverage === null ? 'Not recorded' : coverage.toFixed(0) + '%') + '</td></tr>';
+    }).join('');
+    var activeEvents = Array.isArray(world?.activeEvents) ? world.activeEvents : [];
+    var eventIds = Array.isArray(checkpoint.activeEventIds) ? checkpoint.activeEventIds : [];
+    var relevantEvents = activeEvents.filter(function (event) {
+      return eventIds.indexOf(event.eventId) >= 0 ||
+        event.countryId === profile.countryId ||
+        (Array.isArray(event.sourceCountryIds) && event.sourceCountryIds.indexOf(profile.countryId) >= 0);
+    });
+    var eventsMarkup = relevantEvents.length
+      ? '<ul>' + relevantEvents.slice(0, 6).map(function (event) {
+          return '<li><strong>' + esc(String(event.eventType || 'World event').replace(/_/g, ' ')) +
+            '</strong> · severity ' + esc(finite(event.severity) === null ? 'Not recorded' : event.severity) +
+            ' · ' + esc(event.status || 'ACTIVE') + '</li>';
+        }).join('') + '</ul>'
+      : '<p class="omega-v2-card-meta">No directly linked active world event is recorded for this country.</p>';
+    var commodityExposure = checkpoint.commodityExposure || {};
+    var commodityReason = commodityExposure.status === 'AVAILABLE'
+      ? 'Country-level trade dependency is registered.'
+      : 'Country-level import/export dependency is not verified; no commodity-specific GDP modifier is applied.';
+    var commodityRows = Object.entries(world?.commodityIndices || {}).map(function (entry) {
+      var index = finite(entry[1]?.index);
+      return '<tr><td>' + esc(entry[0].replace(/([A-Z])/g, ' $1').replace(/^./, function (ch) { return ch.toUpperCase(); })) +
+        '</td><td>' + esc(index === null ? 'Not recorded' : index.toFixed(2)) +
+        '</td><td>' + esc(entry[1]?.status === 'OBSERVED_ORDERBOOK_CLEARED_QUOTES' ? 'Observed market index' : 'Not recorded') + '</td></tr>';
+    }).join('');
+    var marketMarkup = commodityRows
+      ? '<table class="omega-v2-data-table"><thead><tr><th>Commodity group</th><th>Price index</th><th>Market data</th></tr></thead><tbody>' + commodityRows + '</tbody></table>'
+      : '<p class="omega-v2-card-meta">No cleared international market quote is available for the registered commodity groups.</p>';
+    return '<section class="omega-v2-overview omega-v2-world-macro" data-omega-world-macro-country="' + esc(profile.countryId) + '">' +
+      '<h2 class="omega-v2-section-title">World macroeconomic outlook</h2>' +
+      '<p class="omega-v2-card-meta">One shared 197-country model. Country-specific observed inputs; missing indicators are excluded and available weights are renormalized.</p>' +
+      '<div class="omega-v2-kpis">' + kpis + '</div>' +
+      '<h3 class="omega-v2-section-title">Eight national economic indicators</h3>' +
+      '<div class="omega-v2-card"><table class="omega-v2-data-table"><thead><tr><th>Indicator</th><th>Score</th><th>Weight</th><th>Observed components</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<h3 class="omega-v2-section-title">World events & regional exposure</h3>' +
+      '<div class="omega-v2-card">' + eventsMarkup +
+      '<p class="omega-v2-card-meta">Annual growth modifier: ' + esc(pct(finite(checkpoint.eventGrowthAdjustmentPp))) +
+      ' · GDP level shock: ' + esc(checkpoint.levelShock?.applied === true ? 'Applied' : 'Not applied') + '</p></div>' +
+      '<h3 class="omega-v2-section-title">Global commodity indices</h3><div class="omega-v2-card">' + marketMarkup +
+      '<p class="omega-v2-card-meta">' + esc(commodityReason) + '</p></div>' +
+      '</section>';
+  }
+
   function overviewHtml(countryId, options, ministryRowCache) {
     var economyScreen = g.OmegaUIV2Economy;
     if (economyScreen && typeof economyScreen.renderOverviewMarkup === 'function') {
-      return economyScreen.renderOverviewMarkup({ countryId:countryId });
+      return economyScreen.renderOverviewMarkup({ countryId:countryId }) + macroOverviewMarkup(countryId);
     }
     var data = snapshot(countryId);
     if (!data || !data.identity) {
@@ -227,7 +320,7 @@
       '<h2 class="omega-v2-section-title">Data coverage & missing fields</h2><div class="omega-v2-card"><div class="omega-v2-card-title">' +
       (coverage && coverage.length ? Math.max(0, Object.keys(data.fields || {}).length - coverage.length) + ' recorded field(s) · ' + coverage.length + ' missing field(s)' : Object.keys(data.fields || {}).length + ' field(s) returned by the gateway') +
       '</div>' + (coverage && coverage.length ? '<details><summary>Inspect missing fields</summary><ul>' + coverage.map(function (row) { return '<li>' + esc(typeof row === 'string' ? row : row.field || row.name || JSON.stringify(row)) + '</li>'; }).join('') + '</ul></details>' : '<p class="omega-v2-card-meta">The gateway did not report a missing-field list for this snapshot.</p>') + '</div>' +
-      '</section>';
+      macroOverviewMarkup(countryId) + '</section>';
   }
   function ministryEmblem(row) {
     var symbols = {
