@@ -212,7 +212,7 @@
       ['Daily growth', pct(daily), 'Derived from one annual growth rate'],
       ['Monthly growth', pct(monthly), 'Derived from one annual growth rate'],
       ['Weighted economic score', score === null ? 'Not recorded' : score.toFixed(2) + ' / 100',
-        (finite(profile.indicatorCoveragePct) ?? 0).toFixed(1) + '% indicator weight observed'],
+        (finite(profile.indicatorCoveragePct) ?? 0).toFixed(1) + '% directly sourced indicator coverage'],
       ['Economic risk', risk === null ? 'Not recorded' : risk.toFixed(1) + ' / 100', riskLevel]
     ].map(function (item) {
       return '<div class="omega-v2-kpi"><span>' + esc(item[0]) + '</span><strong>' + esc(item[1]) + '</strong><small>' + esc(item[2]) + '</small></div>';
@@ -266,10 +266,10 @@
       : '<p class="omega-v2-card-meta">No cleared international market quote is available for the registered commodity groups.</p>';
     return '<section class="omega-v2-overview omega-v2-world-macro" data-omega-world-macro-country="' + esc(profile.countryId) + '">' +
       '<h2 class="omega-v2-section-title">World macroeconomic outlook</h2>' +
-      '<p class="omega-v2-card-meta">One shared 197-country model. Country-specific observed inputs; missing indicators are excluded and available weights are renormalized.</p>' +
+      '<p class="omega-v2-card-meta">Every country has all eight national economic scores. Directly sourced indicators are combined with comparable regional and income-group averages where needed.</p>' +
       '<div class="omega-v2-kpis">' + kpis + '</div>' +
       '<h3 class="omega-v2-section-title">Eight national economic indicators</h3>' +
-      '<div class="omega-v2-card"><table class="omega-v2-data-table"><thead><tr><th>Indicator</th><th>Score</th><th>Weight</th><th>Observed components</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="omega-v2-card"><table class="omega-v2-data-table"><thead><tr><th>Indicator</th><th>Score</th><th>Weight</th><th>Direct data coverage</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<h3 class="omega-v2-section-title">World events & regional exposure</h3>' +
       '<div class="omega-v2-card">' + eventsMarkup +
       '<p class="omega-v2-card-meta">Annual growth modifier: ' + esc(pct(finite(checkpoint.eventGrowthAdjustmentPp))) +
