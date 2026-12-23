@@ -168,7 +168,18 @@
     var index = getCommercialBaselineIndex();
     var row = index && mapEntry(index.countries, canonical(countryId));
     var value = row && row.found ? row.value : null;
-    return value && Array.isArray(value.majorPartners) ? value.majorPartners : [];
+    var sourceRows = value && Array.isArray(value.tradePartners) ? value.tradePartners :
+      value && Array.isArray(value.majorPartners) ? value.majorPartners : [];
+    var rows = sourceRows.slice();
+    var player = playerCountryId(), country = canonical(countryId);
+    if (/^[A-Z]{3}$/.test(player) && player !== country &&
+        !rows.some(function (item) { return canonical(item && item[0]) === player; })) {
+      // The active player country receives one dynamic partner slot in each NPC network.
+      // Replace the lowest-preference base row instead of silently expanding the 15-slot view.
+      if (rows.length >= 15) rows[rows.length - 1] = [player, 92];
+      else rows.push([player, 92]);
+    }
+    return rows;
   }
   function commercialPartnerScore(countryId, partnerId) {
     var rows = commercialPartnerRows(countryId), partner = canonical(partnerId);
@@ -612,11 +623,27 @@
     Object.keys(relationMap).map(canonical).concat(commercialCandidates).forEach(function (partner) {
       if (/^[A-Z]{3}$/.test(partner) && partner !== countryId) candidateMap[partner] = true;
     });
-    var partnerIds = Object.keys(candidateMap).map(function (partner) {
+    var rankedPartnerIds = Object.keys(candidateMap).map(function (partner) {
       return { countryId: partner, relation: relationEvidence(countryId, partner) };
     }).filter(function (item) { return item.relation.status === 'KNOWN'; })
-      .sort(function (a, b) { return b.relation.score - a.relation.score || a.countryId.localeCompare(b.countryId); })
-      .slice(0, activeRules.limits.maxRelationshipCandidates);
+      .sort(function (a, b) { return b.relation.score - a.relation.score || a.countryId.localeCompare(b.countryId); });
+    var maximumRelationshipCandidates = activeRules.limits.maxRelationshipCandidates;
+    var partnerIds = rankedPartnerIds.slice(0, maximumRelationshipCandidates);
+    var selectedPlayerCountry = playerCountryId();
+    if (selectedPlayerCountry && selectedPlayerCountry !== countryId &&
+        !partnerIds.some(function (item) { return item.countryId === selectedPlayerCountry; })) {
+      var playerPartner = rankedPartnerIds.find(function (item) {
+        return item.countryId === selectedPlayerCountry;
+      });
+      // Keep the player's trade slot even when stronger NPC relationships fill the list.
+      // BLOCKED relations (war, sanctions or embargo) never enter rankedPartnerIds.
+      if (playerPartner) {
+        partnerIds = rankedPartnerIds.slice(0, Math.max(0, maximumRelationshipCandidates - 1))
+          .filter(function (item) { return item.countryId !== selectedPlayerCountry; })
+          .concat([playerPartner])
+          .sort(function (a, b) { return b.relation.score - a.relation.score || a.countryId.localeCompare(b.countryId); });
+      }
+    }
     var knownPartners = {};
     partnerIds.forEach(function (item) { knownPartners[item.countryId] = item; });
 
@@ -1114,6 +1141,8 @@
       schedulerPriority: activeRules && activeRules.scheduler ? activeRules.scheduler.priority : 75,
       maximumMarketSyncsPerCountryTurn: 1, maximumMarketSupplierScansPerCountryVisit: 1, maximumProposalsPerCountryTurn: 1,
       maximumCounterofferEvaluationsPerCountryTurn: 1,
+      maximumRelationshipCandidates: activeRules ? activeRules.limits.maxRelationshipCandidates : null,
+      reservesPlayerCountryPartnerSlot: true,
       playerCountryAutomation: false, usesExistingGlobalMarket: true, usesExistingGlobalTrade: true,
       usesExistingBilateralTrade: true, usesExistingMinistryStateTransaction: true,
       createsIndependentScheduler: false, usesTimersOrAnimationLoop: false,
@@ -1176,6 +1205,9 @@
       return { countryId: checkpoint.countryId, phase: checkpoint.phase,
         candidates: clone(checkpoint.plan && checkpoint.plan.candidates || []),
         candidateIndex: checkpoint.candidateIndex, lastDecision: clone(checkpoint.lastDecision) };
+    },
+    getCommercialPartners: function (countryId) {
+      return clone(commercialPartnerRows(canonical(countryId)));
     }
   });
   g.Omega = g.Omega || {};

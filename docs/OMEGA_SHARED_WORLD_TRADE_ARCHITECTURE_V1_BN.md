@@ -107,11 +107,30 @@ Factory product-এর reference price বিদ্যমান recipe input cos
 
 এটি presentation scaling; stored ledger, quantity, unit price বা settlement amount round/overwrite করে না। উদাহরণস্বরূপ, USD 1,500,000,000 UI-তে $1.50B হতে পারে, কিন্তু ledger-এ পূর্ণ numeric value থাকবে। USD/tonne-এর মতো unit rate-কে B/M/T দিয়ে বদলে ফেলা হবে না, যদি না rate-টি নিজেই ঐ scale-এ পৌঁছে।
 
-## 7. কী এখনো এই ধাপে সম্পন্ন নয়
+## 7. ১৯৭ দেশের Shared Trade-Partner Network
 
-এই foundation NPC ও player-এর পূর্ণ unified automated procurement/offer policy চালু করে না। Player automation flag-কে ইচ্ছামতো true করা হয়নি; এটি existing policy, country/session identity, authorization এবং settlement E2E প্রমাণের পরেই করা যাবে। Factory expansion decision engine-ও এই patch-এর অংশ নয়। পরবর্তী পর্যায়ে সীমাবদ্ধ commercial graph, player-priority candidate selection, এবং বিদ্যমান factory construction/finance pipeline-এ expansion decision আলাদাভাবে যুক্ত করতে হবে।
+প্রতিটি playable country profile-এ নতুন `tradePartners` তালিকা যুক্ত হয়েছে। পুরোনো `majorPartners` ও commodity-ভিত্তিক `supplierPartners` অপরিবর্তিত রাখা হয়েছে, যাতে আগের ১৮৫-commodity baseline এবং তার পরীক্ষিত ১০০% share calculation নষ্ট না হয়।
 
-## 8. Correctness/Performance Verification Targets
+Network নির্মাণের নিয়ম:
+- ১৯৭ দেশের roster-ই actor/counterparty identity authority; কোনো non-playable geography row-কে trade actor বানানো হয় না।
+- প্রতিটি দেশের অন্তত ১৫টি partner candidate আছে। দেশভেদে প্রয়োজন অনুযায়ী ১৫, ১৮, ২০ বা ২৪টি seed connection তৈরি হয়; অন্য দেশের reciprocal selection থেকে বড় hub-গুলোর network আরও বিস্তৃত হয়।
+- ১৯৭ দেশের মধ্যে বিদ্যমান ৬২৮টি directed land-border neighbour link সবগুলো partner graph-এ রাখা হয়েছে।
+- প্রতিটি দেশের তিনটি নিকটতম playable country, EU সদস্যদের অন্তত আটটি পৃথক EU member এবং regional/global hub candidate রাখা হয়েছে।
+- EU-কে একটি pseudo-country হিসেবে ধরা হয়নি; Germany, France, Italy, Netherlands, Poland-সহ প্রতিটি সদস্য নিজস্ব ISO-3 country identity-তেই আছে।
+- USA, China, Germany, India, Japan, France, UK, Russia, UAE ও Saudi Arabia core hubs; Korea, Canada, Italy, Netherlands, Singapore, Australia, Brazil, Mexico, Turkey, Spain, Switzerland, Belgium, Indonesia, South Africa, Egypt, Nigeria ও Taiwan regional/major economy hubs।
+- Reciprocal edge-এ উভয় দেশের partner list-এ একে অপরের entry থাকে। ফলে ১৯৭টি node-ই একটি connected network-এর অংশ।
+
+`tradePartners[][1]` হলো ০–১০০ preference-priority weight; এটি historical trade share, বাস্তব import/export value, active contract বা completed shipment নয়। বাস্তব বাণিজ্য এখনও live stock, demand, executable price, FX, sanctions, logistics, bilateral approval এবং existing settlement authority ছাড়া ঘটবে না।
+
+### Player Country boundary
+
+Selected Player Country প্রতিটি NPC-এর partner list-এ প্রয়োজন হলে একটি dynamic slot পায়। NPC planner-এর সর্বোচ্চ ১৫টি relationship candidate-এর মধ্যে Player Country-এর জন্য একটি slot সংরক্ষিত থাকে—তবে war, sanctions বা embargo থাকলে সেই সম্পর্ক blocked-ই থাকবে। Player Country-কে NPC scheduler বা Autonomous National Trade Decision Engine চালায় না; player নিজেই request/proposal/acceptance নিয়ন্ত্রণ করে। `playerCountryAutomation:false` অপরিবর্তিত।
+
+## 8. পরবর্তী অসম্পন্ন কাজ
+
+এই ধাপে country-level partner graph এবং NPC candidate reach সম্পন্ন হয়েছে। Factory Expansion Decision Engine ও বিদ্যমান factory construction/finance pipeline-এ evidence-backed expansion এখনও আলাদা কাজ; এই পরিবর্তনে সেগুলো চালু করা হয়নি।
+
+## 9. Correctness/Performance Verification Targets
 
 - ১৯৭টি country identity ও existing country state বিচ্ছিন্ন থাকবে।
 - প্রথম index warm-up বাদে supplier query-তে repeated ১৯৭-country inventory scan থাকবে না।
@@ -125,7 +144,7 @@ Factory product-এর reference price বিদ্যমান recipe input cos
 - CI-তে market, demand, autonomous-trade ও mine-to-market/settlement regression test সফল হতে হবে।
 - Android/WebView test এই কাজের validation scope-এ চালানো হবে না।
 
-## 9. Data Provenance
+## 10. Data Provenance
 
 - World Bank, *Pink Sheet*, 2 December 2026, November 2026 monthly observations: https://thedocs.worldbank.org/en/doc/5d903e848db1d1b83e0ec8f744e55570-0350012021/related/CMO-Pink-Sheet-December-2026.pdf
 - Commodity spot/industry indicative references are recorded inline in `omega_global_market_system.js` by commodity, quote date/source family and confidence. Grade/region mismatches remain proxies, not universal exchange prices.
