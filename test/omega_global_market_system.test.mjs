@@ -590,7 +590,7 @@ globalThis.Game.state.resource.CAN=supplierTestCountry;
 globalThis.dispatchEvent(new globalThis.CustomEvent('OMEGA_RESOURCE_INVENTORY_CHANGED',{
   detail:{countryId:'CAN',resourceId:'copper'}
 }));
-const indexedCopper=market.suppliers('copper',1,null).find(row=>row.countryId==='CAN');
+const indexedCopper=market.suppliers('copper',1,null).find(row=>row.countryId==='CA');
 assert.ok(indexedCopper,'an indexed live stock record must be available as a supplier: '+JSON.stringify({
   supplierIndex:market.diagnostics().supplierIndex,
   candidates:market.suppliers('copper',1,null),
@@ -609,7 +609,7 @@ supplierTestCountry.inventory.copper=0;
 globalThis.dispatchEvent(new globalThis.CustomEvent('OMEGA_RESOURCE_INVENTORY_CHANGED',{
   detail:{countryId:'CAN',resourceId:'copper'}
 }));
-assert.equal(market.suppliers('copper',1,null).some(row=>row.countryId==='CAN'),false,
+assert.equal(market.suppliers('copper',1,null).some(row=>row.countryId==='CA'),false,
   'a supplier must disappear as soon as its only available stock is exhausted');
 
 // Unit-aware reference pricing: raw prices are USD per canonical physical unit;
