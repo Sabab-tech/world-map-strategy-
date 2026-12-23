@@ -17,14 +17,14 @@ test('the active Government Country Overview renders the eight-indicator macro r
     'politicalSecurityStability'
   ];
   const names = [
-    'Industrial & production capacity',
-    'Investment & capital formation',
-    'International trade & exports',
-    'Energy & infrastructure',
-    'Workforce & productivity',
-    'Fiscal & public debt stability',
-    'Inflation & currency stability',
-    'Political & security stability'
+    'Industrial &amp; production capacity',
+    'Investment &amp; capital formation',
+    'International trade &amp; exports',
+    'Energy &amp; infrastructure',
+    'Workforce &amp; productivity',
+    'Fiscal &amp; public debt stability',
+    'Inflation &amp; currency stability',
+    'Political &amp; security stability'
   ];
   const indicators = Object.fromEntries(indicatorIds.map((id, index) => [id, {
     score: index === 5 ? null : 60 + index,
