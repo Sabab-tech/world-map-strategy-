@@ -83,6 +83,7 @@ function build() {
     throw new Error('WORLD_MACRO_PROFILE_SOURCE_SCHEMA_OR_CORE_ROSTER_INVALID');
   }
   const identityFields = schema.identityFields;
+  const generalFactFields = schema.generalFactFields || [];
   const metricFields = schema.metricFields;
   const identityIndex = identityFields.indexOf('iso3');
   if (identityIndex < 0) throw new Error('WORLD_MACRO_PROFILE_ISO3_FIELD_MISSING');
@@ -210,6 +211,10 @@ function build() {
       const index = identityFields.indexOf(key);
       return index >= 0 ? identity[index] ?? null : null;
     };
+    const getFact = key => {
+      const index = generalFactFields.indexOf(key);
+      return index >= 0 ? row.generalFacts?.[index] ?? null : null;
+    };
     const indicators = {};
     for (const [indicatorId, components] of Object.entries(COMPONENTS)) {
       const available = [];
@@ -263,18 +268,18 @@ function build() {
     const resourceIds = [...new Set(recordedResources)].sort();
     const has = (...ids) => ids.some(id => resourceIds.includes(id));
     const resourceEndowmentGroups = {
-      oil: has('crude_oil', 'oil', 'petroleum'),
-      naturalGas: has('natural_gas', 'gas'),
-      coal: has('coal'),
-      industrialMetals: has('copper', 'iron_ore', 'bauxite', 'aluminium', 'aluminum', 'nickel', 'zinc', 'tin', 'manganese'),
-      criticalMinerals: has('lithium', 'cobalt', 'rare_earth', 'graphite', 'uranium'),
-      fertilizers: has('phosphate', 'potash')
+      oil: resourceIds.length ? has('crude_oil', 'oil', 'petroleum') || null : null,
+      naturalGas: resourceIds.length ? has('natural_gas', 'gas') || null : null,
+      coal: resourceIds.length ? has('coal') || null : null,
+      industrialMetals: resourceIds.length ? has('copper', 'iron_ore', 'bauxite', 'aluminium', 'aluminum', 'nickel', 'zinc', 'tin', 'manganese') || null : null,
+      criticalMinerals: resourceIds.length ? has('lithium', 'cobalt', 'rare_earth', 'graphite', 'uranium') || null : null,
+      fertilizers: resourceIds.length ? has('phosphate', 'potash') || null : null
     };
     countries[iso3] = {
       identity: {
         iso3, iso2: getIdentity('iso2'), name: getIdentity('name'),
         region: getIdentity('continent'), subregion: getIdentity('subregion'),
-        borderingIso3: Array.isArray(getIdentity('borderingIso3')) ? getIdentity('borderingIso3') : []
+        borderingIso3: Array.isArray(getFact('borderingIso3')) ? getFact('borderingIso3') : []
       },
       baseAnnualGrowthPct: baseGrowth?.availability === 'AVAILABLE' ? Number(baseGrowth.value.toFixed(6)) : null,
       baseAnnualGrowthAvailability: baseGrowth?.availability || 'UNOBSERVED',
