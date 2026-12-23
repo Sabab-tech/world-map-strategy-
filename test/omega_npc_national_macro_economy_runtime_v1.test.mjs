@@ -648,6 +648,7 @@ test('static shell, server bootstrap and offline cache load the same runtime/con
   assert.match(offlineShell,/\.\/national_accounts_rules_v1\.json/);
   assert.match(offlineShell,/\.\/omega_national_accounts_runtime_v1\.js/);
   assert.match(offlineShell,/\.\/npc_national_macro_economy_rules_v1\.json/);
+  assert.match(offlineShell,/\.\/omega_world_macro_country_profiles_v1\.json/);
   assert.match(offlineShell,/\.\/omega_npc_national_macro_economy_runtime_v1\.js/);
   assert.match(runtimeSource,/registerTurnFinalizer/);
   assert.doesNotMatch(runtimeSource,/registerCountryHandler\s*\(/);
