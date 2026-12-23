@@ -76,9 +76,8 @@ test('unselected active countries can fill unused macro slots without duplicate 
  assert.equal(result.macro.selected,4);
  const activeIds=new Set(result.active.results.map(row=>row.countryId));
  const macroIds=new Set(result.macro.results.map(row=>row.countryId));
- assert.ok(result.macro.results.some(row=>h.scheduler.diagnostics().activeCountryCount>0&&
-   row.countryId===h.ids[3]||row.countryId===h.ids[4]||row.countryId===h.ids[5]),
-   'active countries not selected for the active tier must be eligible in the macro batch');
+ assert.ok(macroIds.has(h.ids[3]),
+   'the first active country left outside the two-country mobile active slice must be eligible in the macro batch');
  assert.equal([...macroIds].filter(id=>activeIds.has(id)).length,0,'one country must never run twice in the same turn');
  assert.equal(h.evaluations.length,result.active.selected+result.macro.selected);
  assert.equal(h.evaluations.some(row=>row.countryId==='AA'),false);
