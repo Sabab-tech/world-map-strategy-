@@ -1921,14 +1921,27 @@
     return scheduleMarketRefresh(event?.type||'MARKET_INPUT_CHANGED',event);
   }
   function formatScaledMoneyUsd(value,options={}){
-    const amount=n(value);if(amount===null)return'—';
+    const amount=n(value);if(amount===null)return '—';
     const absolute=Math.abs(amount),decimals=Number.isInteger(options.decimals)?Math.max(0,Math.min(3,options.decimals)):2;
     const units=[{limit:1e12,scale:1e12,suffix:'T'},{limit:1e9,scale:1e9,suffix:'B'},
       {limit:1e6,scale:1e6,suffix:'M'}];
     const match=units.find(row=>absolute>=row.limit);
     const formatted=match?(amount/match.scale).toFixed(decimals)+match.suffix:
       amount.toLocaleString('en-US',{maximumFractionDigits:decimals});
-    return(options.currencySymbol===false?'':(options.currencySymbol||'
+    const prefix=options.currencySymbol===false?'':String(options.currencySymbol??'$');
+    return prefix+formatted;
+  }
+  function formatScaledQuantity(value,unit,options={}){
+    const amount=n(value);if(amount===null)return '—';
+    const absolute=Math.abs(amount),decimals=Number.isInteger(options.decimals)?Math.max(0,Math.min(3,options.decimals)):2;
+    const units=[{limit:1e12,scale:1e12,suffix:'T'},{limit:1e9,scale:1e9,suffix:'B'},
+      {limit:1e6,scale:1e6,suffix:'M'}];
+    const match=units.find(row=>absolute>=row.limit);
+    const formatted=match?(amount/match.scale).toFixed(decimals)+match.suffix:
+      amount.toLocaleString('en-US',{maximumFractionDigits:decimals});
+    return formatted+(unit?' '+unit:'');
+  }
+  function diagnostics(){
     const markets=g.__OmegaMarketBooks||{},rows=Object.values(markets),catalogRows=productCatalog();
     return{version:VERSION,handlerInstalled:!!interop()?.commandHandlers?.has?.('OMEGA_MARKET_PUBLISH_PROJECTION'),resourceMarkets:rows.length,clearedMarkets:rows.filter(x=>x.clearing?.status==='CLEARED').length,marketOrderCount:rows.reduce((s,x)=>s+(x.orders?.bids?.length||0)+(x.orders?.asks?.length||0),0),rawResourceProducts:catalogRows.filter(x=>x.productType==='RAW_RESOURCE').length,factoryProducts:catalogRows.filter(x=>x.productType==='FACTORY_PRODUCT').length,lastCountryRefresh:clone(g.__omegaGlobalMarketRefreshDiagnostics||null),refreshInFlight:!!rebuildCountryInFlight,
       backgroundRefresh:{requestedRevision:marketRefreshRequestedRevision,completedRevision:marketRefreshCompletedRevision,
