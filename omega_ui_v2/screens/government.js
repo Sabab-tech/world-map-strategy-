@@ -256,13 +256,18 @@
       bankCapitalToAssetsPct: 'Tier 1 capital to total bank assets',
       bankLiquidReservesToAssetsPct: 'Liquid reserves to bank assets'
     };
+    var bankingSources = {
+      bankNonperformingLoansPct: 'IMF FSI / World Bank WDI',
+      bankCapitalToAssetsPct: 'IMF FSI / World Bank WDI',
+      bankLiquidReservesToAssetsPct: 'IMF IFS / World Bank WDI'
+    };
     var bankingRows = Object.keys(bankingNames).map(function (id) {
       var metric = profile.referenceMetrics && profile.referenceMetrics[id] || {};
       var value = finite(metric.value);
       return '<tr><td>' + esc(bankingNames[id]) + '</td><td>' +
         esc(value === null ? 'Not recorded' : value.toFixed(2) + '%') + '</td><td>' +
         esc(metric.year === null || metric.year === undefined ? 'Not recorded' : metric.year) + '</td><td>' +
-        esc(metric.sourceName || metric.sourceId || 'Not recorded') + '</td></tr>';
+        esc(value === null ? 'Not recorded' : bankingSources[id]) + '</td></tr>';
     }).join('');
     var activeEvents = Array.isArray(world?.activeEvents) ? world.activeEvents : [];
     var eventIds = Array.isArray(checkpoint.activeEventIds) ? checkpoint.activeEventIds : [];
