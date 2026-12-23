@@ -6,6 +6,8 @@ const profiles = JSON.parse(readFileSync('omega_world_macro_country_profiles_v1.
 const manifest = JSON.parse(readFileSync('minister_country_roster_manifest_v1.json', 'utf8'));
 const countries = profiles.countries;
 const weights = profiles.metadata.weights;
+assert.equal(profiles.metadata.schemaVersion, '1.1.0');
+assert.equal(profiles.metadata.modelVersion, 'OMEGA_WORLD_MACRO_MODEL_V2');
 const indicatorIds = [
   'industrialProductionCapacity',
   'investmentCapitalFormation',
