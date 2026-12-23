@@ -80,6 +80,28 @@ test('one global pass updates 196 NPC GDP profiles, preserves the player and tra
   assert.equal(duplicate.status,'DUPLICATE');
   assert.equal(h.financeCalls.length,196);
 });
+test('macro checkpoints, event IDs and Finance GDP markers survive a JSON save/load round-trip',async()=>{
+  const first=createHarness();await first.api.init();
+  first.root.foreign.PAK={relations:{IND:{status:'WAR',war_state:true}}};
+  first.root.simulation.turn=4;
+  await first.api.runCommittedTurn({turn:4,stepDurationMs:DAY,state:first.root});
+  const saved=JSON.parse(JSON.stringify(first.root));
+  assert.ok(saved.worldMacroEconomyV1);
+  assert.equal(saved.worldMacroEconomyV1.lastProcessedTurn,4);
+  assert.ok(saved.worldMacroEconomyV1.seenEventIds.length>0);
+  assert.ok(saved.economy.ECON_IND.nationalMacroGdpStateV1);
+  assert.ok(saved.economy.ECON_IND.nationalMacroGdpStateV1.lastAppliedTurn>0);
+  const second=createHarness();await second.api.init();
+  for(const key of Object.keys(second.root))delete second.root[key];
+  Object.assign(second.root,saved);
+  const before=second.root.economy.ECON_IND.gdp;
+  const duplicate=await second.api.runCommittedTurn({turn:4,stepDurationMs:DAY,state:second.root});
+  assert.equal(duplicate.status,'DUPLICATE');
+  assert.equal(second.root.economy.ECON_IND.gdp,before);
+  assert.equal(second.financeCalls.length,0);
+  assert.equal(second.root.worldMacroEconomyV1.lastProcessedTurn,4);
+  assert.ok(second.root.worldMacroEconomyV1.events.some(row=>row.kind==='WAR'));
+});
 test('stored Macro Stability policy adjustment is composed into the one annual NPC growth rate',async()=>{
   const h=createHarness();await h.api.init();
   h.root.finance.ECON_IND={macroStability:{lastAppliedGrowthAdjustmentPct:1.25,lastProcessedTurn:0}};
