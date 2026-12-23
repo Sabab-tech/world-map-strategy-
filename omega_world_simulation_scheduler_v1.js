@@ -245,7 +245,7 @@
     }
     for(const rawId of payload.affectedCountryIds||[]){const id=countryId(rawId);if(id&&id!==player)targets.add(id);}
     const actionId=payload.actionId||payload.proposalId||payload.negotiationId||payload.requestId||payload.loanApplicationId||
-      payload.decisionId||event.eventId;
+      payload.decisionId||event.correlationId||event.causationId||event.eventId;
     const recorded=[];
     for(const target of targets){
       const result=recordPlayerAction(target,event.eventType,{
