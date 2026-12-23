@@ -757,7 +757,16 @@
     // Unknown production never becomes a guessed export, and partner selection never compares prices.
     if (marketApi && typeof marketApi.describeProduct === 'function' && demand.some(function (row) {
       try { return id(marketApi.describeProduct(row.resourceId)?.productType) === 'RAW_RESOURCE'; } catch (_) { return false; }
-    })) return buildStructuralResourceCandidates(countryId, checkpoint, demand, marketApi, activeRules.policy);
+    })) {
+      var structuralCandidates = buildStructuralResourceCandidates(countryId, checkpoint, demand, marketApi, activeRules.policy);
+      // Preserve the pre-existing trade path for manufactured goods; only registered raw
+      // resources move to the structural supply-contract rules above.
+      var manufacturedCandidates = buildPublicIntentCandidates(countryId).filter(function (candidate) {
+        try { return id(marketApi.describeProduct(candidate.resourceId)?.productType) !== 'RAW_RESOURCE'; }
+        catch (_) { return false; }
+      });
+      return structuralCandidates.concat(manufacturedCandidates).slice(0, activeRules.limits.maxCandidates);
+    }
     if (!marketApi || typeof marketApi.executableLocalPrice !== 'function' ||
         typeof marketApi.suppliers !== 'function' || !tradeApi || typeof tradeApi.settlementValues !== 'function') return [];
     var candidates = [], policy = activeRules.policy;
