@@ -791,6 +791,16 @@
       return { accepted: false, partial: true, reason: received && received.reason || 'COUNTERPARTY_INBOX_WRITE_FAILED',
         proposal: proposal, senderPersisted: true };
     }
+    // The trade proposal is player-authored. Reserve its counterparty in the shared
+    // World Simulation Scheduler before the next NPC decision slice, rather than
+    // relying only on the DOM notification (which is not a simulation-ledger event).
+    try {
+      var scheduler = g.Omega?.WorldSimulationScheduler || g.OmegaWorldSimulationScheduler;
+      scheduler?.recordPlayerAction?.(target, 'BILATERAL_TRADE_PROPOSAL_SENT', {
+        sourceCountryId: player, actionId: pid, eventId: pid, correlationId: pid,
+        eventType: 'OMEGA_BILATERAL_TRADE_PROPOSAL_SENT', turn: turn(), ttlTurns: 8
+      });
+    } catch (_) {}
     emit('OMEGA_BILATERAL_TRADE_PROPOSAL_SENT', player, { proposalId: pid, targetCountryId: target, direction: proposal.direction });
     return { accepted: true, status: 'SENT', proposal: proposal, feasibility: preview };
   }
