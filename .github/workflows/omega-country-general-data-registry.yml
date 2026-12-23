@@ -40,6 +40,8 @@ on:
       - "relation_generation_engine.json"
       - "resource_site_reserve_simulation_v1.json"
       - "scripts/build_country_general_data_registry_v1.mjs"
+      - "scripts/imf_weo_data_mapper_v1.mjs"
+      - "test/imf_weo_data_mapper_v1.test.mjs"
       - "scripts/build_country_sector_profiles_v1.mjs"
       - "country_sector_profile_schema_v1.json"
       - "country_sector_profiles_v1.json"
@@ -116,6 +118,8 @@ jobs:
 
       - name: Validate shared schema, source preservation and coverage accounting
         run: |
+          node --check scripts/imf_weo_data_mapper_v1.mjs
+          node --test test/imf_weo_data_mapper_v1.test.mjs
           node --check omega_country_data_gateway_v1.js
           node --check omega_country_behavior_engine_v1.js
           node --check omega_country_overview_ministry_ui_v1.js
