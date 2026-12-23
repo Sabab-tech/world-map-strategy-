@@ -700,11 +700,21 @@
     var seller = direction === 'EXPORT' ? player : target;
     var buyer = direction === 'IMPORT' ? player : target;
     var structuralResourceContract = id(p.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY';
+    var structuralBaselineUnitPriceUsd = null;
     if (structuralResourceContract) {
       var productAuthority = globalMarket(), productRecord = null;
       try { productRecord = productAuthority && productAuthority.describeProduct ? productAuthority.describeProduct(resourceId) : null; } catch (_) {}
       if (!productRecord || id(productRecord.productType) !== 'RAW_RESOURCE')
         return { status: 'INVALID', canSend: false, reason: 'STRUCTURAL_SUPPLY_REQUIRES_REGISTERED_RAW_RESOURCE' };
+      var baselineEvidence = null, sellerLocalBaseline = null;
+      try { baselineEvidence = productAuthority.baselinePrice(resourceId); } catch (_) {}
+      try { sellerLocalBaseline = baselineEvidence && baselineEvidence.status === 'KNOWN' && baselineEvidence.numeraire === 'USD'
+        ? productAuthority.localPriceFromUsd(seller, baselineEvidence.price) : null; } catch (_) {}
+      structuralBaselineUnitPriceUsd = num(p.baselineUnitPriceUsd);
+      if (structuralBaselineUnitPriceUsd === null || !baselineEvidence || baselineEvidence.status !== 'KNOWN' ||
+          Math.abs(structuralBaselineUnitPriceUsd - num(baselineEvidence.price)) > 1e-8 ||
+          num(sellerLocalBaseline) === null || Math.abs(unitPrice - num(sellerLocalBaseline)) > Math.max(1e-8, Math.abs(num(sellerLocalBaseline)) * 1e-8))
+        return { status: 'INVALID', canSend: false, reason: 'STRUCTURAL_SUPPLY_PRICE_MUST_MATCH_GLOBAL_BASELINE_IN_SELLER_CURRENCY' };
       if (!structuralRouteAllowed(buyer, seller, resourceId, quantity))
         return { status: 'INFEASIBLE', canSend: false, reason: 'STRUCTURAL_RESOURCE_TRADE_ROUTE_OR_EXPORT_RESTRICTED' };
     }
@@ -758,6 +768,7 @@
         status === 'INFEASIBLE' ? (!supplyOK ? 'EXPORTABLE_SUPPLY_INSUFFICIENT' : 'BUYER_FOREIGN_CURRENCY_INSUFFICIENT') : 'SOME_REQUIRED_EVIDENCE_UNKNOWN',
       direction: direction, buyerCountryId: buyer, sellerCountryId: seller, targetCountryId: target,
       resourceId: resourceId, quantityPerDelivery: quantity, unitPrice: priceForAgreement,
+      baselineUnitPriceUsd: structuralBaselineUnitPriceUsd,
       priceModel: priceModel, marketAdjustmentPct: marketAdjustmentPct,
       indicativeUnitPrice: unitPrice, priceCurrency: tradeCurrency(seller), expectedMarketPrice: quotePrice,
       sellerStock: stock, sellerReserve: reserve, commitments: commitments, acceptedPendingRequests: accepted.quantity,
@@ -809,6 +820,7 @@
       previousAgreementId: String(p.previousAgreementId || '') || null,
       contractPurpose: id(p.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY' ? 'STRUCTURAL_RESOURCE_SUPPLY' : null,
       pricingPolicy: id(p.pricingPolicy || '') || null,
+      baselineUnitPriceUsd: preview.baselineUnitPriceUsd,
       createdTurn: turn(), status: 'SENT', stage: 'OPEN', feasibility: clone(preview),
       marketSnapshotId: preview.marketSnapshotId, decision: null, counterTerms: null
     };
@@ -842,10 +854,19 @@
       result.reason = 'PROPOSAL_TERMS_INCOMPLETE'; return result;
     }
     if (structuralResourceContract) {
-      var structuralProduct = null;
-      try { structuralProduct = globalMarket()?.describeProduct?.(resourceId) || null; } catch (_) {}
+      var structuralMarket = globalMarket(), structuralProduct = null, structuralBaseline = null, sellerLocalBaseline = null;
+      try { structuralProduct = structuralMarket?.describeProduct?.(resourceId) || null; } catch (_) {}
+      try { structuralBaseline = structuralMarket?.baselinePrice?.(resourceId) || null; } catch (_) {}
+      try { sellerLocalBaseline = structuralBaseline && structuralBaseline.status === 'KNOWN' && structuralBaseline.numeraire === 'USD'
+        ? structuralMarket.localPriceFromUsd(seller, structuralBaseline.price) : null; } catch (_) {}
       if (!structuralProduct || id(structuralProduct.productType) !== 'RAW_RESOURCE') {
         result.decision = 'REJECT'; result.reason = 'STRUCTURAL_SUPPLY_REQUIRES_REGISTERED_RAW_RESOURCE';
+        result.confidence = 1; return result;
+      }
+      if (!structuralBaseline || structuralBaseline.status !== 'KNOWN' ||
+          num(proposal.baselineUnitPriceUsd) === null || Math.abs(num(proposal.baselineUnitPriceUsd) - num(structuralBaseline.price)) > 1e-8 ||
+          num(sellerLocalBaseline) === null || Math.abs(price - num(sellerLocalBaseline)) > Math.max(1e-8, Math.abs(num(sellerLocalBaseline)) * 1e-8)) {
+        result.decision = 'REJECT'; result.reason = 'STRUCTURAL_SUPPLY_PRICE_MUST_MATCH_GLOBAL_BASELINE_IN_SELLER_CURRENCY';
         result.confidence = 1; return result;
       }
     }
@@ -1912,6 +1933,7 @@
       paymentTiming: 'AT_EACH_DELIVERY_SETTLEMENT',
       contractPurpose: id(terms.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY' ? 'STRUCTURAL_RESOURCE_SUPPLY' : null,
       pricingPolicy: id(terms.pricingPolicy || '') || null,
+      baselineUnitPriceUsd: num(proposal.baselineUnitPriceUsd),
       priceModel: id(terms.priceModel || 'FIXED'), marketAdjustmentPct: clamp(terms.marketAdjustmentPct ?? 0, -50, 100),
       priceHistory: [{ turn: turn(), unitPrice: num(terms.unitPrice), model: id(terms.priceModel || 'FIXED') }],
       durationMonths: durationMonths, durationTurns: durationTurns,
@@ -2024,8 +2046,13 @@
     try { baseline = market && typeof market.baselinePrice === 'function' ? market.baselinePrice(contract.resourceId) : null; } catch (_) {}
     if (!baseline || baseline.status !== 'KNOWN' || baseline.numeraire !== 'USD' || num(baseline.price) === null)
       return { allowed: false, reason: 'RENEWAL_BASELINE_PRICE_UNKNOWN' };
-    if (num(baseline.price) > num(contract.unitPrice) + 1e-8)
-      return { allowed: false, reason: 'RENEWAL_BASELINE_PRICE_INCREASED', baselinePrice: baseline.price };
+    var previousBaselineUsd = num(contract.baselineUnitPriceUsd);
+    if (previousBaselineUsd === null || num(baseline.price) > previousBaselineUsd + 1e-8)
+      return { allowed: false, reason: previousBaselineUsd === null ? 'RENEWAL_PREVIOUS_BASELINE_PRICE_UNKNOWN' : 'RENEWAL_BASELINE_PRICE_INCREASED' };
+    var marketLocalPrice = null;
+    try { marketLocalPrice = market.localPriceFromUsd(seller, baseline.price); } catch (_) {}
+    if (num(marketLocalPrice) === null || num(marketLocalPrice) <= 0)
+      return { allowed: false, reason: 'RENEWAL_SELLER_CURRENCY_CONVERSION_UNKNOWN' };
     var supplier = readProduct(seller, { id: contract.resourceId });
     var production = supplier.production.status === 'KNOWN' ? num(supplier.production.value) : null;
     var demand = supplier.demandPerDay.status === 'KNOWN' ? num(supplier.demandPerDay.value) : null;
@@ -2034,13 +2061,13 @@
     if (production === null || demand === null || production - demand + 1e-8 < contractedDaily)
       return { allowed: false, reason: 'RENEWAL_SUPPLIER_SURPLUS_INSUFFICIENT' };
     var finance = readFinance(buyer), commitments = reservedBuyerCurrency(buyer, num(contract.intervalTurns) || 1);
-    var settlement = settlementValues(buyer, seller, num(contract.quantityPerDelivery), num(baseline.price), contract);
+    var settlement = settlementValues(buyer, seller, num(contract.quantityPerDelivery), num(marketLocalPrice), contract);
     var buyerAmount = num(settlement && settlement.buyerValue);
     if (finance.available.status !== 'KNOWN' || commitments.status !== 'KNOWN' || buyerAmount === null)
       return { allowed: false, reason: 'RENEWAL_BUYER_LIQUIDITY_UNKNOWN' };
     if (finance.available.value - commitments.amount + 1e-8 < buyerAmount)
       return { allowed: false, reason: 'RENEWAL_BUYER_LIQUIDITY_INSUFFICIENT' };
-    return { allowed: true, baselinePrice: num(baseline.price), relationshipScore: score };
+    return { allowed: true, baselinePrice: num(baseline.price), baselineUnitPrice: num(marketLocalPrice), relationshipScore: score };
   }
   function processContract(country, contract) {
     var c = canonical(country), partner = canonical(contract.partnerCountryId), role = id(contract.role);
@@ -2328,9 +2355,13 @@
       try { baseline = market && typeof market.baselinePrice === 'function' ? market.baselinePrice(contract.resourceId) : null; } catch (_) {}
       if (!baseline || baseline.status !== 'KNOWN' || baseline.numeraire !== 'USD' || num(baseline.price) === null)
         return { accepted: false, reason: 'RENEWAL_BASELINE_PRICE_UNKNOWN' };
-      if (num(baseline.price) > renewalUnitPrice + 1e-8)
-        return { accepted: false, reason: 'RENEWAL_BASELINE_PRICE_INCREASED' };
-      renewalUnitPrice = num(baseline.price);
+      var previousBaselineUsd = num(contract.baselineUnitPriceUsd);
+      if (previousBaselineUsd === null || num(baseline.price) > previousBaselineUsd + 1e-8)
+        return { accepted: false, reason: previousBaselineUsd === null ? 'RENEWAL_PREVIOUS_BASELINE_PRICE_UNKNOWN' : 'RENEWAL_BASELINE_PRICE_INCREASED' };
+      try { renewalUnitPrice = market.localPriceFromUsd(partner, baseline.price); } catch (_) { renewalUnitPrice = null; }
+      if (num(renewalUnitPrice) === null || num(renewalUnitPrice) <= 0)
+        return { accepted: false, reason: 'RENEWAL_SELLER_CURRENCY_CONVERSION_UNKNOWN' };
+      renewalUnitPrice = num(renewalUnitPrice);
     }
     var report = structuralResourceContract ? { status: 'CURRENT' } : currentReport(c, partner, true);
     if (!structuralResourceContract && report.status !== 'CURRENT') {
@@ -2340,6 +2371,7 @@
     return createProposal(c, {
       targetCountryId: partner, direction: direction, resourceId: contract.resourceId,
       quantityPerDelivery: contract.quantityPerDelivery, unitPrice: renewalUnitPrice,
+      baselineUnitPriceUsd: structuralResourceContract ? num(baseline.price) : null,
       priceModel: structuralResourceContract ? 'FIXED' : (contract.priceModel || 'FIXED'),
       contractPurpose: structuralResourceContract ? 'STRUCTURAL_RESOURCE_SUPPLY' : contract.contractPurpose || null,
       pricingPolicy: structuralResourceContract ? 'FIXED_GLOBAL_BASELINE' : contract.pricingPolicy || null,
