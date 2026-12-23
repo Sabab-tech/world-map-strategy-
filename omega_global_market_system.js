@@ -240,6 +240,289 @@
     for(const p of parts){if(bucket==null||!Object.prototype.hasOwnProperty.call(Object(bucket),p))return undefined;bucket=bucket[p];}
     return bucket;
   }
+  const SUPPLIER_INDEX_EVENTS=new Set([
+    'OMEGA_RESOURCE_INVENTORY_CHANGED','OMEGA_RESOURCE_INVENTORY_RECONCILED',
+    'OMEGA_RESOURCE_BATCH_CREATED','OMEGA_RESOURCE_DELIVERY_COMPLETED',
+    'OMEGA_RESOURCE_MINE_WAREHOUSE_RECEIPT_POSTED','OMEGA_RESOURCE_FINISHED_GOODS_AVAILABLE',
+    'OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED','OMEGA_RESOURCE_DOMESTIC_SALE_SETTLED',
+    'OMEGA_TRADE_SHIPMENT_CREATED','OMEGA_TRADE_SETTLEMENT_COMPLETED',
+    'OMEGA_INDUSTRIAL_PRODUCTION_COMPLETED'
+  ]);
+  const supplierIndexByResource=new Map();
+  let supplierIndexInitialized=false,supplierIndexSource=null,supplierIndexBuilds=0,
+    supplierIndexCountriesScanned=0,supplierIndexResourceRowsScanned=0,
+    supplierIndexCountryUpdates=0,supplierIndexResourceUpdates=0,supplierIndexQueries=0;
+  const supplierResourceToken=value=>token(value);
+  function mapQuantity(map,rid){
+    if(!map||typeof map!=='object'||Array.isArray(map))return null;
+    const wanted=supplierResourceToken(rid);
+    for(const key of Object.keys(map))if(supplierResourceToken(key)===wanted){
+      const value=n(map[key]);return value===null?null:Math.max(0,value);
+    }
+    return null;
+  }
+  function addMapResourceKeys(target,map){
+    if(!map||typeof map!=='object'||Array.isArray(map))return;
+    for(const key of Object.keys(map)){const value=String(key||'').trim();if(value)target.set(supplierResourceToken(value),value);}
+  }
+  function supplierCountryResourceState(countryId){
+    const cid=canonical(countryId),root=state()?.resource;
+    if(!root||typeof root!=='object')return null;
+    const direct=root[cid];if(direct&&typeof direct==='object')return direct;
+    const key=Object.keys(root).find(value=>canonical(value)===cid);
+    return key?root[key]:null;
+  }
+  function supplierReservationTotal(network,rid){
+    const wanted=supplierResourceToken(rid),reservations=network?.reservations||{};
+    let reserved=0;
+    if(reservations&&typeof reservations==='object'&&!Array.isArray(reservations)){
+      for(const row of Object.values(reservations)){
+        if(!row||supplierResourceToken(row.resourceId)!==wanted)continue;
+        if(!['RESERVED','IN_TRANSIT','ACTIVE'].includes(id(row.status)))continue;
+        reserved+=Math.max(0,n(row.quantity)||0);
+      }
+    }
+    const batchReservations=Array.isArray(network?.batchReservations)?network.batchReservations:[];
+    for(const row of batchReservations){
+      if(!row||supplierResourceToken(row.resourceId)!==wanted)continue;
+      if(!['RESERVED','IN_TRANSIT','ACTIVE'].includes(id(row.status)))continue;
+      reserved+=Math.max(0,n(row.remainingQuantity??row.quantity)||0);
+    }
+    return reserved;
+  }
+  function supplierTransitTotal(network,rid){
+    const wanted=supplierResourceToken(rid),shipments=Array.isArray(network?.shipments)?network.shipments:[];
+    return shipments.reduce((sum,row)=>{
+      if(!row||supplierResourceToken(row.resourceId)!==wanted||id(row.status)!=='IN_TRANSIT')return sum;
+      return sum+Math.max(0,n(row.remainingQuantity??row.quantity)||0);
+    },0);
+  }
+  function supplierAvailableForCountry(countryId,rid,resourceState){
+    const rs=resourceState||supplierCountryResourceState(countryId);
+    if(!rs||typeof rs!=='object')return null;
+    const raw=rs.warehouse&&typeof rs.warehouse==='object'?rs.warehouse:{};
+    const processed=rs.processedWarehouse&&typeof rs.processedWarehouse==='object'?rs.processedWarehouse:{};
+    const rawTotal=mapQuantity(raw.availableByResource,rid),processedTotal=mapQuantity(processed.availableByResource,rid);
+    const hasWarehouse=rawTotal!==null||processedTotal!==null;
+    const warehouseFree=hasWarehouse
+      ?Math.max(0,(rawTotal||0)-mapQuantity(raw.reservedByResource,rid)||0)+Math.max(0,(processedTotal||0)-mapQuantity(processed.reservedByResource,rid)||0)
+      :null;
+    const protectedStock=mapQuantity(rs.strategicReserve?.availableByResource,rid)||0;
+    const network=rs.industrialNetwork||{};
+    const tradeable=mapQuantity(rs.tradeAvailability,rid);
+    let available=null,authority=null;
+    if(hasWarehouse){
+      const rawFree=Math.max(0,(rawTotal||0)-(mapQuantity(raw.reservedByResource,rid)||0));
+      const processedFree=Math.max(0,(processedTotal||0)-(mapQuantity(processed.reservedByResource,rid)||0));
+      available=Math.max(0,rawFree+processedFree-protectedStock);
+      authority='RAW_AND_PROCESSED_WAREHOUSE_FREE_STOCK';
+    }else if(tradeable!==null){
+      const committed=Math.max(supplierReservationTotal(network,rid),supplierTransitTotal(network,rid));
+      available=Math.max(0,tradeable-protectedStock-committed);
+      authority='PUBLISHED_TRADE_AVAILABILITY_NET_OF_PROTECTION';
+    }else{
+      const inventory=mapQuantity(rs.inventory,rid);
+      if(inventory===null)return null;
+      const committed=Math.max(supplierReservationTotal(network,rid),supplierTransitTotal(network,rid));
+      const warehouseReserved=Math.max(mapQuantity(raw.reservedByResource,rid)||0,
+        mapQuantity(processed.reservedByResource,rid)||0);
+      available=Math.max(0,inventory-protectedStock-Math.max(committed,warehouseReserved));
+      authority='LEGACY_INVENTORY_NET_OF_COMMITMENTS';
+    }
+    return{countryId:canonical(countryId),resourceId:String(rid),available:Number(available.toFixed(6)),
+      authority,protectedStock,warehouseObserved:hasWarehouse};
+  }
+  function removeSupplierCountry(countryId,onlyResourceKey){
+    const cid=canonical(countryId);
+    for(const [key,rows] of supplierIndexByResource){
+      if(onlyResourceKey&&key!==onlyResourceKey)continue;
+      rows.delete(cid);
+      if(!rows.size)supplierIndexByResource.delete(key);
+    }
+  }
+  function indexSupplierRow(countryId,rid,resourceState){
+    const key=supplierResourceToken(rid);if(!key)return;
+    const row=supplierAvailableForCountry(countryId,rid,resourceState);
+    const prior=supplierIndexByResource.get(key);
+    if(row&&row.available>1e-9){
+      const rows=prior||new Map();
+      rows.set(canonical(countryId),row);
+      supplierIndexByResource.set(key,rows);
+    }else if(prior){
+      prior.delete(canonical(countryId));if(!prior.size)supplierIndexByResource.delete(key);
+    }
+    supplierIndexResourceRowsScanned++;
+  }
+  function supplierResourceKeys(resourceState){
+    const keys=new Map(),rs=resourceState||{};
+    addMapResourceKeys(keys,rs.inventory);
+    addMapResourceKeys(keys,rs.tradeAvailability);
+    addMapResourceKeys(keys,rs.warehouse?.availableByResource);
+    addMapResourceKeys(keys,rs.processedWarehouse?.availableByResource);
+    addMapResourceKeys(keys,rs.strategicReserve?.availableByResource);
+    return [...keys.values()];
+  }
+  function updateSupplierCountry(countryId,resourceIds){
+    const cid=canonical(countryId);if(!cid)return false;
+    const rs=supplierCountryResourceState(cid);
+    const selected=Array.isArray(resourceIds)?[...new Set(resourceIds.map(supplierResourceToken).filter(Boolean))]:null;
+    if(!selected){
+      removeSupplierCountry(cid);
+      for(const rid of supplierResourceKeys(rs))indexSupplierRow(cid,rid,rs);
+    }else{
+      for(const key of selected){
+        const prior=supplierIndexByResource.get(key);if(prior){prior.delete(cid);if(!prior.size)supplierIndexByResource.delete(key);}
+        const rid=supplierResourceKeys(rs).find(value=>supplierResourceToken(value)===key)||key;
+        indexSupplierRow(cid,rid,rs);
+      }
+    }
+    supplierIndexCountryUpdates++;
+    return true;
+  }
+  function rebuildSupplierIndex(){
+    supplierIndexByResource.clear();
+    const ids=countries();
+    supplierIndexSource=state()?.resource||null;
+    supplierIndexCountriesScanned=0;
+    supplierIndexResourceRowsScanned=0;
+    for(const cid of ids){
+      const rs=supplierCountryResourceState(cid);
+      for(const rid of supplierResourceKeys(rs))indexSupplierRow(cid,rid,rs);
+      supplierIndexCountriesScanned++;
+    }
+    supplierIndexInitialized=true;
+    supplierIndexBuilds++;
+    return{countryCount:ids.length,commodityCount:supplierIndexByResource.size};
+  }
+  function ensureSupplierIndex(){
+    if(!supplierIndexInitialized||supplierIndexSource!==(state()?.resource||null))rebuildSupplierIndex();
+  }
+  function updateSupplierIndexFromEvent(event){
+    if(!SUPPLIER_INDEX_EVENTS.has(String(event?.type||'')))return;
+    const detail=event?.detail??{},payload=detail?.payload&&typeof detail.payload==='object'?detail.payload:{};
+    const ids=marketEventCountries(event);
+    if(!ids.length){supplierIndexInitialized=false;return;}
+    let resources=[];
+    for(const source of [detail,payload]){
+      for(const key of ['resourceId','productId','materialId'])if(source?.[key])resources.push(source[key]);
+      for(const key of ['resourceIds','productIds','materialIds'])if(Array.isArray(source?.[key]))resources.push(...source[key]);
+    }
+    const unique=resources.length?[...new Set(resources.map(String))]:null;
+    ids.forEach(cid=>updateSupplierCountry(cid,unique));
+  }
+  function supplierIndexSuppliers(rid){
+    ensureSupplierIndex();supplierIndexQueries++;
+    return[...(supplierIndexByResource.get(supplierResourceToken(rid))?.values()||[])];
+  }
+  const WORLD_BANK_PINK_SHEET_DEC_2026=Object.freeze({
+    coal:{priceUsd:146.4,unit:'METRIC_TONNE',benchmark:'AUSTRALIA_THERMAL_COAL'},
+    crude_oil:{priceUsd:95.3,unit:'BARREL',benchmark:'BRENT_CRUDE_OIL'},
+    copper:{priceUsd:13109,unit:'METRIC_TONNE',benchmark:'COPPER_CATHODE'},
+    iron_ore:{priceUsd:90.6,unit:'DRY_METRIC_TONNE',benchmark:'IRON_ORE_62_PERCENT_FE'},
+    nickel:{priceUsd:15646,unit:'METRIC_TONNE',benchmark:'NICKEL'},
+    tin:{priceUsd:44151,unit:'METRIC_TONNE',benchmark:'TIN'},
+    zinc:{priceUsd:3735,unit:'METRIC_TONNE',benchmark:'ZINC'},
+    gold:{priceUsd:3821,unit:'TROY_OUNCE',benchmark:'GOLD'},
+    platinum:{priceUsd:1421,unit:'TROY_OUNCE',benchmark:'PLATINUM'},
+    silver:{priceUsd:47.4,unit:'TROY_OUNCE',benchmark:'SILVER'},
+    phosphate:{priceUsd:130,unit:'METRIC_TONNE',benchmark:'PHOSPHATE_ROCK'},
+    potash:{priceUsd:354.3,unit:'METRIC_TONNE',benchmark:'POTASSIUM_CHLORIDE'},
+    natural_gas:{priceUsd:16.66,unit:'MMBTU',benchmark:'JAPAN_LNG'}
+  });
+  function unitToken(value){return String(value||'').toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,'');}
+  function benchmarkPriceForResource(rid,row){
+    const benchmark=WORLD_BANK_PINK_SHEET_DEC_2026[token(rid)];if(!benchmark)return null;
+    const unit=unitToken(row?.unit||benchmark.unit);
+    const tonneUnits=['TON','TONS','TONNE','TONNES','METRIC_TON','METRIC_TONS','METRIC_TONNE','METRIC_TONNES','MT'];
+    const isTonne=tonneUnits.includes(unit);
+    const troyUnits=['TROY_OUNCE','TROY_OUNCES','TOZ','OZT'];
+    if(troyUnits.includes(unit))return{price:benchmark.priceUsd,unit:row?.unit||benchmark.unit,
+      source:'WORLD_BANK_PINK_SHEET_DEC_2026',benchmark:benchmark.benchmark,numeraire:'USD',referenceOnly:true,priceProvenance:'OBSERVED_BENCHMARK'};
+    if(isTonne&&troyUnits.includes(unitToken(benchmark.unit))){
+      return{price:benchmark.priceUsd*32150.7465686,unit:row?.unit||'METRIC_TONNE',
+        source:'WORLD_BANK_PINK_SHEET_DEC_2026',benchmark:benchmark.benchmark,conversion:'TROY_OUNCE_TO_METRIC_TONNE',
+        numeraire:'USD',referenceOnly:true,priceProvenance:'OBSERVED_BENCHMARK'};
+    }
+    if(benchmark.unit==='DRY_METRIC_TONNE'&&isTonne)return{price:benchmark.priceUsd,unit:row?.unit||benchmark.unit,
+      source:'WORLD_BANK_PINK_SHEET_DEC_2026',benchmark:benchmark.benchmark,conversion:'DRY_METRIC_TONNE_APPROX_METRIC_TONNE',
+      numeraire:'USD',referenceOnly:true,priceProvenance:'OBSERVED_BENCHMARK'};
+    if(benchmark.unit==='BARREL'&&isTonne)return{price:benchmark.priceUsd*7.33,unit:row?.unit||'METRIC_TONNE',
+      source:'WORLD_BANK_PINK_SHEET_DEC_2026',benchmark:benchmark.benchmark,conversion:'BARREL_TO_METRIC_TONNE_APPROX_7_33',
+      numeraire:'USD',referenceOnly:true,priceProvenance:'OBSERVED_BENCHMARK',confidence:'MEDIUM'};
+    if(benchmark.unit==='MMBTU'&&unit==='MMBTU')return{price:benchmark.priceUsd,unit:row?.unit||benchmark.unit,
+      source:'WORLD_BANK_PINK_SHEET_DEC_2026',benchmark:benchmark.benchmark,numeraire:'USD',referenceOnly:true,priceProvenance:'OBSERVED_BENCHMARK'};
+    return null;
+  }
+  function rawReferencePrice(rid){
+    const rt=g.ResourceMinistryEngine?.resourceTypes||[];
+    const row=Array.isArray(rt)?rt.find(x=>token(x?.id)===token(rid)):null;
+    const benchmark=benchmarkPriceForResource(rid,row);
+    if(benchmark)return benchmark;
+    const p=n(row?.basePrice);
+    return p===null?null:{price:p,unit:row?.unit||null,source:'ResourceMinistryEngine.resourceTypes.basePrice',
+      numeraire:'LOCAL',referenceOnly:true,priceProvenance:'BASELINE_REFERENCE'};
+  }
+  let estimatedFactoryPriceCache=null,estimatedFactoryPriceSources=null;
+  function factoryPriceEstimate(rid,seen=new Set()){
+    const key=token(rid);
+    if(!key||seen.has(key)||seen.size>8)return null;
+    const product=describeProduct(rid);
+    if(product.productType!=='FACTORY_PRODUCT'||product.usageClass==='NOT_DIRECTLY_CONSUMED')return null;
+    const resourceRows=g.ResourceMinistryEngine?.resourceTypes||null;
+    const catalog=g.OmegaResourceIndustrialCatalogData||g.Omega?.ResourceIndustrialCatalogData||
+      g.OmegaResourceIndustrialNetwork?.catalog||g.Omega?.ResourceIndustrialNetwork?.catalog||null;
+    if(estimatedFactoryPriceCache&&estimatedFactoryPriceSources?.resourceRows===resourceRows&&estimatedFactoryPriceSources?.catalog===catalog)
+      return estimatedFactoryPriceCache.get(key)||null;
+    const nextSeen=new Set(seen);nextSeen.add(key);
+    const recipes=[];
+    for(const [inputId,rule] of Object.entries(catalog?.processingRules||{})){
+      if(rule?.outputs&&Object.keys(rule.outputs).some(output=>token(output)===key))
+        recipes.push({inputs:rule.inputs||{[inputId]:1},outputs:rule.outputs,role:product.productRole});
+    }
+    for(const recipe of Object.values(catalog?.downstreamFactoryRecipes||{})){
+      if(recipe?.outputs&&Object.keys(recipe.outputs).some(output=>token(output)===key))
+        recipes.push({inputs:recipe.inputs||{},outputs:recipe.outputs,role:product.productRole});
+    }
+    const estimates=[];
+    for(const recipe of recipes){
+      const inputs=Object.entries(recipe.inputs||{}),outputs=Object.entries(recipe.outputs||{});
+      if(!inputs.length||!outputs.length)continue;
+      let inputCost=0,inputCount=0;
+      for(const [inputId,quantity] of inputs){
+        const amount=n(quantity);if(amount===null||amount<=0)continue;
+        const raw=rawReferencePrice(inputId);
+        const upstream=raw||factoryPriceEstimate(inputId,nextSeen);
+        if(!upstream||n(upstream.price)===null||upstream.price<=0)continue;
+        inputCost+=upstream.price*amount;inputCount++;
+      }
+      if(!inputCount)continue;
+      const sellable=outputs.reduce((sum,[outputId,quantity])=>{
+        const output=describeProduct(outputId);
+        const amount=n(quantity)||0;
+        return output.usageClass==='NOT_DIRECTLY_CONSUMED'?sum:sum+Math.max(0,amount);
+      },0);
+      const targetQty=outputs.reduce((sum,[outputId,quantity])=>token(outputId)===key?sum+Math.max(0,n(quantity)||0):sum,0);
+      if(!(sellable>0&&targetQty>0))continue;
+      const share=product.productRole==='BY_PRODUCT'?0.22:
+        product.productRole==='CO_PRODUCT'?0.78:product.productRole==='PRIMARY_OUTPUT'?1.12:1;
+      estimates.push({price:(inputCost/sellable)*1.16*share,sourceRecipeIds:product.sourceRecipeIds||[]});
+    }
+    if(!estimates.length)return null;
+    const price=estimates.reduce((sum,row)=>sum+row.price,0)/estimates.length;
+    if(!estimatedFactoryPriceCache||estimatedFactoryPriceSources?.resourceRows!==resourceRows||estimatedFactoryPriceSources?.catalog!==catalog){
+      estimatedFactoryPriceCache=new Map();estimatedFactoryPriceSources={resourceRows,catalog};
+    }
+    const result={price,unit:product.unit||'SIMULATION_RESOURCE_UNIT',source:'RECIPE_INPUT_COST_ESTIMATE',
+      numeraire:'LOCAL',referenceOnly:true,priceProvenance:'SIMULATION_ESTIMATE',
+      confidence:'LOW',sourceRecipeIds:product.sourceRecipeIds||[],processingMarkup:0.16};
+    estimatedFactoryPriceCache.set(key,result);
+    return result;
+  }
+  function referencePrice(rid){
+    const raw=rawReferencePrice(rid);
+    if(raw)return raw;
+    return factoryPriceEstimate(rid);
+  }
   function currency(c){
     const target=canonical(c),cache=activeMarketSnapshot?.currencyByCountry;
     if(cache?.has(target))return cache.get(target);
@@ -367,10 +650,7 @@
     return drainMarketWorkSync(resourceIdsWork());
   }
   function referencePrice(rid){
-    const rt=g.ResourceMinistryEngine?.resourceTypes||[];
-    const row=Array.isArray(rt)?rt.find(x=>token(x?.id)===token(rid)):null;
-    const p=n(row?.basePrice);
-    return p===null?null:{price:p,unit:row?.unit||null,source:'ResourceMinistryEngine.resourceTypes.basePrice',referenceOnly:true};
+    return rawReferencePrice(rid)||factoryPriceEstimate(rid);
   }
   function displayProductName(value){
     const raw=String(value||'').trim();
@@ -678,7 +958,7 @@
         const product=products[rid],protectedStock=n(availableStock[rid])||0;
         const available=n(tradeable[rid])??Math.max(0,(n(inv[rid])||0)-protectedStock)+(n(prod[rid])||0);
         if(available>0){
-          const ref=referencePrice(rid),usd=ref?toUsd(c,ref.price):null;
+          const ref=referencePrice(rid),usd=ref?(ref.numeraire==='USD'?ref.price:toUsd(c,ref.price)):null;
           if(ref&&usd!==null){
             const order={resourceId:rid,side:'asks',countryId,quantity:available,price:ref.price,
               priceUsd:usd,currency:currency(c),source:'OBSERVED_RESOURCE_LIQUIDITY_AT_REFERENCE',
@@ -888,26 +1168,24 @@
     return currency(c)==='USD'?usd:usd*rate;
   }
   function suppliers(rid,quantity=0,buyer=null){
-    const target=canonical(buyer),out=[];
-    for(const c of countries()){
-      if(c===target)continue;
-      const strategicPolicy=g.Omega?.ResourceStrategicPolicyRuntime||g.OmegaResourceStrategicPolicyRuntime;
+    const target=canonical(buyer),out=[],requested=Math.max(0,n(quantity)||0);
+    const strategicPolicy=g.Omega?.ResourceStrategicPolicyRuntime||g.OmegaResourceStrategicPolicyRuntime;
+    for(const indexed of supplierIndexSuppliers(rid)){
+      const c=indexed.countryId,available=n(indexed.available)||0;
+      if(c===target||available<=0||available<requested)continue;
       const embargo=target?strategicPolicy?.isResourceEmbargoed?.(target,c,rid):null;
       if(embargo?.blocked)continue;
       const buyerBlockade=target?strategicPolicy?.isRouteBlocked?.(target,{resourceId:rid,transportMode:'ship'}):null;
       const sellerBlockade=strategicPolicy?.isRouteBlocked?.(c,{resourceId:rid,transportMode:'ship'});
       if(buyerBlockade?.blocked||sellerBlockade?.blocked)continue;
-      const inv=countryValue(c,'resource.inventory'),prod=countryValue(c,'resource.production'),tradeable=countryValue(c,'resource.tradeAvailability');
-      const spr=countryValue(c,'resource.strategicReserve'),protectedStock=n(spr?.availableByResource?.[rid])||0;
-      const available=n(tradeable?.[rid])??Math.max(0,(n(inv?.[rid])||0)-protectedStock)+(n(prod?.[rid])||0);
-      if(available<=0||available<quantity)continue;
       if(target){
         const stateDirective=strategicPolicy?.evaluateExportDirective?.(c,target,rid,
-          quantity>0?Math.min(quantity,available):available,null,{[rid]:available});
+          requested>0?Math.min(requested,available):available,null,{[rid]:available});
         if(stateDirective&&stateDirective.allowed===false)continue;
       }
       const q=quote(rid),rel=countryValue(target,'foreign.relations')?.[c]||countryValue(c,'foreign.relations')?.[target]||null;
-      out.push({countryId:c,resourceId:rid,available,marketQuote:q,relationObserved:!!rel,tradeAgreementObserved:rel?.trade_agreement===true});
+      out.push({countryId:c,resourceId:rid,available,availabilityAuthority:indexed.authority,
+        marketQuote:q,relationObserved:!!rel,tradeAgreementObserved:rel?.trade_agreement===true});
     }
     return out.sort((a,b)=>a.countryId.localeCompare(b.countryId));
   }
@@ -1567,7 +1845,68 @@
     });
   }
   function onMarketMutation(event){
+    updateSupplierIndexFromEvent(event);
     return scheduleMarketRefresh(event?.type||'MARKET_INPUT_CHANGED',event);
+  }
+  function formatScaledMoneyUsd(value,options={}){
+    const amount=n(value);if(amount===null)return'—';
+    const absolute=Math.abs(amount),decimals=Number.isInteger(options.decimals)?Math.max(0,Math.min(3,options.decimals)):2;
+    const units=[{limit:1e12,scale:1e12,suffix:'T'},{limit:1e9,scale:1e9,suffix:'B'},
+      {limit:1e6,scale:1e6,suffix:'M'}];
+    const match=units.find(row=>absolute>=row.limit);
+    const formatted=match?(amount/match.scale).toFixed(decimals)+match.suffix:
+      amount.toLocaleString('en-US',{maximumFractionDigits:decimals});
+    return(options.currencySymbol===false?'':(options.currencySymbol||'
+    const markets=g.__OmegaMarketBooks||{},rows=Object.values(markets),catalogRows=productCatalog();
+    return{version:VERSION,handlerInstalled:!!interop()?.commandHandlers?.has?.('OMEGA_MARKET_PUBLISH_PROJECTION'),resourceMarkets:rows.length,clearedMarkets:rows.filter(x=>x.clearing?.status==='CLEARED').length,marketOrderCount:rows.reduce((s,x)=>s+(x.orders?.bids?.length||0)+(x.orders?.asks?.length||0),0),rawResourceProducts:catalogRows.filter(x=>x.productType==='RAW_RESOURCE').length,factoryProducts:catalogRows.filter(x=>x.productType==='FACTORY_PRODUCT').length,lastCountryRefresh:clone(g.__omegaGlobalMarketRefreshDiagnostics||null),refreshInFlight:!!rebuildCountryInFlight,
+      backgroundRefresh:{requestedRevision:marketRefreshRequestedRevision,completedRevision:marketRefreshCompletedRevision,
+        pending:marketRefreshRequestedRevision>marketRefreshCompletedRevision,scheduled:marketRefreshTimer!==null,
+        inFlight:marketRefreshInFlight,lastReasons:marketRefreshLastReasons.slice(),lastAt:marketRefreshLastAt,
+        lastError:marketRefreshLastError,debounceMs:MARKET_REFRESH_DEBOUNCE_MS},
+      snapshotIndexCacheHits:marketSnapshotCacheHits,snapshotIndexCacheBuilds:marketSnapshotCacheBuilds,
+      productIndexCacheHits:productIndexCacheHits,productIndexCacheBuilds:productIndexCacheBuilds,
+      supplierIndex:{initialized:supplierIndexInitialized,productCount:supplierIndexByResource.size,
+        indexedSupplierCount:[...supplierIndexByResource.values()].reduce((sum,rows)=>sum+rows.size,0),
+        builds:supplierIndexBuilds,countriesScanned:supplierIndexCountriesScanned,
+        resourceRowsScanned:supplierIndexResourceRowsScanned,countryUpdates:supplierIndexCountryUpdates,
+        resourceUpdates:supplierIndexResourceUpdates,queries:supplierIndexQueries,
+        updateMode:'COUNTRY_AND_COMMODITY_EVENT_INVALIDATION'},
+      numeraire:'USD',settlementAuthority:'PRICE_DISCOVERY_ONLY'};
+  }
+  function init(){
+    install();
+    if(!g.__omegaGlobalMarketHook){
+      g.__omegaGlobalMarketHook=true;
+      g.addEventListener?.('OMEGA_SIMULATION_TURN_COMMITTED',onTurn);
+      const invalidateMarketIndexes=function(){
+        marketSnapshotIndexCache=null;productIndexCache=null;productIndexCacheSources=null;
+      };
+      MARKET_REFRESH_EVENTS.forEach(function(eventName){
+        g.addEventListener?.(eventName,onMarketMutation);
+      });
+      g.addEventListener?.('OMEGA_READY',function(){invalidateMarketIndexes();install();});
+      g.addEventListener?.('OMEGA_GAME_SESSION_STARTED',function(){
+        invalidateMarketIndexes();install();scheduleMarketRefresh('OMEGA_GAME_SESSION_STARTED');
+      });
+    }
+    if(state()?.simulation?.turn!==undefined)rebuild();
+    return diagnostics();
+  }
+  const API=Object.freeze({VERSION,diagnostics,rebuild,rebuildCountry,quote,localPrice,localPriceFromUsd,bestCrossBorderBid,executableLocalPrice,suppliers,privateCompanySuppliers,setSellerAskingPrice,formatScaledMoneyUsd,formatScaledQuantity,
+    describeProduct,productCatalog,marketLanes,requestCompanyResearch,getCompanyResearchRequests,resolveCompanyResearch,inspectCommodityEvidence});
+  g.Omega=g.Omega||{};g.Omega.GlobalMarket=API;g.OmegaGlobalMarket=API;
+  try{init();}catch(e){g.OmegaGlobalMarketError=String(e?.message||e);}
+})(typeof window!=='undefined'?window:globalThis);
+))+formatted;
+  }
+  function formatScaledQuantity(value,unit,options={}){
+    const amount=n(value);if(amount===null)return'—';
+    const absolute=Math.abs(amount),decimals=Number.isInteger(options.decimals)?Math.max(0,Math.min(3,options.decimals)):2;
+    const units=[{limit:1e12,scale:1e12,suffix:'T'},{limit:1e9,scale:1e9,suffix:'B'},
+      {limit:1e6,scale:1e6,suffix:'M'}],match=units.find(row=>absolute>=row.limit);
+    const formatted=match?(amount/match.scale).toFixed(decimals)+match.suffix:
+      amount.toLocaleString('en-US',{maximumFractionDigits:decimals});
+    return formatted+(unit?' '+unit:'');
   }
   function diagnostics(){
     const markets=g.__OmegaMarketBooks||{},rows=Object.values(markets),catalogRows=productCatalog();
@@ -1578,6 +1917,12 @@
         lastError:marketRefreshLastError,debounceMs:MARKET_REFRESH_DEBOUNCE_MS},
       snapshotIndexCacheHits:marketSnapshotCacheHits,snapshotIndexCacheBuilds:marketSnapshotCacheBuilds,
       productIndexCacheHits:productIndexCacheHits,productIndexCacheBuilds:productIndexCacheBuilds,
+      supplierIndex:{initialized:supplierIndexInitialized,productCount:supplierIndexByResource.size,
+        indexedSupplierCount:[...supplierIndexByResource.values()].reduce((sum,rows)=>sum+rows.size,0),
+        builds:supplierIndexBuilds,countriesScanned:supplierIndexCountriesScanned,
+        resourceRowsScanned:supplierIndexResourceRowsScanned,countryUpdates:supplierIndexCountryUpdates,
+        resourceUpdates:supplierIndexResourceUpdates,queries:supplierIndexQueries,
+        updateMode:'COUNTRY_AND_COMMODITY_EVENT_INVALIDATION'},
       numeraire:'USD',settlementAuthority:'PRICE_DISCOVERY_ONLY'};
   }
   function init(){
