@@ -805,3 +805,14 @@ test('settled foreign investment contributes host-country investment, GDP progre
   assert.equal(h.state.economy.BBB.productionAssets.length,3,
     'FDI evidence reads the same country productionAssets pool used by government and domestic private factories');
 });
+
+
+test('NPC macro country finalizer delegates industry once per NPC country on fresh and replayed macro turns', () => {
+  const source = readFileSync('omega_npc_national_macro_economy_runtime_v1.js', 'utf8');
+  assert.match(source, /async function processNpcIndustryCountry\(countryId, context, turn\)/);
+  assert.match(source, /industry\.processCountry\(countryId, \{/);
+  assert.match(source, /const industry = await processNpcIndustryCountry\(countryId, context, turn\);/);
+  assert.match(source, /finance: replay \|\| null, industry/);
+  assert.match(source, /finance: financeResult,\s+industry/);
+  assert.match(source, /skippedPlayer: playerId \? 1 : 0/);
+});
