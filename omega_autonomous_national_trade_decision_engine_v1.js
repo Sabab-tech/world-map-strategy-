@@ -630,6 +630,8 @@
   }
   function buildStructuralResourceCandidates(countryId, checkpoint, demand, marketApi, policy) {
     var bilateralApi = bilateral();
+    try { if (typeof marketApi?.publishStructuralSurplusOffers === 'function')
+      marketApi.publishStructuralSurplusOffers(countryId, demand); } catch (_) {}
     if (!marketApi || typeof marketApi.describeProduct !== 'function' ||
         typeof marketApi.baselinePrice !== 'function' || !bilateralApi ||
         typeof bilateralApi.getContracts !== 'function') return [];
