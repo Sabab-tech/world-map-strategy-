@@ -88,7 +88,7 @@ function advanceProfile(p,t,dt,years,root){
  const preset=rules.policies[m.policy.stance]||rules.policies.neutral;
  let baselineGrowth=num(m.baseline.gdpGrowthAnnualPct)??num(raw.gdpGrowthAnnualPct)??num(e.gdp_growth)??0;
  const previous=num(m.lastAppliedGrowthPct),current=num(e.gdp_growth);
- if(previous!==null&&current!==null&&Math.abs(current-previous)>0.00001){baselineGrowth=current-(num(m.lastAppliedGrowthAdjustmentPct)||0);m.baseline.gdpGrowthAnnualPct=baselineGrowth;}
+ const worldMacroOwnsGrowth=String(e.nationalMacroGdpStateV1?.authority||'')==='OMEGA_FINANCE_MINISTRY_WORLD_MACRO_GDP';if(!worldMacroOwnsGrowth&&previous!==null&&current!==null&&Math.abs(current-previous)>0.00001){baselineGrowth=current-(num(m.lastAppliedGrowthAdjustmentPct)||0);m.baseline.gdpGrowthAnnualPct=baselineGrowth;}
  const policyGrowth=(num(preset.growthAdjustmentPct)||0)+(num(m.policy.growthAdjustmentPct)||0),autoGrowth=m.automatic.enabled?(num(m.automatic.growthAdjustmentPct)||0):0;
  const growth=clamp(baselineGrowth+policyGrowth+autoGrowth,Number(rules.minimumEffectiveGrowthPct||-25),Number(rules.maximumEffectiveGrowthPct||25));
  e.gdp_growth=growth;m.lastAppliedGrowthPct=growth;m.lastAppliedGrowthAdjustmentPct=policyGrowth+autoGrowth;
