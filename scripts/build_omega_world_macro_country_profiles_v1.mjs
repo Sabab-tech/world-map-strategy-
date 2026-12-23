@@ -323,71 +323,10 @@ function build() {
       }
     };
   }
-  // Complete every national indicator with a comparable peer-group average when
-  // that country has no usable source component. Peer averages are calculated
-  // only from countries with observed scores, preferring World Bank region and
-  // income group, then broader regional/income groups, then the global average.
-  const normalizeGroup = value => String(value || '').trim().toLowerCase()
-    .replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim();
-  const peerGroupsByCountry = new Map(ids.map(id => {
-    const identity = countries[id].identity || {};
-    const wbRegion = normalizeGroup(identity.worldBankRegion);
-    const income = normalizeGroup(identity.incomeLevel);
-    const continent = normalizeGroup(identity.region);
-    const subregion = normalizeGroup(identity.subregion);
-    const candidates = [];
-    if (wbRegion && income) candidates.push({ scope: 'WORLD_BANK_REGION_AND_INCOME_GROUP', key: 'wb-region-income|' + wbRegion + '|' + income });
-    if (wbRegion) candidates.push({ scope: 'WORLD_BANK_REGION', key: 'wb-region|' + wbRegion });
-    if (subregion && income) candidates.push({ scope: 'SUBREGION_AND_INCOME_GROUP', key: 'subregion-income|' + subregion + '|' + income });
-    if (continent && income) candidates.push({ scope: 'CONTINENT_AND_INCOME_GROUP', key: 'continent-income|' + continent + '|' + income });
-    if (subregion) candidates.push({ scope: 'SUBREGION', key: 'subregion|' + subregion });
-    if (continent) candidates.push({ scope: 'CONTINENT', key: 'continent|' + continent });
-    if (income) candidates.push({ scope: 'WORLD_BANK_INCOME_GROUP', key: 'income|' + income });
-    return [id, candidates];
-  }));
+  // Missing source components stay UNOBSERVED. Never substitute another country's
+  // score or a peer-group average for this country's unavailable economic data.
+  // This keeps source coverage honest and prevents synthetic values entering GDP.
 
-  const minimumPeerCount = 3;
-  for (const indicatorId of Object.keys(WEIGHTS)) {
-    const peersByGroup = new Map();
-    const globalPeers = [];
-    for (const id of ids) {
-      const row = countries[id].indicators[indicatorId];
-      if (row?.availability !== 'AVAILABLE' || finite(row.score) === null) continue;
-      const peer = { countryId: id, score: finite(row.score) };
-      globalPeers.push(peer);
-      for (const group of peerGroupsByCountry.get(id) || []) {
-        if (!peersByGroup.has(group.key)) peersByGroup.set(group.key, []);
-        peersByGroup.get(group.key).push(peer);
-      }
-    }
-    if (!globalPeers.length) throw new Error('WORLD_MACRO_INDICATOR_HAS_NO_OBSERVED_PEERS:' + indicatorId);
-    for (const id of ids) {
-      const row = countries[id].indicators[indicatorId];
-      if (!row || row.score !== null) continue;
-      let selected = null;
-      for (const group of peerGroupsByCountry.get(id) || []) {
-        const groupPeers = peersByGroup.get(group.key) || [];
-        if (groupPeers.length >= minimumPeerCount) {
-          selected = { scope: group.scope, peers: groupPeers };
-          break;
-        }
-      }
-      if (!selected) selected = { scope: 'GLOBAL_OBSERVED_COUNTRY_AVERAGE', peers: globalPeers };
-      const average = selected.peers.reduce((sum, peer) => sum + peer.score, 0) / selected.peers.length;
-      row.score = Number(clamp(average).toFixed(2));
-      row.availability = 'ESTIMATED';
-      row.estimatedComponentCount = row.expectedComponentCount;
-      row.estimation = {
-        method: 'OBSERVED_PEER_GROUP_ARITHMETIC_MEAN',
-        peerScope: selected.scope,
-        peerCountryCount: selected.peers.length,
-        observedCountryCount: globalPeers.length,
-        sourceIndicator: indicatorId
-      };
-      coverage[indicatorId].estimated += 1;
-      coverage[indicatorId].unobserved = Math.max(0, coverage[indicatorId].unobserved - 1);
-    }
-  }
 
   const bankingMetricIds = [
     'bankNonperformingLoansPct',
@@ -415,30 +354,16 @@ function build() {
   return {
     metadata: {
       datasetId: 'OMEGA_WORLD_MACRO_COUNTRY_PROFILES_V1',
-      schemaVersion: '1.1.0',
-      modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V2',
+      schemaVersion: '1.2.0',
+      modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V3',
       referenceYear: REFERENCE_YEAR,
       maxObservationAgeYears: MAX_OBSERVATION_AGE,
       countryCount: ids.length,
       sourceRegistry: 'country_general_data_registry_v1.json',
       sourceRegistryGeneratedAt: registry.metadata.generatedAt || null,
       sourceRoster: 'minister_country_roster_manifest_v1.json',
-      scoreMethod: 'CORE_197_OBSERVED_PERCENTILES_WITH_REGION_INCOME_GROUP_AVERAGES_V2',
-      missingValuePolicy: 'EVERY_INDICATOR_HAS_A_SCORE; COUNTRIES_WITHOUT_USABLE_COMPONENTS_USE_OBSERVED_REGION_AND_INCOME_GROUP_AVERAGES',
-      estimationPolicy: {
-        method: 'ARITHMETIC_MEAN_OF_OBSERVED_COUNTRY_INDICATOR_SCORES',
-        minimumPeerCount: minimumPeerCount,
-        fallbackOrder: [
-          'WORLD_BANK_REGION_AND_INCOME_GROUP',
-          'WORLD_BANK_REGION',
-          'SUBREGION_AND_INCOME_GROUP',
-          'CONTINENT_AND_INCOME_GROUP',
-          'SUBREGION',
-          'CONTINENT',
-          'WORLD_BANK_INCOME_GROUP',
-          'GLOBAL_OBSERVED_COUNTRY_AVERAGE'
-        ]
-      },
+      scoreMethod: 'CORE_197_SOURCE_BACKED_COMPONENT_PERCENTILE_MEAN_V3',
+      missingValuePolicy: 'UNOBSERVED_COMPONENTS_REMAIN_NULL; SCORES_USE_ONLY_COUNTRY_SOURCE_BACKED_COMPONENTS',
       weights: WEIGHTS,
       countryCoverage: counts,
       indicatorCoverage: coverage,
@@ -451,9 +376,9 @@ function build() {
         'Workforce score uses labour participation, unemployment and education proxies; it is not a direct productivity index.',
         'Trade exposure is aggregate trade openness only; it does not identify commodity-specific import dependence.',
         'Bank asset quality, Tier 1 capital and bank liquidity use IMF Financial Soundness Indicators or International Financial Statistics mirrored in World Bank WDI.',
-        'When a country lacks a usable component for an indicator, its score uses the arithmetic mean from observed countries in the nearest comparable region and income group.',
+        'When a country lacks a usable component for an indicator, that component remains UNOBSERVED and is excluded from the country score.',
         'Natural-resource entries indicate recorded endowment context only, never net export capacity.',
-        'Observed source values retain their year and provenance; peer-group estimates retain their estimation scope and peer count.'
+        'Observed and same-year derived inputs retain their year and provenance; unavailable inputs are never replaced with peer-country averages.'
       ]
     },
     countries
