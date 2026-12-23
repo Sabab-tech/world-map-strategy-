@@ -1723,6 +1723,8 @@
     }
     if(p.countryCode===getPlayerCode())refreshVisibleMetrics();
     return{ok:true,turn:turnNumber,processed:row.processed,unavailable:row.unavailable,duplicate:row.duplicate,
+      elapsedTurns:row.elapsedTurns??null,progressionYears:row.progressionYears??null,
+      appliedGrowthRatePct:row.appliedGrowthRatePct??null,
       externalTreasuryChanged:row.externalTreasuryChanged,countryCode:p.countryCode};
   }
   // Explicit whole-roster compatibility API for maintenance and existing offline tests.
