@@ -629,6 +629,33 @@ assert.equal(market.formatScaledMoneyUsd(1500000000),'$1.50B');
 assert.equal(market.formatScaledMoneyUsd(2500000),'$2.50M');
 assert.equal(market.formatScaledQuantity(2500000000000,'metric_tons'),'2.50T metric_tons');
 
+// Only completed settlements update the global weighted moving reference price.
+const settledEventFor=(settlementId,unitPrice,quantity=10)=>new globalThis.CustomEvent('OMEGA_TRADE_SETTLEMENT_COMPLETED',{
+  detail:{countryId:'BDG',payload:{
+    settlementId,resourceId:'copper',quantity,totalValue:unitPrice*quantity,
+    sellerCountryId:'CAN',sourceCountryId:'CAN',destinationCountryId:'BDG',
+    sellerCurrency:'USD',transferType:'TRADE'
+  }}
+});
+globalThis.dispatchEvent(settledEventFor('COPPER-SETTLED-PRICE-001',12000));
+globalThis.dispatchEvent(settledEventFor('COPPER-SETTLED-PRICE-002',10000));
+globalThis.dispatchEvent(settledEventFor('COPPER-SETTLED-PRICE-001',20000));
+const copperSettledIndex=globalThis.Game.state.trade.settlementPriceIndex.copper;
+assert.equal(copperSettledIndex.sampleCount,2,'settlement IDs must be idempotent');
+assert.ok(Math.abs(copperSettledIndex.weightedAveragePriceUsd-10666.66666667)<1e-5,
+  'linear recency weights 1 and 2 must produce the expected settlement-only WMA');
+assert.equal(copperSettledIndex.method,'LINEAR_RECENCY_WEIGHTED_MOVING_AVERAGE');
+assert.equal(globalThis.Game.state.trade.settlementPriceHistory.copper.length,2);
+market.rebuild();
+const copperWmaQuote=market.quote('copper');
+assert.ok(Math.abs(copperWmaQuote.referencePrice-10666.66666667)<1e-5);
+assert.equal(copperWmaQuote.referencePriceProvenance,'OBSERVED_SETTLEMENT_WMA');
+assert.equal(copperWmaQuote.referenceSource,'COMPLETED_TRADE_SETTLEMENT_WMA');
+assert.notEqual(copperWmaQuote.status,'CLEARED',
+  'a completed-settlement weighted average is a reference price, not a new executable market fill');
+assert.equal(market.diagnostics().settledPriceIndex.products,1);
+assert.equal(market.diagnostics().settledPriceIndex.samples,2);
+
 console.log('OMEGA GLOBAL MARKET CLEARING TEST PASSED');
 const marketSource=fs.readFileSync(new URL('../omega_global_market_system.js',import.meta.url),'utf8');
 const marketScheduleStart=marketSource.indexOf('function scheduleMarketRefresh(reason,event){');
