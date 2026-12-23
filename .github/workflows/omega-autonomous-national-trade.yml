@@ -121,6 +121,11 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
+      - name: Refresh country registry and source-backed macro inputs
+        run: |
+          node --check scripts/build_country_general_data_registry_v1.mjs
+          node scripts/build_country_general_data_registry_v1.mjs
+          npm run test:npc-macro-economy
       - name: Syntax checks
         run: |
           node --check omega_autonomous_national_trade_decision_engine_v1.js
