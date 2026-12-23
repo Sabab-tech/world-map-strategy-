@@ -256,6 +256,35 @@ function createHarness(options = {}) {
       resolveCountry: id => profiles.find(profile => profile.iso3 === String(id).toUpperCase() ||
         profile.countryCode === String(id).toUpperCase() || profile.economyKey === String(id).toUpperCase()) || null,
       getProfileMetadata: () => metadata,
+      applyNpcMacroGdp(countryId, options = {}) {
+        const profile = profiles.find(row => row.iso3 === String(countryId).toUpperCase());
+        if (!profile) return { ok:false, reason:'COUNTRY_NOT_FOUND', processed:0 };
+        const turn = Number(options.turn || state.simulation.turn || 0);
+        const economy = state.economy[profile.iso3] || state.economy[profile.economyKey] || null;
+        const macro = economy?.npcMacroEconomy || null;
+        const previousTurn = Number.isFinite(Number(macro?.financeGdpAppliedTurn))
+          ? Number(macro.financeGdpAppliedTurn) : null;
+        if (previousTurn !== null && turn <= previousTurn) {
+          financeApplications.push({ countryId:profile.iso3, turn, duplicate:true, options });
+          return { ok:true, processed:0, duplicate:true };
+        }
+        const growth = Number.isFinite(Number(macro?.annualGrowthRatePct))
+          ? Number(macro.annualGrowthRatePct) : null;
+        if (!economy || !Number.isFinite(Number(economy.gdp)) || growth === null) {
+          financeApplications.push({ countryId:profile.iso3, turn, unavailable:true, options });
+          return { ok:true, processed:0, unavailable:true };
+        }
+        const elapsedTurns = previousTurn === null ? 1 : Math.max(1, turn - previousTurn);
+        const years = (Number(options.stepDurationMs || 86400000) * elapsedTurns) / 31536000000;
+        const gdpBefore = economy.gdp;
+        economy.gdp = gdpBefore * Math.pow(1 + growth / 100, years);
+        economy.gdp_growth = growth;
+        macro.financeGdpAppliedTurn = turn;
+        macro.financeGdpAppliedAnnualRatePct = growth;
+        financeApplications.push({ countryId:profile.iso3, turn, duplicate:false, elapsedTurns,
+          gdpBefore, gdpAfter:economy.gdp, options });
+        return { ok:true, processed:1, elapsedTurns, gdpBefore, gdpAfter:economy.gdp };
+      },
       advanceCountry(countryId, options = {}) {
         const profile = profiles.find(row => row.iso3 === String(countryId).toUpperCase());
         if (!profile) return { ok:false, reason:'COUNTRY_NOT_FOUND', processed:0 };
@@ -527,8 +556,11 @@ test('one authoritative world pass evaluates every non-player country and Financ
     'a neighbouring non-belligerent country receives a smaller regional exposure penalty');
   assert.equal(beta.levelShock.applied, false,
     'the macro runtime must not invent physical damage or repeat GDP level deductions');
-  assert.equal(h.state.economy.BBB.gdp, 2500000,
-    'the macro runtime produces a rate but only the Finance adapter is allowed to own GDP writes');
+  assert.notEqual(h.state.economy.BBB.gdp, 2500000,
+    'the Finance GDP-only adapter must apply the annual macro rate once');
+  assert.equal(beta.financeGdpAppliedTurn, 3);
+  assert.equal(h.state.finance.BBB.available, 4000,
+    'NPC GDP progression must not accrue Treasury revenue or spend the Treasury balance');
   assert.equal(h.context.Omega.NpcNationalMacroEconomy.getSnapshot('BBB').lastProcessedTurn, 3);
   assert.equal(h.context.Omega.NpcNationalMacroEconomy.getWorldOverview().lastProcessedTurn, 3);
 });
