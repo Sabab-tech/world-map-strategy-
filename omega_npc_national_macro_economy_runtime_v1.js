@@ -1192,7 +1192,7 @@
     const coverage = {};
     for (const [indicatorId, row] of Object.entries(indicators)) {
       const availability = row?.availability;
-      const scoreUsable = availability === 'AVAILABLE' || availability === 'ESTIMATED';
+      const scoreUsable = availability === 'AVAILABLE';
       const score = scoreUsable ? finite(row.score) : null;
       const weight = Math.max(0, finite(row?.weight) ?? 0);
       const observedCoveragePct = clamp(finite(row?.coveragePct) ??
@@ -1200,7 +1200,7 @@
       coverage[indicatorId] = {
         score,
         weight,
-        availability: score === null ? 'UNOBSERVED' : availability,
+        availability: availability === 'ESTIMATED' ? 'ESTIMATED' : (score === null ? 'UNOBSERVED' : 'AVAILABLE'),
         availableComponentCount: finite(row?.availableComponentCount) ?? 0,
         estimatedComponentCount: finite(row?.estimatedComponentCount) ?? 0,
         expectedComponentCount: finite(row?.expectedComponentCount) ?? 0,
