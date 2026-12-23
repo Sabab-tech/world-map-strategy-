@@ -574,6 +574,61 @@ assert.ok(turnMarketUpdates<=1,
   'the daily committed market refresh must not publish a duplicate price event for an already-covered input refresh');
 assert.equal(afterTurnMarketRefresh.scheduled,false);
 assert.equal(afterTurnMarketRefresh.inFlight,false);
+// Shared world supplier index: one initial build, then only the changed country/commodity row.
+const supplierIndexBefore=market.diagnostics().supplierIndex;
+assert.equal(supplierIndexBefore.initialized,true,'the first supplier query must initialize one shared index');
+const supplierTestCountry={
+  inventory:{copper:100},
+  production:{copper:900},
+  strategicReserve:{availableByResource:{copper:10}},
+  industrialNetwork:{
+    reservations:{'COPPER-RESERVATION-1':{resourceId:'copper',quantity:5,status:'RESERVED'}},
+    shipments:[{shipmentId:'COPPER-SHIPMENT-1',resourceId:'copper',quantity:20,status:'IN_TRANSIT'}]
+  }
+};
+globalThis.Game.state.resource.CAN=supplierTestCountry;
+globalThis.dispatchEvent(new globalThis.CustomEvent('OMEGA_RESOURCE_INVENTORY_CHANGED',{
+  detail:{countryId:'CAN',resourceId:'copper'}
+}));
+const indexedCopper=market.suppliers('copper',1,'BDG').find(row=>row.countryId==='CAN');
+assert.ok(indexedCopper,'an indexed live stock record must be available as a supplier');
+assert.equal(indexedCopper.available,65,
+  'fallback inventory stock must subtract strategic reserve, held reservations and in-transit commitments, never future production');
+const supplierIndexAfterCopper=market.diagnostics().supplierIndex;
+assert.equal(supplierIndexAfterCopper.builds,supplierIndexBefore.builds,
+  'a country/product stock event must not rebuild the world supplier index');
+assert.equal(supplierIndexAfterCopper.countriesScanned,supplierIndexBefore.countriesScanned,
+  'a country/product stock event must not rescan the 197-country roster');
+assert.ok(supplierIndexAfterCopper.resourceUpdates>supplierIndexBefore.resourceUpdates,
+  'only the changed country/product supplier row is refreshed');
+supplierTestCountry.inventory.copper=0;
+globalThis.dispatchEvent(new globalThis.CustomEvent('OMEGA_RESOURCE_INVENTORY_CHANGED',{
+  detail:{countryId:'CAN',resourceId:'copper'}
+}));
+assert.equal(market.suppliers('copper',1,'BDG').some(row=>row.countryId==='CAN'),false,
+  'a supplier must disappear as soon as its only available stock is exhausted');
+
+// Unit-aware reference pricing: raw prices are USD per canonical physical unit;
+// a recipe quote remains explicitly estimated and cannot become an executable ask.
+market.rebuild();
+const crudeReference=market.quote('crude_oil');
+assert.equal(crudeReference.referencePrice,95.3);
+assert.equal(crudeReference.referenceNumeraire,'USD');
+assert.equal(crudeReference.referencePriceProvenance,'OBSERVED_BENCHMARK');
+assert.equal(crudeReference.referenceUnit,'barrels_per_day');
+const goldReference=market.quote('gold');
+assert.equal(goldReference.referencePrice,3821);
+assert.equal(goldReference.referenceUnit,'troy_ounces');
+const steelReference=market.quote('steel');
+assert.ok(steelReference.referencePrice>0,'steel should receive a recipe-input-cost reference quote');
+assert.equal(steelReference.referencePriceProvenance,'SIMULATION_ESTIMATE');
+assert.notEqual(steelReference.status,'CLEARED',
+  'a recipe estimate is a reference-only quote, not a completed market transaction');
+assert.equal(typeof market.formatScaledMoneyUsd,'function');
+assert.equal(market.formatScaledMoneyUsd(1500000000),'$1.50B');
+assert.equal(market.formatScaledMoneyUsd(2500000),'$2.50M');
+assert.equal(market.formatScaledQuantity(2500000000000,'metric_tons'),'2.50T metric_tons');
+
 console.log('OMEGA GLOBAL MARKET CLEARING TEST PASSED');
 const marketSource=fs.readFileSync(new URL('../omega_global_market_system.js',import.meta.url),'utf8');
 const marketScheduleStart=marketSource.indexOf('function scheduleMarketRefresh(reason,event){');
