@@ -14,6 +14,7 @@ test('production rollout enables the three bounded autonomous trade stages toget
   assert.equal(rules.scheduler.existingSchedulerOnly, true);
   assert.equal(rules.scheduler.playerCountryAutomation, false);
   assert.equal(rules.limits.maxCandidates, 3);
+  assert.equal(rules.limits.maxRelationshipCandidates, 15);
   assert.equal(rules.limits.maxProposalsPerCountryTurn, 1);
   assert.equal(rules.limits.maxCounterofferEvaluationsPerCountryTurn, 1);
 });
@@ -304,6 +305,48 @@ test('global commercial baseline expands NPC trade partners and only ranks live 
   const diagnostics = runtime.context.Omega.AutonomousNationalTradeDecisionV1.diagnostics();
   assert.equal(diagnostics.commercialBaselineStatus, 'READY');
   assert.equal(diagnostics.commercialBaselineLoadedShardCount, 1);
+});
+
+
+
+test('the selected player country receives one reserved partner slot without enabling player automation', async () => {
+  const basePartners = ['CAN','MEX','CHN','DEU','JPN','IND','FRA','GBR','RUS','ARE','SAU','KOR','ITA','NLD','ESP'];
+  const baselineIndex = {
+    schemaVersion: 1,
+    datasetId: 'OMEGA_GLOBAL_COMMERCIAL_BASELINE_V1',
+    countryCount: 197,
+    commodityCount: 185,
+    countries: { AUS: { tradePartners: basePartners.map(id => [id, 100]) } },
+    commodityToShard: { iron_ore: '01' },
+    shards: [{ id: '01', file: 'omega_global_commercial_baseline_v1_part_01.json' }]
+  };
+  const runtime = createRuntime({
+    enablePhase2: true,
+    noRelations: true,
+    commercialBaselineIndex,
+    suppliers: [
+      { countryId: 'USA', available: 100 },
+      { countryId: 'CAN', available: 100 },
+      { countryId: 'MEX', available: 100 }
+    ],
+    priceMap: { USA: 1, CAN: 10, MEX: 12 }
+  });
+  const partners = runtime.context.Omega.AutonomousNationalTradeDecisionV1.getCommercialPartners('AUS');
+  assert.equal(partners.length, 15);
+  assert.equal(partners.some(row => row[0] === 'USA'), true);
+  assert.deepEqual(basePartners, ['CAN','MEX','CHN','DEU','JPN','IND','FRA','GBR','RUS','ARE','SAU','KOR','ITA','NLD','ESP'],
+    'dynamic player insertion must not mutate the persisted baseline');
+
+  const npcPlan = await runtime.process('AUS', 1);
+  assert.equal(npcPlan.status, 'PLANNED');
+  assert.equal(npcPlan.topCandidate.targetCountryId, 'USA',
+    'the selected player remains reachable after 14 stronger NPC partner scores fill the other slots');
+  assert.equal(runtime.metrics.proposalCalls, 0, 'planning does not execute a trade proposal immediately');
+
+  const playerPlan = await runtime.process('USA', 1);
+  assert.equal(playerPlan.status, 'SKIPPED');
+  assert.equal(playerPlan.reason, 'PLAYER_COUNTRY_AUTOMATION_DISABLED');
+  assert.equal(runtime.metrics.proposalCalls, 0);
 });
 
 test('registers only on the existing ACTIVE/MACRO scheduler and never schedules the player country', async () => {
