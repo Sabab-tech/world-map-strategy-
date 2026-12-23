@@ -87,9 +87,11 @@
     var resource = bucket(countryId, 'resource'), trade = bucket(countryId, 'trade'),
       economy = bucket(countryId, 'economy');
     return [
-      state(), resource, resource && resource.inventory, resource && resource.consumption,
+      resource, resource && resource.inventory, resource && resource.consumption,
       resource && resource.production, resource && resource.demandRuntime,
-      trade, trade && trade.importRequests, economy, economy && economy.productionAssets,
+      resource && resource.strategicReserve,
+      trade, trade && trade.importRequests, trade && trade.marketPrice, trade && trade.marketPriceMeta,
+      economy, economy && economy.productionAssets,
       bucket(countryId, 'population'), bucket(countryId, 'military'), bucket(countryId, 'foreign'),
       rules(), g.OmegaEconomicTransmissionRuntime || (g.Omega && g.Omega.EconomicTransmission)
     ];
