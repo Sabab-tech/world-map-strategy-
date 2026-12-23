@@ -1344,8 +1344,81 @@
     };
   }
 
+  function relationshipTension(relation) {
+    if (!isObject(relation)) return null;
+    if (relation.war_state === true || String(relation.status || '').toUpperCase() === 'WAR') {
+      return {
+        score:100, relationshipStrength:0, politicalPressure:true, militarySupport:true,
+        borderTension:finite(relation.border_tension), militaryThreat:finite(relation.military_threat),
+        activeEscalationSignals:['WAR_STATE']
+      };
+    }
+    if (relation.sanctions === true || relation.embargo === true) {
+      return {
+        score:75, relationshipStrength:0, politicalPressure:true, militarySupport:false,
+        borderTension:finite(relation.border_tension), militaryThreat:finite(relation.military_threat),
+        activeEscalationSignals:['SANCTIONS_OR_EMBARGO']
+      };
+    }
+    const normalized = value => {
+      const n = finite(value);
+      if (n === null) return null;
+      return clamp(n > 1 ? n / 100 : n, 0, 1);
+    };
+    const relationshipParts = [
+      ['overall',0.35], ['trust',0.20], ['trade',0.35], ['political',0.10]
+    ].map(([key,weight]) => ({ key, value:normalized(relation[key]), weight }))
+      .filter(row => row.value !== null);
+    if (!relationshipParts.length &&
+        finite(relation.border_tension) === null &&
+        finite(relation.military_threat) === null) return null;
+    const totalRelationshipWeight = relationshipParts.reduce((sum,row)=>sum+row.weight,0);
+    const relationshipStrength = totalRelationshipWeight > 0
+      ? relationshipParts.reduce((sum,row)=>sum+row.value*row.weight,0)/totalRelationshipWeight
+      : null;
+    const border = normalized(relation.border_tension);
+    const militaryThreat = normalized(relation.military_threat);
+    const tensionParts = [];
+    if (relationshipStrength !== null) tensionParts.push({value:1-relationshipStrength,weight:0.45});
+    if (border !== null) tensionParts.push({value:border,weight:0.35});
+    if (militaryThreat !== null) tensionParts.push({value:militaryThreat,weight:0.20});
+    const totalWeight = tensionParts.reduce((sum,row)=>sum+row.weight,0);
+    if (!totalWeight) return null;
+    const modifiers = Array.isArray(relation.active_modifiers) ? relation.active_modifiers : [];
+    const activeEscalationSignals = modifiers.map(row => String(row?.type || '').toUpperCase())
+      .filter(type => /BORDER|DISPUTE|MOBIL|DEPLOY|ESCALAT|THREAT/.test(type)).slice(0,8);
+    const modifierPressure = Math.min(10, activeEscalationSignals.length * 2.5);
+    const score = Number(clamp(
+      tensionParts.reduce((sum,row)=>sum+row.value*row.weight,0)/totalWeight*100 + modifierPressure,
+      0,100
+    ).toFixed(4));
+    const political = normalized(relation.political);
+    const politicalPressure = political !== null && political <= 0.25;
+    const militarySupport = (militaryThreat !== null && militaryThreat >= 0.70) ||
+      activeEscalationSignals.some(type => /MOBIL|DEPLOY/.test(type));
+    return {
+      score,
+      relationshipStrength: relationshipStrength === null ? null : Number((relationshipStrength*100).toFixed(4)),
+      politicalPressure,
+      militarySupport,
+      borderTension: finite(relation.border_tension),
+      militaryThreat: finite(relation.military_threat),
+      activeEscalationSignals
+    };
+  }
+
+  function tensionEventType(tension) {
+    if (tension.score >= 85 && tension.politicalPressure && tension.militarySupport) return 'MILITARY_CONFLICT_RISK';
+    if (tension.score >= 85) return 'SEVERE_REGIONAL_TENSION';
+    if (tension.score >= 70) return 'REGIONAL_CONFLICT_RISK';
+    if (tension.score >= 50) return 'BORDER_CRISIS_RISK';
+    if (tension.score >= 30) return 'DIPLOMATIC_TENSION';
+    return null;
+  }
+
   function relationEvents(root) {
     const candidates = new Map();
+    const bilateralRows = new Map();
     const foreign = isObject(root?.foreign) ? root.foreign : {};
     for (const [rawCountryId, countryState] of Object.entries(foreign)) {
       const countryId = canonicalIso3(rawCountryId);
@@ -1371,8 +1444,35 @@
             tradeAgreementObserved: relation.trade_agreement === true
           });
         }
+        if (relation.war_state === true || relation.sanctions === true ||
+            relation.embargo === true || String(relation.status || '').toUpperCase() === 'WAR') continue;
+        const tension = relationshipTension(relation);
+        if (!tension || tension.score < 30) continue;
+        const eventKey = 'REGIONAL_TENSION:' + pair.join(':');
+        const eventType = tensionEventType(tension);
+        const prior = bilateralRows.get(eventKey);
+        if (!prior || tension.score > prior.regionalTensionScore) {
+          bilateralRows.set(eventKey, {
+            eventKey,
+            eventType,
+            sourceCountryIds: pair,
+            severity: tension.score,
+            regionalTensionScore: tension.score,
+            thresholdBand: tension.score >= 85 ? '85-100' :
+              tension.score >= 70 ? '70-84' : tension.score >= 50 ? '50-69' : '30-49',
+            politicalEscalationObserved: tension.politicalPressure,
+            militaryEscalationObserved: tension.militarySupport,
+            militaryConflictEligible: eventType === 'MILITARY_CONFLICT_RISK',
+            relationshipStrength: tension.relationshipStrength,
+            borderTension: tension.borderTension,
+            militaryThreat: tension.militaryThreat,
+            activeEscalationSignals: tension.activeEscalationSignals,
+            source: 'OBSERVED_BILATERAL_RELATIONS_SCORE'
+          });
+        }
       }
     }
+    for (const [eventKey, event] of bilateralRows.entries()) candidates.set(eventKey,event);
     return candidates;
   }
 
@@ -1410,7 +1510,17 @@
     for (const [eventKey, candidate] of candidates.entries()) {
       const prior = previous[eventKey];
       next[eventKey] = prior && prior.status === 'ACTIVE'
-        ? Object.assign({}, prior, { lastSeenTurn: turn, durationTurns: Math.max(1, turn - prior.startTurn + 1) })
+        ? Object.assign({}, prior, {
+            lastSeenTurn: turn,
+            durationTurns: Math.max(1, turn - prior.startTurn + 1),
+            severity: finite(candidate.severity) ?? prior.severity,
+            regionalTensionScore: finite(candidate.regionalTensionScore) ?? prior.regionalTensionScore,
+            thresholdBand: candidate.thresholdBand || prior.thresholdBand,
+            politicalEscalationObserved: candidate.politicalEscalationObserved ?? prior.politicalEscalationObserved,
+            militaryEscalationObserved: candidate.militaryEscalationObserved ?? prior.militaryEscalationObserved,
+            militaryConflictEligible: candidate.militaryConflictEligible ?? prior.militaryConflictEligible,
+            activeEscalationSignals: candidate.activeEscalationSignals || prior.activeEscalationSignals
+          })
         : {
             eventId: 'OMEGA-WORLD-EVENT-' + eventKey.replace(/[^A-Z0-9]+/gi, '-') + '-T' + turn,
             eventKey,
@@ -1418,6 +1528,15 @@
             sourceCountryIds: clone(candidate.sourceCountryIds || []),
             countryId: candidate.countryId || null,
             severity: finite(candidate.severity) ?? 50,
+            regionalTensionScore: finite(candidate.regionalTensionScore),
+            thresholdBand: candidate.thresholdBand || null,
+            politicalEscalationObserved: candidate.politicalEscalationObserved ?? false,
+            militaryEscalationObserved: candidate.militaryEscalationObserved ?? false,
+            militaryConflictEligible: candidate.militaryConflictEligible ?? false,
+            relationshipStrength: finite(candidate.relationshipStrength),
+            borderTension: finite(candidate.borderTension),
+            militaryThreat: finite(candidate.militaryThreat),
+            activeEscalationSignals: clone(candidate.activeEscalationSignals || []),
             source: candidate.source || 'OBSERVED_WORLD_STATE',
             startTurn: turn,
             lastSeenTurn: turn,
@@ -1480,6 +1599,29 @@
         if (neighbor) adjustment -= event.eventType === 'REGIONAL_WAR' ? 0.75 : 0.35;
         else if (sameSubregion) adjustment -= event.eventType === 'REGIONAL_WAR' ? 0.45 : 0.25;
         if (tradeExposure) adjustment -= 0.4;
+      } else if ([
+        'DIPLOMATIC_TENSION','BORDER_CRISIS_RISK','REGIONAL_CONFLICT_RISK',
+        'SEVERE_REGIONAL_TENSION','MILITARY_CONFLICT_RISK'
+      ].includes(event.eventType)) {
+        const directTension = parties.includes(countryId);
+        const tensionProfiles = parties.map(id => runtime.worldProfilesByIso3.get(id)).filter(Boolean);
+        const neighboringTension = tensionProfiles.some(profile =>
+          isAdjacentTo(countryProfile, profile.identity?.iso3) || isAdjacentTo(profile, countryId));
+        const sameSubregionTension = !!subregion && tensionProfiles.some(profile =>
+          String(profile.identity?.subregion || '').trim().toLowerCase() === subregion);
+        const eventTradeLink = parties.some(id => hasObservedTradeLink(root, countryId, id));
+        if (directTension) {
+          adjustment -= event.eventType === 'DIPLOMATIC_TENSION' ? 0.10 :
+            event.eventType === 'BORDER_CRISIS_RISK' ? 0.25 :
+            event.eventType === 'REGIONAL_CONFLICT_RISK' ? 0.40 :
+            event.eventType === 'MILITARY_CONFLICT_RISK' ? 0.65 : 0.45;
+        } else if (neighboringTension) {
+          adjustment -= event.eventType === 'DIPLOMATIC_TENSION' ? 0.03 :
+            event.eventType === 'BORDER_CRISIS_RISK' ? 0.08 : 0.15;
+        } else if (sameSubregionTension) {
+          adjustment -= event.eventType === 'DIPLOMATIC_TENSION' ? 0.02 : 0.06;
+        }
+        if (eventTradeLink) adjustment -= 0.08;
       } else if (event.eventType === 'NATIONAL_ECONOMIC_STRESS' && event.countryId === countryId) {
         adjustment -= 0.65;
       } else if (event.eventType === 'DOMESTIC_POLITICAL_INSTABILITY' && event.countryId === countryId) {
