@@ -199,25 +199,26 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
 
 
 test('Trade & Commerce exposes a read-only NPC Industry view for factory, input, contract and market status', () => {
-  assert.match(ui, /function panelMarketIndustry\\(country\\)/);
-  assert.match(ui, /data-market-view="industry"/);
-  assert.match(ui, /panelMarketIndustry\\(scopedCountry\\)/);
-  assert.match(ui, /NPC industry and supply/);
-  assert.match(ui, /Raw material inputs/);
-  assert.match(ui, /Factory output and stock/);
-  assert.match(ui, /Construction material readiness/);
-  assert.match(ui, /Import requests/);
-  assert.match(ui, /Long-term supply contracts/);
-  assert.match(ui, /Global market offers/);
-  assert.match(ui, /Recent settled trades/);
+  for (const requiredText of [
+    'function panelMarketIndustry(country)',
+    'data-market-view="industry"',
+    'panelMarketIndustry(scopedCountry)',
+    'Industry and supply',
+    'Raw material inputs',
+    'Factory output and stock',
+    'Construction material readiness',
+    'Import requests',
+    'Long-term supply contracts',
+    'Global market offers',
+    'Recent settled trades'
+  ]) assert.ok(ui.includes(requiredText), requiredText);
   const industryPanel = ui.slice(ui.indexOf('function panelMarketIndustry'), ui.indexOf('function panelMarketNegotiation'));
   for (const forbiddenCall of ['market.rebuild(', 'evaluateDemand(', 'publishStructuralSurplusOffers(', 'createRequest(']) {
     assert.equal(industryPanel.includes(forbiddenCall), false,
       'opening the Industry view must not call ' + forbiddenCall);
   }
-  assert.match(industryPanel, /npcIndustryRuntimeV1/);
-  assert.match(industryPanel, /productionLedger/);
-  assert.match(industryPanel, /constructionMaterials/);
+  for (const requiredText of ['npcIndustryRuntimeV1','productionLedger','constructionMaterials'])
+    assert.ok(industryPanel.includes(requiredText), requiredText);
 });
 
 
