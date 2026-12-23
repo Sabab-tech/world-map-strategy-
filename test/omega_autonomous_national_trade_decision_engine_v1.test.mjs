@@ -14,6 +14,8 @@ test('production rollout enables the three bounded autonomous trade stages toget
   assert.equal(rules.scheduler.existingSchedulerOnly, true);
   assert.equal(rules.scheduler.playerCountryAutomation, false);
   assert.equal(rules.limits.maxCandidates, 3);
+  assert.equal(rules.limits.maxResourceRows, 41);
+  assert.equal(rules.policy.proposalDurationMonths, 36, 'NPC structural supply contracts default to three years');
   assert.equal(rules.limits.maxRelationshipCandidates, 15);
   assert.equal(rules.limits.maxProposalsPerCountryTurn, 1);
   assert.equal(rules.limits.maxCounterofferEvaluationsPerCountryTurn, 1);
@@ -58,6 +60,10 @@ function createRuntime(options = {}) {
   }
   if (options.contracts) state.trade.AUS.bilateralContracts = structuredClone(options.contracts);
   if (options.outbox) state.trade.AUS.bilateralProposalOutbox = structuredClone(options.outbox);
+  if (options.structuralProfiles) Object.entries(options.structuralProfiles).forEach(([countryId, profiles]) => {
+    state.resource[countryId] = state.resource[countryId] || { inventory: {} };
+    state.resource[countryId].demandRuntime = { byResource: structuredClone(profiles) };
+  });
 
   const commandHandlers = new Map();
   const schedulerRegistrations = [];
@@ -183,6 +189,13 @@ function createRuntime(options = {}) {
       return countryId === 'CAN' ? 10 : 12;
     }
   };
+  if (options.structuralResources === true) {
+    market.describeProduct = resourceId => resourceId === 'iron_ore'
+      ? { id: 'iron_ore', productType: 'RAW_RESOURCE', unit: 'metric_tonne' }
+      : { id: resourceId, productType: 'FACTORY_PRODUCT' };
+    market.baselinePrice = resourceId => ({ status: 'KNOWN', resourceId, price: 100,
+      numeraire: 'USD', source: 'TEST_GLOBAL_BASELINE' });
+  }
 
   const trade = {
     relationScore(row) {
@@ -249,6 +262,68 @@ function createRuntime(options = {}) {
     }
   };
 }
+
+
+test('structural raw-resource imports and exports use net production, relationship and fixed baseline without market price discovery', async () => {
+  const profiles = {
+    AUS: {
+      iron_ore: { resourceId: 'iron_ore', demandPerDay: 50, productionPerDay: 1,
+        spendableStockAfter: 500, pendingImportQuantity: 0, unresolvedImportRequestCount: 0 }
+    },
+    CAN: {
+      iron_ore: { resourceId: 'iron_ore', demandPerDay: 50, productionPerDay: 89,
+        spendableStockAfter: 1000, pendingImportQuantity: 0, unresolvedImportRequestCount: 0 }
+    },
+    MEX: {}
+  };
+  const importing = createRuntime({ enablePhase2: true, structuralResources: true, structuralProfiles: profiles });
+  const importPlan = await importing.process('AUS', 1);
+  assert.equal(importPlan.status, 'PLANNED');
+  assert.equal(importPlan.phase, 'VALIDATE');
+  assert.equal(importPlan.topCandidate.direction, 'IMPORT');
+  assert.equal(importPlan.topCandidate.targetCountryId, 'CAN');
+  assert.equal(importPlan.topCandidate.quantityPerDelivery, 1170,
+    'a 49-tonne/day deficit is only matched to the supplier sustainable 39-tonne/day surplus over 30 days');
+  assert.equal(importPlan.topCandidate.unitPrice, 100);
+  assert.equal(importPlan.topCandidate.priceModel, 'FIXED');
+  assert.equal(importPlan.topCandidate.contractPurpose, 'STRUCTURAL_RESOURCE_SUPPLY');
+  assert.equal(importing.metrics.supplierCalls, 0);
+  assert.equal(importing.metrics.marketPriceCalls, 0);
+  assert.equal(importing.metrics.syncCalls, 0);
+  assert.equal(importing.metrics.proposalCalls, 0);
+
+  const exportingProfiles = {
+    AUS: {
+      iron_ore: { resourceId: 'iron_ore', demandPerDay: 50, productionPerDay: 89,
+        spendableStockAfter: 1000, pendingImportQuantity: 0, unresolvedImportRequestCount: 0 }
+    },
+    CAN: {
+      iron_ore: { resourceId: 'iron_ore', demandPerDay: 50, productionPerDay: 10,
+        spendableStockAfter: 100, pendingImportQuantity: 0, unresolvedImportRequestCount: 0 }
+    },
+    MEX: {}
+  };
+  const exporting = createRuntime({ enablePhase2: true, structuralResources: true, structuralProfiles: exportingProfiles });
+  const exportPlan = await exporting.process('AUS', 1);
+  assert.equal(exportPlan.status, 'PLANNED');
+  assert.equal(exportPlan.topCandidate.direction, 'EXPORT');
+  assert.equal(exportPlan.topCandidate.targetCountryId, 'CAN');
+  assert.equal(exportPlan.topCandidate.quantityPerDelivery, 1170);
+  assert.equal(exporting.metrics.supplierCalls, 0);
+  assert.equal(exporting.metrics.marketPriceCalls, 0);
+
+  const contracted = createRuntime({
+    enablePhase2: true, structuralResources: true, structuralProfiles: profiles,
+    contracts: [{ agreementId: 'ACTIVE-IRON-ORE', partnerCountryId: 'CAN', role: 'BUYER',
+      resourceId: 'iron_ore', quantityPerDelivery: 1470, intervalDays: 30, status: 'ACTIVE' }]
+  });
+  const coveredPlan = await contracted.process('AUS', 1);
+  assert.equal(coveredPlan.status, 'HOLD',
+    'an active long-term contract covering the whole daily deficit prevents a duplicate import proposal');
+  assert.equal(contracted.metrics.proposalCalls, 0);
+  assert.equal(contracted.metrics.supplierCalls, 0);
+  assert.equal(contracted.metrics.marketPriceCalls, 0);
+});
 
 
 test('global commercial baseline expands NPC trade partners and only ranks live market evidence', async () => {
