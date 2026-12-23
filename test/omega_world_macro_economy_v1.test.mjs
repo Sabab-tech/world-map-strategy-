@@ -80,6 +80,17 @@ test('one global pass updates 196 NPC GDP profiles, preserves the player and tra
   assert.equal(duplicate.status,'DUPLICATE');
   assert.equal(h.financeCalls.length,196);
 });
+test('stored Macro Stability policy adjustment is composed into the one annual NPC growth rate',async()=>{
+  const h=createHarness();await h.api.init();
+  h.root.finance.ECON_IND={macroStability:{lastAppliedGrowthAdjustmentPct:1.25,lastProcessedTurn:0}};
+  h.root.simulation.turn=1;
+  const result=await h.api.runCommittedTurn({turn:1,stepDurationMs:DAY,state:h.root});
+  assert.equal(result.updatedNpcGdpCountries,196);
+  const row=h.api.getCountryOverview('IND');
+  assert.equal(row.macroStabilityGrowthModifierAnnualPct,1.25);
+  const expected=Math.max(-12,Math.min(15,row.baseAnnualGrowthPct+row.indexGrowthAdjustmentAnnualPct+1.25+row.eventGrowthModifierAnnualPct+row.commodityGrowthModifierAnnualPct));
+  assert.ok(Math.abs(row.annualGrowthPct-expected)<0.00011);
+});
 test('queued world events are persistent and duplicate event IDs do not create duplicate effects',async()=>{
   const h=createHarness();await h.api.init();
   const handler=[...h.eventHandlers.values()][0].fn;
