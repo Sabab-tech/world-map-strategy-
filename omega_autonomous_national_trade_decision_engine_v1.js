@@ -457,17 +457,11 @@
       (factoryProjectPending && !factoryAlreadyCommissioned);
     if (inputPlanActive && Array.isArray(decision.inputEvidence)) {
       decision.inputEvidence.slice(0, activeRules.limits.maxResourceRows).forEach(function (input) {
-        if (!input || id(input.status) !== 'SHORTAGE') return;
+        if (!input) return;
+        var inputStatus = id(input.status);
+        if (decisionStatus === 'WAITING_FOR_INPUT_SUPPLY' && inputStatus !== 'SHORTAGE') return;
+        if (decisionStatus === 'PROJECT_SUBMITTED' && inputStatus !== 'READY') return;
         addPlannedDemand(input.resourceId, input.dailyNeed, 'plannedFactoryInputPerDay');
-      });
-    }
-    if (decisionStatus === 'WAITING_FOR_CONSTRUCTION_MATERIALS' &&
-        Array.isArray(decision.constructionMaterials)) {
-      var coverageDays = Math.max(1, finite(activeRules.policy.targetCoverageDays) || 30);
-      decision.constructionMaterials.slice(0, activeRules.limits.maxResourceRows).forEach(function (material) {
-        var shortfall = nonNegative(material && material.shortfall);
-        if (shortfall === null || shortfall <= 1e-9) return;
-        addPlannedDemand(material.resourceId, shortfall / coverageDays, 'plannedFactoryConstructionInputPerDay');
       });
     }
 
