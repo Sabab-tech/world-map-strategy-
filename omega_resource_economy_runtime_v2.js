@@ -1754,16 +1754,29 @@
   function* executeFactorySteps(c,options){
     options=options||{};
     var econ=bucket(c,'economy')||{},sourceAssets=Array.isArray(econ.productionAssets)?econ.productionAssets:[],
-      inv=invObj(c),records=[],blocked=[],executed=[],selectedAssets=[],
+      inv=invObj(c),records=[],blocked=[],executed=[],assetRows=[],
       allowedIds=Array.isArray(options.factoryIds)?new Set(options.factoryIds.map(String)):null,
       maximumFactories=num(options.maxFactories);
     maximumFactories=maximumFactories===null?null:Math.max(0,Math.floor(maximumFactories));
-    for(var index=0;index<sourceAssets.length;index++){
-      var asset=sourceAssets[index];
-      var fid=String(asset.projectId||asset.assetId||asset.id||asset.siteId||('ASSET_'+index));
-      if(allowedIds&&!allowedIds.has(fid))continue;
-      if(maximumFactories!==null&&selectedAssets.length>=maximumFactories)break;
-      selectedAssets.push(asset);
+    if(Array.isArray(options.factoryIndices)){
+      options.factoryIndices.slice(0,maximumFactories===null?options.factoryIndices.length:maximumFactories).forEach(function(rawPosition){
+        var position=Math.floor(num(rawPosition));
+        if(Number.isInteger(position)&&position>=0&&position<sourceAssets.length&&sourceAssets[position])
+          assetRows.push({asset:sourceAssets[position],position:position});
+      });
+    }else{
+      for(var sourcePosition=0;sourcePosition<sourceAssets.length;sourcePosition++){
+        var sourceAsset=sourceAssets[sourcePosition];
+        var sourceId=String(sourceAsset.projectId||sourceAsset.assetId||sourceAsset.id||sourceAsset.siteId||('ASSET_'+sourcePosition));
+        if(allowedIds&&!allowedIds.has(sourceId))continue;
+        if(maximumFactories!==null&&assetRows.length>=maximumFactories)break;
+        assetRows.push({asset:sourceAsset,position:sourcePosition});
+      }
+    }
+    for(var index=0;index<assetRows.length;index++){
+      var asset=assetRows[index].asset;
+      var sourcePosition=assetRows[index].position;
+      var fid=String(asset.projectId||asset.assetId||asset.id||asset.siteId||('ASSET_'+sourcePosition));
       var st=stage(asset),rc=recipe(asset),
         cap=num(asset.capacity!=null?asset.capacity:(asset.productionCapacity!=null?asset.productionCapacity:asset.throughput)),
         explicitOwner=String(asset.ownerCompanyId||asset.ownerId||'').trim(),
@@ -1827,7 +1840,7 @@
       emit(row.stage==='PROCESSING'?'OMEGA_RESOURCE_PROCESSING_COMPLETED':'OMEGA_INDUSTRIAL_PRODUCTION_COMPLETED',c,done,'resource-economy');
       yield;
     }
-    return{assets:selectedAssets,records:records,executed:executed,blocked:blocked};
+    return{assets:assetRows.map(function(row){return row.asset;}),records:records,executed:executed,blocked:blocked};
   }
   function executeFactories(c,options){
     var iterator=executeFactorySteps(c,options),step;
