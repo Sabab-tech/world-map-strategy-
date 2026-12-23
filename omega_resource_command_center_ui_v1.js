@@ -1924,7 +1924,32 @@
     const activeContracts = contracts.filter(row => row && ['ACTIVE','AT_RISK','RATIFICATION_PENDING'].includes(String(row.status || '').toUpperCase()));
     const activeProjects = projects.filter(row => row && String(row.projectType || '').toUpperCase() === 'FACTORY_CONSTRUCTION' &&
       ['UNDER_CONSTRUCTION','COMPLETED'].includes(String(row.status || '').toUpperCase()));
-    const factoryRows = Array.isArray(checkpoint.factoryRows) ? checkpoint.factoryRows : [];
+    const savedFactoryRows = Array.isArray(checkpoint.factoryRows) ? checkpoint.factoryRows : [];
+    const factoryRows = savedFactoryRows.length ? savedFactoryRows : assets.slice(0,24).map(asset => {
+      const capacity = Number(asset.capacityPerDay ?? asset.capacity ?? asset.productionCapacity ?? asset.throughput) || 0;
+      const cycleDays = Math.max(1, Number(asset.cycleDays) || 1);
+      const inputs = asset.inputCoefficients || asset.inputs || {};
+      const outputs = asset.outputProfile || asset.outputs || {};
+      return {
+        factoryId:String(asset.id || asset.assetId || asset.projectId || ''),
+        name:String(asset.name || asset.factoryType || asset.type || 'Factory'),
+        factoryType:String(asset.factoryType || asset.type || 'UNKNOWN'),
+        status:String(asset.status || 'UNKNOWN'),
+        productionStatus:String(asset.productionHealth && asset.productionHealth.status || asset.status || 'NOT_RECORDED'),
+        recipeId:asset.recipeId || null,
+        inputs:Object.keys(inputs).map(resourceId => {
+          const amount=stock(resourceId);
+          const required=capacity*(Number(inputs[resourceId]) || 0)/cycleDays;
+          return {resourceId,requiredPerDay:required,available:amount,shortagePerDay:amount===null?null:Math.max(0,required-amount)};
+        }),
+        outputs:Object.keys(outputs).map(resourceId => {
+          const amount=stock(resourceId);
+          return {resourceId,available:amount,outputPerDay:capacity*(Number(outputs[resourceId]) || 0)/cycleDays};
+        }),
+        ownerCompanyId:asset.ownerCompanyId || asset.ownerId || null,
+        constructionProjectId:asset.constructionProjectId || null
+      };
+    });
     const decision = checkpoint.lastFactoryDecision || null;
     const production = checkpoint.lastProduction || null;
     const currentProductionRows = Array.isArray(industrial.productionLedger)
@@ -1988,10 +2013,10 @@
     ).join('');
     const buildStatus = decision ? String(decision.status || 'UNKNOWN').replace(/_/g,' ') : 'Not reviewed yet';
     const coverage = decision && decision.supplyCoverage !== undefined ? fmt(Number(decision.supplyCoverage) * 100) + '%' : '—';
-    const title = 'NPC industry and supply';
+    const title = 'Industry and supply';
     return '<section class="omega-market-activity omega-market-industry" data-market-industry="true">' +
       '<header class="omega-market-activity-heading"><div><h2>' + title + '</h2><p>' +
-      esc(cid) + ' · Turn ' + fmt(turn) + ' · Read-only operational snapshot</p></div></header>' +
+      esc(cid) + ' · Turn ' + fmt(turn) + ' · Saved operational snapshot</p></div></header>' +
       '<div class="omega-market-activity-metrics">' +
       '<article><small>Registered factories</small><strong>' + fmt(assets.length) + '</strong></article>' +
       '<article><small>Active contracts</small><strong>' + fmt(activeContracts.length) + '</strong></article>' +
