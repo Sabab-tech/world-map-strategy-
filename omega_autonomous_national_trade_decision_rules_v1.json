@@ -15,7 +15,7 @@
     "perTurnNetworkIo": false
   },
   "limits": {
-    "maxResourceRows": 4,
+    "maxResourceRows": 41,
     "maxRelationshipCandidates": 15,
     "maxSupplierRows": 3,
     "maxCandidates": 3,
@@ -30,7 +30,7 @@
   "policy": {
     "targetCoverageDays": 30,
     "exportReserveDays": 30,
-    "proposalDurationMonths": 12,
+    "proposalDurationMonths": 36,
     "deliveryIntervalDays": 30,
     "maxPurchaseDays": 60,
     "maxExportDeliveryDays": 30,

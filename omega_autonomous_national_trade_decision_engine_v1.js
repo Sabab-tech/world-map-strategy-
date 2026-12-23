@@ -256,7 +256,7 @@
     return scheduler.existingSchedulerOnly === true &&
       Array.isArray(scheduler.tiers) && scheduler.tiers.indexOf('ACTIVE') >= 0 &&
       scheduler.tiers.indexOf('MACRO') >= 0 && scheduler.playerCountryAutomation === false &&
-      finite(limits.maxResourceRows) >= 1 && finite(limits.maxResourceRows) <= 8 &&
+      finite(limits.maxResourceRows) >= 1 && finite(limits.maxResourceRows) <= 41 &&
       finite(limits.maxRelationshipCandidates) >= 1 && finite(limits.maxRelationshipCandidates) <= 16 &&
       finite(limits.maxCandidates) >= 1 && finite(limits.maxCandidates) <= 3 &&
       finite(limits.maxMarketIntelligenceSyncsPerCountryTurn) === 1 &&
@@ -265,7 +265,7 @@
       finite(limits.maxCounterofferEvaluationsPerCountryTurn) === 1 &&
       finite(policy.targetCoverageDays) > 0 && finite(policy.exportReserveDays) > 0 &&
       finite(policy.deliveryIntervalDays) > 0 && finite(policy.maxPurchaseDays) >= policy.deliveryIntervalDays &&
-      [12, 24, 60, 84, 120].indexOf(finite(policy.proposalDurationMonths)) >= 0 &&
+      [12, 24, 36, 48, 60, 72, 84, 96, 108, 120].indexOf(finite(policy.proposalDurationMonths)) >= 0 &&
       typeof input.autonomousProposals === 'boolean' &&
       typeof input.autonomousCounteroffers === 'boolean' &&
       typeof input.marketIntelligenceSyncEnabled === 'boolean' &&
@@ -412,19 +412,21 @@
         !['ACTIVE', 'PARTIAL'].includes(String(snapshot.status || '').toUpperCase())) return [];
     return snapshot.profiles.filter(function (row) {
       return row && typeof row === 'object' &&
-        finite(row.demandPerDay) !== null && finite(row.demandPerDay) > 0 &&
+        finite(row.demandPerDay) !== null && finite(row.demandPerDay) >= 0 &&
         finite(row.spendableStockAfter) !== null &&
         finite(row.pendingImportQuantity) !== null &&
         finite(row.unresolvedImportRequestCount) !== null;
     }).sort(function (a, b) {
       function nationalNeedScore(row) {
         var daily = nonNegative(row.demandPerDay);
+        var production = nonNegative(row.productionPerDay);
+        var structuralPriority = production === null || daily === null ? 0 : Math.abs(production - daily) / Math.max(1, daily);
         var stock = nonNegative(row.spendableStockAfter);
         var inbound = nonNegative(row.pendingImportQuantity);
         if (daily === null || daily <= 0 || stock === null || inbound === null) return 0;
         var importGap = Math.max(0, daily * activeRules.policy.targetCoverageDays - stock - inbound);
         var exportable = Math.max(0, stock - daily * activeRules.policy.exportReserveDays);
-        return Math.max(importGap, exportable) / Math.max(1, daily * activeRules.policy.targetCoverageDays);
+        return Math.max(structuralPriority, Math.max(importGap, exportable) / Math.max(1, daily * activeRules.policy.targetCoverageDays));
       }
       return nationalNeedScore(b) - nationalNeedScore(a) ||
         (finite(b.priority) || 0) - (finite(a.priority) || 0) ||
@@ -480,6 +482,20 @@
         ['ACTIVE', 'AT_RISK', 'RATIFICATION_PENDING'].indexOf(id(row.status)) >= 0;
     })) return true;
     return false;
+  }
+  function hasOpenStructuralProposal(countryId, partnerId, resourceId) {
+    var api = bilateral();
+    if (!api) return true;
+    var proposals = api.getProposals(countryId) || {};
+    var rows = (Array.isArray(proposals.outbox) ? proposals.outbox : [])
+      .concat(Array.isArray(proposals.inbox) ? proposals.inbox : []);
+    return rows.some(function (row) {
+      var status = id(row.status || row.inboxStatus);
+      var relatedPartner = canonical(row.targetCountryId) === partnerId ||
+        canonical(row.requestorCountryId) === partnerId;
+      return relatedPartner && token(row.resourceId) === token(resourceId) &&
+        ['PENDING', 'SENT', 'COUNTER', 'COUNTER_OFFERED', 'WAITING_DATA', 'ACCEPT_PENDING_RATIFICATION'].indexOf(status) >= 0;
+    });
   }
   function hasPendingImport(buyerId, sellerId, resourceId) {
     var trade = bucket(buyerId, 'trade') || {};
@@ -610,9 +626,168 @@
     });
     return candidates.slice(0, activeRules.limits.maxCandidates);
   }
+  function activeContractDailyCoverage(countryId, resourceId, direction) {
+    var api = bilateral(), contracts = api && typeof api.getContracts === 'function' ? api.getContracts(countryId) || [] : [];
+    var role = direction === 'IMPORT' ? 'BUYER' : 'SELLER';
+    return contracts.filter(function (row) {
+      return row && id(row.role) === role && token(row.resourceId) === token(resourceId) &&
+        ['ACTIVE', 'AT_RISK', 'RATIFICATION_PENDING'].indexOf(id(row.status)) >= 0;
+    }).reduce(function (sum, row) {
+      var quantity = nonNegative(row.quantityPerDelivery), days = nonNegative(row.intervalDays);
+      if (quantity === null || days === null || days <= 0) return sum;
+      return sum + quantity / days;
+    }, 0);
+  }
+  function unresolvedImportCount(row) {
+    var value = nonNegative(row && row.unresolvedImportRequestCount);
+    return value === null ? 1 : value;
+  }
+  function buildStructuralResourceCandidates(countryId, checkpoint, demand, marketApi, policy) {
+    var bilateralApi = bilateral();
+    try { if (typeof marketApi?.publishStructuralSurplusOffers === 'function')
+      marketApi.publishStructuralSurplusOffers(countryId, demand); } catch (_) {}
+    if (!marketApi || typeof marketApi.describeProduct !== 'function' ||
+        typeof marketApi.baselinePrice !== 'function' || !bilateralApi ||
+        typeof bilateralApi.getContracts !== 'function') return [];
+    var foreign = bucket(countryId, 'foreign') || {}, relationMap = foreign.relations || {};
+    var commercialCandidates = commercialPartnerRows(countryId).map(function (row) { return canonical(row && row[0]); });
+    var partnerMap = Object.create(null);
+    Object.keys(relationMap).map(canonical).concat(commercialCandidates).forEach(function (partner) {
+      if (/^[A-Z]{2,3}$/.test(partner) && partner !== countryId) partnerMap[partner] = true;
+    });
+    var player = playerCountryId();
+    var maximumPartners = Math.max(1, finite(activeRules.limits.maxRelationshipCandidates) || 15);
+    var rankedPartners = Object.keys(partnerMap).map(function (partner) {
+      return { countryId: partner, relation: relationEvidence(countryId, partner) };
+    }).filter(function (row) { return row.relation.status === 'KNOWN' && row.relation.score >= 0.6; })
+      .sort(function (a, b) {
+        var playerPriority = player && player !== countryId
+          ? Number(b.countryId === player) - Number(a.countryId === player) : 0;
+        return playerPriority || b.relation.score - a.relation.score || a.countryId.localeCompare(b.countryId);
+      });
+    // The relationship scan and partner demand reads stay bounded to the configured network.
+    var partners = rankedPartners.slice(0, maximumPartners);
+    var partnerRows = Object.create(null);
+    function partnerProfile(partner, resourceId) {
+      if (!Object.prototype.hasOwnProperty.call(partnerRows, partner)) partnerRows[partner] = demandRows(partner);
+      return partnerRows[partner].find(function (row) { return token(row.resourceId) === token(resourceId); }) || null;
+    }
+    function netSupply(row) {
+      var production = nonNegative(row && row.productionPerDay), domesticDemand = nonNegative(row && row.demandPerDay);
+      return production === null || domesticDemand === null ? null : production - domesticDemand;
+    }
+    function rawBaseline(resourceId) {
+      var product = null, baseline = null;
+      try { product = marketApi.describeProduct(resourceId); } catch (_) {}
+      if (!product || id(product.productType) !== 'RAW_RESOURCE') return null;
+      try { baseline = marketApi.baselinePrice(resourceId); } catch (_) {}
+      if (!baseline || baseline.status !== 'KNOWN' || baseline.numeraire !== 'USD' ||
+          finite(baseline.price) === null || finite(baseline.price) <= 0 ||
+          typeof marketApi.localPriceFromUsd !== 'function') return null;
+      return { product: product, baseline: baseline };
+    }
+    var intervalDays = Math.max(1, finite(policy.deliveryIntervalDays) || 30), candidates = [];
+    demand.forEach(function (row) {
+      var resourceId = String(row.resourceId || '').trim(), ownNet = netSupply(row);
+      if (!resourceId || ownNet === null || unresolvedImportCount(row) > 0) return;
+      var evidence = rawBaseline(resourceId);
+      if (!evidence) return;
+      var importGapDaily = Math.max(0, -ownNet - activeContractDailyCoverage(countryId, resourceId, 'IMPORT') -
+        (nonNegative(row.pendingImportQuantity) || 0) / intervalDays);
+      var exportSurplusDaily = Math.max(0, ownNet - activeContractDailyCoverage(countryId, resourceId, 'EXPORT'));
+      if (importGapDaily > 1e-8) {
+        var suppliers = [];
+        partners.forEach(function (partner) {
+          if (hasOpenStructuralProposal(countryId, partner.countryId, resourceId) ||
+              hasPendingImport(countryId, partner.countryId, resourceId)) return;
+          var supplyRow = partnerProfile(partner.countryId, resourceId), supplierNet = netSupply(supplyRow);
+          if (supplierNet === null) return;
+          var supplierFreeDaily = Math.max(0, supplierNet - activeContractDailyCoverage(partner.countryId, resourceId, 'EXPORT'));
+          if (supplierFreeDaily <= 1e-8) return;
+          var quantity = Math.min(importGapDaily, supplierFreeDaily) * intervalDays;
+          if (quantity <= 1e-8) return;
+          var sellerUnitPrice = finite(marketApi.localPriceFromUsd(partner.countryId, evidence.baseline.price));
+          if (sellerUnitPrice === null || sellerUnitPrice <= 0) return;
+          suppliers.push({
+            direction: 'IMPORT', targetCountryId: partner.countryId, resourceId: resourceId,
+            quantityPerDelivery: Number(quantity.toFixed(8)), unitPrice: sellerUnitPrice,
+            baselineUnitPriceUsd: Number(evidence.baseline.price),
+            priceModel: 'FIXED', contractPurpose: 'STRUCTURAL_RESOURCE_SUPPLY',
+            pricingPolicy: 'FIXED_GLOBAL_BASELINE', intervalDays: intervalDays,
+            relationshipScore: partner.relation.score, sustainableSupplierSurplusPerDay: supplierNet,
+            source: 'SUSTAINABLE_NATURAL_RESOURCE_PRODUCTION',
+            priorityScore: partner.relation.score * 100 + Math.min(supplierFreeDaily, importGapDaily),
+            evidence: { rawResourceIdentity: 'REGISTERED', domesticProduction: 'OBSERVED',
+              domesticDemand: 'OBSERVED', supplierSurplus: 'OBSERVED', relationship: 'GOOD',
+              baselinePrice: evidence.baseline.source || 'GLOBAL_BASELINE', priceDiscovery: 'NOT_USED' }
+          });
+        });
+        suppliers.sort(function (a, b) {
+          return b.relationshipScore - a.relationshipScore ||
+            b.sustainableSupplierSurplusPerDay - a.sustainableSupplierSurplusPerDay ||
+            a.targetCountryId.localeCompare(b.targetCountryId);
+        });
+        suppliers.slice(0, activeRules.limits.maxSupplierRows).forEach(function (candidate) { candidates.push(candidate); });
+      }
+      if (exportSurplusDaily > 1e-8) {
+        partners.forEach(function (partner) {
+          if (hasOpenStructuralProposal(countryId, partner.countryId, resourceId) ||
+              hasPendingImport(partner.countryId, countryId, resourceId)) return;
+          var buyerRow = partnerProfile(partner.countryId, resourceId), buyerNet = netSupply(buyerRow);
+          if (buyerNet === null || buyerNet >= -1e-8) return;
+          var buyerGapDaily = Math.max(0, -buyerNet - activeContractDailyCoverage(partner.countryId, resourceId, 'IMPORT') -
+            (nonNegative(buyerRow.pendingImportQuantity) || 0) / intervalDays);
+          if (buyerGapDaily <= 1e-8) return;
+          var quantity = Math.min(exportSurplusDaily, buyerGapDaily) * intervalDays;
+          if (quantity <= 1e-8) return;
+          var sellerUnitPrice = finite(marketApi.localPriceFromUsd(countryId, evidence.baseline.price));
+          if (sellerUnitPrice === null || sellerUnitPrice <= 0) return;
+          candidates.push({
+            direction: 'EXPORT', targetCountryId: partner.countryId, resourceId: resourceId,
+            quantityPerDelivery: Number(quantity.toFixed(8)), unitPrice: sellerUnitPrice,
+            baselineUnitPriceUsd: Number(evidence.baseline.price),
+            priceModel: 'FIXED', contractPurpose: 'STRUCTURAL_RESOURCE_SUPPLY',
+            pricingPolicy: 'FIXED_GLOBAL_BASELINE', intervalDays: intervalDays,
+            relationshipScore: partner.relation.score, sustainableExportSurplusPerDay: ownNet,
+            source: 'SUSTAINABLE_NATURAL_RESOURCE_PRODUCTION',
+            priorityScore: partner.relation.score * 100 + Math.min(exportSurplusDaily, buyerGapDaily),
+            evidence: { rawResourceIdentity: 'REGISTERED', domesticProduction: 'OBSERVED',
+              domesticDemand: 'OBSERVED', buyerDeficit: 'OBSERVED', relationship: 'GOOD',
+              baselinePrice: evidence.baseline.source || 'GLOBAL_BASELINE', priceDiscovery: 'NOT_USED' }
+          });
+        });
+      }
+    });
+    candidates.sort(function (a, b) {
+      return b.relationshipScore - a.relationshipScore || b.priorityScore - a.priorityScore ||
+        a.direction.localeCompare(b.direction) || a.targetCountryId.localeCompare(b.targetCountryId) ||
+        token(a.resourceId).localeCompare(token(b.resourceId));
+    });
+    var unique = [], seen = Object.create(null);
+    candidates.forEach(function (candidate) {
+      var key = [candidate.direction, candidate.targetCountryId, token(candidate.resourceId)].join('|');
+      if (seen[key] || unique.length >= activeRules.limits.maxCandidates) return;
+      seen[key] = true; unique.push(candidate);
+    });
+    return unique;
+  }
   function buildCandidates(countryId, checkpoint) {
     if (activeRules.autonomousProposals !== true) return buildPublicIntentCandidates(countryId);
     var demand = demandRows(countryId), marketApi = market(), tradeApi = globalTrade();
+    // When registered raw-resource identities are present, structural planning is authoritative.
+    // Unknown production never becomes a guessed export, and partner selection never compares prices.
+    if (marketApi && typeof marketApi.describeProduct === 'function' && demand.some(function (row) {
+      try { return id(marketApi.describeProduct(row.resourceId)?.productType) === 'RAW_RESOURCE'; } catch (_) { return false; }
+    })) {
+      var structuralCandidates = buildStructuralResourceCandidates(countryId, checkpoint, demand, marketApi, activeRules.policy);
+      // Preserve the pre-existing trade path for manufactured goods; only registered raw
+      // resources move to the structural supply-contract rules above.
+      var manufacturedCandidates = buildPublicIntentCandidates(countryId).filter(function (candidate) {
+        try { return id(marketApi.describeProduct(candidate.resourceId)?.productType) !== 'RAW_RESOURCE'; }
+        catch (_) { return false; }
+      });
+      return structuralCandidates.concat(manufacturedCandidates).slice(0, activeRules.limits.maxCandidates);
+    }
     if (!marketApi || typeof marketApi.executableLocalPrice !== 'function' ||
         typeof marketApi.suppliers !== 'function' || !tradeApi || typeof tradeApi.settlementValues !== 'function') return [];
     var candidates = [], policy = activeRules.policy;
@@ -792,8 +967,11 @@
       resourceId: candidate.resourceId,
       quantityPerDelivery: candidate.quantityPerDelivery,
       unitPrice: candidate.unitPrice,
-      priceModel: 'MARKET_LINKED',
-      marketAdjustmentPct: activeRules.policy.marketAdjustmentPct,
+      baselineUnitPriceUsd: candidate.contractPurpose === 'STRUCTURAL_RESOURCE_SUPPLY' ? candidate.baselineUnitPriceUsd : null,
+      priceModel: candidate.contractPurpose === 'STRUCTURAL_RESOURCE_SUPPLY' ? 'FIXED' : 'MARKET_LINKED',
+      contractPurpose: candidate.contractPurpose || null,
+      pricingPolicy: candidate.pricingPolicy || null,
+      marketAdjustmentPct: candidate.contractPurpose === 'STRUCTURAL_RESOURCE_SUPPLY' ? 0 : activeRules.policy.marketAdjustmentPct,
       durationMonths: activeRules.policy.proposalDurationMonths,
       intervalDays: activeRules.policy.deliveryIntervalDays,
       paymentSchedule: 'PER_DELIVERY_ON_SETTLEMENT',
@@ -822,7 +1000,10 @@
       checkpoint.plan = null;
       checkpoint.candidateIndex = 0;
       checkpoint.nextDecisionTurn = turnNumber + activeRules.policy.decisionCooldownTurns;
-    } else checkpoint.phase = 'MARKET_INTELLIGENCE';
+    } else {
+      var nextCandidate = plan.candidates[checkpoint.candidateIndex];
+      checkpoint.phase = nextCandidate && nextCandidate.contractPurpose === 'STRUCTURAL_RESOURCE_SUPPLY' ? 'VALIDATE' : 'MARKET_INTELLIGENCE';
+    }
   }
   function unwrap(result) {
     return result && result.status === 'APPLIED' && result.result ? result.result : result;
@@ -846,8 +1027,9 @@
     if (!counter) return { handled: false };
     var target = canonical(counter.targetCountryId);
     if (!target || target === countryId) return { handled: false };
-    var report = api.getMarketReport(countryId, target);
-    if (!report || report.status !== 'CURRENT') {
+    var structuralResourceCounter = id(counter.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY';
+    var report = structuralResourceCounter ? { status: 'CURRENT' } : api.getMarketReport(countryId, target);
+    if (!structuralResourceCounter && (!report || report.status !== 'CURRENT')) {
       if (activeRules.marketIntelligenceSyncEnabled !== true) {
         checkpoint.counterofferRetryById[counter.proposalId] = turnNumber + activeRules.policy.counterofferRetryTurns;
         note(checkpoint, turnNumber, 'WAITING', 'COUNTEROFFER_MARKET_INTELLIGENCE_SYNC_DISABLED', null, {
@@ -872,7 +1054,11 @@
     var terms = Object.assign({}, counter, clone(counter.counterTerms || {}));
     var sellerId = id(counter.direction) === 'EXPORT' ? countryId : target;
     var marketApi = market(), referencePrice = null;
-    try { referencePrice = marketApi && finite(marketApi.executableLocalPrice(sellerId, counter.resourceId)); } catch (_) {}
+    if (structuralResourceCounter) {
+      try { var baseline = marketApi && marketApi.baselinePrice(counter.resourceId); referencePrice = baseline && baseline.status === 'KNOWN' && baseline.numeraire === 'USD' ? finite(marketApi.localPriceFromUsd(sellerId, baseline.price)) : null; } catch (_) {}
+    } else {
+      try { referencePrice = marketApi && finite(marketApi.executableLocalPrice(sellerId, counter.resourceId)); } catch (_) {}
+    }
     var counterPrice = finite(terms.unitPrice);
     if (referencePrice === null || referencePrice <= 0 || counterPrice === null || counterPrice <= 0) {
       checkpoint.counterofferRetryById[counter.proposalId] = turnNumber + activeRules.policy.counterofferRetryTurns;
@@ -880,11 +1066,13 @@
       return { handled: true, status: 'WAITING_FOR_PRICE_EVIDENCE' };
     }
     var direction = id(counter.direction);
-    var withinCommercialPolicy = direction === 'IMPORT'
-      ? counterPrice <= referencePrice * (1 + activeRules.policy.maxCounterPremiumPct / 100)
-      : direction === 'EXPORT'
-        ? counterPrice >= referencePrice * activeRules.policy.minExportCounterPricePct / 100
-        : false;
+    var withinCommercialPolicy = structuralResourceCounter
+      ? referencePrice !== null && Math.abs(counterPrice - referencePrice) <= 1e-8
+      : direction === 'IMPORT'
+        ? counterPrice <= referencePrice * (1 + activeRules.policy.maxCounterPremiumPct / 100)
+        : direction === 'EXPORT'
+          ? counterPrice >= referencePrice * activeRules.policy.minExportCounterPricePct / 100
+          : false;
     var preview = api.previewProposal(countryId, terms);
     if (withinCommercialPolicy && preview && preview.canSend === true && preview.status === 'FEASIBLE') {
       var accepted = api.acceptCounteroffer(countryId, counter.proposalId);
@@ -1003,7 +1191,7 @@
           checkpoint.plan = { createdTurn: turnNumber, candidates: candidates };
           checkpoint.candidateIndex = 0;
           checkpoint.phase = candidates.length && activeRules.autonomousProposals === true
-            ? 'MARKET_INTELLIGENCE' : 'PLAN';
+            ? (candidates[0].contractPurpose === 'STRUCTURAL_RESOURCE_SUPPLY' ? 'VALIDATE' : 'MARKET_INTELLIGENCE') : 'PLAN';
           if (candidates.length) {
             runtimeStats.planned++;
             if (activeRules.autonomousProposals === true) {

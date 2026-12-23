@@ -154,6 +154,15 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
     productCatalog() {
       return [{ id: 'crude_oil', name: 'Crude oil', productType: 'RAW_RESOURCE', unit: 'barrels' }];
     },
+    describeProduct(resourceId) {
+      return resourceId === 'crude_oil' ? { id: resourceId, productType: 'RAW_RESOURCE', unit: 'barrels' } : null;
+    },
+    baselinePrice(resourceId) {
+      return resourceId === 'crude_oil' ? { status: 'KNOWN', resourceId, price: 100, numeraire: 'USD', source: 'TEST_BASELINE' } : null;
+    },
+    localPriceFromUsd(countryId, value) {
+      return Number(value) * (String(countryId).toUpperCase() === 'SAU' ? 2 : 1);
+    },
     quote() { return { status: 'CLEARED', clearingPriceUsd: 100, referencePrice: 100, generatedTurn: globalThis.Game.state.simulation.turn }; },
     localPrice(country) { return priceMap[String(country).toUpperCase()] ?? null; },
     suppliers(resourceId, quantity, buyer) {
@@ -320,6 +329,25 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.equal(feasible.buyerAvailableForeignCurrency, 500000,
     'the player may see their own available foreign currency');
   assert.equal(feasible.exportableSupply, 28970);
+
+  const structuralFeasible = bilateral.previewProposal('BGD', {
+    targetCountryId: 'SAU', direction: 'IMPORT', resourceId: 'crude_oil',
+    quantityPerDelivery: 100, unitPrice: 200, baselineUnitPriceUsd: 100,
+    priceModel: 'FIXED', contractPurpose: 'STRUCTURAL_RESOURCE_SUPPLY',
+    pricingPolicy: 'FIXED_GLOBAL_BASELINE', durationMonths: 36, intervalDays: 30
+  });
+  assert.equal(structuralFeasible.status, 'FEASIBLE', JSON.stringify(structuralFeasible));
+  assert.equal(structuralFeasible.unitPrice, 200,
+    'the USD baseline must be converted into the supplier currency before settlement');
+  assert.equal(structuralFeasible.baselineUnitPriceUsd, 100);
+  const invalidStructuralPrice = bilateral.previewProposal('BGD', {
+    targetCountryId: 'SAU', direction: 'IMPORT', resourceId: 'crude_oil',
+    quantityPerDelivery: 100, unitPrice: 100, baselineUnitPriceUsd: 100,
+    priceModel: 'FIXED', contractPurpose: 'STRUCTURAL_RESOURCE_SUPPLY',
+    pricingPolicy: 'FIXED_GLOBAL_BASELINE', durationMonths: 36, intervalDays: 30
+  });
+  assert.equal(invalidStructuralPrice.canSend, false);
+  assert.equal(invalidStructuralPrice.reason, 'STRUCTURAL_SUPPLY_PRICE_MUST_MATCH_GLOBAL_BASELINE_IN_SELLER_CURRENCY');
 
   const buyerPriceReview = bilateral.evaluateProposal('SAU', {
     proposalId: 'BTP-BUYER-PRICE', requestorCountryId: 'BGD', targetCountryId: 'SAU',
@@ -960,5 +988,68 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   const playerAccepted = bilateral.acceptCurrencyAgreement('BGD', playerIncoming.proposal.proposalId);
   assert.equal(playerAccepted.accepted, true);
   assert.equal(bilateral.resolveCurrencyAgreement('SAU', 'BGD', playerIncoming.proposal.agreementId).status, 'ACTIVE');
+
+  // Structural contracts must remain renewable after their final scheduled delivery.
+  const structuralAgreementId = 'BTA-STRUCTURAL-AUTO-RENEW';
+  const structuralRequestId = structuralAgreementId + '-DELIVERY-0001';
+  const structuralRenewalContract = {
+    agreementId: structuralAgreementId, proposalId: 'BTP-STRUCTURAL-AUTO-RENEW',
+    buyerCountryId: 'BGD', sellerCountryId: 'SAU', partnerCountryId: 'SAU', role: 'BUYER',
+    resourceId: 'crude_oil', quantityPerDelivery: 30, unitPrice: 200,
+    baselineUnitPriceUsd: 100, priceModel: 'FIXED',
+    contractPurpose: 'STRUCTURAL_RESOURCE_SUPPLY', pricingPolicy: 'FIXED_GLOBAL_BASELINE',
+    currency: 'USD', durationMonths: 36, durationTurns: 1095, intervalDays: 30, intervalTurns: 30,
+    quantityTolerancePct: 0, terminationPenaltyPct: 0, relationshipPenaltyPoints: 0,
+    startTurn: globalThis.Game.state.simulation.turn - 1000,
+    endTurn: globalThis.Game.state.simulation.turn + 20,
+    nextDeliveryTurn: globalThis.Game.state.simulation.turn,
+    plannedDeliveryCount: 1, deliveredQuantity: 0, completedDeliveries: 0,
+    currentRequestId: structuralRequestId, currentRequestUnitPrice: 200,
+    failedDeliveries: 0, deliveries: [], status: 'ACTIVE', renewalStatus: 'NOT_DUE'
+  };
+  globalThis.Game.state.trade.BGD.bilateralContracts.push(structuredClone(structuralRenewalContract));
+  globalThis.Game.state.trade.SAU.bilateralContracts.push({
+    ...structuredClone(structuralRenewalContract), partnerCountryId: 'BGD', role: 'SELLER'
+  });
+  globalThis.Game.state.trade.BGD.importRequests.push({
+    requestId: structuralRequestId, governmentContractId: structuralAgreementId,
+    targetCountryId: 'SAU', sellerCountryId: 'SAU', resourceId: 'crude_oil',
+    quantity: 30, unitPrice: 200, status: 'SETTLED',
+    settlementId: 'SETTLEMENT-STRUCTURAL-AUTO-RENEW',
+    settledTurn: globalThis.Game.state.simulation.turn
+  });
+  globalThis.Game.state.simulation.turn += 1;
+  const finalStructuralDelivery = bilateral.processCountry('BGD');
+  const contractAfterFinalDelivery = globalThis.Game.state.trade.BGD.bilateralContracts
+    .find(row => row.agreementId === structuralAgreementId);
+  assert.equal(finalStructuralDelivery.contracts.find(row => row.agreementId === structuralAgreementId)?.status, 'DELIVERY_SETTLED');
+  assert.equal(contractAfterFinalDelivery.status, 'ACTIVE',
+    'the final scheduled delivery must not mark a structural agreement completed before renewal');
+  assert.equal(contractAfterFinalDelivery.completedDeliveries, 1);
+  globalThis.Game.state.simulation.turn += 1;
+  const automaticRenewalReview = bilateral.processCountry('BGD');
+  const contractAwaitingRenewal = globalThis.Game.state.trade.BGD.bilateralContracts
+    .find(row => row.agreementId === structuralAgreementId);
+  assert.equal(contractAwaitingRenewal.renewalStatus, 'PROPOSED',
+    'the buyer country must automatically propose renewal before the current agreement expires');
+  const automaticRenewalProposal = bilateral.getProposals('BGD').outbox
+    .find(row => row.previousAgreementId === structuralAgreementId);
+  assert.ok(automaticRenewalProposal, JSON.stringify(automaticRenewalReview));
+  assert.equal(automaticRenewalProposal.contractPurpose, 'STRUCTURAL_RESOURCE_SUPPLY');
+  assert.equal(automaticRenewalProposal.durationMonths, 36);
+  assert.equal(automaticRenewalProposal.baselineUnitPriceUsd, 100);
+  assert.equal(automaticRenewalProposal.unitPrice, 200,
+    'the unchanged USD baseline must be renewed in the supplier local currency');
+  globalThis.Game.state.simulation.turn += 1;
+  const automaticSupplierDecision = bilateral.processCountry('SAU');
+  const automaticallyRenewedContract = globalThis.Game.state.trade.BGD.bilateralContracts
+    .find(row => row.proposalId === automaticRenewalProposal.proposalId);
+  assert.ok(automaticallyRenewedContract, JSON.stringify(automaticSupplierDecision));
+  assert.equal(automaticallyRenewedContract.status, 'ACTIVE');
+  assert.equal(automaticallyRenewedContract.contractPurpose, 'STRUCTURAL_RESOURCE_SUPPLY');
+  assert.equal(globalThis.Game.state.trade.BGD.bilateralContracts
+    .find(row => row.agreementId === structuralAgreementId).status, 'RENEWED');
+  assert.equal(globalThis.Game.state.trade.SAU.bilateralContracts
+    .find(row => row.agreementId === structuralAgreementId).status, 'RENEWED');
 
 });

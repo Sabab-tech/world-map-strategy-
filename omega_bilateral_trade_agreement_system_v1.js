@@ -15,7 +15,7 @@
   var MAX_REVIEWS_PER_COUNTRY_TURN = 2;
   var MAX_CONTRACTS_PER_COUNTRY_TURN = 24;
   var MAX_REPORT_AGE_TURNS = 30;
-  var DURATION_MONTHS = Object.freeze([12, 24, 60, 84, 120]);
+  var DURATION_MONTHS = Object.freeze([12, 24, 36, 48, 60, 72, 84, 96, 108, 120]);
   var playableCountryRosterCache = null;
   var processedTurns = new Set();
   var unregisterScheduler = null;
@@ -273,6 +273,18 @@
     if (!values.length) return null;
     var weight = values.reduce(function (sum, row) { return sum + row[1]; }, 0);
     return clamp(values.reduce(function (sum, row) { return sum + row[0] * row[1]; }, 0) / weight, 0, 1);
+  }
+  function structuralRouteAllowed(buyer, seller, resourceId, quantity) {
+    var policy = g.Omega && g.Omega.ResourceStrategicPolicyRuntime || g.OmegaResourceStrategicPolicyRuntime;
+    if (!policy) return true;
+    var embargo = null, buyerRoute = null, sellerRoute = null, directive = null;
+    try { embargo = policy.isResourceEmbargoed && policy.isResourceEmbargoed(buyer, seller, resourceId); } catch (_) {}
+    try { buyerRoute = policy.isRouteBlocked && policy.isRouteBlocked(buyer, { resourceId: resourceId, transportMode: 'ship' }); } catch (_) {}
+    try { sellerRoute = policy.isRouteBlocked && policy.isRouteBlocked(seller, { resourceId: resourceId, transportMode: 'ship' }); } catch (_) {}
+    try { directive = policy.evaluateExportDirective && policy.evaluateExportDirective(seller, buyer, resourceId,
+      quantity, null, { [resourceId]: quantity }); } catch (_) {}
+    return !(embargo && embargo.blocked || buyerRoute && buyerRoute.blocked ||
+      sellerRoute && sellerRoute.blocked || directive && directive.allowed === false);
   }
   function getProductDemand(country, resourceId) {
     var resource = bucket(country, 'resource') || {};
@@ -685,10 +697,29 @@
       return { status: 'INVALID', canSend: false, reason: 'UNSUPPORTED_PAYMENT_SCHEDULE' };
     if (!['FIXED', 'MARKET_LINKED'].includes(id(p.priceModel || 'FIXED')))
       return { status: 'INVALID', canSend: false, reason: 'UNSUPPORTED_AGREEMENT_PRICE_MODEL' };
-    var snapshot = currentReport(player, target, true);
-    if (snapshot.status !== 'CURRENT') return { status: snapshot.status, canSend: false, reason: snapshot.reason };
     var seller = direction === 'EXPORT' ? player : target;
     var buyer = direction === 'IMPORT' ? player : target;
+    var structuralResourceContract = id(p.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY';
+    var structuralBaselineUnitPriceUsd = null;
+    if (structuralResourceContract) {
+      var productAuthority = globalMarket(), productRecord = null;
+      try { productRecord = productAuthority && productAuthority.describeProduct ? productAuthority.describeProduct(resourceId) : null; } catch (_) {}
+      if (!productRecord || id(productRecord.productType) !== 'RAW_RESOURCE')
+        return { status: 'INVALID', canSend: false, reason: 'STRUCTURAL_SUPPLY_REQUIRES_REGISTERED_RAW_RESOURCE' };
+      var baselineEvidence = null, sellerLocalBaseline = null;
+      try { baselineEvidence = productAuthority.baselinePrice(resourceId); } catch (_) {}
+      try { sellerLocalBaseline = baselineEvidence && baselineEvidence.status === 'KNOWN' && baselineEvidence.numeraire === 'USD'
+        ? productAuthority.localPriceFromUsd(seller, baselineEvidence.price) : null; } catch (_) {}
+      structuralBaselineUnitPriceUsd = num(p.baselineUnitPriceUsd);
+      if (structuralBaselineUnitPriceUsd === null || !baselineEvidence || baselineEvidence.status !== 'KNOWN' ||
+          Math.abs(structuralBaselineUnitPriceUsd - num(baselineEvidence.price)) > 1e-8 ||
+          num(sellerLocalBaseline) === null || Math.abs(unitPrice - num(sellerLocalBaseline)) > Math.max(1e-8, Math.abs(num(sellerLocalBaseline)) * 1e-8))
+        return { status: 'INVALID', canSend: false, reason: 'STRUCTURAL_SUPPLY_PRICE_MUST_MATCH_GLOBAL_BASELINE_IN_SELLER_CURRENCY' };
+      if (!structuralRouteAllowed(buyer, seller, resourceId, quantity))
+        return { status: 'INFEASIBLE', canSend: false, reason: 'STRUCTURAL_RESOURCE_TRADE_ROUTE_OR_EXPORT_RESTRICTED' };
+    }
+    var snapshot = structuralResourceContract ? { status: 'CURRENT', report: { snapshotId: 'BASELINE_STRUCTURAL_RESOURCE' } } : currentReport(player, target, true);
+    if (snapshot.status !== 'CURRENT') return { status: snapshot.status, canSend: false, reason: snapshot.reason };
     var intervalTurns = intervalToTurns(intervalDays);
     var supply = readProduct(seller, { id: resourceId });
     var finance = readFinance(buyer);
@@ -697,12 +728,17 @@
     var domesticDaily = supply.demandPerDay.status === 'KNOWN' ? supply.demandPerDay.value : null;
     var domesticBuffer = domesticDaily === null ? null : domesticDaily * intervalDays;
     var stock = supply.stock.value, reserve = supply.reserve.value;
-    var exportable = stock === null || reserve === null || domesticBuffer === null
-      ? null : Math.max(0, stock - reserve - commitments - accepted.quantity - domesticBuffer);
-    var quotePrice = marketPriceFor(seller, resourceId);
+    var productionDaily = supply.production.status === 'KNOWN' ? supply.production.value : null;
+    var projectedNetSupply = structuralResourceContract && productionDaily !== null && domesticDaily !== null
+      ? (productionDaily - domesticDaily) * intervalDays : null;
+    var exportable = stock === null || reserve === null || domesticBuffer === null ||
+      structuralResourceContract && projectedNetSupply === null
+      ? null : Math.max(0, stock - reserve - commitments - accepted.quantity +
+        (structuralResourceContract ? projectedNetSupply : -domesticBuffer));
+    var quotePrice = structuralResourceContract ? null : marketPriceFor(seller, resourceId);
     var priceModel = id(p.priceModel || 'FIXED');
     var marketAdjustmentPct = clamp(p.marketAdjustmentPct ?? 0, -50, 100);
-    var clearedPrice = supply.expectedPrice.status === 'KNOWN' ? supply.expectedPrice.value : null;
+    var clearedPrice = structuralResourceContract ? null : supply.expectedPrice.status === 'KNOWN' ? supply.expectedPrice.value : null;
     var priceForAgreement = priceModel === 'MARKET_LINKED' && clearedPrice !== null
       ? Number((clearedPrice * (1 + (marketAdjustmentPct || 0) / 100)).toFixed(8)) : unitPrice;
     var values = settlementValues(buyer, seller, quantity, priceForAgreement, { currencyAgreementId: p.currencyAgreementId || null });
@@ -719,7 +755,7 @@
     if (finance.available.status !== 'KNOWN') issues.push('BUYER_AVAILABLE_FOREIGN_CURRENCY_UNKNOWN');
     if (currencyCommitments.status !== 'KNOWN') issues.push('BUYER_FOREIGN_CURRENCY_COMMITMENTS_UNKNOWN');
     if (buyerAmount === null) issues.push('FX_SETTLEMENT_VALUE_UNKNOWN');
-    if (quotePrice === null) issues.push('MARKET_PRICE_UNKNOWN');
+    if (!structuralResourceContract && quotePrice === null) issues.push('MARKET_PRICE_UNKNOWN');
     if (priceModel === 'MARKET_LINKED' && clearedPrice === null) issues.push('MARKET_LINKED_PRICE_NOT_CLEARED');
     var supplyOK = exportable !== null && exportable + 1e-8 >= quantity;
     var fundsOK = buyerAmount !== null && availableMoney !== null && availableMoney + 1e-8 >= buyerAmount;
@@ -732,6 +768,7 @@
         status === 'INFEASIBLE' ? (!supplyOK ? 'EXPORTABLE_SUPPLY_INSUFFICIENT' : 'BUYER_FOREIGN_CURRENCY_INSUFFICIENT') : 'SOME_REQUIRED_EVIDENCE_UNKNOWN',
       direction: direction, buyerCountryId: buyer, sellerCountryId: seller, targetCountryId: target,
       resourceId: resourceId, quantityPerDelivery: quantity, unitPrice: priceForAgreement,
+      baselineUnitPriceUsd: structuralBaselineUnitPriceUsd,
       priceModel: priceModel, marketAdjustmentPct: marketAdjustmentPct,
       indicativeUnitPrice: unitPrice, priceCurrency: tradeCurrency(seller), expectedMarketPrice: quotePrice,
       sellerStock: stock, sellerReserve: reserve, commitments: commitments, acceptedPendingRequests: accepted.quantity,
@@ -781,6 +818,9 @@
       quantityTolerancePct: preview.quantityTolerancePct, terminationPenaltyPct: preview.terminationPenaltyPct,
       relationshipPenaltyPoints: preview.relationshipPenaltyPoints,
       previousAgreementId: String(p.previousAgreementId || '') || null,
+      contractPurpose: id(p.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY' ? 'STRUCTURAL_RESOURCE_SUPPLY' : null,
+      pricingPolicy: id(p.pricingPolicy || '') || null,
+      baselineUnitPriceUsd: preview.baselineUnitPriceUsd,
       createdTurn: turn(), status: 'SENT', stage: 'OPEN', feasibility: clone(preview),
       marketSnapshotId: preview.marketSnapshotId, decision: null, counterTerms: null
     };
@@ -799,6 +839,7 @@
     var resourceId = String(proposal.resourceId || ''), quantity = num(proposal.quantityPerDelivery), price = num(proposal.unitPrice);
     var relation = relationFor(target, canonical(proposal.requestorCountryId));
     var rel = relationScore(relation);
+    var structuralResourceContract = id(proposal.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY';
     var playerPriorityApplied = isPlayerPriorityProposal(target, proposal);
     var result = { proposalId: proposal.proposalId, decision: 'WAITING_DATA', reason: null, confidence: 0.45,
       decisionFactors: {
@@ -812,19 +853,52 @@
     if (!target || !buyer || !seller || !resourceId || quantity === null || price === null) {
       result.reason = 'PROPOSAL_TERMS_INCOMPLETE'; return result;
     }
-    if (relation && (relation.war_state === true || relation.sanctions === true)) {
+    if (structuralResourceContract) {
+      var structuralMarket = globalMarket(), structuralProduct = null, structuralBaseline = null, sellerLocalBaseline = null;
+      try { structuralProduct = structuralMarket?.describeProduct?.(resourceId) || null; } catch (_) {}
+      try { structuralBaseline = structuralMarket?.baselinePrice?.(resourceId) || null; } catch (_) {}
+      try { sellerLocalBaseline = structuralBaseline && structuralBaseline.status === 'KNOWN' && structuralBaseline.numeraire === 'USD'
+        ? structuralMarket.localPriceFromUsd(seller, structuralBaseline.price) : null; } catch (_) {}
+      if (!structuralProduct || id(structuralProduct.productType) !== 'RAW_RESOURCE') {
+        result.decision = 'REJECT'; result.reason = 'STRUCTURAL_SUPPLY_REQUIRES_REGISTERED_RAW_RESOURCE';
+        result.confidence = 1; return result;
+      }
+      if (!structuralBaseline || structuralBaseline.status !== 'KNOWN' ||
+          num(proposal.baselineUnitPriceUsd) === null || Math.abs(num(proposal.baselineUnitPriceUsd) - num(structuralBaseline.price)) > 1e-8 ||
+          num(sellerLocalBaseline) === null || Math.abs(price - num(sellerLocalBaseline)) > Math.max(1e-8, Math.abs(num(sellerLocalBaseline)) * 1e-8)) {
+        result.decision = 'REJECT'; result.reason = 'STRUCTURAL_SUPPLY_PRICE_MUST_MATCH_GLOBAL_BASELINE_IN_SELLER_CURRENCY';
+        result.confidence = 1; return result;
+      }
+    }
+    if (structuralResourceContract && (!relation || rel === null)) {
+      result.reason = 'STRUCTURAL_SUPPLY_RELATIONSHIP_UNKNOWN'; return result;
+    }
+    if (structuralResourceContract && rel < 0.6) {
+      result.decision = 'REJECT'; result.reason = 'STRUCTURAL_SUPPLY_RELATIONSHIP_BELOW_GOOD_THRESHOLD';
+      result.confidence = 1; return result;
+    }
+    if (structuralResourceContract && !structuralRouteAllowed(buyer, seller, resourceId, quantity)) {
+      result.decision = 'REJECT'; result.reason = 'STRUCTURAL_RESOURCE_TRADE_ROUTE_OR_EXPORT_RESTRICTED';
+      result.confidence = 1; return result;
+    }
+    if (relation && (relation.war_state === true || relation.sanctions === true || relation.tradeEmbargo === true)) {
       result.decision = 'REJECT'; result.reason = relation.war_state === true ? 'WAR_STATE_PROHIBITED' : 'SANCTIONS_PROHIBIT_TRADE';
       result.confidence = 1; return result;
     }
     var supplier = readProduct(seller, { id: resourceId });
     var buyerFinance = readFinance(buyer);
-    var marketPrice = marketPriceFor(seller, resourceId);
+    var marketPrice = structuralResourceContract ? null : marketPriceFor(seller, resourceId);
     var obligations = activeContractCommitment(seller, resourceId, num(proposal.intervalTurns) || 1);
     var accepted = totalAcceptedTradeRequests(seller, resourceId);
     var dailyDemand = supplier.demandPerDay.status === 'KNOWN' ? supplier.demandPerDay.value : null;
     var domesticBuffer = dailyDemand === null ? null : dailyDemand * (num(proposal.intervalDays) || 30);
-    var available = supplier.stock.value === null || supplier.reserve.value === null || domesticBuffer === null
-      ? null : Math.max(0, supplier.stock.value - supplier.reserve.value - obligations - accepted.quantity - domesticBuffer);
+    var productionDaily = supplier.production.status === 'KNOWN' ? supplier.production.value : null;
+    var projectedNetSupply = structuralResourceContract && productionDaily !== null && dailyDemand !== null
+      ? (productionDaily - dailyDemand) * (num(proposal.intervalDays) || 30) : null;
+    var available = supplier.stock.value === null || supplier.reserve.value === null || domesticBuffer === null ||
+      structuralResourceContract && projectedNetSupply === null
+      ? null : Math.max(0, supplier.stock.value - supplier.reserve.value - obligations - accepted.quantity +
+        (structuralResourceContract ? projectedNetSupply : -domesticBuffer));
     var settlement = settlementValues(buyer, seller, quantity, price, proposal);
     var buyerCost = num(settlement && settlement.buyerValue);
     var currencyCommitments = reservedBuyerCurrency(buyer, num(proposal.intervalTurns) || 1);
@@ -872,10 +946,10 @@
       proposedQuantity = Math.min(proposedQuantity, affordable);
       adjustments.push('QUANTITY_REDUCED_TO_AVAILABLE_FOREIGN_CURRENCY');
     }
-    if (marketPrice !== null && target === seller && proposedPrice < marketPrice * 0.95) {
+    if (!structuralResourceContract && marketPrice !== null && target === seller && proposedPrice < marketPrice * 0.95) {
       proposedPrice = marketPrice;
       adjustments.push('SELLER_COUNTERED_TO_OBSERVED_MARKET_FLOOR');
-    } else if (marketPrice !== null && target === buyer && proposedPrice > marketPrice * 1.05) {
+    } else if (!structuralResourceContract && marketPrice !== null && target === buyer && proposedPrice > marketPrice * 1.05) {
       proposedPrice = marketPrice;
       adjustments.push('BUYER_COUNTERED_TO_OBSERVED_SELLER_MARKET_LEVEL');
     }
@@ -889,7 +963,7 @@
     var scoredSettlement = settlementValues(buyer, seller, proposedQuantity, proposedPrice, proposal);
     buyerCost = num(scoredSettlement && scoredSettlement.buyerValue);
     var liquidityScore = buyerCost === null ? 0 : clamp(funds / Math.max(buyerCost, 1e-9), 0, 1);
-    var priceScore = marketPrice === null ? 0.5 : target === buyer
+    var priceScore = structuralResourceContract ? 1 : marketPrice === null ? 0.5 : target === buyer
       ? clamp(marketPrice / Math.max(proposedPrice, 1e-9), 0, 1)
       : clamp(proposedPrice / Math.max(marketPrice, 1e-9), 0, 1);
     var relationshipScore = rel === null ? 0.5 : rel;
@@ -905,9 +979,14 @@
       else bilateralBalanceScore = bilateralBalance.tradeBalance <= 0 ? 0.70 : 0.40;
     }
     var strategicScore = demandScore;
-    var totalScore = 0.20 * supplyScore + 0.20 * liquidityScore + 0.20 * priceScore +
-      0.15 * strategicScore + 0.10 * relationshipHistoryScore + 0.10 * bilateralBalanceScore + 0.05 * reliabilityScore;
+    var totalScore = structuralResourceContract
+      ? 0.25 * supplyScore + 0.25 * liquidityScore + 0.25 * relationshipScore +
+        0.10 * reliabilityScore + 0.10 * strategicScore + 0.05 * bilateralBalanceScore
+      : 0.20 * supplyScore + 0.20 * liquidityScore + 0.20 * priceScore +
+        0.15 * strategicScore + 0.10 * relationshipHistoryScore + 0.10 * bilateralBalanceScore + 0.05 * reliabilityScore;
     var alternativeEvidence = { status: 'UNKNOWN', betterSupplierCount: 0, competingBuyerCount: 0, bestAlternativePrice: null };
+    if (!structuralResourceContract) {
+
     if (target === buyer) {
       var supplierOptions = null;
       try { supplierOptions = globalMarket()?.suppliers?.(resourceId, proposedQuantity, buyer) || null; } catch (_) {}
@@ -967,6 +1046,7 @@
         relationshipScore: rel, score: Number(totalScore.toFixed(4)), scoreBasis: 'DETERMINISTIC_MULTI_FACTOR' });
       result.decision = 'REJECT'; result.reason = 'BETTER_COMPETING_BUYER_OFFER_AVAILABLE'; result.confidence = 0.8;
       return result;
+    }
     }
     result.decisionFactors = Object.assign(result.decisionFactors, {
       exportableSupply: available, buyerAvailableForeignCurrency: funds, buyerGrossAvailableForeignCurrency: grossFunds,
@@ -1851,6 +1931,9 @@
       sellerRateLocalPerUsd: currencyAgreement ? num(currencyAgreement.sellerRateLocalPerUsd) : 1,
       paymentSchedule: paymentSchedule,
       paymentTiming: 'AT_EACH_DELIVERY_SETTLEMENT',
+      contractPurpose: id(terms.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY' ? 'STRUCTURAL_RESOURCE_SUPPLY' : null,
+      pricingPolicy: id(terms.pricingPolicy || '') || null,
+      baselineUnitPriceUsd: num(proposal.baselineUnitPriceUsd),
       priceModel: id(terms.priceModel || 'FIXED'), marketAdjustmentPct: clamp(terms.marketAdjustmentPct ?? 0, -50, 100),
       priceHistory: [{ turn: turn(), unitPrice: num(terms.unitPrice), model: id(terms.priceModel || 'FIXED') }],
       durationMonths: durationMonths, durationTurns: durationTurns,
@@ -1952,6 +2035,40 @@
   function findImportRequest(country, requestId) {
     return requestIdList(country).find(function (row) { return String(row.requestId) === String(requestId); }) || null;
   }
+  function automaticRenewalEligibility(country, contract) {
+    var buyer = canonical(country), seller = canonical(contract.sellerCountryId || contract.partnerCountryId);
+    var relationship = relationFor(buyer, seller), score = relationScore(relationship);
+    if (!relationship || score === null) return { allowed: false, reason: 'RENEWAL_RELATIONSHIP_UNKNOWN' };
+    if (relationship.war_state === true || relationship.sanctions === true || relationship.tradeEmbargo === true)
+      return { allowed: false, reason: 'RENEWAL_TRADE_RESTRICTED' };
+    if (score < 0.6) return { allowed: false, reason: 'RENEWAL_RELATIONSHIP_NOT_GOOD' };
+    var market = globalMarket(), baseline = null;
+    try { baseline = market && typeof market.baselinePrice === 'function' ? market.baselinePrice(contract.resourceId) : null; } catch (_) {}
+    if (!baseline || baseline.status !== 'KNOWN' || baseline.numeraire !== 'USD' || num(baseline.price) === null)
+      return { allowed: false, reason: 'RENEWAL_BASELINE_PRICE_UNKNOWN' };
+    var previousBaselineUsd = num(contract.baselineUnitPriceUsd);
+    if (previousBaselineUsd === null || num(baseline.price) > previousBaselineUsd + 1e-8)
+      return { allowed: false, reason: previousBaselineUsd === null ? 'RENEWAL_PREVIOUS_BASELINE_PRICE_UNKNOWN' : 'RENEWAL_BASELINE_PRICE_INCREASED' };
+    var marketLocalPrice = null;
+    try { marketLocalPrice = market.localPriceFromUsd(seller, baseline.price); } catch (_) {}
+    if (num(marketLocalPrice) === null || num(marketLocalPrice) <= 0)
+      return { allowed: false, reason: 'RENEWAL_SELLER_CURRENCY_CONVERSION_UNKNOWN' };
+    var supplier = readProduct(seller, { id: contract.resourceId });
+    var production = supplier.production.status === 'KNOWN' ? num(supplier.production.value) : null;
+    var demand = supplier.demandPerDay.status === 'KNOWN' ? num(supplier.demandPerDay.value) : null;
+    var intervalDays = Math.max(1, num(contract.intervalDays) || 30);
+    var contractedDaily = (num(contract.quantityPerDelivery) || 0) / intervalDays;
+    if (production === null || demand === null || production - demand + 1e-8 < contractedDaily)
+      return { allowed: false, reason: 'RENEWAL_SUPPLIER_SURPLUS_INSUFFICIENT' };
+    var finance = readFinance(buyer), commitments = reservedBuyerCurrency(buyer, num(contract.intervalTurns) || 1);
+    var settlement = settlementValues(buyer, seller, num(contract.quantityPerDelivery), num(marketLocalPrice), contract);
+    var buyerAmount = num(settlement && settlement.buyerValue);
+    if (finance.available.status !== 'KNOWN' || commitments.status !== 'KNOWN' || buyerAmount === null)
+      return { allowed: false, reason: 'RENEWAL_BUYER_LIQUIDITY_UNKNOWN' };
+    if (finance.available.value - commitments.amount + 1e-8 < buyerAmount)
+      return { allowed: false, reason: 'RENEWAL_BUYER_LIQUIDITY_INSUFFICIENT' };
+    return { allowed: true, baselinePrice: num(baseline.price), baselineUnitPrice: num(marketLocalPrice), relationshipScore: score };
+  }
   function processContract(country, contract) {
     var c = canonical(country), partner = canonical(contract.partnerCountryId), role = id(contract.role);
     if (!isPlayableCountry(c) || !isPlayableCountry(partner))
@@ -2025,7 +2142,8 @@
         if (!withinTolerance) {
           patch.status = 'AT_RISK'; patch.retryEligibleTurn = nextDue;
           patch.lastFailureReason = 'DELIVERY_OUTSIDE_AGREED_QUANTITY_TOLERANCE';
-        } else if (completed >= num(contract.plannedDeliveryCount)) patch.status = 'COMPLETED';
+        } else if (completed >= num(contract.plannedDeliveryCount) &&
+            id(contract.contractPurpose) !== 'STRUCTURAL_RESOURCE_SUPPLY') patch.status = 'COMPLETED';
         mirrorContract(c, partner, contract.agreementId, patch);
         return { status: 'DELIVERY_SETTLED', requestId: request.requestId, agreementId: contract.agreementId };
       }
@@ -2043,8 +2161,31 @@
       return { status: 'EXPIRED', agreementId: contract.agreementId };
     }
     if (turn() >= num(contract.endTurn) - (num(contract.intervalTurns) || 1) && contract.renewalStatus !== 'DUE') {
-      mirrorContract(c, partner, contract.agreementId, { renewalStatus: 'DUE', renewalReviewTurn: turn() });
+      var renewalDuePatch = { renewalStatus: 'DUE', renewalReviewTurn: turn() };
+      mirrorContract(c, partner, contract.agreementId, renewalDuePatch);
+      contract = Object.assign({}, contract, renewalDuePatch);
       emit('OMEGA_BILATERAL_TRADE_RENEWAL_DUE', c, { agreementId: contract.agreementId, partnerCountryId: partner, endTurn: contract.endTurn });
+    }
+    if (role === 'BUYER' && id(contract.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY' &&
+        ['DUE', 'NOT_ELIGIBLE'].includes(id(contract.renewalStatus)) && !contract.renewalProposalId &&
+        turn() >= (num(contract.renewalRetryTurn) || 0)) {
+      var eligibility = automaticRenewalEligibility(c, contract);
+      if (eligibility.allowed) {
+        var renewed = renewContract(c, contract.agreementId, num(contract.durationMonths) || 36);
+        if (renewed && renewed.accepted === true) {
+          mirrorContract(c, partner, contract.agreementId, { renewalStatus: 'PROPOSED',
+            renewalProposalId: renewed.proposal && renewed.proposal.proposalId || null,
+            renewalProposedTurn: turn(), renewalBaselinePrice: eligibility.baselinePrice });
+        } else {
+          mirrorContract(c, partner, contract.agreementId, { renewalStatus: 'DUE',
+            renewalRetryTurn: turn() + Math.max(1, num(contract.intervalTurns) || 1),
+            renewalLastFailureReason: renewed && renewed.reason || 'AUTOMATIC_RENEWAL_PROPOSAL_FAILED' });
+        }
+      } else {
+        mirrorContract(c, partner, contract.agreementId, { renewalStatus: 'NOT_ELIGIBLE',
+          renewalLastFailureReason: eligibility.reason, renewalReviewedTurn: turn(),
+          renewalRetryTurn: turn() + Math.max(1, num(contract.intervalTurns) || 1) });
+      }
     }
     if (role !== 'BUYER') return { status: 'MONITORING' };
     if (turn() < (num(contract.retryEligibleTurn) || num(contract.nextDeliveryTurn) || 0)) return { status: 'NOT_DUE' };
@@ -2183,9 +2324,10 @@
     var proposal = rows.find(function (row) { return String(row.proposalId) === String(proposalIdValue); });
     if (!proposal || id(proposal.status) !== 'COUNTER') return { accepted: false, reason: 'COUNTEROFFER_NOT_FOUND' };
     var terms = clone(proposal.counterTerms || {});
-    var report = currentReport(c, proposal.targetCountryId);
-    if (report.status !== 'CURRENT') return { accepted: false, reason: 'MARKET_INTELLIGENCE_STALE', detail: report };
-    var updated = Object.assign({}, proposal, terms, { marketSnapshotId: report.report.snapshotId });
+    var structuralResourceCounter = id(proposal.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY';
+    var report = structuralResourceCounter ? { status: 'CURRENT', report: { snapshotId: 'BASELINE_STRUCTURAL_RESOURCE' } } : currentReport(c, proposal.targetCountryId);
+    if (!structuralResourceCounter && report.status !== 'CURRENT') return { accepted: false, reason: 'MARKET_INTELLIGENCE_STALE', detail: report };
+    var updated = Object.assign({}, proposal, terms, { marketSnapshotId: report.report && report.report.snapshotId || 'BASELINE_STRUCTURAL_RESOURCE' });
     var preview = previewProposal(c, Object.assign({}, updated, { direction: updated.direction }));
     if (!preview.canSend) return { accepted: false, reason: preview.reason, feasibility: preview };
     var activated = activateContract(updated, terms);
@@ -2207,15 +2349,34 @@
     if (!['ACTIVE', 'AT_RISK', 'COMPLETED', 'EXPIRED'].includes(id(contract.status)))
       return { accepted: false, reason: 'BILATERAL_CONTRACT_NOT_RENEWABLE' };
     var direction = id(contract.role) === 'BUYER' ? 'IMPORT' : 'EXPORT';
-    var report = currentReport(c, partner, true);
-    if (report.status !== 'CURRENT') {
+    var structuralResourceContract = id(contract.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY';
+    var renewalUnitPrice = num(contract.unitPrice);
+    if (structuralResourceContract) {
+      var market = globalMarket(), baseline = null;
+      try { baseline = market && typeof market.baselinePrice === 'function' ? market.baselinePrice(contract.resourceId) : null; } catch (_) {}
+      if (!baseline || baseline.status !== 'KNOWN' || baseline.numeraire !== 'USD' || num(baseline.price) === null)
+        return { accepted: false, reason: 'RENEWAL_BASELINE_PRICE_UNKNOWN' };
+      var previousBaselineUsd = num(contract.baselineUnitPriceUsd);
+      if (previousBaselineUsd === null || num(baseline.price) > previousBaselineUsd + 1e-8)
+        return { accepted: false, reason: previousBaselineUsd === null ? 'RENEWAL_PREVIOUS_BASELINE_PRICE_UNKNOWN' : 'RENEWAL_BASELINE_PRICE_INCREASED' };
+      try { renewalUnitPrice = market.localPriceFromUsd(partner, baseline.price); } catch (_) { renewalUnitPrice = null; }
+      if (num(renewalUnitPrice) === null || num(renewalUnitPrice) <= 0)
+        return { accepted: false, reason: 'RENEWAL_SELLER_CURRENCY_CONVERSION_UNKNOWN' };
+      renewalUnitPrice = num(renewalUnitPrice);
+    }
+    var report = structuralResourceContract ? { status: 'CURRENT' } : currentReport(c, partner, true);
+    if (!structuralResourceContract && report.status !== 'CURRENT') {
       var synced = syncMarket(c, partner);
       if (!synced || synced.accepted !== true) return { accepted: false, reason: 'RENEWAL_MARKET_SYNC_FAILED', detail: synced };
     }
     return createProposal(c, {
       targetCountryId: partner, direction: direction, resourceId: contract.resourceId,
-      quantityPerDelivery: contract.quantityPerDelivery, unitPrice: contract.unitPrice,
-      priceModel: contract.priceModel || 'FIXED', marketAdjustmentPct: contract.marketAdjustmentPct || 0,
+      quantityPerDelivery: contract.quantityPerDelivery, unitPrice: renewalUnitPrice,
+      baselineUnitPriceUsd: structuralResourceContract ? num(baseline.price) : null,
+      priceModel: structuralResourceContract ? 'FIXED' : (contract.priceModel || 'FIXED'),
+      contractPurpose: structuralResourceContract ? 'STRUCTURAL_RESOURCE_SUPPLY' : contract.contractPurpose || null,
+      pricingPolicy: structuralResourceContract ? 'FIXED_GLOBAL_BASELINE' : contract.pricingPolicy || null,
+      marketAdjustmentPct: structuralResourceContract ? 0 : (contract.marketAdjustmentPct || 0),
       durationMonths: durationMonths, intervalDays: contract.intervalDays,
       quantityTolerancePct: contract.quantityTolerancePct, terminationPenaltyPct: contract.terminationPenaltyPct,
       relationshipPenaltyPoints: contract.relationshipPenaltyPoints, previousAgreementId: contract.agreementId
