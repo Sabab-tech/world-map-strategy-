@@ -668,7 +668,8 @@
       if (!product || id(product.productType) !== 'RAW_RESOURCE') return null;
       try { baseline = marketApi.baselinePrice(resourceId); } catch (_) {}
       if (!baseline || baseline.status !== 'KNOWN' || baseline.numeraire !== 'USD' ||
-          finite(baseline.price) === null || finite(baseline.price) <= 0) return null;
+          finite(baseline.price) === null || finite(baseline.price) <= 0 ||
+          typeof marketApi.localPriceFromUsd !== 'function') return null;
       return { product: product, baseline: baseline };
     }
     var intervalDays = Math.max(1, finite(policy.deliveryIntervalDays) || 30), candidates = [];
@@ -691,9 +692,12 @@
           if (supplierFreeDaily <= 1e-8) return;
           var quantity = Math.min(importGapDaily, supplierFreeDaily) * intervalDays;
           if (quantity <= 1e-8) return;
+          var sellerUnitPrice = finite(marketApi.localPriceFromUsd(partner.countryId, evidence.baseline.price));
+          if (sellerUnitPrice === null || sellerUnitPrice <= 0) return;
           suppliers.push({
             direction: 'IMPORT', targetCountryId: partner.countryId, resourceId: resourceId,
-            quantityPerDelivery: Number(quantity.toFixed(8)), unitPrice: Number(evidence.baseline.price),
+            quantityPerDelivery: Number(quantity.toFixed(8)), unitPrice: sellerUnitPrice,
+            baselineUnitPriceUsd: Number(evidence.baseline.price),
             priceModel: 'FIXED', contractPurpose: 'STRUCTURAL_RESOURCE_SUPPLY',
             pricingPolicy: 'FIXED_GLOBAL_BASELINE', intervalDays: intervalDays,
             relationshipScore: partner.relation.score, sustainableSupplierSurplusPerDay: supplierNet,
@@ -722,9 +726,12 @@
           if (buyerGapDaily <= 1e-8) return;
           var quantity = Math.min(exportSurplusDaily, buyerGapDaily) * intervalDays;
           if (quantity <= 1e-8) return;
+          var sellerUnitPrice = finite(marketApi.localPriceFromUsd(countryId, evidence.baseline.price));
+          if (sellerUnitPrice === null || sellerUnitPrice <= 0) return;
           candidates.push({
             direction: 'EXPORT', targetCountryId: partner.countryId, resourceId: resourceId,
-            quantityPerDelivery: Number(quantity.toFixed(8)), unitPrice: Number(evidence.baseline.price),
+            quantityPerDelivery: Number(quantity.toFixed(8)), unitPrice: sellerUnitPrice,
+            baselineUnitPriceUsd: Number(evidence.baseline.price),
             priceModel: 'FIXED', contractPurpose: 'STRUCTURAL_RESOURCE_SUPPLY',
             pricingPolicy: 'FIXED_GLOBAL_BASELINE', intervalDays: intervalDays,
             relationshipScore: partner.relation.score, sustainableExportSurplusPerDay: ownNet,
@@ -946,6 +953,7 @@
       resourceId: candidate.resourceId,
       quantityPerDelivery: candidate.quantityPerDelivery,
       unitPrice: candidate.unitPrice,
+      baselineUnitPriceUsd: candidate.contractPurpose === 'STRUCTURAL_RESOURCE_SUPPLY' ? candidate.baselineUnitPriceUsd : null,
       priceModel: candidate.contractPurpose === 'STRUCTURAL_RESOURCE_SUPPLY' ? 'FIXED' : 'MARKET_LINKED',
       contractPurpose: candidate.contractPurpose || null,
       pricingPolicy: candidate.pricingPolicy || null,
