@@ -12,7 +12,7 @@ test('IMF DataMapper parser selects the newest valid year within the reference w
       GGXWDG_NGDP: {
         BGD: { '2020': 38.1, '2022': 39.8, '2024': 40.2, '2025': 41.4, '2026': 42.0 },
         JPN: { '2019': 235.2, '2021': 240.1, '2025': 'n/a' },
-        USA: { '2024': 121.0, '2025': null }
+        USA: { '2025': null }
       }
     }
   }, 'GGXWDG_NGDP');
