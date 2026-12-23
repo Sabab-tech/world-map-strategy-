@@ -199,6 +199,7 @@ function createRuntime(options = {}) {
       : { id: resourceId, productType: 'FACTORY_PRODUCT' };
     market.baselinePrice = resourceId => ({ status: 'KNOWN', resourceId, price: 100,
       numeraire: 'USD', source: 'TEST_GLOBAL_BASELINE' });
+    market.localPriceFromUsd = (countryId, value) => Number(value);
   }
 
   const trade = {
@@ -289,6 +290,7 @@ test('structural raw-resource imports and exports use net production, relationsh
   assert.equal(importPlan.topCandidate.quantityPerDelivery, 1170,
     'a 49-tonne/day deficit is only matched to the supplier sustainable 39-tonne/day surplus over 30 days');
   assert.equal(importPlan.topCandidate.unitPrice, 100);
+  assert.equal(importPlan.topCandidate.baselineUnitPriceUsd, 100);
   assert.equal(importPlan.topCandidate.priceModel, 'FIXED');
   assert.equal(importPlan.topCandidate.contractPurpose, 'STRUCTURAL_RESOURCE_SUPPLY');
   assert.equal(importing.metrics.supplierCalls, 0);
