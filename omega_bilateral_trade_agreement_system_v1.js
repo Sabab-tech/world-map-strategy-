@@ -274,6 +274,18 @@
     var weight = values.reduce(function (sum, row) { return sum + row[1]; }, 0);
     return clamp(values.reduce(function (sum, row) { return sum + row[0] * row[1]; }, 0) / weight, 0, 1);
   }
+  function structuralRouteAllowed(buyer, seller, resourceId, quantity) {
+    var policy = g.Omega && g.Omega.ResourceStrategicPolicyRuntime || g.OmegaResourceStrategicPolicyRuntime;
+    if (!policy) return true;
+    var embargo = null, buyerRoute = null, sellerRoute = null, directive = null;
+    try { embargo = policy.isResourceEmbargoed && policy.isResourceEmbargoed(buyer, seller, resourceId); } catch (_) {}
+    try { buyerRoute = policy.isRouteBlocked && policy.isRouteBlocked(buyer, { resourceId: resourceId, transportMode: 'ship' }); } catch (_) {}
+    try { sellerRoute = policy.isRouteBlocked && policy.isRouteBlocked(seller, { resourceId: resourceId, transportMode: 'ship' }); } catch (_) {}
+    try { directive = policy.evaluateExportDirective && policy.evaluateExportDirective(seller, buyer, resourceId,
+      quantity, null, { [resourceId]: quantity }); } catch (_) {}
+    return !(embargo && embargo.blocked || buyerRoute && buyerRoute.blocked ||
+      sellerRoute && sellerRoute.blocked || directive && directive.allowed === false);
+  }
   function getProductDemand(country, resourceId) {
     var resource = bucket(country, 'resource') || {};
     var runtime = resource.demandRuntime || {};
@@ -691,6 +703,8 @@
       try { productRecord = productAuthority && productAuthority.describeProduct ? productAuthority.describeProduct(resourceId) : null; } catch (_) {}
       if (!productRecord || id(productRecord.productType) !== 'RAW_RESOURCE')
         return { status: 'INVALID', canSend: false, reason: 'STRUCTURAL_SUPPLY_REQUIRES_REGISTERED_RAW_RESOURCE' };
+      if (!structuralRouteAllowed(buyer, seller, resourceId, quantity))
+        return { status: 'INFEASIBLE', canSend: false, reason: 'STRUCTURAL_RESOURCE_TRADE_ROUTE_OR_EXPORT_RESTRICTED' };
     }
     var snapshot = structuralResourceContract ? { status: 'CURRENT', report: { snapshotId: 'BASELINE_STRUCTURAL_RESOURCE' } } : currentReport(player, target, true);
     if (snapshot.status !== 'CURRENT') return { status: snapshot.status, canSend: false, reason: snapshot.reason };
@@ -832,6 +846,10 @@
     }
     if (structuralResourceContract && rel < 0.6) {
       result.decision = 'REJECT'; result.reason = 'STRUCTURAL_SUPPLY_RELATIONSHIP_BELOW_GOOD_THRESHOLD';
+      result.confidence = 1; return result;
+    }
+    if (structuralResourceContract && !structuralRouteAllowed(buyer, seller, resourceId, quantity)) {
+      result.decision = 'REJECT'; result.reason = 'STRUCTURAL_RESOURCE_TRADE_ROUTE_OR_EXPORT_RESTRICTED';
       result.confidence = 1; return result;
     }
     if (relation && (relation.war_state === true || relation.sanctions === true || relation.tradeEmbargo === true)) {
