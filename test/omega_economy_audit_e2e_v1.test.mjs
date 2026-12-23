@@ -272,7 +272,12 @@ function makeHarness(initialState = {}) {
     Game: { state },
     gameState: state,
     Omega: {
-      Simulation: { world: { state }, clock: { turn: state.simulation?.turn ?? 1 }, getPlayerCountryId: () => state.simulation?.session?.playerCountryId || 'BGD' },
+      Simulation: {
+        world: { state },
+        clock: { turn: state.simulation?.turn ?? 1 },
+        getPlayerCountryId: () => state.simulation?.session?.playerCountryId || 'BGD',
+        registerTurnFinalizer() { return () => {}; }
+      },
       MinistryInteroperability: interop,
       CanonicalIdentity: identity,
       FinanceMinistry: financeApi,
