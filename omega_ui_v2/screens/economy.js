@@ -932,6 +932,88 @@
       return false;
     }
   }
+
+  function worldMacroBody(countryId) {
+    var api = g.OmegaWorldMacroEconomy || (g.Omega && g.Omega.WorldMacroEconomy);
+    if (!api || typeof api.getCountryOverview !== 'function') {
+      return '<div class="omega-economy-v3-empty">World macro profile is loading.</div>';
+    }
+    var row = api.getCountryOverview(countryId);
+    if (!row || row.availability === 'WAITING_FOR_FIRST_MACRO_TURN') {
+      return '<div class="omega-economy-v3-empty">The 197-country macro baseline is loaded. The first committed game day will publish this country’s indicators.</div>';
+    }
+    var daily = row.dailyGrowthRate === null ? 'Not recorded' : (row.dailyGrowthRate * 100).toFixed(4) + '%';
+    var monthly = row.monthlyGrowthRate === null ? 'Not recorded' : (row.monthlyGrowthRate * 100).toFixed(3) + '%';
+    var annual = row.annualGrowthPct === null ? 'Not recorded' : (row.annualGrowthPct > 0 ? '+' : '') + number(row.annualGrowthPct,2) + '%';
+    var risk = row.economicRisk && row.economicRisk.value !== null
+      ? number(row.economicRisk.value,0) + ' / 100 · ' + row.economicRisk.level : 'UNOBSERVED';
+    var metrics = [
+      ['Industrial & production',row.indicators && row.indicators.industrialProductionCapacity],
+      ['Investment & capital',row.indicators && row.indicators.investmentAndCapitalFormation],
+      ['International trade',row.indicators && row.indicators.internationalTradeAndExports],
+      ['Energy & infrastructure',row.indicators && row.indicators.energyAndInfrastructure],
+      ['Workforce & productivity',row.indicators && row.indicators.workforceAndProductivity],
+      ['Fiscal & public debt',row.indicators && row.indicators.fiscalAndPublicDebtStability],
+      ['Inflation & currency',row.indicators && row.indicators.inflationAndCurrencyStability],
+      ['Political & security',row.indicators && row.indicators.politicalAndSecurityStability]
+    ];
+    var scoreRows = metrics.map(function (item) {
+      var value = item[1] && item[1].value !== null ? number(item[1].value,1) + ' / 100' : 'UNOBSERVED';
+      var coverage = item[1] ? number(item[1].coverageWeightPct,0) + '% observed component weight' : 'No observation';
+      return '<div class="omega-economy-v3-account-row"><strong>' + esc(item[0]) + '</strong><b>' + esc(value) + '</b><small>' + esc(coverage) + '</small></div>';
+    }).join('');
+    var events = (row.activeEvents || []).map(function (event) {
+      return '<div class="omega-economy-v3-account-row"><strong>' + esc(event.eventType || event.kind) + '</strong>' +
+        '<small>' + esc(event.role + ' · ' + number(event.exposure * 100,0) + '% exposure · turns ' + event.startTurn + '–' + event.endTurn) + '</small></div>';
+    }).join('') || '<div class="omega-economy-v3-empty">No active world events are affecting this country.</div>';
+    var commodityExposureRows = row.commodityExposure || [];
+    var commodities = Object.keys(row.globalCommodityIndexes || {}).map(function (groupId) {
+      var market = row.globalCommodityIndexes[groupId] || {};
+      var item = commodityExposureRows.find(function (candidate) { return candidate.groupId === groupId; });
+      var producer = item && item.producerPotentialScore !== null
+        ? 'Supply potential ' + number(item.producerPotentialScore,0) + '/100 (resource endowment evidence)' : 'Supply potential UNOBSERVED';
+      var ledger = item ? item.importSettlements + ' settled imports · ' + item.exportSettlements + ' settled exports'
+        : 'No retained settled trade evidence';
+      return '<div class="omega-economy-v3-account-row"><strong>' + esc(groupId) + '</strong><b>' +
+        esc(number(market.index,2) + ' · modelled world index') + '</b><small>' +
+        esc(producer + ' · ' + ledger) + '</small></div>';
+    }).join('') || '<div class="omega-economy-v3-empty">Commodity market indexes are loading.</div>';
+    var board = typeof api.getWorldBoard === 'function' ? api.getWorldBoard() : [];
+    var boardRows = board.map(function (country) {
+      return '<tr><td>' + esc(country.countryName) + '</td><td>' + esc(country.countryId) + '</td><td>' +
+        esc(country.gdpUsd === null ? 'UNOBSERVED' : money(country.gdpUsd,'USD')) + '</td><td>' +
+        esc(country.annualGrowthPct === null ? '—' : (country.annualGrowthPct > 0 ? '+' : '') + number(country.annualGrowthPct,2) + '%') +
+        '</td><td>' + esc(country.inflationPct === null ? '—' : number(country.inflationPct,2) + '%') + '</td><td>' +
+        esc(country.economicRisk && country.economicRisk.value !== null ? number(country.economicRisk.value,0) : '—') + '</td></tr>';
+    }).join('');
+    return '<div class="omega-economy-v3-grid omega-economy-v3-grid--four">' +
+      economyMetricCard('GDP · Finance authority',row.gdpUsd === null ? 'Not recorded' : money(row.gdpUsd,'USD'),'Finance-owned GDP value',null,'gdp') +
+      economyMetricCard('Annual real GDP growth',annual,'Base growth + indicator + event + commodity modifiers',null,'growth') +
+      economyMetricCard('Inflation',row.inflationPct === null ? 'UNOBSERVED' : number(row.inflationPct,2) + '%','Independent inflation projection',null,'inflation') +
+      economyMetricCard('Economic risk',risk,'Risk is a crisis signal, not a direct GDP penalty',null,'debt') +
+      '</div>' +
+      '<div class="omega-economy-v3-grid omega-economy-v3-grid--three">' +
+      economyMetricCard('Daily compound growth',daily,'Derived from annual rate',null,'growth') +
+      economyMetricCard('Monthly compound growth',monthly,'Average 30.4375-day month',null,'growth') +
+      economyMetricCard('Weighted economic score',row.weightedEconomicScore && row.weightedEconomicScore.value !== null ? number(row.weightedEconomicScore.value,1) + ' / 100' : 'UNOBSERVED',
+        row.weightedEconomicScore ? number(row.weightedEconomicScore.availableWeightPct,0) + '% of domain weight observed' : 'No indicator data',null,'budget') +
+      '</div>' +
+      '<h3 class="omega-economy-v3-subheading">Eight national economic indicators</h3><div class="omega-economy-v3-account-list">' + scoreRows + '</div>' +
+      '<h3 class="omega-economy-v3-subheading">Global commodity exposure</h3><div class="omega-economy-v3-account-list">' + commodities + '</div>' +
+      '<h3 class="omega-economy-v3-subheading">Active world events</h3><div class="omega-economy-v3-account-list">' + events + '</div>' +
+      '<details class="omega-economy-v3-all-partners"><summary>World Economic Board · all ' + esc(board.length) + ' countries</summary>' +
+      '<div style="overflow-x:auto"><table class="omega-economy-v3-world-board"><thead><tr><th>Country</th><th>ISO3</th><th>GDP</th><th>Real growth</th><th>Inflation</th><th>Risk</th></tr></thead><tbody>' +
+      (boardRows || '<tr><td colspan="6">Country macro results will appear after the first committed game day.</td></tr>') +
+      '</tbody></table></div></details>' +
+      '<p class="omega-economy-v3-data-note">Baseline observations retain their own source year and provenance. Missing values remain UNOBSERVED. Commodity prices are modelled game indices starting at 100; exposure comes only from retained SETTLED trade records.</p>';
+  }
+  function worldMacroSection(countryId) {
+    return '<section class="omega-economy-v3-section" data-omega-world-macro-country="' + esc(countryId || '') + '">' +
+      economySectionHeading('04','197-COUNTRY WORLD ECONOMY','National macroeconomic outlook',
+        'A common eight-indicator model, country-specific source baselines and active global event transmission.','gdp','GLOBAL MACRO') +
+      '<div data-omega-world-macro-body>' + worldMacroBody(countryId) + '</div></section>';
+  }
+
   function renderEconomyDashboard(model, cover) {
     var trend = model.trends || {};
     var currencyTitle = model.currencyCode || 'Home currency';
@@ -978,6 +1060,7 @@
             '<p>Treasury cash is separate from domestic currency supply and official foreign-exchange reserves.</p></div>' +
             '<div class="omega-economy-v3-hero-side"><div><span>TRADE POSITION</span><strong class="' + tradeToneClass + '">' + esc(model.tradePosition) +
               '</strong></div><div><span>SETTLED TRADE RECORDS</span><strong>' + esc(number(model.settledTradeCount,0)) + '</strong></div></div></div></div></section>' +
+      worldMacroSection(model.countryId) +
       '<section class="omega-economy-v3-section">' +
         economySectionHeading('01','CURRENCY & RESERVES','National liquidity','Domestic money, foreign currency accounts and sovereign reserves.','reserve','4 INDICATORS') +
         '<div class="omega-economy-v3-grid omega-economy-v3-grid--four">' +
@@ -1097,6 +1180,15 @@
         }
       });
       root.__omegaV2EconomyBound = true;
+    }
+    if (!root.__omegaWorldMacroListenerBound && typeof g.addEventListener === 'function') {
+      g.addEventListener('OMEGA_WORLD_MACRO_UPDATED', function () {
+        if (root.isConnected === false || typeof root.querySelector !== 'function') return;
+        var panel = root.querySelector('[data-omega-world-macro-country]');
+        var body = panel && panel.querySelector('[data-omega-world-macro-body]');
+        if (body) body.innerHTML = worldMacroBody(panel.getAttribute('data-omega-world-macro-country'));
+      });
+      root.__omegaWorldMacroListenerBound = true;
     }
     root.__omegaV2EconomyOptions = options;
     root.__omegaV2EconomyTab = 'overview';
