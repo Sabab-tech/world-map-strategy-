@@ -295,17 +295,18 @@
     var maximum = Math.max(1, Math.floor(finite(activeRules.limits.maxFactoriesPerCountryTurn) || 2));
     var scanLimit = Math.max(maximum, Math.floor(finite(activeRules.limits.maxFactoryAssetScanPerCountryTurn) || 64));
     var cursor = Math.max(0, Math.floor(finite(saved.factoryCursor) || 0)) % assets.length;
-    var ids = [], scanned = 0;
+    var ids = [], indices = [], scanned = 0;
     while (scanned < Math.min(assets.length, scanLimit) && ids.length < maximum) {
       var position = (cursor + scanned) % assets.length;
       var asset = assets[position];
       scanned++;
       if (!activeFactory(asset)) continue;
       var factoryId = String(asset.id || asset.assetId || asset.projectId || '').trim();
-      if (factoryId) ids.push(factoryId);
+      if (factoryId) { ids.push(factoryId); indices.push(position); }
     }
     return {
       ids: ids,
+      indices: indices,
       nextCursor: (cursor + Math.max(1, scanned)) % assets.length,
       scannedCount: scanned,
       scanLimit: scanLimit
@@ -691,6 +692,7 @@
         try {
           pipelineResult = await Promise.resolve(economyApi.processCountryWithOptions(cid, {
             factoryIds: selected.ids,
+            factoryIndices: selected.indices,
             maxFactories: selected.ids.length,
             respectCycleDays: true
           }));
