@@ -1498,6 +1498,24 @@
     return Number(clamp(adjustment, -6, 1.5).toFixed(4));
   }
 
+  function growthRatePeriods(annualGrowthRatePct) {
+    const annual = finite(annualGrowthRatePct);
+    if (annual === null || annual <= -100) return {
+      dailyGrowthRatePct: null,
+      monthlyGrowthRatePct: null,
+      annualGrowthRatePct: annual
+    };
+    const factor = 1 + annual / 100;
+    return {
+      dailyGrowthRatePct: Number(((Math.pow(factor, 1 / 365) - 1) * 100).toFixed(8)),
+      monthlyGrowthRatePct: Number(((Math.pow(factor, 30.4375 / 365) - 1) * 100).toFixed(8)),
+      annualGrowthRatePct: Number(annual.toFixed(8)),
+      derivation: 'DAILY_AND_MONTHLY_DERIVED_FROM_ONE_EFFECTIVE_ANNUAL_RATE',
+      daysPerYear: 365,
+      averageDaysPerMonth: 30.4375
+    };
+  }
+
   function dispatchWorldCheckpoint(countryId, checkpoint, turn) {
     const interop = g.Omega?.MinistryInteroperability || g.OmegaMinistryInteroperability;
     const commandType = runtime.rules.persistence.commandType;
@@ -1539,6 +1557,7 @@
     const eventAdjustment = countryEventAdjustment(countryId, countryProfile, worldState, turn, root);
     const annualGrowth = baseGrowth === null ? null :
       Number(clamp(baseGrowth + indexAdjustment + eventAdjustment, -25, 25).toFixed(6));
+    const growthRates = growthRatePeriods(annualGrowth);
     const previousHistory = Array.isArray(previous?.history) ? previous.history.slice() : [];
     const checkpoint = {
       schemaVersion: 2,
@@ -1556,6 +1575,9 @@
       indexGrowthAdjustmentPp: Number(indexAdjustment.toFixed(6)),
       eventGrowthAdjustmentPp: eventAdjustment,
       annualGrowthRatePct: annualGrowth,
+      dailyGrowthRatePct: growthRates.dailyGrowthRatePct,
+      monthlyGrowthRatePct: growthRates.monthlyGrowthRatePct,
+      growthRates,
       economicRiskScore: risk.score,
       economicRiskLevel: risk.level,
       economicRiskCoveragePct: risk.coveragePct,
