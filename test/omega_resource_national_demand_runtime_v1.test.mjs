@@ -27,6 +27,7 @@ function createRuntimeContext(options = {}) {
   };
   const calls = [];
   const datasetLoads = [];
+  const listeners = new Map();
   const financialTransmissionCalls = { household: 0, importCost: 0, producerCost: 0 };
   let uiYieldCount = 0;
   const interoperability = {
@@ -95,7 +96,15 @@ function createRuntimeContext(options = {}) {
         throw new Error('UNEXPECTED_TEST_DATASET:' + path);
       }
     }; },
-    dispatchEvent() {},
+    addEventListener(type, listener) {
+      const rows = listeners.get(type) || [];
+      rows.push(listener);
+      listeners.set(type, rows);
+    },
+    dispatchEvent(event) {
+      for (const listener of listeners.get(event?.type) || []) listener(event);
+      return true;
+    },
     CustomEvent: class CustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } }
   };
   if (options.financialTransmission) {
@@ -657,6 +666,31 @@ test('evaluateDemand preserves UNKNOWN inventory rather than interpreting it as 
   assert.equal(iron.status, 'WAITING_FOR_INVENTORY');
   assert.equal(calls.length, 0);
   assert.equal(worldState.resource.BGD.demandRuntime, undefined);
+});
+
+test('evaluateDemand reuses one read-only snapshot per country/turn and invalidates on stock events', async () => {
+  const { context, worldState, calls } = createRuntimeContext();
+  const runtime = context.OmegaResourceNationalDemandRuntime;
+  await runtime.prepare();
+  const first = runtime.evaluateDemand('BGD');
+  const second = runtime.evaluateDemand('BGD');
+  assert.equal(first.cached, undefined);
+  assert.equal(second.cached, true, 'a repeated NPC demand read in the same turn reuses the cached snapshot');
+  assert.equal(runtime.diagnostics().readOnlyDemandSnapshotCache.hits, 1);
+  assert.equal(calls.length, 0, 'the shared demand cache must not publish or mutate ministry state');
+
+  // Preserve object identity to prove that the explicit country event invalidates
+  // an in-place Inventory mutation, not merely a replacement of the inventory map.
+  worldState.resource.BGD.inventory.iron_ore = 40;
+  context.dispatchEvent(new context.CustomEvent('OMEGA_RESOURCE_INVENTORY_CHANGED', {
+    detail: { countryId: 'BGD', resourceId: 'iron_ore' }
+  }));
+  const refreshed = runtime.evaluateDemand('BGD');
+  const iron = refreshed.profiles.find(row => row.resourceId === 'iron_ore');
+  assert.equal(refreshed.cached, undefined);
+  assert.equal(iron.availableStock, 40);
+  assert.equal(runtime.diagnostics().readOnlyDemandSnapshotCache.eventInvalidations, 1);
+  assert.equal(calls.length, 0, 'event invalidation remains read-only');
 });
 
 test('economic transmission reduces resource demand when household purchasing power falls', async () => {
