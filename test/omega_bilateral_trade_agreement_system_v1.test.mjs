@@ -154,6 +154,15 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
     productCatalog() {
       return [{ id: 'crude_oil', name: 'Crude oil', productType: 'RAW_RESOURCE', unit: 'barrels' }];
     },
+    describeProduct(resourceId) {
+      return resourceId === 'crude_oil' ? { id: resourceId, productType: 'RAW_RESOURCE', unit: 'barrels' } : null;
+    },
+    baselinePrice(resourceId) {
+      return resourceId === 'crude_oil' ? { status: 'KNOWN', resourceId, price: 100, numeraire: 'USD', source: 'TEST_BASELINE' } : null;
+    },
+    localPriceFromUsd(countryId, value) {
+      return Number(value) * (String(countryId).toUpperCase() === 'SAU' ? 2 : 1);
+    },
     quote() { return { status: 'CLEARED', clearingPriceUsd: 100, referencePrice: 100, generatedTurn: globalThis.Game.state.simulation.turn }; },
     localPrice(country) { return priceMap[String(country).toUpperCase()] ?? null; },
     suppliers(resourceId, quantity, buyer) {
@@ -320,6 +329,25 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
   assert.equal(feasible.buyerAvailableForeignCurrency, 500000,
     'the player may see their own available foreign currency');
   assert.equal(feasible.exportableSupply, 28970);
+
+  const structuralFeasible = bilateral.previewProposal('BGD', {
+    targetCountryId: 'SAU', direction: 'IMPORT', resourceId: 'crude_oil',
+    quantityPerDelivery: 100, unitPrice: 200, baselineUnitPriceUsd: 100,
+    priceModel: 'FIXED', contractPurpose: 'STRUCTURAL_RESOURCE_SUPPLY',
+    pricingPolicy: 'FIXED_GLOBAL_BASELINE', durationMonths: 36, intervalDays: 30
+  });
+  assert.equal(structuralFeasible.status, 'FEASIBLE', JSON.stringify(structuralFeasible));
+  assert.equal(structuralFeasible.unitPrice, 200,
+    'the USD baseline must be converted into the supplier currency before settlement');
+  assert.equal(structuralFeasible.baselineUnitPriceUsd, 100);
+  const invalidStructuralPrice = bilateral.previewProposal('BGD', {
+    targetCountryId: 'SAU', direction: 'IMPORT', resourceId: 'crude_oil',
+    quantityPerDelivery: 100, unitPrice: 100, baselineUnitPriceUsd: 100,
+    priceModel: 'FIXED', contractPurpose: 'STRUCTURAL_RESOURCE_SUPPLY',
+    pricingPolicy: 'FIXED_GLOBAL_BASELINE', durationMonths: 36, intervalDays: 30
+  });
+  assert.equal(invalidStructuralPrice.canSend, false);
+  assert.equal(invalidStructuralPrice.reason, 'STRUCTURAL_SUPPLY_PRICE_MUST_MATCH_GLOBAL_BASELINE_IN_SELLER_CURRENCY');
 
   const buyerPriceReview = bilateral.evaluateProposal('SAU', {
     proposalId: 'BTP-BUYER-PRICE', requestorCountryId: 'BGD', targetCountryId: 'SAU',
