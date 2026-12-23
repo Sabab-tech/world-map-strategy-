@@ -136,6 +136,75 @@ test('measured NPC throughput expands beyond the old 4+8/2+4 caps while keeping 
    'adaptive work must remain inside the canonical turn budget');
 });
 
+test('player-authored trade, finance, diplomacy and security actions create a persisted target-priority ledger',async()=>{
+ const h=harness(197);
+ h.state.simulation.turn=1;h.simulation.clock.turn=1;
+ const events=[
+  {eventId:'PLAYER-TRADE-1',eventType:'OMEGA_BILATERAL_TRADE_PROPOSAL_SENT',countryId:'AA',sourceMinistryId:'trade',simulationTurn:1,payload:{proposalId:'BTP-1',targetCountryId:'BB'}},
+  {eventId:'PLAYER-LOAN-1',eventType:'OMEGA_COUNTRY_LOAN_REQUEST_SENT',countryId:'AA',sourceMinistryId:'finance',simulationTurn:1,payload:{requestId:'LOAN-1',targetCountryId:'CC'}},
+  {eventId:'PLAYER-TREATY-1',eventType:'OMEGA_TREATY_NEGOTIATION_REQUESTED',countryId:'AA',sourceMinistryId:'foreign',simulationTurn:1,payload:{negotiationId:'TREATY-1',targetCountryId:'DD'}},
+  {eventId:'PLAYER-WAR-1',eventType:'OMEGA_WAR_DECLARED',countryId:'AA',sourceMinistryId:'defense',simulationTurn:1,payload:{targetCountryId:'EE'}}
+ ];
+ for(const event of events)assert.equal(h.scheduler.enqueueEvent(event).status,'QUEUED');
+ const ledger=h.state.simulation.worldSimulationScheduler.playerActionLedger;
+ assert.equal(ledger.length,4);
+ assert.ok(ledger.every(row=>row.sourceCountryId==='AA'&&row.status==='PENDING'));
+ assert.ok(ledger.find(row=>row.targetCountryId==='BB').priority>=160,'trade proposal receives player-action priority');
+ assert.ok(ledger.find(row=>row.targetCountryId==='CC').category==='FINANCE','loan request is classified as finance');
+ assert.ok(ledger.find(row=>row.targetCountryId==='DD').category==='DIPLOMACY','treaty request is classified as diplomacy');
+ assert.ok(ledger.find(row=>row.targetCountryId==='EE').priority>ledger.find(row=>row.targetCountryId==='BB').priority,
+   'war/security target outranks a commercial proposal');
+ const run=await h.participant.handler({},{turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});
+ assert.equal(run.status,'COMPLETED');
+ assert.equal(run.active.results[0].countryId,'EE','the player security target must be first in the active tier');
+ assert.equal(run.active.results.some(row=>row.countryId==='AA'),false,'the player must never be selected as its own NPC target');
+ assert.equal(run.macro.results.some(row=>row.countryId==='AA'),false);
+ assert.ok(run.active.results.some(row=>row.countryId==='DD'||row.countryId==='CC'||row.countryId==='BB'));
+ assert.ok(h.scheduler.diagnostics().playerActionLedger.pendingCount>=4,
+   'the action ledger should persist through the target's evaluation window');
+});
+
+test('unselected player action targets run before background round-robin NPCs',async()=>{
+ const h=harness(197,null,'Mobile');
+ h.state.simulation.turn=1;h.simulation.clock.turn=1;
+ const actions=[
+  ['PLAYER-WAR-A','OMEGA_WAR_DECLARED','BB'],
+  ['PLAYER-DIPLOMACY-B','OMEGA_TREATY_NEGOTIATION_REQUESTED','CC'],
+  ['PLAYER-TRADE-C','OMEGA_BILATERAL_TRADE_PROPOSAL_SENT','DD'],
+  ['PLAYER-FINANCE-D','OMEGA_COUNTRY_LOAN_REQUEST_SENT','EE']
+ ];
+ for(const [eventId,eventType,targetCountryId] of actions){
+  assert.equal(h.scheduler.enqueueEvent({eventId,eventType,countryId:'AA',simulationTurn:1,
+    payload:{targetCountryId,requestId:eventId}}).status,'QUEUED');
+ }
+ const result=await h.participant.handler({},{turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});
+ assert.equal(result.status,'COMPLETED');
+ assert.equal(result.active.selected,2);
+ assert.deepEqual(result.active.results.map(row=>row.countryId),['BB','CC'],
+   'highest-priority player targets should lead the constrained mobile active slice');
+ assert.equal(result.macro.results[0].countryId,'DD',
+   'the third player action target must precede unrelated round-robin macro candidates');
+ assert.equal(result.macro.results[1].countryId,'EE',
+   'all remaining player action targets must be drained before background macro work');
+ const all=[...result.active.results,...result.macro.results].map(row=>row.countryId);
+ assert.equal(new Set(all).size,all.length,'a target must not execute twice during one turn');
+ assert.equal(all.includes('AA'),false,'the player country remains excluded from every NPC tier');
+});
+
+test('NPC-originated actions do not enter the player action ledger and player sources are enforced',()=>{
+ const h=harness(12);
+ h.state.simulation.turn=1;h.simulation.clock.turn=1;
+ const npcEvent=h.scheduler.enqueueEvent({eventId:'NPC-WAR-1',eventType:'OMEGA_WAR_DECLARED',
+   countryId:'CC',simulationTurn:1,payload:{targetCountryId:'DD'}});
+ assert.equal(npcEvent.status,'QUEUED');
+ assert.equal(h.state.simulation.worldSimulationScheduler.playerActionLedger.length,0,
+   'NPC country actions must not be mislabeled as player actions');
+ const blocked=h.scheduler.recordPlayerAction('DD','OMEGA_WAR_DECLARED',{sourceCountryId:'CC',actionId:'FALSE-PLAYER-ACTION'});
+ assert.equal(blocked.status,'BLOCKED');
+ assert.equal(blocked.reason,'PLAYER_ACTION_SOURCE_NOT_PLAYER_CONTROLLED');
+ assert.equal(h.state.simulation.worldSimulationScheduler.playerActionLedger.length,0);
+});
+
 test('same turn commits are idempotent',async()=>{
  const h=harness(20);h.state.simulation.turn=1;const ctx={turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation};
  const first=await h.participant.handler({},ctx),before=h.evaluations.length,second=await h.participant.handler({},ctx);assert.equal(first.status,'COMPLETED');assert.equal(second.status,'ALREADY_PROCESSED');assert.equal(h.evaluations.length,before);
