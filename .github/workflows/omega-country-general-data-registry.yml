@@ -67,6 +67,8 @@ on:
       - "test/npc_national_macro_economy_inputs_v1.test.mjs"
       - "test/omega_npc_national_macro_economy_runtime_v1.test.mjs"
       - "test/omega_npc_macro_evidence_contract_v1.test.mjs"
+      - "scripts/build_omega_world_macro_country_profiles_v1.mjs"
+      - "test/omega_world_macro_country_profiles_v1.test.mjs"
 
 permissions:
   contents: write
@@ -100,6 +102,9 @@ jobs:
             node scripts/build_country_general_data_registry_v1.mjs --refresh-sources
           fi
 
+      - name: Rebuild 197-country world macro profiles from the refreshed registry
+        run: node scripts/build_omega_world_macro_country_profiles_v1.mjs
+
       - name: Build compact 197-country NPC macro economy input bundle
         run: node scripts/build_npc_national_macro_economy_inputs_v1.mjs
 
@@ -126,6 +131,9 @@ jobs:
           node --test test/npc_national_macro_economy_inputs_v1.test.mjs test/omega_npc_national_macro_economy_runtime_v1.test.mjs test/omega_npc_macro_evidence_contract_v1.test.mjs
           node test/omega_opponent_e2e_runtime.test.mjs
           node --check scripts/build_npc_national_macro_economy_inputs_v1.mjs
+          node --check scripts/build_omega_world_macro_country_profiles_v1.mjs
+          node --test test/omega_world_macro_country_profiles_v1.test.mjs
+          node scripts/build_omega_world_macro_country_profiles_v1.mjs --check
           node --check scripts/build_country_sector_profiles_v1.mjs
           node --test test/country_sector_profiles_v1.test.mjs test/omega_country_sector_profile_ui_v1.test.mjs
           node --check scripts/enrich_country_factory_starting_baseline_v1.mjs
@@ -137,7 +145,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git add -f country_general_data_registry_v1.json country_sector_profiles_v1.json country_factory_starting_baseline_v1.json npc_national_macro_economy_inputs_v1.json
+          git add -f country_general_data_registry_v1.json country_sector_profiles_v1.json country_factory_starting_baseline_v1.json npc_national_macro_economy_inputs_v1.json omega_world_macro_country_profiles_v1.json
           if git diff --cached --quiet; then
             echo "Country data artifacts unchanged; no generated data commit required."
             exit 0
