@@ -53,7 +53,10 @@ const COMPONENTS = Object.freeze({
   fiscalDebtStability: [
     ['publicDebtToGdpPct', 'lower'],
     ['budgetBalancePctGdp', 'higher'],
-    ['governmentRevenuePctGdp', 'higher']
+    ['governmentRevenuePctGdp', 'higher'],
+    ['bankNonperformingLoansPct', 'lower'],
+    ['bankCapitalToAssetsPct', 'higher'],
+    ['bankLiquidReservesToAssetsPct', 'higher']
   ],
   inflationCurrencyStability: [
     ['inflationTargetDistanceScore', 'direct'],
@@ -63,7 +66,7 @@ const COMPONENTS = Object.freeze({
     ['politicalStabilityWgiEstimate', 'higher'],
     ['ruleOfLawWgiEstimate', 'higher'],
     ['controlOfCorruptionWgiEstimate', 'higher'],
-    ['fragileStatesStabilityScore', 'direct']
+    ['corruptionPerceptionIndex', 'direct']
   ]
 });
 
@@ -203,7 +206,7 @@ function build() {
 
   const countries = {};
   const coverage = {};
-  for (const indicatorId of Object.keys(WEIGHTS)) coverage[indicatorId] = { available: 0, unobserved: 0 };
+  for (const indicatorId of Object.keys(WEIGHTS)) coverage[indicatorId] = { available: 0, estimated: 0, unobserved: 0 };
   for (const iso3 of ids) {
     const row = rows.get(iso3);
     const identity = row.identity || [];
@@ -247,6 +250,7 @@ function build() {
         score, availability: score === null ? 'UNOBSERVED' : 'AVAILABLE',
         weight: WEIGHTS[indicatorId],
         availableComponentCount: available.length,
+        estimatedComponentCount: 0,
         expectedComponentCount: components.length,
         coveragePct: Number((available.length / components.length * 100).toFixed(2)),
         components: available, missingComponents
@@ -279,6 +283,8 @@ function build() {
       identity: {
         iso3, iso2: getIdentity('iso2'), name: getIdentity('name'),
         region: getIdentity('continent'), subregion: getIdentity('subregion'),
+        worldBankRegion: getFact('worldBankRegion'),
+        incomeLevel: getFact('worldBankIncomeLevel'),
         borderingIso3: Array.isArray(getFact('borderingIso3')) ? getFact('borderingIso3') : []
       },
       baseAnnualGrowthPct: baseGrowth?.availability === 'AVAILABLE' ? Number(baseGrowth.value.toFixed(6)) : null,
@@ -288,11 +294,22 @@ function build() {
         : null,
       referenceMetrics: Object.fromEntries([
         ['gdpCurrentUsd', baselineGdp], ['inflationPct', inflation], ['unemploymentRatePct', unemployment],
-        ['publicDebtToGdpPct', debt], ['tradeBalanceToGdpPct', tradeBalance], ['fxReservesToGdpPct', reserves]
+        ['publicDebtToGdpPct', debt], ['tradeBalanceToGdpPct', tradeBalance], ['fxReservesToGdpPct', reserves],
+        ['bankNonperformingLoansPct', valueFor(iso3, 'bankNonperformingLoansPct')],
+        ['bankCapitalToAssetsPct', valueFor(iso3, 'bankCapitalToAssetsPct')],
+        ['bankLiquidReservesToAssetsPct', valueFor(iso3, 'bankLiquidReservesToAssetsPct')]
       ].map(([key, input]) => [key, input?.availability === 'AVAILABLE'
         ? { value: Number(input.value.toFixed(6)), year: input.year, status: input.status, sourceId: input.sourceId, sourceUrl: input.sourceUrl }
         : { value: null, availability: 'UNOBSERVED', reason: input?.reason || 'SOURCE_INPUT_UNAVAILABLE' }])),
       indicators,
+      bankingStatistics: Object.fromEntries([
+        ['bankNonperformingLoansPct', valueFor(iso3, 'bankNonperformingLoansPct')],
+        ['bankCapitalToAssetsPct', valueFor(iso3, 'bankCapitalToAssetsPct')],
+        ['bankLiquidReservesToAssetsPct', valueFor(iso3, 'bankLiquidReservesToAssetsPct')]
+      ].map(([key, input]) => [key, input?.availability === 'AVAILABLE'
+        ? { value: Number(input.value.toFixed(6)), year: input.year, status: input.status,
+            sourceId: input.sourceId, sourceUrl: input.sourceUrl }
+        : { value: null, availability: 'UNOBSERVED', reason: input?.reason || 'SOURCE_INPUT_UNAVAILABLE' }])),
       tradeExposure: {
         exportsToGdpPct: valueFor(iso3, 'exportToGdpPct')?.availability === 'AVAILABLE'
           ? Number(valueFor(iso3, 'exportToGdpPct').value.toFixed(6)) : null,
@@ -306,6 +323,24 @@ function build() {
       }
     };
   }
+  // Missing source components stay UNOBSERVED. Never substitute another country's
+  // score or a peer-group average for this country's unavailable economic data.
+  // This keeps source coverage honest and prevents synthetic values entering GDP.
+
+
+  const bankingMetricIds = [
+    'bankNonperformingLoansPct',
+    'bankCapitalToAssetsPct',
+    'bankLiquidReservesToAssetsPct'
+  ];
+  const bankingStatisticsCoverage = Object.fromEntries(bankingMetricIds.map(metricId => [
+    metricId,
+    {
+      available: ids.filter(id => valueFor(id, metricId)?.availability === 'AVAILABLE').length,
+      unobserved: ids.filter(id => valueFor(id, metricId)?.availability !== 'AVAILABLE').length
+    }
+  ]));
+
   const counts = ids.reduce((result, id) => {
     const c = countries[id];
     result.withGrowthBaseline += c.baseAnnualGrowthPct === null ? 0 : 1;
@@ -319,19 +354,20 @@ function build() {
   return {
     metadata: {
       datasetId: 'OMEGA_WORLD_MACRO_COUNTRY_PROFILES_V1',
-      schemaVersion: '1.0.0',
-      modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V1',
+      schemaVersion: '1.2.0',
+      modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V3',
       referenceYear: REFERENCE_YEAR,
       maxObservationAgeYears: MAX_OBSERVATION_AGE,
       countryCount: ids.length,
       sourceRegistry: 'country_general_data_registry_v1.json',
       sourceRegistryGeneratedAt: registry.metadata.generatedAt || null,
       sourceRoster: 'minister_country_roster_manifest_v1.json',
-      scoreMethod: 'CORE_197_EMPIRICAL_PEER_PERCENTILE_MEAN_V1',
-      missingValuePolicy: 'UNOBSERVED_IS_NULL_AND_AVAILABLE_WEIGHTS_ARE_RENORMALIZED',
+      scoreMethod: 'CORE_197_SOURCE_BACKED_COMPONENT_PERCENTILE_MEAN_V3',
+      missingValuePolicy: 'UNOBSERVED_COMPONENTS_REMAIN_NULL; SCORES_USE_ONLY_COUNTRY_SOURCE_BACKED_COMPONENTS',
       weights: WEIGHTS,
       countryCoverage: counts,
       indicatorCoverage: coverage,
+      bankingStatisticsCoverage,
       notes: [
         'Every country uses the same versioned formulas and the same 197-country peer set.',
         'Peer-percentile scores are game calibration inputs, not official ratings or causal estimates.',
@@ -339,8 +375,10 @@ function build() {
         'Energy/infrastructure uses electricity and digital access proxies; it does not measure energy import dependency.',
         'Workforce score uses labour participation, unemployment and education proxies; it is not a direct productivity index.',
         'Trade exposure is aggregate trade openness only; it does not identify commodity-specific import dependence.',
+        'Bank asset quality, Tier 1 capital and bank liquidity use IMF Financial Soundness Indicators or International Financial Statistics mirrored in World Bank WDI.',
+        'When a country lacks a usable component for an indicator, that component remains UNOBSERVED and is excluded from the country score.',
         'Natural-resource entries indicate recorded endowment context only, never net export capacity.',
-        'Stale, legacy or missing values are excluded and retained as UNOBSERVED with source-year diagnostics.'
+        'Observed and same-year derived inputs retain their year and provenance; unavailable inputs are never replaced with peer-country averages.'
       ]
     },
     countries

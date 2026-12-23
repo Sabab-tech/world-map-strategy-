@@ -680,6 +680,43 @@ test('country indicator weights renormalize over observed values and never turn 
   assert.equal(result.indicators.inflationCurrencyStability.weight, 10);
 });
 
+test('estimated peer values remain visible but never affect weighted GDP growth inputs', async () => {
+  const estimatedHarness = createHarness();
+  const estimatedSource = estimatedHarness.context.__OMEGA_NPC_MACRO_FIXTURES__.worldProfiles.countries.BBB;
+  estimatedSource.indicators.inflationCurrencyStability.score = 45;
+  estimatedSource.indicators.inflationCurrencyStability.availability = 'ESTIMATED';
+  estimatedSource.indicators.inflationCurrencyStability.availableComponentCount = 0;
+  estimatedSource.indicators.inflationCurrencyStability.estimatedComponentCount = 1;
+  estimatedSource.indicators.inflationCurrencyStability.coveragePct = 0;
+  estimatedSource.indicators.inflationCurrencyStability.estimation = {
+    method: 'OBSERVED_PEER_GROUP_ARITHMETIC_MEAN',
+    peerScope: 'WORLD_BANK_REGION_AND_INCOME_GROUP',
+    peerCountryCount: 5,
+    observedCountryCount: 120
+  };
+  const baselineHarness = createHarness();
+  const baselineSource = baselineHarness.context.__OMEGA_NPC_MACRO_FIXTURES__.worldProfiles.countries.BBB;
+  baselineSource.indicators.inflationCurrencyStability.score = null;
+  baselineSource.indicators.inflationCurrencyStability.availability = 'UNOBSERVED';
+  baselineSource.indicators.inflationCurrencyStability.availableComponentCount = 0;
+  baselineSource.indicators.inflationCurrencyStability.estimatedComponentCount = 0;
+  baselineSource.indicators.inflationCurrencyStability.coveragePct = 0;
+  baselineSource.indicators.inflationCurrencyStability.estimation = null;
+  const estimatedApi = estimatedHarness.context.Omega.NpcNationalMacroEconomy;
+  const baselineApi = baselineHarness.context.Omega.NpcNationalMacroEconomy;
+  await Promise.all([estimatedApi.init(), baselineApi.init()]);
+  const estimatedResult = estimatedApi.getCountryMacroProfile('BBB');
+  const baselineResult = baselineApi.getCountryMacroProfile('BBB');
+  assert.equal(estimatedResult.weightedEconomicScore, baselineResult.weightedEconomicScore);
+  assert.equal(estimatedResult.indicatorWeightAvailable, baselineResult.indicatorWeightAvailable);
+  assert.equal(estimatedResult.indicatorCoveragePct, baselineResult.indicatorCoveragePct);
+  assert.ok(estimatedResult.indicatorWeightAvailable < 100);
+  assert.equal(estimatedResult.indicators.inflationCurrencyStability.score, null);
+  assert.equal(estimatedResult.indicators.inflationCurrencyStability.availability, 'ESTIMATED');
+  assert.equal(estimatedResult.indicators.inflationCurrencyStability.estimatedComponentCount, 1);
+  assert.equal(estimatedResult.indicators.inflationCurrencyStability.estimation.peerCountryCount, 5);
+});
+
 test('static shell, server bootstrap and offline cache load the same runtime/config',()=>{
   const staticIndex=indexHtml.indexOf('omega_npc_national_macro_economy_runtime_v1.js');
   const staticTrade=indexHtml.indexOf('omega_global_trade_system.js');

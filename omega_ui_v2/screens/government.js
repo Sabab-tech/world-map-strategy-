@@ -212,7 +212,7 @@
       ['Daily growth', pct(daily), 'Derived from one annual growth rate'],
       ['Monthly growth', pct(monthly), 'Derived from one annual growth rate'],
       ['Weighted economic score', score === null ? 'Not recorded' : score.toFixed(2) + ' / 100',
-        (finite(profile.indicatorCoveragePct) ?? 0).toFixed(1) + '% indicator weight observed'],
+        (finite(profile.indicatorCoveragePct) ?? 0).toFixed(1) + '% directly sourced indicator coverage'],
       ['Economic risk', risk === null ? 'Not recorded' : risk.toFixed(1) + ' / 100', riskLevel]
     ].map(function (item) {
       return '<div class="omega-v2-kpi"><span>' + esc(item[0]) + '</span><strong>' + esc(item[1]) + '</strong><small>' + esc(item[2]) + '</small></div>';
@@ -232,10 +232,32 @@
       var row = indicators[id] || {};
       var indicatorScore = finite(row.score);
       var coverage = finite(row.coveragePct);
+      var basis = row.availability === 'AVAILABLE' ? 'Source-backed / same-year derived inputs' :
+        row.availability === 'ESTIMATED' ? 'Estimate — excluded from national total' :
+        'Unavailable — no usable source value';
       return '<tr><td>' + esc(names[id]) + '</td><td>' +
         esc(indicatorScore === null ? 'Not recorded' : indicatorScore.toFixed(1) + ' / 100') +
         '</td><td>' + esc(finite(row.weight) === null ? 'Not recorded' : row.weight + '%') +
-        '</td><td>' + esc(coverage === null ? 'Not recorded' : coverage.toFixed(0) + '%') + '</td></tr>';
+        '</td><td>' + esc(basis) + '</td><td>' +
+        esc(coverage === null ? 'Not recorded' : coverage.toFixed(0) + '%') + '</td></tr>';
+    }).join('');
+    var bankingNames = {
+      bankNonperformingLoansPct: 'Nonperforming loans to total gross loans',
+      bankCapitalToAssetsPct: 'Tier 1 capital to total bank assets',
+      bankLiquidReservesToAssetsPct: 'Liquid reserves to bank assets'
+    };
+    var bankingSources = {
+      bankNonperformingLoansPct: 'IMF FSI / World Bank WDI',
+      bankCapitalToAssetsPct: 'IMF FSI / World Bank WDI',
+      bankLiquidReservesToAssetsPct: 'IMF IFS / World Bank WDI'
+    };
+    var bankingRows = Object.keys(bankingNames).map(function (id) {
+      var metric = profile.referenceMetrics && profile.referenceMetrics[id] || {};
+      var value = finite(metric.value);
+      return '<tr><td>' + esc(bankingNames[id]) + '</td><td>' +
+        esc(value === null ? 'Not recorded' : value.toFixed(2) + '%') + '</td><td>' +
+        esc(metric.year === null || metric.year === undefined ? 'Not recorded' : metric.year) + '</td><td>' +
+        esc(value === null ? 'Not recorded' : bankingSources[id]) + '</td></tr>';
     }).join('');
     var activeEvents = Array.isArray(world?.activeEvents) ? world.activeEvents : [];
     var eventIds = Array.isArray(checkpoint.activeEventIds) ? checkpoint.activeEventIds : [];
@@ -266,10 +288,12 @@
       : '<p class="omega-v2-card-meta">No cleared international market quote is available for the registered commodity groups.</p>';
     return '<section class="omega-v2-overview omega-v2-world-macro" data-omega-world-macro-country="' + esc(profile.countryId) + '">' +
       '<h2 class="omega-v2-section-title">World macroeconomic outlook</h2>' +
-      '<p class="omega-v2-card-meta">One shared 197-country model. Country-specific observed inputs; missing indicators are excluded and available weights are renormalized.</p>' +
+      '<p class="omega-v2-card-meta">All eight indicators are tracked for each country. Scores use only that country’s source-backed observations and valid same-year derivations; missing values stay unrecorded rather than being replaced with another country’s average.</p>' +
       '<div class="omega-v2-kpis">' + kpis + '</div>' +
       '<h3 class="omega-v2-section-title">Eight national economic indicators</h3>' +
-      '<div class="omega-v2-card"><table class="omega-v2-data-table"><thead><tr><th>Indicator</th><th>Score</th><th>Weight</th><th>Observed components</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="omega-v2-card"><table class="omega-v2-data-table"><thead><tr><th>Indicator</th><th>Score</th><th>Weight</th><th>Score basis</th><th>Direct data coverage</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<h3 class="omega-v2-section-title">International banking indicators</h3>' +
+      '<div class="omega-v2-card"><table class="omega-v2-data-table"><thead><tr><th>Banking statistic</th><th>Value</th><th>Year</th><th>Source</th></tr></thead><tbody>' + bankingRows + '</tbody></table></div>' +
       '<h3 class="omega-v2-section-title">World events & regional exposure</h3>' +
       '<div class="omega-v2-card">' + eventsMarkup +
       '<p class="omega-v2-card-meta">Annual growth modifier: ' + esc(pct(finite(checkpoint.eventGrowthAdjustmentPp))) +

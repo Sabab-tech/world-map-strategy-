@@ -42,6 +42,11 @@ test('the active Government Country Overview renders the eight-indicator macro r
         baseAnnualGrowthPct: 3.2,
         indicatorCoveragePct: 90,
         weightedEconomicScore: 64.25,
+        referenceMetrics: {
+          bankNonperformingLoansPct: { value: null, availability: 'UNOBSERVED' },
+          bankCapitalToAssetsPct: { value: null, availability: 'UNOBSERVED' },
+          bankLiquidReservesToAssetsPct: { value: null, availability: 'UNOBSERVED' }
+        },
         economicRiskScore: 41.5,
         economicRiskLevel: 'MODERATE',
         indicators,
@@ -93,7 +98,13 @@ test('the active Government Country Overview renders the eight-indicator macro r
   assert.match(html, /Weighted economic score/);
   assert.match(html, /Economic risk/);
   for (const title of names) assert.ok(html.includes(title), title);
+  assert.match(html, /67\.0 \/ 100/);
+  assert.match(html, /Unavailable — no usable source value/);
   assert.match(html, /Not recorded/);
+  assert.doesNotMatch(html, /Regional and income-group average/);
+  assert.match(html, /Direct data coverage/);
+  assert.match(html, /International banking indicators/);
+  assert.match(html, /Nonperforming loans to total gross loans/);
   assert.match(html, /REGIONAL WAR/);
   assert.match(html, /112\.50/);
   assert.match(html, /Country-level import\/export dependency is not verified/);

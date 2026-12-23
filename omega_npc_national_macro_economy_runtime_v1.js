@@ -221,7 +221,7 @@
         if (!isObject(indicator) || finite(indicator.weight) !== finite(worldWeights[indicatorId]) ||
             (score !== null && (finite(score) === null || finite(score) < 0 || finite(score) > 100)) ||
             (score === null && indicator.availability !== 'UNOBSERVED') ||
-            (score !== null && indicator.availability !== 'AVAILABLE')) {
+            (score !== null && !['AVAILABLE', 'ESTIMATED'].includes(indicator.availability))) {
           throw new Error('NPC_MACRO_WORLD_PROFILE_INDICATOR_INVALID:' + iso3 + ':' + indicatorId);
         }
       }
@@ -1165,7 +1165,7 @@
       if (!create) return null;
       state = {
         schemaVersion: 1,
-        modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V1',
+        modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V2',
         lastProcessedTurn: null,
         activeEvents: {},
         eventHistory: [],
@@ -1188,28 +1188,35 @@
 
   function weightedEconomicScore(countryProfile) {
     const indicators = countryProfile?.indicators || {};
-    let total = 0, availableWeight = 0;
+    let total = 0, scoredWeight = 0, observedWeight = 0;
     const coverage = {};
     for (const [indicatorId, row] of Object.entries(indicators)) {
-      const score = row?.availability === 'AVAILABLE' ? finite(row.score) : null;
+      const availability = row?.availability;
+      const scoreUsable = availability === 'AVAILABLE';
+      const score = scoreUsable ? finite(row.score) : null;
       const weight = Math.max(0, finite(row?.weight) ?? 0);
+      const observedCoveragePct = clamp(finite(row?.coveragePct) ??
+        (availability === 'AVAILABLE' ? 100 : 0), 0, 100);
       coverage[indicatorId] = {
         score,
         weight,
-        availability: score === null ? 'UNOBSERVED' : 'AVAILABLE',
+        availability: availability === 'ESTIMATED' ? 'ESTIMATED' : (score === null ? 'UNOBSERVED' : 'AVAILABLE'),
         availableComponentCount: finite(row?.availableComponentCount) ?? 0,
+        estimatedComponentCount: finite(row?.estimatedComponentCount) ?? 0,
         expectedComponentCount: finite(row?.expectedComponentCount) ?? 0,
-        coveragePct: finite(row?.coveragePct)
+        coveragePct: observedCoveragePct,
+        estimation: row?.estimation ? clone(row.estimation) : null
       };
       if (score === null || weight <= 0) continue;
       total += score * weight;
-      availableWeight += weight;
+      scoredWeight += weight;
+      observedWeight += weight * observedCoveragePct / 100;
     }
     return {
-      score: availableWeight > 0 ? Number((total / availableWeight).toFixed(4)) : null,
-      availableWeight: Number(availableWeight.toFixed(4)),
+      score: scoredWeight > 0 ? Number((total / scoredWeight).toFixed(4)) : null,
+      availableWeight: Number(scoredWeight.toFixed(4)),
       expectedWeight: 100,
-      coveragePct: Number(availableWeight.toFixed(2)),
+      coveragePct: Number(observedWeight.toFixed(2)),
       indicators: coverage
     };
   }
@@ -1707,7 +1714,7 @@
     const previousHistory = Array.isArray(previous?.history) ? previous.history.slice() : [];
     const checkpoint = {
       schemaVersion: 2,
-      modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V1',
+      modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V2',
       countryId,
       lastProcessedTurn: turn,
       baseAnnualGrowthPct: baseGrowth === null ? null : Number(baseGrowth.toFixed(6)),
