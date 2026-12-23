@@ -369,10 +369,11 @@
       for(const rid of keys)indexSupplierRow(cid,rid,rs);
       supplierIndexResourceUpdates+=keys.length;
     }else{
-      const currentKeys=supplierResourceKeys(rs);
-      for(const key of selected){
-        const prior=supplierIndexByResource.get(key);if(prior){prior.delete(cid);if(!prior.size)supplierIndexByResource.delete(key);}
-        const rid=currentKeys.find(value=>supplierResourceToken(value)===key)||key;
+      const originalResources=[...new Set(resourceIds.map(value=>String(value||'').trim()).filter(Boolean))];
+      for(const rid of originalResources){
+        const key=supplierResourceToken(rid);
+        const prior=supplierIndexByResource.get(key);
+        if(prior){prior.delete(cid);if(!prior.size)supplierIndexByResource.delete(key);}
         indexSupplierRow(cid,rid,rs);
       }
       supplierIndexResourceUpdates+=selected.length;
