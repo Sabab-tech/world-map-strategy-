@@ -168,13 +168,13 @@ test('Finance advances GDP and debt using simulation duration and ignores duplic
   const gdpAfter=e.gdp;const repeat=context.OmegaFinanceMinistry.advanceTurn(25,financeRules.annualizationMs);
   assert.equal(repeat.processed,0);assert.equal(e.gdp,gdpAfter);
 });
-test('Finance advances only scheduler-selected countries, preserves same-turn peers and is idempotent per country',async()=>{
+test('Finance scheduler retains only the player tier while macro callers can advance one NPC checkpoint',async()=>{
   const {context,state,schedulerHandlers,handlers}=createRuntime();
   const boot=await context.OmegaFinanceMinistry.init();
   assert.equal(boot.schedulerHandlerRegistered,true);
   const registered=schedulerHandlers.get('omega-finance-ministry');
   assert.ok(registered,'Finance must register with the existing bounded world scheduler');
-  assert.deepEqual(Array.from(registered.options.tiers),['PLAYER','ACTIVE','MACRO']);
+  assert.deepEqual(Array.from(registered.options.tiers),['PLAYER']);
   assert.equal(registered.options.priority,15);
   assert.equal(handlers.has('OMEGA_SIMULATION_TURN_COMMITTED'),false,
     'Finance must not retain its automatic all-profile committed-turn listener');
@@ -195,7 +195,7 @@ test('Finance advances only scheduler-selected countries, preserves same-turn pe
   assert.equal(replay.duplicate,true);
   assert.equal(bgdEconomy.gdp,bgdAfter);
 
-  const npc=await registered.handler('NGA',{turn,stepDurationMs:duration,tier:'MACRO',playerCountryId:'BGD'});
+  const npc=context.OmegaFinanceMinistry.advanceCountry('NGA',{turn,stepDurationMs:duration,tier:'MACRO',playerCountryId:'BGD'});
   assert.equal(npc.processed,1,JSON.stringify(npc));
   assert.ok(ngaEconomy.gdp>ngaGdp,'A different scheduler-selected NPC must advance during the same committed turn');
   assert.equal(context.OmegaFinanceMinistry.getFinanceState('NGA').lastProcessedTurn,turn);
@@ -210,6 +210,47 @@ test('Finance advances only scheduler-selected countries, preserves same-turn pe
   assert.equal(wrongNpcTier.reason,'PLAYER_COUNTRY_OUTSIDE_NPC_TIERS');
   assert.equal(bgdEconomy.gdp,bgdAfter);
 });
+test('Finance catches up a 40-turn GDP gap and matches 40 sequential one-day updates',async()=>{
+  const daily=createRuntime();
+  await daily.context.OmegaFinanceMinistry.init();
+  const dailyEconomy=daily.state.economy.BANGLADESH;
+  const openingGdp=dailyEconomy.gdp;
+  for(let turn=2;turn<=41;turn++){
+    daily.state.simulation.turn=turn;
+    daily.context.Omega.Simulation.clock.turn=turn;
+    const step=daily.context.OmegaFinanceMinistry.advanceCountry('BGD',{
+      turn,stepDurationMs:86400000,tier:'PLAYER',playerCountryId:'BGD'
+    });
+    assert.equal(step.ok,true);
+    assert.equal(step.processed,1);
+  }
+  const sequentialGdp=dailyEconomy.gdp;
+
+  const caughtUp=createRuntime();
+  await caughtUp.context.OmegaFinanceMinistry.init();
+  const catchUpEconomy=caughtUp.state.economy.BANGLADESH;
+  assert.equal(catchUpEconomy.gdp,openingGdp);
+  caughtUp.state.simulation.turn=41;
+  caughtUp.context.Omega.Simulation.clock.turn=41;
+  const oneStep=caughtUp.context.OmegaFinanceMinistry.advanceCountry('BGD',{
+    turn:41,stepDurationMs:86400000,tier:'PLAYER',playerCountryId:'BGD'
+  });
+  assert.equal(oneStep.ok,true);
+  assert.equal(oneStep.processed,1);
+  assert.equal(oneStep.elapsedTurns,40);
+  assert.ok(Math.abs(catchUpEconomy.gdp-sequentialGdp) <= Math.max(1e-6,sequentialGdp*1e-12),
+    'the 40-day compound GDP result must match repeated daily compounding');
+
+  const duplicate=caughtUp.context.OmegaFinanceMinistry.advanceCountry('BGD',{
+    turn:41,stepDurationMs:86400000,tier:'PLAYER',playerCountryId:'BGD'
+  });
+  assert.equal(duplicate.duplicate,true);
+  assert.equal(catchUpEconomy.gdp,oneStep.processed?catchUpEconomy.gdp:openingGdp);
+  const close=caughtUp.context.OmegaFinanceMinistry.getMonthlyFiscalClose('BGD');
+  assert.ok(close.history.some(row=>row.status==='PARTIAL' || row.status==='GAP'),
+    'a missed calendar interval is recorded as incomplete instead of falsely claiming daily fiscal coverage');
+});
+
 test('Finance commands cannot change a non-player country',async()=>{
   const {context}=createRuntime();await context.OmegaFinanceMinistry.init();
   const result=context.OmegaFinanceMinistry.applyAction({type:'set-tax-rate',countryId:'USA',value:40});
