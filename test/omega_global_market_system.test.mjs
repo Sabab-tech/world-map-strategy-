@@ -129,7 +129,7 @@ assert.equal(npcOffer.priceProvenance,'BASELINE');
 assert.equal(npcOffer.referenceOnly,false);
 const npcOfferBooks=market.rebuild();
 assert.ok(npcOfferBooks.crude_oil.orders.asks.some(row=>
-  row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.countryId==='SAU'&&row.quantity===900),
+  row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.countryId===npcOffer.countryId&&row.quantity===900),
   'Player market discovery must include the NPC country surplus listing: '+JSON.stringify({
     asks:npcOfferBooks.crude_oil.orders.asks,
     diagnostics:market.diagnostics(),
