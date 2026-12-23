@@ -182,9 +182,9 @@ test('unselected player action targets run before background round-robin NPCs',a
  assert.equal(result.active.selected,2);
  assert.deepEqual(result.active.results.map(row=>row.countryId),['BB','CC'],
    'highest-priority player targets should lead the constrained mobile active slice');
- assert.equal(result.macro.results[0].countryId,'DD',
-   'the third player action target must precede unrelated round-robin macro candidates');
- assert.equal(result.macro.results[1].countryId,'EE',
+ assert.equal(result.macro.results[0].countryId,'EE',
+   'the finance action target must be prioritized ahead of unrelated round-robin macro candidates');
+ assert.equal(result.macro.results[1].countryId,'DD',
    'all remaining player action targets must be drained before background macro work');
  const all=[...result.active.results,...result.macro.results].map(row=>row.countryId);
  assert.equal(new Set(all).size,all.length,'a target must not execute twice during one turn');
