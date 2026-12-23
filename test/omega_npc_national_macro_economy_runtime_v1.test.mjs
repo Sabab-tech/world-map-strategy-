@@ -680,30 +680,41 @@ test('country indicator weights renormalize over observed values and never turn 
   assert.equal(result.indicators.inflationCurrencyStability.weight, 10);
 });
 
-test('peer-average indicator scores contribute to GDP weighting while source coverage remains separate', async () => {
-  const h = createHarness();
-  const source = h.context.__OMEGA_NPC_MACRO_FIXTURES__.worldProfiles.countries.BBB;
-  source.indicators.inflationCurrencyStability.score = 45;
-  source.indicators.inflationCurrencyStability.availability = 'ESTIMATED';
-  source.indicators.inflationCurrencyStability.availableComponentCount = 0;
-  source.indicators.inflationCurrencyStability.estimatedComponentCount = 1;
-  source.indicators.inflationCurrencyStability.coveragePct = 0;
-  source.indicators.inflationCurrencyStability.estimation = {
+test('estimated peer values remain visible but never affect weighted GDP growth inputs', async () => {
+  const estimatedHarness = createHarness();
+  const estimatedSource = estimatedHarness.context.__OMEGA_NPC_MACRO_FIXTURES__.worldProfiles.countries.BBB;
+  estimatedSource.indicators.inflationCurrencyStability.score = 45;
+  estimatedSource.indicators.inflationCurrencyStability.availability = 'ESTIMATED';
+  estimatedSource.indicators.inflationCurrencyStability.availableComponentCount = 0;
+  estimatedSource.indicators.inflationCurrencyStability.estimatedComponentCount = 1;
+  estimatedSource.indicators.inflationCurrencyStability.coveragePct = 0;
+  estimatedSource.indicators.inflationCurrencyStability.estimation = {
     method: 'OBSERVED_PEER_GROUP_ARITHMETIC_MEAN',
     peerScope: 'WORLD_BANK_REGION_AND_INCOME_GROUP',
     peerCountryCount: 5,
     observedCountryCount: 120
   };
-  const api = h.context.Omega.NpcNationalMacroEconomy;
-  await api.init();
-  const result = api.getCountryMacroProfile('BBB');
-  assert.equal(result.weightedEconomicScore, 58.5);
-  assert.equal(result.indicatorWeightAvailable, 100);
-  assert.equal(result.indicatorCoveragePct, 90);
-  assert.equal(result.indicators.inflationCurrencyStability.score, 45);
-  assert.equal(result.indicators.inflationCurrencyStability.availability, 'ESTIMATED');
-  assert.equal(result.indicators.inflationCurrencyStability.estimatedComponentCount, 1);
-  assert.equal(result.indicators.inflationCurrencyStability.estimation.peerCountryCount, 5);
+  const baselineHarness = createHarness();
+  const baselineSource = baselineHarness.context.__OMEGA_NPC_MACRO_FIXTURES__.worldProfiles.countries.BBB;
+  baselineSource.indicators.inflationCurrencyStability.score = null;
+  baselineSource.indicators.inflationCurrencyStability.availability = 'UNOBSERVED';
+  baselineSource.indicators.inflationCurrencyStability.availableComponentCount = 0;
+  baselineSource.indicators.inflationCurrencyStability.estimatedComponentCount = 0;
+  baselineSource.indicators.inflationCurrencyStability.coveragePct = 0;
+  baselineSource.indicators.inflationCurrencyStability.estimation = null;
+  const estimatedApi = estimatedHarness.context.Omega.NpcNationalMacroEconomy;
+  const baselineApi = baselineHarness.context.Omega.NpcNationalMacroEconomy;
+  await Promise.all([estimatedApi.init(), baselineApi.init()]);
+  const estimatedResult = estimatedApi.getCountryMacroProfile('BBB');
+  const baselineResult = baselineApi.getCountryMacroProfile('BBB');
+  assert.equal(estimatedResult.weightedEconomicScore, baselineResult.weightedEconomicScore);
+  assert.equal(estimatedResult.indicatorWeightAvailable, baselineResult.indicatorWeightAvailable);
+  assert.equal(estimatedResult.indicatorCoveragePct, baselineResult.indicatorCoveragePct);
+  assert.ok(estimatedResult.indicatorWeightAvailable < 100);
+  assert.equal(estimatedResult.indicators.inflationCurrencyStability.score, null);
+  assert.equal(estimatedResult.indicators.inflationCurrencyStability.availability, 'ESTIMATED');
+  assert.equal(estimatedResult.indicators.inflationCurrencyStability.estimatedComponentCount, 1);
+  assert.equal(estimatedResult.indicators.inflationCurrencyStability.estimation.peerCountryCount, 5);
 });
 
 test('static shell, server bootstrap and offline cache load the same runtime/config',()=>{
