@@ -415,8 +415,8 @@ function build() {
   return {
     metadata: {
       datasetId: 'OMEGA_WORLD_MACRO_COUNTRY_PROFILES_V1',
-      schemaVersion: '1.0.0',
-      modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V1',
+      schemaVersion: '1.1.0',
+      modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V2',
       referenceYear: REFERENCE_YEAR,
       maxObservationAgeYears: MAX_OBSERVATION_AGE,
       countryCount: ids.length,
