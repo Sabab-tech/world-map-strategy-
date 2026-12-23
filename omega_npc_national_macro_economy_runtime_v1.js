@@ -1733,7 +1733,8 @@
         reason: 'NO_VERIFIED_COMMODITY_LEVEL_IMPORT_EXPORT_DEPENDENCY',
         countryGroupExposure: {}
       },
-      financeGdpAppliedTurn: finite(previous?.financeGdpAppliedTurn),
+      financeGdpAppliedTurn: finite(previous?.financeGdpAppliedTurn) ??
+        finite(previous?.lastProcessedTurn) ?? Math.max(0, turn - 1),
       appliedTurn: turn,
       lastCheckpointAuthority: 'OMEGA_NPC_NATIONAL_MACRO_ECONOMY_WORLD_FINALIZER',
       authority: 'MACRO_RESULT_ONLY_FINANCE_MINISTRY_OWNS_ACTUAL_GDP',
@@ -1806,6 +1807,14 @@
       return Object.assign({ status: 'DUPLICATE', turn }, clone(worldState.lastResult || {}));
     }
     const playerId = playerCountryId(root);
+    if (!playerId || !runtime.coreCountryIds.has(playerId)) {
+      return {
+        status: 'DEFERRED',
+        reason: 'PLAYER_COUNTRY_ID_UNAVAILABLE',
+        turn,
+        playerCountryId: playerId
+      };
+    }
     const contextForTurn = Object.assign({}, context, {
       turn,
       stepDurationMs: Math.max(0, finite(context.stepDurationMs) ??
