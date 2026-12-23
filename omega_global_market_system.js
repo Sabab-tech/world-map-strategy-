@@ -430,8 +430,51 @@
     platinum:{priceUsd:1421,unit:'TROY_OUNCE',benchmark:'PLATINUM'},
     silver:{priceUsd:47.4,unit:'TROY_OUNCE',benchmark:'SILVER'},
     phosphate:{priceUsd:130,unit:'METRIC_TONNE',benchmark:'PHOSPHATE_ROCK'},
-    potash:{priceUsd:354.3,unit:'METRIC_TONNE',benchmark:'POTASSIUM_CHLORIDE'},
-    natural_gas:{priceUsd:16.66,unit:'MMBTU',benchmark:'JAPAN_LNG'}
+    potash:{priceUsd:354.3,unit:'METRIC_TONNE',benchmark:'POTASSIUM_CHLORIDE'}
+  });
+  // USD per canonical resource unit. Direct exchange benchmarks are kept separate
+  // from lower-confidence industrial/gemstone estimates; these do not become executable asks.
+  const RAW_PRICE_REFERENCE_USD=Object.freeze({
+    aragonite:{price:25,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE',confidence:'LOW'},
+    basalt:{price:22,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE',confidence:'LOW'},
+    bauxite:{price:85,unit:'METRIC_TONNE',source:'INDUSTRY_MARKET_ESTIMATE',confidence:'MEDIUM'},
+    boron:{price:700,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE',confidence:'LOW'},
+    chromite:{price:280,unit:'METRIC_TONNE',source:'INDUSTRY_MARKET_ESTIMATE',confidence:'LOW'},
+    cobalt:{price:49585,unit:'METRIC_TONNE',source:'DEC_18_2026_LME_INDICATIVE',confidence:'MEDIUM'},
+    construction_aggregate:{price:18,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE',confidence:'LOW'},
+    copper:{price:13109,unit:'METRIC_TONNE',source:'WORLD_BANK_PINK_SHEET_DEC_2026',confidence:'HIGH'},
+    coral_aggregate:{price:35,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE',confidence:'LOW'},
+    crude_oil:{price:95.3,unit:'BARREL',source:'WORLD_BANK_PINK_SHEET_DEC_2026',confidence:'HIGH'},
+    diamond:{price:100,unit:'CARAT',source:'SIMULATION_ESTIMATE_GEMSTONE_MIX',confidence:'LOW'},
+    diatomite:{price:250,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE',confidence:'LOW'},
+    dolomite:{price:70,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE',confidence:'LOW'},
+    gold:{price:3821,unit:'TROY_OUNCE',source:'WORLD_BANK_PINK_SHEET_DEC_2026',confidence:'HIGH'},
+    granite:{price:75,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE',confidence:'LOW'},
+    graphite:{price:410,unit:'METRIC_TONNE',source:'DEC_18_2026_CHINA_FLAKE_GRAPHITE',confidence:'MEDIUM'},
+    gypsum:{price:20,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE',confidence:'LOW'},
+    ilmenite:{price:153,unit:'METRIC_TONNE',source:'DEC_18_2026_CHINA_ILMENITE_CONCENTRATE',confidence:'MEDIUM'},
+    iron_ore:{price:90.6,unit:'METRIC_TONNE',source:'WORLD_BANK_PINK_SHEET_DEC_2026',confidence:'HIGH'},
+    limestone:{price:30,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE',confidence:'LOW'},
+    lithium:{price:12702,unit:'METRIC_TON_LCE',source:'DEC_2026_LITHIUM_CARBONATE_SPOT',confidence:'MEDIUM'},
+    magnesite:{price:250,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE',confidence:'LOW'},
+    manganese:{price:400,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE_ORE_GRADE',confidence:'LOW'},
+    marble:{price:500,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE',confidence:'LOW'},
+    natural_gas:{price:596428000,unit:'BCM',source:'WORLD_BANK_LNG_MMBTU_CONVERSION',confidence:'LOW'},
+    nickel:{price:15646,unit:'METRIC_TONNE',source:'WORLD_BANK_PINK_SHEET_DEC_2026',confidence:'HIGH'},
+    niobium:{price:45000,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE_FERRONIOBIUM_PROXY',confidence:'LOW'},
+    oil_shale:{price:40,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE',confidence:'LOW'},
+    phosphate:{price:130,unit:'METRIC_TONNE',source:'WORLD_BANK_PINK_SHEET_DEC_2026',confidence:'HIGH'},
+    platinum:{price:1421,unit:'TROY_OUNCE',source:'WORLD_BANK_PINK_SHEET_DEC_2026',confidence:'HIGH'},
+    potash:{price:354.3,unit:'METRIC_TONNE',source:'WORLD_BANK_PINK_SHEET_DEC_2026',confidence:'HIGH'},
+    rare_earth:{price:15000,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE_NDPR_OXIDE_PROXY',confidence:'LOW'},
+    ruby:{price:87.16,unit:'CARAT',source:'GEMFIELDS_DEC_14_2026_MIXED_QUALITY_AUCTION',confidence:'MEDIUM'},
+    rutile:{price:1171,unit:'METRIC_TONNE',source:'DEC_18_2026_CHINA_RUTILE_CONCENTRATE',confidence:'MEDIUM'},
+    salt:{price:60,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE',confidence:'LOW'},
+    silver:{price:47.4,unit:'TROY_OUNCE',source:'WORLD_BANK_PINK_SHEET_DEC_2026',confidence:'HIGH'},
+    tin:{price:44151,unit:'METRIC_TONNE',source:'WORLD_BANK_PINK_SHEET_DEC_2026',confidence:'HIGH'},
+    tungsten:{price:50000,unit:'METRIC_TONNE',source:'SIMULATION_ESTIMATE_TUNGSTEN_CONCENTRATE',confidence:'LOW'},
+    uranium:{price:233500,unit:'METRIC_TONNE_U',source:'SPROTT_DEC_2026_U3O8_SPOT_CONVERSION',confidence:'MEDIUM'},
+    zinc:{price:3735,unit:'METRIC_TONNE',source:'WORLD_BANK_PINK_SHEET_DEC_2026',confidence:'HIGH'}
   });
   function unitToken(value){return String(value||'').toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,'');}
   function benchmarkPriceForResource(rid,row){
@@ -441,7 +484,10 @@
     const isTonne=tonneUnits.includes(unit);
     const troyUnits=['TROY_OUNCE','TROY_OUNCES','TOZ','OZT'];
     if(troyUnits.includes(unit))return{price:benchmark.priceUsd,unit:row?.unit||benchmark.unit,
-      source:'WORLD_BANK_PINK_SHEET_DEC_2026',benchmark:benchmark.benchmark,numeraire:'USD',referenceOnly:true,priceProvenance:'OBSERVED_BENCHMARK'};
+      source:'WORLD_BANK_PINK_SHEET_DEC_2026',benchmark:benchmark.benchmark,numeraire:'USD',referenceOnly:true,priceProvenance:'OBSERVED_BENCHMARK',confidence:'HIGH'};
+    if((unit==='BARRELS_PER_DAY'||unit==='BARREL_PER_DAY')&&benchmark.unit==='BARREL')
+      return{price:benchmark.priceUsd,unit:row?.unit||benchmark.unit,source:'WORLD_BANK_PINK_SHEET_DEC_2026',
+        benchmark:benchmark.benchmark,numeraire:'USD',referenceOnly:true,priceProvenance:'OBSERVED_BENCHMARK',confidence:'HIGH'};
     if(isTonne&&troyUnits.includes(unitToken(benchmark.unit))){
       return{price:benchmark.priceUsd*32150.7465686,unit:row?.unit||'METRIC_TONNE',
         source:'WORLD_BANK_PINK_SHEET_DEC_2026',benchmark:benchmark.benchmark,conversion:'TROY_OUNCE_TO_METRIC_TONNE',
@@ -455,6 +501,9 @@
       numeraire:'USD',referenceOnly:true,priceProvenance:'OBSERVED_BENCHMARK',confidence:'MEDIUM'};
     if(benchmark.unit==='MMBTU'&&unit==='MMBTU')return{price:benchmark.priceUsd,unit:row?.unit||benchmark.unit,
       source:'WORLD_BANK_PINK_SHEET_DEC_2026',benchmark:benchmark.benchmark,numeraire:'USD',referenceOnly:true,priceProvenance:'OBSERVED_BENCHMARK'};
+    if(benchmark.unit==='MMBTU'&&unit==='BCM')return{price:benchmark.priceUsd*35800000,unit:row?.unit||'BCM',
+      source:'WORLD_BANK_PINK_SHEET_DEC_2026',benchmark:benchmark.benchmark,conversion:'MMBTU_TO_BCM_APPROX_35_8M',
+      numeraire:'USD',referenceOnly:true,priceProvenance:'OBSERVED_BENCHMARK',confidence:'LOW'};
     return null;
   }
   function rawReferencePrice(rid){
@@ -462,9 +511,15 @@
     const row=Array.isArray(rt)?rt.find(x=>token(x?.id)===token(rid)):null;
     const benchmark=benchmarkPriceForResource(rid,row);
     if(benchmark)return benchmark;
+    const estimate=RAW_PRICE_REFERENCE_USD[token(rid)];
+    if(estimate)return{price:estimate.price,unit:row?.unit||estimate.unit,
+      source:estimate.source,numeraire:'USD',referenceOnly:true,
+      priceProvenance:String(estimate.source).indexOf('SIMULATION_ESTIMATE')===0?'SIMULATION_ESTIMATE':
+        (String(estimate.source).indexOf('INDUSTRY_MARKET_ESTIMATE')===0?'MARKET_PROXY':'OBSERVED_MARKET_REFERENCE'),
+      confidence:estimate.confidence};
     const p=n(row?.basePrice);
     return p===null?null:{price:p,unit:row?.unit||null,source:'ResourceMinistryEngine.resourceTypes.basePrice',
-      numeraire:'LOCAL',referenceOnly:true,priceProvenance:'BASELINE_REFERENCE'};
+      numeraire:'LOCAL',referenceOnly:true,priceProvenance:'BASELINE_REFERENCE',confidence:'UNVERIFIED'};
   }
   let estimatedFactoryPriceCache=null,estimatedFactoryPriceSources=null;
   function factoryPriceEstimate(rid,seen=new Set()){
@@ -517,7 +572,7 @@
     if(!estimates.length){estimatedFactoryPriceCache.set(key,null);return null;}
     const price=estimates.reduce((sum,row)=>sum+row.price,0)/estimates.length;
     const result={price,unit:product.unit||'SIMULATION_RESOURCE_UNIT',source:'RECIPE_INPUT_COST_ESTIMATE',
-      numeraire:'LOCAL',referenceOnly:true,priceProvenance:'SIMULATION_ESTIMATE',
+      numeraire:'USD',referenceOnly:true,priceProvenance:'SIMULATION_ESTIMATE',
       confidence:'LOW',sourceRecipeIds:product.sourceRecipeIds||[],processingMarkup:0.16};
     estimatedFactoryPriceCache.set(key,result);
     return result;
