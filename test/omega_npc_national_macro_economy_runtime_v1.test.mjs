@@ -626,6 +626,8 @@ test('world finalizer is idempotent per turn and event end transitions into reco
   await h.context.Omega.NpcNationalMacroEconomy.init();
   const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
   const first = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(h.state.simulation.worldMacroEconomyV1.lastProcessedTurn, 3,
+    'the completed global turn marker must be persisted on the authoritative simulation state');
   const calls = h.financeApplications.length;
   const replay = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
   assert.equal(first.status, 'COMPLETED');
