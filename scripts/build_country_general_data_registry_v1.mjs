@@ -8,10 +8,12 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { fetchImfWEODataMapper } from './imf_weo_data_mapper_v1.mjs';
 
 const ROOT = process.cwd();
 const OUTPUT = resolve(ROOT, 'country_general_data_registry_v1.json');
 const REFRESH = process.argv.includes('--refresh-sources');
+const REGISTRY_SCHEMA_VERSION = '1.4.0';
 const GENERATED_AT = new Date().toISOString();
 
 const ECONOMY_KEYS = [
@@ -112,9 +114,11 @@ const METRIC_CATALOGUE = [
   { key: 'governmentBudgetBalanceUsd', name: 'Government budget balance', unit: 'USD', description: 'Legacy nominal value or same-year-derived value when available.' },
   { key: 'budgetBalancePctGdp', name: 'Government net lending/borrowing', unit: '% of GDP', wb: 'GC.NLD.TOTL.GD.ZS', description: 'Government net lending/borrowing share of GDP.' },
   { key: 'tradeBalanceUsd', name: 'Trade balance', unit: 'USD', description: 'Legacy value or same-year exports minus imports.' },
-  { key: 'tradeBalanceToGdpPct', name: 'Trade balance to GDP', unit: '% of GDP', description: 'Legacy derived ratio; refreshed when matching-year inputs exist.' },
+  { key: 'tradeBalanceToGdpPct', name: 'External balance on goods and services', unit: '% of GDP', wb: 'NE.RSB.GNFS.ZS', description: 'World Bank WDI external balance on goods and services; directly comparable to exports minus imports as a GDP share.' },
   { key: 'exportsUsd', name: 'Exports of goods and services', unit: 'USD', wb: 'NE.EXP.GNFS.CD', description: 'Exports of goods and services.' },
   { key: 'importsUsd', name: 'Imports of goods and services', unit: 'USD', wb: 'NE.IMP.GNFS.CD', description: 'Imports of goods and services.' },
+  { key: 'exportsToGdpPct', name: 'Exports of goods and services to GDP', unit: '% of GDP', wb: 'NE.EXP.GNFS.ZS', description: 'Direct World Bank WDI exports-of-goods-and-services share of GDP; avoids requiring an identical year across separate USD and GDP series.' },
+  { key: 'importsToGdpPct', name: 'Imports of goods and services to GDP', unit: '% of GDP', wb: 'NE.IMP.GNFS.ZS', description: 'Direct World Bank WDI imports-of-goods-and-services share of GDP; avoids requiring an identical year across separate USD and GDP series.' },
   { key: 'currentAccountBalanceUsd', name: 'Current-account balance', unit: 'USD', wb: 'BN.CAB.XOKA.CD', description: 'Current-account balance.' },
   { key: 'fxReservesUsd', name: 'Foreign-exchange reserves', unit: 'USD', wb: 'FI.RES.TOTL.CD', description: 'Total reserves excluding gold, as defined by the World Bank indicator.' },
   { key: 'fxReservesToGdpPct', name: 'Foreign-exchange reserves to GDP', unit: '% of GDP', description: 'Legacy derived ratio or same-year-derived ratio.' },
@@ -734,6 +738,28 @@ function makeRecord(country, sources, previous, refreshData) {
         };
       }
     }
+  }
+
+  // IMF WEO is a conservative fallback only when it supplies a newer value.
+  // Its DataMapper API does not expose the per-country latest-actual-year flag;
+  // every imported value therefore retains an explicit ESTIMATED provenance.
+  const imfObservations = refreshData.imfWEO?.byCountry?.get(String(country.iso3 || '').toUpperCase()) || {};
+  for (const [metricKey, observation] of Object.entries(imfObservations)) {
+    if (!METRIC_CATALOGUE.some(field => field.key === metricKey) ||
+        finite(observation?.value) === null || finite(observation?.year) === null) continue;
+    const existingYear = finite(metricMetadata[metricKey]?.year);
+    if (metrics[metricKey] !== null && existingYear !== null && existingYear >= observation.year) continue;
+    metrics[metricKey] = finite(observation.value);
+    metricMetadata[metricKey] = {
+      year: observation.year,
+      sourceId: observation.sourceId,
+      sourceName: observation.sourceName,
+      status: 'IMF_WEO_DATAMAPPER_VALUE',
+      method: 'IMF_WEO_OCTOBER_2026_DATAMAPPER_FALLBACK_ESTIMATE',
+      indicatorCode: observation.indicatorCode,
+      sourceUrl: observation.sourceUrl,
+      note: observation.note
+    };
   }
 
   // These country-specific sources have clearer population authority than a
@@ -1750,6 +1776,9 @@ async function main() {
   let restCountries = { byIso3: new Map(), loaded: false, error: null };
   let wbMetadata = { metadataByIso2: new Map(), metadataByIso3: new Map(), metadataLoaded: false, metadataError: null };
   let wbData = { byCountry: new Map(), errors: [], loaded: false };
+  let imfWEO = { byCountry: new Map(), errors: [], fetchedSeries: {}, loaded: false,
+    sourceId: 'IMF_WEO_DATAMAPPER_OCT_2026', sourceName: 'International Monetary Fund, World Economic Outlook (October 2026), DataMapper API',
+    sourceBaseUrl: 'https://www.imf.org/external/datamapper/datasets/WEO', vintage: 'OCTOBER_2026', estimateFlagAvailable: false };
   let undpHdi = {
     byIso3: new Map(), loaded: false, error: null,
     sourceId: 'UNDP_HDR_2025_COMPOSITE_INDICES',
@@ -1767,6 +1796,8 @@ async function main() {
     } catch (error) { wbMetadata.metadataError = String(error); console.error('World Bank metadata refresh failed:', String(error)); }
     try { const result = await fetchWorldBankIndicators(); wbData.byCountry = result.byCountry; wbData.errors = result.errors; wbData.loaded = true; }
     catch (error) { wbData.errors = [{ error: String(error) }]; console.error('World Bank indicators refresh failed:', String(error)); }
+    try { imfWEO = await fetchImfWEODataMapper(); }
+    catch (error) { imfWEO.errors = [{ error: String(error) }]; console.error('IMF WEO DataMapper refresh failed:', String(error)); }
     try { undpHdi = await fetchUndpHdi(); }
     catch (error) { undpHdi.error = String(error); console.error('UNDP HDI refresh failed:', String(error)); }
     try {
@@ -1802,7 +1833,8 @@ async function main() {
       byCountry: wbData.byCountry, errors: wbData.errors, loaded: wbData.loaded,
       metadataByIso2: wbMetadata.metadataByIso2, metadataByIso3: wbMetadata.metadataByIso3,
       metadataLoaded: wbMetadata.metadataLoaded, metadataError: wbMetadata.metadataError
-    }
+    },
+    imfWEO
   };
   const rows = countries.map((country) => makeRecord(country, sources, { countryByIso3: priorCountryByIso3 }, refreshData));
   const strategicProfileCoverage = attachStrategicProfiles(rows, relationByIso2, resourceSiteSummaryByIso3, relationRows.length, resourceReserveRows.length);
@@ -1874,7 +1906,7 @@ async function main() {
     }));
 
   const metadata = {
-    schemaVersion: '1.3.0',
+    schemaVersion: REGISTRY_SCHEMA_VERSION,
     datasetId: 'OMEGA_COUNTRY_GENERAL_DATA_REGISTRY_V1',
     title: 'OMEGA Unified Country General Data Registry',
     description: 'Canonical common-schema registry aggregating identity, basic facts, economy, demographics, general indexes, resource context, public-safety summary and a source-aware strategic country profile for every identity in countries.json.',
@@ -1915,6 +1947,18 @@ async function main() {
     },
     externalRefresh: {
       requested: REFRESH,
+      imfWorldEconomicOutlook: {
+        loaded: imfWEO.loaded,
+        sourceId: imfWEO.sourceId,
+        sourceName: imfWEO.sourceName,
+        sourceBaseUrl: imfWEO.sourceBaseUrl,
+        vintage: imfWEO.vintage,
+        referenceYear: imfWEO.maxYear || 2025,
+        minYear: imfWEO.minYear || 2020,
+        estimateFlagAvailable: imfWEO.estimateFlagAvailable === true,
+        fetchedSeries: imfWEO.fetchedSeries || {},
+        errors: imfWEO.errors || []
+      },
       worldBankIndicatorsLoaded: wbData.loaded,
       worldBankMetadataLoaded: wbMetadata.metadataLoaded,
       worldBankIndicatorErrors: wbData.errors,
@@ -1978,6 +2022,7 @@ async function main() {
       { id: 'relation_generation_engine.json', role: 'existing game relation salience profiles; generic default parameters are explicitly detected rather than treated as country-specific behaviour', coverage: relationRows.length, status: 'LOCAL_GAME_MODEL_NOT_INDEPENDENTLY_VERIFIED' },
       { id: 'resource_site_reserve_simulation_v1.json', role: 'existing gameplay extraction-site identities and resource types; simulated reserve amounts are not used as real-world facts', coverage: resourceReserveRows.length, status: 'SCENARIO_SIMULATION_DATA' },
       { id: 'World Bank Indicators API v2', role: 'current/latest non-empty macro, demographic, governance and selected social observations', url: 'https://api.worldbank.org/v2/', enabledBy: '--refresh-sources', status: wbData.loaded ? 'FETCHED' : 'NOT_FETCHED' },
+      { id: 'IMF World Economic Outlook DataMapper API, October 2026', role: 'fallback inflation, unemployment, investment and general-government fiscal series; conservatively labelled ESTIMATED because the time-series API omits actual-versus-estimate flags', url: imfWEO.sourceBaseUrl, vintage: imfWEO.vintage, status: imfWEO.loaded ? 'FETCHED' : 'NOT_FETCHED', series: imfWEO.fetchedSeries || {}, errors: imfWEO.errors || [] },
       { id: 'UNDP Human Development Report 2025 composite-index time series', role: 'official human development index; observation year 2023', url: undpHdi.sourceUrl, enabledBy: '--refresh-sources', status: undpHdi.loaded ? 'FETCHED' : (undpHdi.error ? 'FAILED' : 'NOT_FETCHED'), observationYear: undpHdi.observationYear, matchedRows: undpHdi.rowCount },
       { id: 'Transparency International CPI 2025 results (maintained CSV mirror plus checked-in snapshot)', role: 'CPI score and rank from the publisher 2025 release; provenance states mirror and original publisher URL, as well as fallback mode', url: transparencyInternationalCpi2025.sourceUrl, publisherUrl: transparencyInternationalCpi2025.publisherUrl, enabledBy: '--refresh-sources', status: transparencyInternationalCpi2025.sourceLoadStatus || (transparencyInternationalCpi2025.loaded ? 'SNAPSHOT_OR_MIRROR_AVAILABLE' : (transparencyInternationalCpi2025.error ? 'FAILED' : 'NOT_FETCHED')), observationYear: transparencyInternationalCpi2025.observationYear, matchedRows: transparencyInternationalCpi2025.rowCount },
       { id: restCountries.byIso3.sourceId || 'REST Countries API', role: 'general facts such as official name, capital, languages, currency codes, area, borders and timezones', url: restCountries.byIso3.sourceId === 'REST_COUNTRIES_GITHUB_MIRROR' ? 'https://github.com/mledoze/countries' : 'https://restcountries.com/', enabledBy: '--refresh-sources', status: restCountries.loaded ? 'FETCHED' : 'NOT_FETCHED' }
@@ -2018,6 +2063,7 @@ async function main() {
     const sourceName = String(meta?.sourceName || '').trim();
     let confidence = 0.32;
     if (['WORLD_BANK_API_OBSERVATION','UNDP_HDR_OBSERVATION','TRANSPARENCY_INTERNATIONAL_CPI_2025'].includes(status)) confidence = 0.92;
+    else if (status === 'IMF_WEO_DATAMAPPER_VALUE') confidence = 0.82;
     else if (status === 'DERIVED_SAME_YEAR_OBSERVATIONS') confidence = 0.80;
     else if (status === 'SOURCE_OBSERVATION' || String(meta?.method || '').toUpperCase() === 'SOURCE_OBSERVATION') confidence = 0.84;
     else if (/MODELED|MODELLED|SIMULATION|GAMEPLAY|LOCAL_/.test(status)) confidence = 0.46;

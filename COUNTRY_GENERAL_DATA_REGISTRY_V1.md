@@ -8,6 +8,8 @@ This additive registry brings general facts and country indicators into one cano
 
 - country_general_data_registry_v1.json: generated consolidated records, common field catalogue, per-field provenance and coverage audit.
 - scripts/build_country_general_data_registry_v1.mjs: deterministic builder. Run with node scripts/build_country_general_data_registry_v1.mjs to rebuild from local source files, or add --refresh-sources to request external reference updates before building.
+- scripts/imf_weo_data_mapper_v1.mjs: conservative IMF WEO DataMapper fallback for missing inflation, unemployment, investment and general-government fiscal observations.
+- test/imf_weo_data_mapper_v1.test.mjs: offline parser and reference-year tests for the IMF adapter.
 - test/country_general_data_registry_v1.test.mjs: checks identity coverage, consistent schemas, source preservation, missing-value handling and provenance.
 - .github/workflows/omega-country-general-data-registry.yml: manual, monthly and source-change refresh/build/test workflow.
 
@@ -47,6 +49,8 @@ These counts are an inventory, not a claim that all values are correct. In parti
 The --refresh-sources option requests:
 
 - World Bank Indicators API v2 for the latest non-empty available observation for supported indicators, including population, GDP, debt-related indicators, unemployment, inflation, governance and selected social indicators.
+- IMF World Economic Outlook (October 2026) DataMapper series for inflation, unemployment, gross capital formation/investment, general-government debt, net lending/borrowing and revenue when the World Bank series is missing or older. IMF fallback values are explicitly tagged `IMF_WEO_DATAMAPPER_VALUE` and treated as estimated because the DataMapper time-series API does not expose the country-specific actual-versus-estimate flag.
+- Direct World Bank WDI shares for exports, imports and external balance on goods and services (% of GDP), so trade scores no longer require matching-year USD numerator and GDP denominator series.
 - World Bank country metadata for income level, lending type, region and capital.
 - REST Countries for general facts such as official name, capital city, languages, currencies, area, borders and time zones.
 
@@ -58,6 +62,7 @@ External APIs can be temporarily unavailable, source coverage can be partial, an
 
 - null means unknown, unavailable, not imported, or not comparable. It never means zero.
 - A same-year derived amount is only calculated when the input observations are present and the years match. Its metadata says it was derived, not directly observed.
+- IMF WEO DataMapper fallbacks preserve their source year and indicator code, are marked as estimated evidence, and are not treated as observed by NPC macro decision scoring until an actual/estimate flag can be validated from the full WEO download.
 - Local 2015 legacy values, modelled police/crime/fleet values, local resource summaries and game-only indices are explicitly labelled and are not presented as official current statistics.
 - Public debt and external debt are different concepts and remain separate fields.
 - The repository's fiscal risk, fiscal health and economic influence figures are custom game indicators, not official rankings or sovereign credit ratings.
