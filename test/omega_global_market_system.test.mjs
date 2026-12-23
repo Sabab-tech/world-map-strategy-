@@ -640,12 +640,12 @@ const settledEventFor=(settlementId,unitPrice,quantity=10)=>new globalThis.Custo
 globalThis.dispatchEvent(settledEventFor('COPPER-SETTLED-PRICE-001',12000));
 globalThis.dispatchEvent(settledEventFor('COPPER-SETTLED-PRICE-002',10000));
 globalThis.dispatchEvent(settledEventFor('COPPER-SETTLED-PRICE-001',20000));
-const copperSettledIndex=globalThis.Game.state.trade.settlementPriceIndex.copper;
+const copperSettledIndex=globalThis.Game.state.trade.BGD.settlementPriceIndex.copper;
 assert.equal(copperSettledIndex.sampleCount,2,'settlement IDs must be idempotent');
 assert.ok(Math.abs(copperSettledIndex.weightedAveragePriceUsd-10666.66666667)<1e-5,
   'linear recency weights 1 and 2 must produce the expected settlement-only WMA');
 assert.equal(copperSettledIndex.method,'LINEAR_RECENCY_WEIGHTED_MOVING_AVERAGE');
-assert.equal(globalThis.Game.state.trade.settlementPriceHistory.copper.length,2);
+assert.equal(globalThis.Game.state.trade.BGD.settlementPriceHistory.copper.length,2);
 market.rebuild();
 const copperWmaQuote=market.quote('copper');
 assert.ok(Math.abs(copperWmaQuote.referencePrice-10666.66666667)<1e-5);
