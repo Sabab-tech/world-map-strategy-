@@ -28,6 +28,7 @@
     enabled: true,
     limits: {
       maxFactoriesPerCountryTurn: 2,
+      maxFactoryAssetScanPerCountryTurn: 64,
       maxFactoryRowsForUi: 24,
       maxDemandRows: 32,
       maxRecipesToInspect: 64,
@@ -290,28 +291,25 @@
   function selectFactories(countryId, saved) {
     var economy = countryBucket('economy', countryId) || {};
     var assets = Array.isArray(economy.productionAssets) ? economy.productionAssets : [];
-    var eligible = [];
-    for (var i = 0; i < assets.length; i++) {
-      var asset = assets[i];
+    if (!assets.length) return { ids: [], nextCursor: 0, scannedCount: 0 };
+    var maximum = Math.max(1, Math.floor(finite(activeRules.limits.maxFactoriesPerCountryTurn) || 2));
+    var scanLimit = Math.max(maximum, Math.floor(finite(activeRules.limits.maxFactoryAssetScanPerCountryTurn) || 64));
+    var cursor = Math.max(0, Math.floor(finite(saved.factoryCursor) || 0)) % assets.length;
+    var ids = [], scanned = 0;
+    while (scanned < Math.min(assets.length, scanLimit) && ids.length < maximum) {
+      var position = (cursor + scanned) % assets.length;
+      var asset = assets[position];
+      scanned++;
       if (!activeFactory(asset)) continue;
       var factoryId = String(asset.id || asset.assetId || asset.projectId || '').trim();
-      if (!factoryId) continue;
-      eligible.push({ id: factoryId, asset: asset, position: i,
-        lastProductionTurn: finite(asset.lastProductionTurn) ?? finite(asset.productionTurn) ?? -1 });
+      if (factoryId) ids.push(factoryId);
     }
-    eligible.sort(function (a, b) {
-      return a.lastProductionTurn - b.lastProductionTurn || a.position - b.position || a.id.localeCompare(b.id);
-    });
-    var maximum = Math.max(1, Math.floor(finite(activeRules.limits.maxFactoriesPerCountryTurn) || 24));
-    if (eligible.length <= maximum) {
-      return { ids: eligible.map(function (row) { return row.id; }), nextCursor: 0, eligibleCount: eligible.length };
-    }
-    var cursor = Math.max(0, Math.floor(finite(saved.factoryCursor) || 0)) % eligible.length;
-    var ids = [];
-    for (var step = 0; step < Math.min(maximum, eligible.length); step++) {
-      ids.push(eligible[(cursor + step) % eligible.length].id);
-    }
-    return { ids: ids, nextCursor: (cursor + ids.length) % eligible.length, eligibleCount: eligible.length };
+    return {
+      ids: ids,
+      nextCursor: (cursor + Math.max(1, scanned)) % assets.length,
+      scannedCount: scanned,
+      scanLimit: scanLimit
+    };
   }
   function activeContractDailyCoverage(countryId, resourceId) {
     var trade = countryBucket('trade', countryId) || {};
