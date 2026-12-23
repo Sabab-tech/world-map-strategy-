@@ -18,7 +18,8 @@ function createHarness(options = {}) {
       BBB: { gdp: 2500000, gdp_growth: 3, inflation: 5, unemployment_rate: 7,
         financialTransmission: { producerCostIndex: 102, cpiIndex: 104 },
         productionCapacity: 275, productionAssets: [{ id: 'asset-1' }, { id: 'asset-2' }] },
-      CCC: { productionCapacity: null, productionAssets: [] }
+      CCC: { productionCapacity: null, productionAssets: [] },
+      DDD: { gdp: 900000, gdp_growth: 2, productionCapacity: 80, productionAssets: [] }
     },
     projects: {
       BBB: { registry: [{ status: 'UNDER_CONSTRUCTION' }, { status: 'COMPLETED' }, { status: 'BLOCKED' }] },
@@ -60,7 +61,8 @@ function createHarness(options = {}) {
       }
     },
     finance: {
-      BBB: { available: 4000, omegaFinance: { ledger: [{ action: 'EXPENSE' }, { action: 'EXPENSE_REFUND' }] } }
+      BBB: { available: 4000, omegaFinance: { ledger: [{ action: 'EXPENSE' }, { action: 'EXPENSE_REFUND' }] } },
+      DDD: { available: 900 }
     }
   };
   const profiles = [
@@ -75,12 +77,16 @@ function createHarness(options = {}) {
       provenance: { economicSource: 'economy.json' } },
     { iso3: 'CCC', countryCode: 'CC', name: 'Gamma', economyKey: 'GAMMA', profileStatus: 'UNAVAILABLE',
       indicators: { gdpCurrentUsd: null, gdpGrowthPct: null }, metricAvailability: { gdpCurrentUsd: false, gdpGrowthPct: false },
-      provenance: {} }
+      provenance: {} },
+    { iso3: 'DDD', countryCode: 'DD', name: 'Delta', economyKey: 'DELTA', profileStatus: 'OBSERVED_LOCAL_BASELINE',
+      indicators: { gdpCurrentUsd: 900000, gdpGrowthPct: 2, inflationRatePct: 3, unemploymentRatePct: 5 },
+      metricAvailability: { gdpCurrentUsd: true, gdpGrowthPct: true, inflationRatePct: true, unemploymentRatePct: true },
+      provenance: { economicSource: 'economy.json' } }
   ];
   const metadata = { baselineYear: 2015, economicBaselineSource: 'economy.json',
     provenance: { status: 'EXISTING_GAME_BASELINE_NOT_EXTERNALLY_REVALIDATED' } };
   const manifest = { schemaVersion: '1.0.0', scope: 'fixture roster resolved through canonical country identities',
-    counts: { countryEntities: profiles.length }, countries: { AAA: {}, BBB: {}, CCC: {} } };
+    counts: { countryEntities: profiles.length }, countries: { AAA: {}, BBB: {}, CCC: {}, DDD: {} } };
   const fixtureRules = structuredClone(rules);
   const fixtureInputs = {
     metadata: {
@@ -115,11 +121,73 @@ function createHarness(options = {}) {
       }))
     }]))
   };
+  const worldWeights = {
+    industrialProductionCapacity:18, investmentCapitalFormation:14, internationalTradeExports:14,
+    energyInfrastructure:12, workforceProductivity:10, fiscalDebtStability:10,
+    inflationCurrencyStability:10, politicalSecurityStability:12
+  };
+  const worldProfiles = {
+    metadata: {
+      datasetId: 'OMEGA_WORLD_MACRO_COUNTRY_PROFILES_V1',
+      schemaVersion: '1.0.0',
+      modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V1',
+      referenceYear: 2025,
+      maxObservationAgeYears: 5,
+      countryCount: profiles.length,
+      weights: worldWeights,
+      countryCoverage: { withGrowthBaseline: 3, withGdp: 3 },
+      indicatorCoverage: {}
+    },
+    countries: Object.fromEntries(profiles.map(profile => {
+      const score = profile.iso3 === 'CCC' ? null : (profile.iso3 === 'AAA' ? 50 : 60);
+      const indicators = Object.fromEntries(Object.entries(worldWeights).map(([id, weight]) => [id, {
+        score,
+        availability: score === null ? 'UNOBSERVED' : 'AVAILABLE',
+        weight,
+        availableComponentCount: score === null ? 0 : 1,
+        expectedComponentCount: 1,
+        coveragePct: score === null ? 0 : 100,
+        components: [],
+        missingComponents: score === null ? [{ metricId:id, reason:'SOURCE_VALUE_MISSING' }] : []
+      }]));
+      return [profile.iso3, {
+        identity: {
+          iso3:profile.iso3,
+          iso2:profile.countryCode,
+          name:profile.name,
+          region:'Test Region',
+          subregion:profile.iso3 === 'AAA' ? 'Player Region' : 'Conflict Region',
+          borderingIso3:profile.iso3 === 'DDD' ? ['BBB'] : []
+        },
+        baseAnnualGrowthPct: profile.iso3 === 'BBB' ? 3 :
+          (profile.iso3 === 'DDD' || profile.iso3 === 'AAA' ? 2 : null),
+        baseAnnualGrowthAvailability: profile.iso3 === 'CCC' ? 'UNOBSERVED' : 'AVAILABLE',
+        baseAnnualGrowthSource: profile.iso3 === 'CCC' ? null : {
+          year:2025,status:'WORLD_BANK_API_OBSERVATION',sourceId:'WORLD_BANK_WDI',sourceUrl:null
+        },
+        referenceMetrics: {
+          gdpCurrentUsd:{value:profile.indicators.gdpCurrentUsd,year:2025,status:'WORLD_BANK_API_OBSERVATION'},
+          inflationPct:{value:profile.indicators.inflationRatePct ?? null,year:2025,status:profile.indicators.inflationRatePct===undefined?'MISSING':'WORLD_BANK_API_OBSERVATION'},
+          unemploymentRatePct:{value:profile.indicators.unemploymentRatePct ?? null,year:2025,status:profile.indicators.unemploymentRatePct===undefined?'MISSING':'WORLD_BANK_API_OBSERVATION'},
+          publicDebtToGdpPct:{value:40,year:2025,status:'WORLD_BANK_API_OBSERVATION'},
+          tradeBalanceToGdpPct:{value:0,year:2025,status:'DERIVED_SAME_YEAR_OBSERVATIONS'},
+          fxReservesToGdpPct:{value:10,year:2025,status:'DERIVED_SAME_YEAR_OBSERVATIONS'}
+        },
+        indicators,
+        tradeExposure:{exportsToGdpPct:10,tradeOpennessPctGdp:30,status:'AVAILABLE'},
+        resourceEndowment:{status:'UNOBSERVED',resourceIds:[],groups:{}}
+      }];
+    }))
+  };
+  const financeApplications = [];
+  const financeLastTurn = new Map();
+  let commodityQuotePrice = 100;
   let generalDataCalls = 0;
   const countryGeneralDataApi = {
     getCountryRecord() { generalDataCalls += 1; return null; }
   };
   const countryHandlers = new Map();
+  const finalizers = new Map();
   const commandHandlers = new Map();
   const commands = new Map();
   const events = [];
@@ -128,7 +196,14 @@ function createHarness(options = {}) {
     Game: { state },
     gameState: state,
     Omega: {
-      Simulation: { world: { state }, getPlayerCountryId: () => state.simulation?.session?.playerCountryId || null },
+      Simulation: {
+        world: { state }, clock: { turn:3, stepDurationMs:86400000 },
+        getPlayerCountryId: () => state.simulation?.session?.playerCountryId || null,
+        registerTurnFinalizer(id, handler, opts) {
+          finalizers.set(id, { handler, opts });
+          return () => finalizers.delete(id);
+        }
+      },
       WorldSimulationScheduler: {
         registerCountryHandler(id, handler, opts) {
           countryHandlers.set(id, { handler, opts });
@@ -166,14 +241,36 @@ function createHarness(options = {}) {
           }
         }
       },
-      CountryGeneralData: countryGeneralDataApi
+      CountryGeneralData: countryGeneralDataApi,
+      GlobalMarket: {
+        quote(productId) {
+          return productId === 'crude_oil'
+            ? { status:'CLEARED', clearingPriceUsd:commodityQuotePrice, settlementAuthority:'PRICE_DISCOVERY_ONLY' }
+            : { status:'UNAVAILABLE', clearingPriceUsd:null };
+        }
+      }
     },
     OmegaFinanceMinistry: {
       init: async () => ({ initialized: true }),
       getProfiles: () => profiles,
       resolveCountry: id => profiles.find(profile => profile.iso3 === String(id).toUpperCase() ||
         profile.countryCode === String(id).toUpperCase() || profile.economyKey === String(id).toUpperCase()) || null,
-      getProfileMetadata: () => metadata
+      getProfileMetadata: () => metadata,
+      advanceCountry(countryId, options = {}) {
+        const profile = profiles.find(row => row.iso3 === String(countryId).toUpperCase());
+        if (!profile) return { ok:false, reason:'COUNTRY_NOT_FOUND', processed:0 };
+        const turn = Number(options.turn || state.simulation.turn || 0);
+        const previousTurn = financeLastTurn.get(profile.iso3);
+        if (previousTurn !== undefined && turn <= previousTurn) {
+          financeApplications.push({ countryId:profile.iso3, turn, duplicate:true, options });
+          return { ok:true, processed:0, duplicate:true };
+        }
+        const elapsedTurns = previousTurn === undefined ? 1 : Math.max(1, turn - previousTurn);
+        financeLastTurn.set(profile.iso3, turn);
+        financeApplications.push({ countryId:profile.iso3, turn, duplicate:false, elapsedTurns, options });
+        return { ok:true, processed:profile.profileStatus === 'UNAVAILABLE' ? 0 : 1,
+          unavailable:profile.profileStatus === 'UNAVAILABLE', elapsedTurns };
+      }
     },
     OmegaCanonicalIdentityRegistry: {
       resolveCountry(value) {
@@ -182,28 +279,32 @@ function createHarness(options = {}) {
         return profile ? { id: profile.iso3, raw: { raw: profile } } : null;
       }
     },
-    __OMEGA_NPC_MACRO_FIXTURES__: { manifest, rules: fixtureRules, inputs: fixtureInputs },
+    __OMEGA_NPC_MACRO_FIXTURES__: { manifest, rules: fixtureRules, inputs: fixtureInputs, worldProfiles },
     addEventListener() {}
   };
   context.window = context;
   context.globalThis = context;
   vm.runInNewContext(transactionSource, context, { filename: 'omega_ministry_state_transaction.js' });
   vm.runInNewContext(runtimeSource, context, { filename: 'omega_npc_national_macro_economy_runtime_v1.js' });
-  return { context, state, profiles, countryHandlers, commandHandlers, commands, events,
+  return { context, state, profiles, countryHandlers, finalizers, commandHandlers, commands, events,
+    financeApplications, setCommodityQuotePrice(value) { commodityQuotePrice = value; },
     get generalDataCalls() { return generalDataCalls; } };
 }
 
-test('NPC macro runtime resolves the manifest dynamically and registers only ACTIVE/MACRO tiers', async () => {
+test('NPC macro runtime joins all profiles and registers one global turn finalizer, not a country rotation', async () => {
   const h = createHarness();
   const result = await h.context.Omega.NpcNationalMacroEconomy.init();
   assert.equal(result.ready, true);
-  assert.equal(result.coreCountryCount, 3);
-  assert.equal(result.baselineInputCountryCount, 3);
+  assert.equal(result.coreCountryCount, 4);
+  assert.equal(result.baselineInputCountryCount, 4);
+  assert.equal(result.worldProfileCountryCount, 4);
+  assert.equal(result.worldFinalizerRegistered, true);
   assert.equal(result.baselineInputMetricIds.length, 10);
   assert.equal(result.baselineInputSourceRegistry, 'country_general_data_registry_v1.json');
-  assert.equal(h.countryHandlers.size, 1);
-  const registration = [...h.countryHandlers.values()][0];
-  assert.deepEqual(Array.from(registration.opts.tiers), ['ACTIVE', 'MACRO']);
+  assert.equal(h.countryHandlers.size, 0, 'macro country evaluation must not use the bounded NPC decision rotation');
+  assert.equal(h.finalizers.size, 1);
+  const registration = [...h.finalizers.values()][0];
+  assert.equal(registration.opts.priority, 60);
   assert.equal(h.commandHandlers.size, 1);
   assert.equal([...h.commandHandlers.values()][0].owner, 'economy');
 });
@@ -211,7 +312,7 @@ test('NPC macro runtime resolves the manifest dynamically and registers only ACT
 test('197-country input bundle replaces the bounded lazy cache for all macro baseline metrics', async () => {
   const h = createHarness();
   const diagnostics = await h.context.Omega.NpcNationalMacroEconomy.init();
-  assert.equal(diagnostics.baselineInputCountryCount, 3);
+  assert.equal(diagnostics.baselineInputCountryCount, 4);
   assert.equal(diagnostics.baselineInputMetricIds.length, 10);
   await h.context.Omega.NpcNationalMacroEconomy.processCountry('BBB', { turn: 3, state: h.state });
   assert.equal(h.state.economy.BBB.npcMacroEconomy.baseline.metrics.gdpCurrentUsd.year, 2024);
@@ -425,7 +526,8 @@ test('static shell, server bootstrap and offline cache load the same runtime/con
   assert.match(offlineShell,/\.\/omega_national_accounts_runtime_v1\.js/);
   assert.match(offlineShell,/\.\/npc_national_macro_economy_rules_v1\.json/);
   assert.match(offlineShell,/\.\/omega_npc_national_macro_economy_runtime_v1\.js/);
-  assert.match(runtimeSource,/registerCountryHandler/);
+  assert.match(runtimeSource,/registerTurnFinalizer/);
+  assert.doesNotMatch(runtimeSource,/registerCountryHandler\s*\(/);
   assert.doesNotMatch(runtimeSource,/setInterval|requestAnimationFrame|new Worker\s*\(/);
 });
 function staticRuntimeAfterTrade(runtimeIndex,tradeIndex){return runtimeIndex>tradeIndex&&runtimeIndex>=0&&tradeIndex>=0;}
