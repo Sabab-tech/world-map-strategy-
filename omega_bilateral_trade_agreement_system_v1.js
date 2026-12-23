@@ -841,6 +841,14 @@
     if (!target || !buyer || !seller || !resourceId || quantity === null || price === null) {
       result.reason = 'PROPOSAL_TERMS_INCOMPLETE'; return result;
     }
+    if (structuralResourceContract) {
+      var structuralProduct = null;
+      try { structuralProduct = globalMarket()?.describeProduct?.(resourceId) || null; } catch (_) {}
+      if (!structuralProduct || id(structuralProduct.productType) !== 'RAW_RESOURCE') {
+        result.decision = 'REJECT'; result.reason = 'STRUCTURAL_SUPPLY_REQUIRES_REGISTERED_RAW_RESOURCE';
+        result.confidence = 1; return result;
+      }
+    }
     if (structuralResourceContract && (!relation || rel === null)) {
       result.reason = 'STRUCTURAL_SUPPLY_RELATIONSHIP_UNKNOWN'; return result;
     }
