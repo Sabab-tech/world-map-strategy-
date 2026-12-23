@@ -578,7 +578,8 @@
     return result;
   }
   function completedSettlementReferencePrice(rid){
-    const index=state()?.trade?.settlementPriceIndex;
+    const marketOwner=playerSimulationCountryId();
+    const index=marketOwner?countryValue(marketOwner,'trade.settlementPriceIndex'):null;
     if(!index||typeof index!=='object')return null;
     const key=Object.keys(index).find(value=>token(value)===token(rid));
     const row=key?index[key]:null,price=n(row?.weightedAveragePriceUsd);
@@ -1987,12 +1988,13 @@
     const unitPriceUsd=(totalValue/quantity)/localPerUsd;
     if(!Number.isFinite(unitPriceUsd)||unitPriceUsd<=0)return null;
     const mesh=interop();if(!mesh?.dispatchCommand)return null;
-    return mesh.dispatchCommand('trade','OMEGA_MARKET_RECORD_SETTLEMENT_PRICE_SAMPLE',seller,{
+    const marketOwner=playerSimulationCountryId()||seller;
+    return mesh.dispatchCommand('trade','OMEGA_MARKET_RECORD_SETTLEMENT_PRICE_SAMPLE',marketOwner,{
       resourceId:rid,settlementId,quantity,unitPriceUsd,sellerCurrency,
       sellerCountryId:seller,buyerCountryId:canonical(p.destinationCountryId||detail.countryId)||null,
       turn:turn(),transferType:'TRADE'
     },{turn:turn(),commandType:'OMEGA_MARKET_RECORD_SETTLEMENT_PRICE_SAMPLE',
-      correlationId:'SETTLED-PRICE-'+settlementId});
+      correlationId:'SETTLED-PRICE-'+settlementId+'-'+marketOwner});
   }
   function onMarketMutation(event){
     updateSupplierIndexFromEvent(event);
@@ -2035,8 +2037,9 @@
         resourceRowsScanned:supplierIndexResourceRowsScanned,countryUpdates:supplierIndexCountryUpdates,
         resourceUpdates:supplierIndexResourceUpdates,queries:supplierIndexQueries,
         updateMode:'COUNTRY_AND_COMMODITY_EVENT_INVALIDATION'},
-      settledPriceIndex:{products:Object.keys(state()?.trade?.settlementPriceIndex||{}).length,
-        samples:Object.values(state()?.trade?.settlementPriceHistory||{}).reduce((sum,rows)=>sum+(Array.isArray(rows)?rows.length:0),0),
+      settledPriceIndex:{marketOwner:playerSimulationCountryId(),
+        products:Object.keys(playerSimulationCountryId()?countryValue(playerSimulationCountryId(),'trade.settlementPriceIndex')||{}:{}).length,
+        samples:Object.values(playerSimulationCountryId()?countryValue(playerSimulationCountryId(),'trade.settlementPriceHistory')||{}:{}).reduce((sum,rows)=>sum+(Array.isArray(rows)?rows.length:0),0),
         method:'LINEAR_RECENCY_WEIGHTED_MOVING_AVERAGE',windowSize:SETTLEMENT_WMA_WINDOW},
       numeraire:'USD',settlementAuthority:'PRICE_DISCOVERY_ONLY'};
   }
