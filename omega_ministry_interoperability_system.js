@@ -1851,6 +1851,14 @@
       try{global.dispatchEvent?.(new CustomEvent(type,{detail:clone(event)}));}catch(error){
         event.browserEventError=String(error?.message||error);
       }
+      // Hand the same canonical event envelope to the world scheduler as well.
+      // Some event sources reach the browser event bus without entering the
+      // Simulation Event Ledger; the scheduler's event-ID dedupe makes this safe
+      // when a parallel ledger notification also arrives.
+      try{
+        const scheduler=global.Omega?.WorldSimulationScheduler||global.OmegaWorldSimulationScheduler;
+        scheduler?.enqueueEvent?.(event);
+      }catch(_){}
       this._invalidateKnowledgeCache();
       return clone(event);
     }
