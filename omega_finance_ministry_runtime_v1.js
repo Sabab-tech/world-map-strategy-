@@ -2283,7 +2283,7 @@
     selectTab:function(v,options){const tab=String(v||'menu');if(!['menu','overview','budget','income','treasury','reports','macro','analytics','investment'].includes(tab))return {ok:false,code:'FINANCE_TAB_INVALID'};activeTab=tab;if(!(options&&options.render===false))renderDashboard('finance');return {ok:true,tab};},
     getBudgetSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState());return {countryCode:p.countryCode,...budgetTotals(fm)};},
     getRevenueSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState()),m=worldSnapshot().byCode.get(p.countryCode)||currentMetrics(p);return revenueState(p,fm,m,rootState());},
-    applyAction,advanceCountry,advanceTurn,renderDashboard,isFinanceMinistryId};
+    applyAction,advanceCountry,applyNpcMacroGdp,advanceTurn,renderDashboard,isFinanceMinistryId};
   global.OmegaFinanceMinistry=api;
   attachSimulationEventBus();
   if(global.document){
