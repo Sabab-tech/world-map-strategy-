@@ -9,6 +9,9 @@
   const HANDLER_ID = 'omega.npc-national-macro-economy.v1';
   const RULES_URL = 'npc_national_macro_economy_rules_v1.json';
   const INPUTS_URL = 'npc_national_macro_economy_inputs_v1.json';
+  const WORLD_PROFILES_URL = 'omega_world_macro_country_profiles_v1.json';
+  const WORLD_FINALIZER_ID = 'omega.world-macro-economy.v1';
+  const WORLD_STATE_KEY = 'worldMacroEconomyV1';
   const runtime = {
     initialized: false,
     initPromise: null,
@@ -21,8 +24,15 @@
     baselineInputMetadata: null,
     profilesByIso3: new Map(),
     coreCountryIds: new Set(),
+    worldProfilesByIso3: new Map(),
+    worldProfileMetadata: null,
     unregisterCountryHandler: null,
+    unregisterWorldFinalizer: null,
     commandHandlerRegistered: false,
+    worldPassProcessedCountries: 0,
+    worldPassFailedCountries: 0,
+    worldPassLastTurn: null,
+    worldPassLastResult: null,
     processedCountries: 0,
     skippedCountries: 0,
     deferredCountries: 0,
@@ -80,6 +90,50 @@
   function canonicalIso3(value) {
     const raw = String(value ?? '').trim();
     if (!raw) return null;
+    const worldProfiles = fixtures?.worldProfiles || await fetchJson(WORLD_PROFILES_URL);
+    const worldProfileIds = isObject(worldProfiles?.countries)
+      ? Object.keys(worldProfiles.countries).map(value => String(value).trim().toUpperCase()).sort()
+      : [];
+    const worldWeights = worldProfiles?.metadata?.weights;
+    const worldWeightTotal = isObject(worldWeights)
+      ? Object.values(worldWeights).reduce((sum, value) => sum + (finite(value) ?? 0), 0)
+      : 0;
+    const requiredWorldIndicators = [
+      'industrialProductionCapacity', 'investmentCapitalFormation', 'internationalTradeExports',
+      'energyInfrastructure', 'workforceProductivity', 'fiscalDebtStability',
+      'inflationCurrencyStability', 'politicalSecurityStability'
+    ];
+    if (!isObject(worldProfiles?.metadata) ||
+        worldProfiles.metadata.datasetId !== 'OMEGA_WORLD_MACRO_COUNTRY_PROFILES_V1' ||
+        Number(worldProfiles.metadata.countryCount) !== coreIds.length ||
+        stable(worldProfileIds) !== stable(coreIds) ||
+        Math.abs(worldWeightTotal - 100) > 1e-8 ||
+        stable(Object.keys(worldWeights || {}).sort()) !== stable(requiredWorldIndicators.slice().sort())) {
+      throw new Error('NPC_MACRO_WORLD_PROFILE_ROSTER_OR_WEIGHT_SCHEMA_MISMATCH');
+    }
+    const worldProfilesByIso3 = new Map();
+    for (const iso3 of coreIds) {
+      const country = worldProfiles.countries[iso3];
+      if (!isObject(country) || !isObject(country.indicators) ||
+          stable(Object.keys(country.indicators).sort()) !== stable(requiredWorldIndicators.slice().sort())) {
+        throw new Error('NPC_MACRO_WORLD_PROFILE_COUNTRY_INDICATORS_INVALID:' + iso3);
+      }
+      for (const indicatorId of requiredWorldIndicators) {
+        const indicator = country.indicators[indicatorId];
+        const score = indicator?.score;
+        if (!isObject(indicator) || finite(indicator.weight) !== finite(worldWeights[indicatorId]) ||
+            (score !== null && (finite(score) === null || finite(score) < 0 || finite(score) > 100)) ||
+            (score === null && indicator.availability !== 'UNOBSERVED') ||
+            (score !== null && indicator.availability !== 'AVAILABLE')) {
+          throw new Error('NPC_MACRO_WORLD_PROFILE_INDICATOR_INVALID:' + iso3 + ':' + indicatorId);
+        }
+      }
+      if (country.baseAnnualGrowthPct !== null && finite(country.baseAnnualGrowthPct) === null) {
+        throw new Error('NPC_MACRO_WORLD_PROFILE_GROWTH_INVALID:' + iso3);
+      }
+      worldProfilesByIso3.set(iso3, country);
+    }
+
     const finance = g.OmegaFinanceMinistry || g.Omega?.FinanceMinistry;
     try {
       const profile = finance?.resolveCountry?.(raw);
@@ -206,6 +260,21 @@
       coverage: clone(inputs.coverage || {})
     };
     runtime.coreCountryIds = new Set(coreIds);
+    runtime.worldProfilesByIso3 = worldProfilesByIso3;
+    runtime.worldProfileMetadata = {
+      datasetId: worldProfiles.metadata.datasetId,
+      modelVersion: worldProfiles.metadata.modelVersion || null,
+      referenceYear: finite(worldProfiles.metadata.referenceYear),
+      maxObservationAgeYears: finite(worldProfiles.metadata.maxObservationAgeYears),
+      countryCount: worldProfiles.metadata.countryCount,
+      weights: clone(worldWeights),
+      countryCoverage: clone(worldProfiles.metadata.countryCoverage || {}),
+      indicatorCoverage: clone(worldProfiles.metadata.indicatorCoverage || {}),
+      sourceRegistry: worldProfiles.metadata.sourceRegistry || null,
+      sourceRegistryGeneratedAt: worldProfiles.metadata.sourceRegistryGeneratedAt || null,
+      scoreMethod: worldProfiles.metadata.scoreMethod || null,
+      missingValuePolicy: worldProfiles.metadata.missingValuePolicy || null
+    };
     runtime.manifest = manifest;
     runtime.rules = rules;
   }
@@ -965,20 +1034,24 @@
 
   function registerIntegrations() {
     const interop = g.Omega?.MinistryInteroperability || g.OmegaMinistryInteroperability || null;
-    const scheduler = g.Omega?.WorldSimulationScheduler || g.OmegaWorldSimulationScheduler || null;
-    if (!interop || typeof interop.registerCommandHandler !== 'function' || typeof interop.dispatchCommand !== 'function') {
+    const simulation = g.Omega?.Simulation || g.Omega?.SimulationRuntime || null;
+    if (!interop || typeof interop.registerCommandHandler !== 'function' ||
+        typeof interop.dispatchCommand !== 'function') {
       throw new Error('NPC_MACRO_MINISTRY_INTEROPERABILITY_UNAVAILABLE');
     }
-    if (!scheduler || typeof scheduler.registerCountryHandler !== 'function') throw new Error('NPC_MACRO_WORLD_SCHEDULER_UNAVAILABLE');
+    if (!simulation || typeof simulation.registerTurnFinalizer !== 'function') {
+      throw new Error('NPC_MACRO_AUTHORITATIVE_TURN_FINALIZER_UNAVAILABLE');
+    }
     if (!runtime.commandHandlerRegistered) {
       interop.registerCommandHandler(runtime.rules.persistence.commandType, runtime.rules.persistence.ownerMinistry, checkpointHandler);
       runtime.commandHandlerRegistered = true;
     }
-    if (!runtime.unregisterCountryHandler) {
-      runtime.unregisterCountryHandler = scheduler.registerCountryHandler(HANDLER_ID, processCountry, {
-        tiers: runtime.rules.scheduler?.tiers || ['ACTIVE', 'MACRO'],
-        priority: finite(runtime.rules.scheduler?.priority) ?? 30
-      });
+    if (!runtime.unregisterWorldFinalizer) {
+      runtime.unregisterWorldFinalizer = simulation.registerTurnFinalizer(
+        WORLD_FINALIZER_ID,
+        processWorldTurn,
+        { priority: finite(runtime.rules.worldMacro?.finalizerPriority) ?? 60 }
+      );
     }
   }
 
