@@ -5,17 +5,18 @@
 (function (g) {
   'use strict';
   const VERSION = '1.4.0';
-  const LIMITS = Object.freeze({ MACRO_COUNTRIES_PER_TURN:8, ACTIVE_COUNTRIES_PER_TURN:4, CONSTRAINED_MACRO_COUNTRIES_PER_TURN:4, CONSTRAINED_ACTIVE_COUNTRIES_PER_TURN:2, MAX_COUNTRY_EVALUATIONS_PER_TURN:196, MAX_ACTIVE_COUNTRIES:48, ACTIVE_TTL_TURNS:30, MAX_EVENTS_PER_TURN:16, MAX_EVENT_QUEUE:256, MAX_SEEN_EVENT_IDS:512, MAX_QUEUED_DECISIONS_PER_COUNTRY:1, ROSTER_REFRESH_TURNS:30, COUNTRY_EVALUATIONS_PER_YIELD:2, COUNTRY_BATCH_BUDGET_MS:8, EVENT_BATCH_BUDGET_MS:6, MOBILE_TURN_BUDGET_MS:28, DESKTOP_TURN_BUDGET_MS:52 });
+  const LIMITS = Object.freeze({ MACRO_COUNTRIES_PER_TURN:8, ACTIVE_COUNTRIES_PER_TURN:4, CONSTRAINED_MACRO_COUNTRIES_PER_TURN:4, CONSTRAINED_ACTIVE_COUNTRIES_PER_TURN:2, MAX_COUNTRY_EVALUATIONS_PER_TURN:196, MAX_PLAYER_ACTION_LEDGER_ENTRIES:128, PLAYER_ACTION_TTL_TURNS:8, MAX_ACTIVE_COUNTRIES:48, ACTIVE_TTL_TURNS:30, MAX_EVENTS_PER_TURN:16, MAX_EVENT_QUEUE:256, MAX_SEEN_EVENT_IDS:512, MAX_QUEUED_DECISIONS_PER_COUNTRY:1, ROSTER_REFRESH_TURNS:30, COUNTRY_EVALUATIONS_PER_YIELD:2, COUNTRY_BATCH_BUDGET_MS:8, EVENT_BATCH_BUDGET_MS:6, MOBILE_TURN_BUDGET_MS:28, DESKTOP_TURN_BUDGET_MS:52 });
   if (g.Omega?.WorldSimulationScheduler?.VERSION === VERSION) return;
   const AI_BUDGET = Object.freeze({
     MOBILE_TARGET_FRACTION:0.45,DESKTOP_TARGET_FRACTION:0.55,
     MIN_EVALUATIONS_PER_TURN:1,COLD_START_COUNTRY_COST_MS:2,MIN_MEASURED_COUNTRY_COST_MS:0.5,EMA_ALPHA:0.25,SAMPLE_WINDOW:8,
     MOBILE_BLOCKING_PRESSURE_MS:8,DESKTOP_BLOCKING_PRESSURE_MS:14,LONG_TASK_PRESSURE_MS:50
   });
-  const EVENT_PATTERN = /TRADE|DIPLOMAC|RELATION|FOREIGN|TREATY|WAR|SANCTION|CONFLICT|BORDER|CRISIS|DISASTER|PROJECT|MILITARY|IMPORT|EXPORT|COVERT|ESPIONAGE|SABOTAGE|SETTLEMENT/i;
+  const EVENT_PATTERN = /TRADE|DIPLOMAC|RELATION|FOREIGN|TREATY|WAR|SANCTION|EMBARGO|CONFLICT|BORDER|CRISIS|DISASTER|PROJECT|MILITARY|IMPORT|EXPORT|COVERT|ESPIONAGE|SABOTAGE|SETTLEMENT|PROPOSAL|NEGOTIAT|OFFER|LOAN|CREDIT|BANK|FINANCE|INVEST|ECONOMIC|FOREIGN_AID|ULTIMATUM|ATTACK|INVASION|MOBILIZATION|DEPLOYMENT/i;
   const ACTIVE_PROJECT_STATES = new Set(['UNDER_CONSTRUCTION','COMMISSIONING']);
   const ACTIVE_TRADE_STATES = new Set(['SENT','ACCEPTED','COUNTER_OFFERED','SETTLEMENT_PREPARING','PENDING_SETTLEMENT']);
-  const PRIORITY = Object.freeze({WAR:100,CONFLICT:95,SANCTION:90,CRISIS:85,TREATY:75,SETTLEMENT:75,DIPLOMAC:70,RELATION:70,TRADE:65,IMPORT:65,EXPORT:60,MILITARY:55,PROJECT:45,FOREIGN:40});
+  const PRIORITY = Object.freeze({WAR:100,ATTACK:98,INVASION:98,ULTIMATUM:97,CONFLICT:96,SANCTION:94,EMBARGO:94,CRISIS:90,TREATY:88,NEGOTIAT:86,DIPLOMAC:85,ALLIANCE:84,LOAN:82,CREDIT:81,BANK:80,FINANCE:80,FOREIGN_AID:80,PROPOSAL:78,OFFER:77,SETTLEMENT:75,TRADE:74,IMPORT:70,EXPORT:68,INVEST:66,MILITARY:64,RELATION:62,PROJECT:45,FOREIGN:40});
+  const PLAYER_ACTION_EVENT_PATTERN = /WAR|SANCTION|EMBARGO|CONFLICT|ATTACK|INVASION|ULTIMATUM|MOBILIZATION|DEPLOYMENT|BORDER|TREATY|DIPLOMAC|ALLIANCE|NEGOTIAT|PROPOSAL|OFFER|LOAN|CREDIT|BANK|FINANCE|FOREIGN_AID|INVEST|TRADE|IMPORT|EXPORT|ECONOMIC/i;
   const eventQueue=[],seenEventIds=new Set(),seenOrder=[],eventHandlers=new Map(),countryHandlers=new Map();
   let eventStateOwner=null;
   let eventSequence=0,countryHandlerSequence=0,eventHandlerSequence=0,turnUnregister=null,ledgerUnsubscribe=null,installed=false,lastBatch=null,totalEvaluated=0,totalQueued=0,totalEvaluationErrors=0,totalYieldCount=0,eventOverflowCount=0,lastPlayerCountryId=null,cachedRoster=null,cachedRosterTurn=-1,rosterTask=null,inFlightTurn=null,inFlightTurnPromise=null,activeTask=null;
@@ -102,7 +103,7 @@
       m={schemaVersion:1,macroCursor:0,rosterSignature:null,rosterCount:0,rosterRefreshedTurn:-1,
         bootstrapComplete:false,activeCountries:{},lastProcessedTurn:{},lastSuccessfulTurn:{},
         counters:{player:0,active:0,macro:0,skipped:0},pendingEvents:[],seenEventIds:[],eventSequence:0,
-        eventStats:{processed:0,overflowed:0}};
+        playerActionLedger:[],playerActionSequence:0,eventStats:{processed:0,overflowed:0}};
       root.simulation.worldSimulationScheduler=m;
     }
     if(!isObject(m.activeCountries))m.activeCountries={};
@@ -111,17 +112,155 @@
     if(!isObject(m.counters))m.counters={player:0,active:0,macro:0,skipped:0};
     if(!Array.isArray(m.pendingEvents))m.pendingEvents=[];
     if(!Array.isArray(m.seenEventIds))m.seenEventIds=[];
+    if(!Array.isArray(m.playerActionLedger))m.playerActionLedger=[];
+    if(!Number.isFinite(Number(m.playerActionSequence)))m.playerActionSequence=0;
     if(!isObject(m.eventStats))m.eventStats={processed:0,overflowed:0};
     if(!isObject(m.evaluationPerformanceV1))m.evaluationPerformanceV1={schemaVersion:1,profiles:{}};
     if(!isObject(m.evaluationPerformanceV1.profiles))m.evaluationPerformanceV1.profiles={};
     restoreEventState(m);return m;
   }
+  function currentPlayerCountry(root=state()){
+    const simRuntime=sim();
+    const candidates=[root?.simulation?.session?.playerCountryId,root?.simulation?.playerCountryId,
+      root?.playerCountryId,simRuntime?.getPlayerCountryId?.()];
+    for(const raw of candidates){const id=countryId(raw);if(id)return id;}
+    return null;
+  }
+  function classifyPlayerAction(actionType){
+    const type=String(actionType||'').trim().toUpperCase();
+    if(!type||!PLAYER_ACTION_EVENT_PATTERN.test(type))return null;
+    if(/WAR|SANCTION|EMBARGO|CONFLICT|ATTACK|INVASION|ULTIMATUM|BLOCKADE|BORDER/.test(type))
+      return{category:'SECURITY',priority:200};
+    if(/MILITARY|DEFENSE|DEPLOYMENT|MOBILIZATION|FORCE_STRUCTURE|ARMED/.test(type))
+      return{category:'MILITARY',priority:190};
+    if(/DIPLOMAC|TREATY|ALLIANCE|NEGOTIAT|RELATION.*(REQUEST|OFFER|PROPOSAL)/.test(type))
+      return{category:'DIPLOMACY',priority:185};
+    if(/LOAN|CREDIT|BANK|FINANCE|DEBT|FOREIGN_AID|FINANCIAL_ASSISTANCE/.test(type))
+      return{category:'FINANCE',priority:175};
+    if(/TRADE|IMPORT|EXPORT|PROPOSAL|OFFER|CONTRACT/.test(type))
+      return{category:'TRADE',priority:170};
+    if(/INVEST|ECONOMIC|ECONOM|RESOURCE|ENERGY|INDUSTRY/.test(type))
+      return{category:'ECONOMIC',priority:160};
+    return{category:'FOREIGN_ACTION',priority:150};
+  }
+  function prunePlayerActionLedger(meta,turn,known){
+    if(!Array.isArray(meta.playerActionLedger))meta.playerActionLedger=[];
+    const rows=meta.playerActionLedger.filter(row=>{
+      const target=countryId(row?.targetCountryId);
+      if(!target||target===currentPlayerCountry())return false;
+      if(known instanceof Set&&!known.has(target))return false;
+      const expiry=num(row?.expiresAtTurn,-1);
+      if(String(row?.status||'PENDING').toUpperCase()==='PENDING')return expiry>=turn;
+      return turn-num(row?.resolvedAtTurn??row?.lastActivityTurn,turn)<=16;
+    });
+    meta.playerActionLedger=rows.slice(-LIMITS.MAX_PLAYER_ACTION_LEDGER_ENTRIES);
+    return meta.playerActionLedger;
+  }
+  function recordPlayerAction(targetValue,actionType,options={}){
+    const root=state();
+    if(!isObject(root))return{status:'SKIPPED',reason:'WORLD_STATE_UNAVAILABLE'};
+    const meta=ensureMeta(root),source=countryId(options.sourceCountryId||options.actorCountryId||options.countryId);
+    const player=currentPlayerCountry(root),target=countryId(targetValue);
+    if(!player||!source||source!==player)return{status:'BLOCKED',reason:'PLAYER_ACTION_SOURCE_NOT_PLAYER_CONTROLLED'};
+    if(!target||target===player)return{status:'BLOCKED',reason:'PLAYER_ACTION_TARGET_INVALID'};
+    if(cachedRoster&&cachedRoster.length&&!cachedRoster.includes(target))
+      return{status:'BLOCKED',reason:'PLAYER_ACTION_TARGET_OUTSIDE_GAME_ROSTER',targetCountryId:target};
+    const type=String(options.eventType||actionType||'').trim().toUpperCase();
+    const classification=classifyPlayerAction(type);
+    if(!classification)return{status:'IGNORED',reason:'PLAYER_ACTION_TYPE_NOT_PRIORITIZED',targetCountryId:target};
+    const turn=Math.max(0,Math.floor(num(options.turn??root.simulation?.turn)));
+    const ttlTurns=Math.max(1,Math.min(30,Math.floor(num(options.ttlTurns,LIMITS.PLAYER_ACTION_TTL_TURNS))));
+    const baseActionId=String(options.actionId||options.eventId||options.correlationId||
+      ('PLAYER-ACTION-'+turn+'-'+target+'-'+type)).trim();
+    const actionId=baseActionId+'::'+target;
+    const priority=Math.max(classification.priority,Math.min(200,num(options.priority,classification.priority)));
+    let row=meta.playerActionLedger.find(item=>item.actionId===actionId);
+    const wasExisting=!!row;
+    if(!row){
+      meta.playerActionSequence=Math.max(0,Math.floor(num(meta.playerActionSequence)))+1;
+      row={actionId,targetCountryId:target,sourceCountryId:player,actionType:type,category:classification.category,
+        priority,requestedTurn:turn,lastActivityTurn:turn,expiresAtTurn:turn+ttlTurns,status:'PENDING',
+        sourceMinistryId:options.sourceMinistryId||null,eventId:options.eventId||null,
+        correlationId:options.correlationId||null,sequence:meta.playerActionSequence};
+      meta.playerActionLedger.push(row);
+    }else{
+      row.targetCountryId=target;row.sourceCountryId=player;row.actionType=type;row.category=classification.category;
+      row.priority=Math.max(num(row.priority),priority);row.lastActivityTurn=turn;
+      row.expiresAtTurn=Math.max(num(row.expiresAtTurn),turn+ttlTurns);row.status='PENDING';
+      row.sourceMinistryId=options.sourceMinistryId||row.sourceMinistryId||null;
+      row.eventId=options.eventId||row.eventId||null;row.correlationId=options.correlationId||row.correlationId||null;
+    }
+    if(meta.playerActionLedger.length>LIMITS.MAX_PLAYER_ACTION_LEDGER_ENTRIES){
+      const removable=meta.playerActionLedger.findIndex(item=>String(item.status||'PENDING').toUpperCase()!=='PENDING');
+      const dropIndex=removable>=0?removable:meta.playerActionLedger.reduce((lowest,item,index,all)=>
+        num(item.priority)<num(all[lowest]?.priority)?index:lowest,0);
+      if(meta.playerActionLedger[dropIndex]?.actionId!==actionId)meta.playerActionLedger.splice(dropIndex,1);
+      else meta.playerActionLedger.splice(0,1);
+    }
+    const activated=activateCountry(target,{turn,reason:'PLAYER_ACTION_'+classification.category,priority,
+      ttlTurns:Math.max(1,row.expiresAtTurn-turn)});
+    try{(g.Omega?.OpponentCountryRules||g.OmegaOpponentCountryRules)?.markDirty?.(target,
+      ['PLAYER_ACTION',classification.category,type],type);}catch(_){}
+    return{status:wasExisting?'REFRESHED':'RECORDED',actionId,targetCountryId:target,sourceCountryId:player,
+      category:classification.category,priority,expiresAtTurn:row.expiresAtTurn,activation:activated};
+  }
+  function resolvePlayerAction(actionId,outcome='COMPLETED'){
+    const root=state();if(!isObject(root))return{status:'SKIPPED',reason:'WORLD_STATE_UNAVAILABLE'};
+    const meta=ensureMeta(root),key=String(actionId||'').trim();
+    if(!key)return{status:'SKIPPED',reason:'PLAYER_ACTION_ID_REQUIRED'};
+    const turn=Math.max(0,Math.floor(num(root.simulation?.turn)));
+    const rows=meta.playerActionLedger.filter(row=>row.actionId===key||row.actionId.startsWith(key+'::'));
+    if(!rows.length)return{status:'NOT_FOUND',actionId:key};
+    for(const row of rows){row.status=String(outcome||'COMPLETED').toUpperCase();row.resolvedAtTurn=turn;}
+    for(const target of new Set(rows.map(row=>row.targetCountryId))){
+      const hasPending=meta.playerActionLedger.some(row=>row.targetCountryId===target&&row.status==='PENDING'&&num(row.expiresAtTurn,-1)>=turn);
+      const active=meta.activeCountries[target];
+      if(!hasPending&&active&&String(active.reason||'').startsWith('PLAYER_ACTION_')){
+        active.reason='PLAYER_ACTION_RESOLVED';active.priority=Math.min(num(active.priority),100);
+        active.expiresAtTurn=Math.min(num(active.expiresAtTurn),turn+1);
+      }
+    }
+    prunePlayerActionLedger(meta,turn);
+    return{status:'RESOLVED',actionId:key,outcome:String(outcome||'COMPLETED').toUpperCase(),resolvedCount:rows.length};
+  }
+  function recordPlayerActionsFromEvent(event,root,meta,turn){
+    const classification=classifyPlayerAction(event?.eventType);
+    if(!classification)return[];
+    const payload=event.payload||{},player=currentPlayerCountry(root);
+    const actor=countryId(payload.actorCountryId||payload.initiatorCountryId||payload.requestorCountryId||
+      payload.requesterCountryId||payload.senderCountryId||payload.countryId||payload.sourceCountryId);
+    if(!player||actor!==player)return[];
+    const targets=new Set();
+    for(const field of ['targetCountryId','counterpartyCountryId','partnerCountryId','recipientCountryId','opponentCountryId',
+      'destinationCountryId','toCountryId','attackerCountryId','defenderCountryId','aggressorCountryId','victimCountryId']){
+      const id=countryId(payload[field]);if(id&&id!==player)targets.add(id);
+    }
+    if(payload.buyerCountryId&&payload.sellerCountryId){
+      const buyer=countryId(payload.buyerCountryId),seller=countryId(payload.sellerCountryId);
+      if(buyer===player&&seller&&seller!==player)targets.add(seller);
+      if(seller===player&&buyer&&buyer!==player)targets.add(buyer);
+    }
+    for(const rawId of payload.affectedCountryIds||[]){const id=countryId(rawId);if(id&&id!==player)targets.add(id);}
+    const actionId=payload.actionId||payload.proposalId||payload.negotiationId||payload.requestId||payload.loanApplicationId||
+      payload.decisionId||event.eventId;
+    const recorded=[];
+    for(const target of targets){
+      const result=recordPlayerAction(target,event.eventType,{
+        sourceCountryId:actor,eventType:event.eventType,actionId,
+        eventId:event.eventId,correlationId:payload.correlationId||event.correlationId||null,
+        sourceMinistryId:event.sourceMinistryId||null,turn,ttlTurns:payload.priorityTtlTurns
+      });
+      if(result.status==='RECORDED'||result.status==='REFRESHED')recorded.push(result);
+    }
+    if(recorded.length)event.priority=Math.max(num(event.priority),classification.priority);
+    return recorded;
+  }
   function eventPriority(type){const t=String(type||'').toUpperCase();for(const k of Object.keys(PRIORITY))if(t.includes(k))return PRIORITY[k];return 20;}
   function activateCountry(value,options={}){
     const id=countryId(value),root=state();if(!id)return{status:'SKIPPED',reason:'COUNTRY_ID_INVALID'};if(!root)return{status:'SKIPPED',reason:'WORLD_STATE_UNAVAILABLE'};
     const turn=Math.max(0,Math.floor(num(options.turn??root.simulation?.turn))),m=ensureMeta(root);
-    if(id===lastPlayerCountryId)return{status:'SKIPPED',reason:'PLAYER_COUNTRY_USES_DETAILED_RUNTIME'};
-    const old=m.activeCountries[id],priority=Math.max(0,Math.min(100,num(options.priority,eventPriority(options.reason)))),expiry=turn+Math.max(1,Math.min(120,Math.floor(num(options.ttlTurns,LIMITS.ACTIVE_TTL_TURNS))));
+    if(id===(currentPlayerCountry(root)||lastPlayerCountryId))return{status:'SKIPPED',reason:'PLAYER_COUNTRY_USES_DETAILED_RUNTIME'};
+    const old=m.activeCountries[id],priority=Math.max(0,Math.min(200,num(options.priority,eventPriority(options.reason)))),expiry=turn+Math.max(1,Math.min(120,Math.floor(num(options.ttlTurns,LIMITS.ACTIVE_TTL_TURNS))));
     if(old){old.reason=String(options.reason||old.reason||'ACTIVE_RELATION');old.priority=Math.max(num(old.priority),priority);old.expiresAtTurn=Math.max(num(old.expiresAtTurn),expiry);old.lastActivatedTurn=turn;return{status:'REFRESHED',countryId:id,expiresAtTurn:old.expiresAtTurn};}
     const rows=Object.entries(m.activeCountries);if(rows.length>=LIMITS.MAX_ACTIVE_COUNTRIES){rows.sort((a,b)=>num(a[1]?.priority)-num(b[1]?.priority)||num(a[1]?.expiresAtTurn)-num(b[1]?.expiresAtTurn)||num(a[1]?.lastActivatedTurn)-num(b[1]?.lastActivatedTurn)||a[0].localeCompare(b[0]));if(rows[0]&&num(rows[0][1]?.priority)>priority)return{status:'DROPPED',reason:'ACTIVE_COUNTRY_CAPACITY',countryId:id};if(rows[0])delete m.activeCountries[rows[0][0]];}
     m.activeCountries[id]={countryId:id,reason:String(options.reason||'ACTIVE_RELATION'),priority,activatedTurn:turn,lastActivatedTurn:turn,expiresAtTurn:expiry,lastProcessedTurn:null};return{status:'ACTIVATED',countryId:id,expiresAtTurn:expiry};
