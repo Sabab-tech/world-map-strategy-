@@ -323,7 +323,7 @@ test('the selected player country receives one reserved partner slot without ena
   const runtime = createRuntime({
     enablePhase2: true,
     noRelations: true,
-    commercialBaselineIndex,
+    commercialBaselineIndex: baselineIndex,
     suppliers: [
       { countryId: 'USA', available: 100 },
       { countryId: 'CAN', available: 100 },
