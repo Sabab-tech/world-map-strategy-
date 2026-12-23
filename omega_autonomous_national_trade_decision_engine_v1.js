@@ -639,7 +639,7 @@
     var commercialCandidates = commercialPartnerRows(countryId).map(function (row) { return canonical(row && row[0]); });
     var partnerMap = Object.create(null);
     Object.keys(relationMap).map(canonical).concat(commercialCandidates).forEach(function (partner) {
-      if (/^[A-Z]{3}$/.test(partner) && partner !== countryId) partnerMap[partner] = true;
+      if (/^[A-Z]{2,3}$/.test(partner) && partner !== countryId) partnerMap[partner] = true;
     });
     var player = playerCountryId();
     var maximumPartners = Math.max(1, finite(activeRules.limits.maxRelationshipCandidates) || 15);
