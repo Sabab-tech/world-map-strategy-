@@ -2139,7 +2139,7 @@
       emit('OMEGA_BILATERAL_TRADE_RENEWAL_DUE', c, { agreementId: contract.agreementId, partnerCountryId: partner, endTurn: contract.endTurn });
     }
     if (role === 'BUYER' && id(contract.contractPurpose) === 'STRUCTURAL_RESOURCE_SUPPLY' &&
-        id(contract.renewalStatus) === 'DUE' && !contract.renewalProposalId &&
+        ['DUE', 'NOT_ELIGIBLE'].includes(id(contract.renewalStatus)) && !contract.renewalProposalId &&
         turn() >= (num(contract.renewalRetryTurn) || 0)) {
       var eligibility = automaticRenewalEligibility(c, contract);
       if (eligibility.allowed) {
@@ -2157,7 +2157,8 @@
         return { status: 'RENEWAL_RETRY_SCHEDULED', reason: renewed && renewed.reason || 'AUTOMATIC_RENEWAL_PROPOSAL_FAILED' };
       }
       mirrorContract(c, partner, contract.agreementId, { renewalStatus: 'NOT_ELIGIBLE',
-        renewalLastFailureReason: eligibility.reason, renewalReviewedTurn: turn() });
+        renewalLastFailureReason: eligibility.reason, renewalReviewedTurn: turn(),
+        renewalRetryTurn: turn() + Math.max(1, num(contract.intervalTurns) || 1) });
       return { status: 'RENEWAL_NOT_ELIGIBLE', reason: eligibility.reason };
     }
     if (role !== 'BUYER') return { status: 'MONITORING' };
