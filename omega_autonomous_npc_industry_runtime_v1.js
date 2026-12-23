@@ -687,9 +687,9 @@
       next.factoryCursor = selected.nextCursor;
       var productionResult = { assets: [], records: [], executed: [], blocked: [] };
       var pipelineResult = { status: 'UNAVAILABLE', reason: 'RESOURCE_ECONOMY_PROCESS_COUNTRY_API_UNAVAILABLE' };
-      if (selected.ids.length && economyApi && typeof economyApi.processCountry === 'function') {
+      if (selected.ids.length && economyApi && typeof economyApi.processCountryWithOptions === 'function') {
         try {
-          pipelineResult = await Promise.resolve(economyApi.processCountry(cid, null, {
+          pipelineResult = await Promise.resolve(economyApi.processCountryWithOptions(cid, {
             factoryIds: selected.ids,
             maxFactories: selected.ids.length,
             respectCycleDays: true
