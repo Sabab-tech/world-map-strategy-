@@ -114,6 +114,33 @@ assert.ok(lanes.rawResources.some(row=>row.id==='crude_oil'));
 assert.ok(lanes.factoryProducts.some(row=>row.id==='STEEL'));
 assert.equal(lanes.summary.activeFactoryProductCount,lanes.factoryProducts.length);
 
+// NPC raw-resource surplus is published as a recurring, baseline-priced offer in the shared order book.
+const npcSurplusPublication=market.publishStructuralSurplusOffers('SAU',[{
+  resourceId:'crude_oil',productionPerDay:40,demandPerDay:10
+}]);
+assert.equal(npcSurplusPublication.accepted,true,JSON.stringify(npcSurplusPublication));
+assert.equal(npcSurplusPublication.publishedOfferCount,1);
+const npcOffer=globalThis.Game.state.trade.SAU.offerBook.find(row=>
+  row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.resourceId==='crude_oil');
+assert.ok(npcOffer,'NPC surplus must be stored in the same offer book used by the Global Market');
+assert.equal(npcOffer.quantity,900,'30 tons/barrels per day are published as a 30-day recurring supply lot');
+assert.equal(npcOffer.baselineUnitPriceUsd,95.3);
+assert.equal(npcOffer.priceProvenance,'BASELINE');
+assert.equal(npcOffer.referenceOnly,false);
+const npcOfferBooks=market.rebuild();
+assert.ok(npcOfferBooks.crude_oil.orders.asks.some(row=>
+  row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.countryId==='SAU'&&row.quantity===900),
+  'Player market discovery must include the NPC country surplus listing');
+const removedNpcSurplus=market.publishStructuralSurplusOffers('SAU',[{
+  resourceId:'crude_oil',productionPerDay:10,demandPerDay:10
+}]);
+assert.equal(removedNpcSurplus.publishedOfferCount,0);
+assert.equal(globalThis.Game.state.trade.SAU.offerBook.some(row=>
+  row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.resourceId==='crude_oil'),false,
+  'a country must withdraw its own stale surplus listing when its structural surplus disappears');
+assert.equal(globalThis.Game.state.trade.SAU.offerBook.some(row=>row.offerId==='ASK-1'),true,
+  'NPC offer refresh must preserve unrelated existing seller offers');
+
 // Private company supply must be attributed to exact owner batches and available warehouse stock.
 globalThis.OmegaPrivateEnterpriseLifecycleV1={
   companyIds:['AURORA_INDUSTRIAL_GROUP','MERIDIAN_ENGINEERING_GROUP'],
