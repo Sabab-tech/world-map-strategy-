@@ -441,3 +441,33 @@ test('coverage totals reconcile and no source or duplicate deletion is claimed',
   assert.equal(registry.metadata.dataQualityPolicy.legacyBaselineExternallyRevalidated, false);
   assert.ok(registry.metadata.dataQualityPolicy.nullMeans.includes('never zero'));
 });
+
+
+test('international banking series retain IMF/IFS World Bank indicator provenance', () => {
+  const required = {
+    bankNonperformingLoansPct: 'FB.AST.NPER.ZS',
+    bankCapitalToAssetsPct: 'FB.BNK.CAPA.ZS',
+    bankLiquidReservesToAssetsPct: 'FD.RES.LIQU.AS.ZS'
+  };
+  for (const [key, code] of Object.entries(required)) {
+    const index = metricIndex[key];
+    assert.notEqual(index, undefined, 'Missing banking metric: ' + key);
+    const field = registry.fieldCatalogue.find(item => item.key === key);
+    assert.equal(field?.wb, code);
+    assert.equal(registry.metadata.metricCoverage[key].total, registry.countries.length);
+    let sourced = 0;
+    for (const row of registry.countries) {
+      const value = row.metrics[index];
+      const status = provenance.statuses[row.metricMetadata.statusCodes[index]];
+      if (value !== null) {
+        assert.ok(Number.isFinite(value), key + ' must remain numeric when present.');
+        assert.equal(status, 'WORLD_BANK_API_OBSERVATION');
+        assert.ok(String(row.metricMetadata.sourceUrls?.[index] || '').includes(code));
+        sourced++;
+      }
+    }
+    if (registry.metadata.externalRefresh?.requested) {
+      assert.ok(sourced >= 40, key + ' returned unexpectedly few country observations: ' + sourced);
+    }
+  }
+});
