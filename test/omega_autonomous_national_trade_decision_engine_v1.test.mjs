@@ -378,11 +378,12 @@ test('planned factory recipe inputs feed the existing bounded NPC import planner
   assert.equal(runtime.metrics.marketPriceCalls,0);
 });
 
-test('factory construction BOM shortfalls use the existing 30-day structural resource import plan', async () => {
+
+test('planned factory inputs remain unknown and are not sourced without observed production evidence', async () => {
   const profiles = {
     AUS: {
-      iron_ore: { resourceId:'iron_ore', demandPerDay:0, productionPerDay:0,
-        spendableStockAfter:5, pendingImportQuantity:0, unresolvedImportRequestCount:0 }
+      iron_ore: { resourceId:'iron_ore', demandPerDay:0, productionPerDay:null,
+        spendableStockAfter:0, pendingImportQuantity:0, unresolvedImportRequestCount:0 }
     },
     CAN: {
       iron_ore: { resourceId:'iron_ore', demandPerDay:50, productionPerDay:89,
@@ -393,18 +394,17 @@ test('factory construction BOM shortfalls use the existing 30-day structural res
   const runtime = createRuntime({
     enablePhase2:true, structuralResources:true, structuralProfiles:profiles,
     industryDecision:{
-      status:'WAITING_FOR_CONSTRUCTION_MATERIALS',
-      constructionMaterials:[{
-        resourceId:'iron_ore',required:20,available:5,shortfall:15,sufficient:false
+      status:'WAITING_FOR_INPUT_SUPPLY',
+      inputEvidence:[{
+        resourceId:'iron_ore',dailyNeed:20,status:'SHORTAGE',
+        domesticProductionPerDay:null,existingDemandPerDay:0,stock:0
       }]
     }
   });
   const plan = await runtime.process('AUS',1);
-  assert.equal(plan.status,'PLANNED');
-  assert.equal(plan.topCandidate.direction,'IMPORT');
-  assert.equal(plan.topCandidate.targetCountryId,'CAN');
-  assert.equal(plan.topCandidate.quantityPerDelivery,15,
-    'the one-time 15-tonne construction BOM shortfall becomes a 30-day average need, not a permanent invented demand');
+  assert.equal(plan.status,'HOLD',
+    'unknown production evidence must not become a fabricated import or export offer');
+  assert.equal(runtime.metrics.proposalCalls,0);
 });
 
 test('global commercial baseline expands NPC trade partners and only ranks live market evidence', async () => {
