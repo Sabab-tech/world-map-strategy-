@@ -1733,11 +1733,101 @@
     safeDispatch('OMEGA_FINANCE_STATE_UPDATED',{countryCode:getPlayerCode(),turn:turnNumber,processed,unavailable,revision:VERSION});
     refreshVisibleMetrics();return {ok:true,turn:turnNumber,processed,unavailable};
   }
+
+  // The player keeps the detailed Finance pipeline. NPC countries are no longer
+  // advanced by this bounded Finance handler; their GDP is applied by the single
+  // world-macro finalizer through applyWorldMacroGdp().
+  function advanceScheduledCountry(countryValue,context={}){
+    const p=resolveProfile(countryValue);
+    if(!p)return{ok:false,processed:0,skipped:true,reason:'COUNTRY_NOT_FOUND'};
+    const tier=String(context.tier||'').toUpperCase();
+    if(!tier)return advanceCountry(countryValue,context);
+    const player=resolveProfile(context.playerCountryId)||playerCountryProfile();
+    if(tier==='PLAYER')return advanceCountry(countryValue,context);
+    if(player&&p.countryCode===player.countryCode)
+      return{ok:true,processed:0,skipped:true,reason:'PLAYER_COUNTRY_OUTSIDE_NPC_TIERS',countryCode:p.countryCode};
+    return{ok:true,processed:0,skipped:true,retained:true,
+      reason:'NPC_COUNTRIES_USE_GLOBAL_WORLD_MACRO_PASS',countryCode:p.countryCode};
+  }
+  function applyWorldMacroGdp(countryValue,annualGrowthPct,context={}){
+    const p=resolveProfile(countryValue);
+    if(!p||!isPlayable(p))return{status:'UNAVAILABLE',reason:'COUNTRY_OR_GDP_PROFILE_UNAVAILABLE'};
+    const player=resolveProfile(context.playerCountryId)||playerCountryProfile();
+    if(player&&p.countryCode===player.countryCode)return{status:'PLAYER_COUNTRY_PROTECTED',countryCode:p.countryCode};
+    const root=context.state||rootState();
+    if(!isObject(root)||!isObject(root.economy))return{status:'UNAVAILABLE',reason:'AUTHORITATIVE_ECONOMY_STATE_MISSING'};
+    let economy=root.economy[p.economyKey];
+    if(!isObject(economy)){
+      const aliases=[p.countryCode,p.iso3,p.iso2,p.name].filter(Boolean).map(x=>String(x).toUpperCase());
+      const key=Object.keys(root.economy).find(x=>aliases.includes(String(x).toUpperCase()));
+      economy=key?root.economy[key]:null;
+    }
+    if(!isObject(economy))return{status:'UNAVAILABLE',reason:'COUNTRY_ECONOMY_RECORD_MISSING',countryCode:p.iso3||p.countryCode};
+    const rate=finite(annualGrowthPct);
+    if(rate===null||rate<=-100)return{status:'UNAVAILABLE',reason:'ANNUAL_GROWTH_RATE_INVALID'};
+    const turnNumber=Math.max(0,Math.floor(finite(context.turn)??currentTurn()));
+    const marker=isObject(economy.nationalMacroGdpStateV1)?economy.nationalMacroGdpStateV1:{
+      lastAppliedTurn:null,appliedShockIds:[],revision:0,authority:'OMEGA_FINANCE_MINISTRY_WORLD_MACRO_GDP'
+    };
+    const financeBucket=financeBucketFor(root,p,false);
+    const legacyFinance=isObject(financeBucket?.omegaFinance)?financeBucket.omegaFinance:{};
+    const legacyTurn=finite(legacyFinance.lastProcessedTurn);
+    const lastApplied=finite(marker.lastAppliedTurn)??legacyTurn??0;
+    if(turnNumber<=lastApplied)return{status:'DUPLICATE',countryCode:p.iso3||p.countryCode,
+      lastAppliedTurn:lastApplied,gdpAfter:finite(economy.gdp)};
+    const elapsed=turnNumber-lastApplied;
+    if(elapsed>100000)return{status:'UNAVAILABLE',reason:'MACRO_CATCH_UP_WINDOW_EXCEEDED',elapsedTurns:elapsed};
+    const initialGdp=finite(economy.gdp)??finite(economy.gdp_usd)??finite(p.indicators?.gdpCurrentUsd);
+    if(initialGdp===null||initialGdp<=0)return{status:'UNAVAILABLE',reason:'AUTHORITATIVE_GDP_MISSING'};
+    const annualizationMs=Math.max(1,finite(context.annualizationMs)??finite(rules.annualizationMs)??31536000000);
+    const stepMs=Math.max(0,finite(context.stepDurationMs)??Number(rules.simulationTurnDurationMs||86400000));
+    if(stepMs<=0)return{status:'UNAVAILABLE',reason:'SIMULATION_STEP_DURATION_INVALID'};
+    const slices=new Map();
+    for(const row of Array.isArray(context.growthSlices)?context.growthSlices:[]){
+      const sliceTurn=Math.floor(finite(row?.turn)??-1),sliceRate=finite(row?.annualGrowthPct);
+      if(sliceTurn>lastApplied&&sliceTurn<=turnNumber&&sliceRate!==null)slices.set(sliceTurn,Math.max(-12,Math.min(15,sliceRate)));
+    }
+    const applied=new Set(Array.isArray(marker.appliedShockIds)?marker.appliedShockIds.map(String):[]);
+    const shocksByTurn=new Map();
+    for(const shock of Array.isArray(context.levelShocks)?context.levelShocks:[]){
+      const eventId=String(shock?.eventId||'').trim(),shockTurn=Math.floor(finite(shock?.turn)??-1),
+        percent=finite(shock?.percent);
+      if(!eventId||shockTurn<=lastApplied||shockTurn>turnNumber||percent===null||percent<=0||applied.has(eventId))continue;
+      if(!shocksByTurn.has(shockTurn))shocksByTurn.set(shockTurn,[]);
+      shocksByTurn.get(shockTurn).push({eventId,percent:Math.min(2.5,percent)});
+    }
+    let gdp=initialGdp,turnsApplied=0,shockCount=0,lastRate=rate;
+    for(let current=lastApplied+1;current<=turnNumber;current++){
+      for(const shock of shocksByTurn.get(current)||[]){
+        if(applied.has(shock.eventId))continue;
+        gdp*=Math.max(0,1-shock.percent/100);
+        applied.add(shock.eventId);shockCount++;
+      }
+      lastRate=slices.has(current)?slices.get(current):Math.max(-12,Math.min(15,rate));
+      gdp*=Math.pow(1+lastRate/100,stepMs/annualizationMs);
+      turnsApplied++;
+    }
+    if(!Number.isFinite(gdp)||gdp<=0)return{status:'UNAVAILABLE',reason:'MACRO_GDP_RESULT_INVALID'};
+    const retainedShocks=[...applied].slice(-1024);
+    economy.gdp=gdp;
+    economy.gdp_growth=lastRate;
+    economy.nationalMacroGdpStateV1={
+      schemaVersion:1,lastAppliedTurn:turnNumber,annualGrowthPct:lastRate,
+      appliedShockIds:retainedShocks,revision:(Math.max(0,Math.floor(finite(marker.revision)||0))+1),
+      updatedTurn:turnNumber,authority:'OMEGA_FINANCE_MINISTRY_WORLD_MACRO_GDP',
+      lastCatchUpTurns:turnsApplied,lastLevelShockCount:shockCount
+    };
+    return{status:turnsApplied>1?'CAUGHT_UP':'APPLIED',countryCode:p.iso3||p.countryCode,
+      previousGdp:initialGdp,gdpAfter:gdp,annualGrowthPct:lastRate,
+      elapsedTurns:elapsed,turnsApplied,levelShocksApplied:shockCount,
+      lastAppliedTurn:turnNumber,treasuryChanged:false,debtChanged:false,financeLedgerChanged:false};
+  }
+
   function registerSchedulerHandler(){
     const scheduler=global.Omega&&global.Omega.WorldSimulationScheduler||global.OmegaWorldSimulationScheduler||null;
     if(typeof scheduler?.registerCountryHandler!=='function')return false;
     if(unregisterSchedulerHandler)return true;
-    unregisterSchedulerHandler=scheduler.registerCountryHandler('omega-finance-ministry',advanceCountry,
+    unregisterSchedulerHandler=scheduler.registerCountryHandler('omega-finance-ministry',advanceScheduledCountry,
       {tiers:['PLAYER','ACTIVE','MACRO'],priority:15});
     return typeof unregisterSchedulerHandler==='function';
   }
@@ -2225,7 +2315,7 @@
     selectTab:function(v,options){const tab=String(v||'menu');if(!['menu','overview','budget','income','treasury','reports','macro','analytics','investment'].includes(tab))return {ok:false,code:'FINANCE_TAB_INVALID'};activeTab=tab;if(!(options&&options.render===false))renderDashboard('finance');return {ok:true,tab};},
     getBudgetSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState());return {countryCode:p.countryCode,...budgetTotals(fm)};},
     getRevenueSnapshot:function(v){const p=resolveProfile(v)||playerCountryProfile();if(!p)return null;const fm=ensureFinanceState(p,rootState()),m=worldSnapshot().byCode.get(p.countryCode)||currentMetrics(p);return revenueState(p,fm,m,rootState());},
-    applyAction,advanceCountry,advanceTurn,renderDashboard,isFinanceMinistryId};
+    applyAction,advanceCountry,advanceTurn,applyWorldMacroGdp,renderDashboard,isFinanceMinistryId};
   global.OmegaFinanceMinistry=api;
   attachSimulationEventBus();
   if(global.document){
