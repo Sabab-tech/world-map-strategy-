@@ -483,6 +483,20 @@
     })) return true;
     return false;
   }
+  function hasOpenStructuralProposal(countryId, partnerId, resourceId) {
+    var api = bilateral();
+    if (!api) return true;
+    var proposals = api.getProposals(countryId) || {};
+    var rows = (Array.isArray(proposals.outbox) ? proposals.outbox : [])
+      .concat(Array.isArray(proposals.inbox) ? proposals.inbox : []);
+    return rows.some(function (row) {
+      var status = id(row.status || row.inboxStatus);
+      var relatedPartner = canonical(row.targetCountryId) === partnerId ||
+        canonical(row.requestorCountryId) === partnerId;
+      return relatedPartner && token(row.resourceId) === token(resourceId) &&
+        ['PENDING', 'SENT', 'COUNTER', 'COUNTER_OFFERED', 'WAITING_DATA', 'ACCEPT_PENDING_RATIFICATION'].indexOf(status) >= 0;
+    });
+  }
   function hasPendingImport(buyerId, sellerId, resourceId) {
     var trade = bucket(buyerId, 'trade') || {};
     var rows = Array.isArray(trade.importRequests) ? trade.importRequests : [];
@@ -684,7 +698,7 @@
       if (importGapDaily > 1e-8) {
         var suppliers = [];
         partners.forEach(function (partner) {
-          if (hasOpenProposalOrContract(countryId, partner.countryId, resourceId) ||
+          if (hasOpenStructuralProposal(countryId, partner.countryId, resourceId) ||
               hasPendingImport(countryId, partner.countryId, resourceId)) return;
           var supplyRow = partnerProfile(partner.countryId, resourceId), supplierNet = netSupply(supplyRow);
           if (supplierNet === null) return;
@@ -717,7 +731,7 @@
       }
       if (exportSurplusDaily > 1e-8) {
         partners.forEach(function (partner) {
-          if (hasOpenProposalOrContract(countryId, partner.countryId, resourceId) ||
+          if (hasOpenStructuralProposal(countryId, partner.countryId, resourceId) ||
               hasPendingImport(partner.countryId, countryId, resourceId)) return;
           var buyerRow = partnerProfile(partner.countryId, resourceId), buyerNet = netSupply(buyerRow);
           if (buyerNet === null || buyerNet >= -1e-8) return;
