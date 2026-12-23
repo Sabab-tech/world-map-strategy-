@@ -594,7 +594,7 @@ test('global macro pass defers when the authoritative player country cannot be r
 test('Finance failure on first macro day preserves its prior applied turn and catches up next day', async () => {
   const h = createHarness();
   await h.context.Omega.NpcNationalMacroEconomy.init();
-  const finance = h.context.Omega.FinanceMinistry;
+  const finance = h.context.OmegaFinanceMinistry;
   const apply = finance.applyNpcMacroGdp.bind(finance);
   let failFirstBetaApplication = true;
   finance.applyNpcMacroGdp = (countryId, options = {}) => {
