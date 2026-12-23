@@ -429,6 +429,42 @@ test('U: command -> authoritative owner -> canonical event -> republish -> peer 
   assert.equal(tradeForeign.publishedFacts['foreign.treaties'].value[s.countryB].status,'SIGNED');
 });
 
+test('central event publishing forwards the canonical actor and target to the world scheduler',()=>{
+  const s=createSandbox();
+  const received=[];
+  s.sandbox.Omega.WorldSimulationScheduler={enqueueEvent(event){received.push(event);return{status:'QUEUED'};}};
+  const event=s.mesh.emitEvent('TREATY_SIGNED',s.countryA,'foreign',
+    {targetCountryId:s.countryB,agreementId:'PLAYER-TREATY-1'},
+    {turn:3,correlationId:'PLAYER-TREATY-1'});
+  assert.equal(received.length,1,'a Ministry event should be handed to the existing world scheduler');
+  assert.equal(received[0].eventId,event.eventId,'the canonical event ID must be preserved for deduplication');
+  assert.equal(received[0].countryId,s.countryA,'the actor country must be retained');
+  assert.equal(received[0].payload.targetCountryId,s.countryB,'the counterparty must be retained');
+  assert.equal(received[0].sourceMinistryId,'foreign');
+});
+
+test('successful player commands hand off targeted trade/finance/diplomacy/military work to the action ledger',()=>{
+  const s=createSandbox();
+  const recorded=[];
+  s.sandbox.Omega.WorldSimulationScheduler={
+    recordPlayerAction(target,actionType,options){recorded.push({target,actionType,options});return{status:'RECORDED'};}
+  };
+  s.mesh.registerCommandHandler('PLAYER_SEND_TRADE_PROPOSAL','foreign',(command,{stateTransaction})=>{
+    const prior=stateTransaction.get('foreign.playerCommandAudit')||[];
+    stateTransaction.set('foreign.playerCommandAudit',prior.concat([{proposalId:command.payload.proposalId}]));
+    return{accepted:true};
+  });
+  const result=s.mesh.dispatchCommand('trade','PLAYER_SEND_TRADE_PROPOSAL',s.countryA,
+    {targetCountryId:s.countryB,proposalId:'PLAYER-PROPOSAL-1'},
+    {turn:2,commandType:'PLAYER_SEND_TRADE_PROPOSAL'});
+  assert.equal(result.status,'APPLIED');
+  assert.equal(recorded.length,1);
+  assert.equal(recorded[0].target,s.countryB);
+  assert.match(recorded[0].actionType,/TRADE|PROPOSAL/);
+  assert.equal(recorded[0].options.sourceCountryId,s.countryA);
+  assert.equal(recorded[0].options.actionId,'PLAYER-PROPOSAL-1');
+});
+
 test('Q: newly populated data is hot-plugged on the next publication',()=>{
   const s=createSandbox();
   delete s.state.finance[s.countryA].available;

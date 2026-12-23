@@ -6,26 +6,28 @@ const source=readFileSync(new URL('../omega_world_simulation_scheduler_v1.js',im
 function harness(count=197,existingState=null,userAgent='',evaluationCostMs=0){
  const ids=[],profiles=[],byId=new Map();
  for(let i=0;i<count;i++){const id=String.fromCharCode(65+Math.floor(i/26))+String.fromCharCode(65+i%26),row={countryCode:id,iso3:'X'+String(i).padStart(2,'0')};ids.push(id);profiles.push(row);byId.set(id,row);}
- const participants=new Map(),listeners=new Set(),evaluations=[],queued=[],handled=[];let yields=0,simulatedClock=0;
+ const participants=new Map(),listeners=new Set(),evaluations=[],queued=[],handled=[],executionTrace=[];let yields=0,simulatedClock=0,handlerCostMs=0;
  const state=existingState||{simulation:{turn:0,session:{playerCountryId:'AA',status:'RUNNING'}},projects:{BB:{registry:[{projectId:'P1',autonomy:true,status:'UNDER_CONSTRUCTION'}]}},military:{CC:{trainingQueue:[{trainingId:'T1',status:'IN_TRAINING'}]}},trade:{}};
  const simulation={world:{state},clock:{turn:0,stepDurationMs:10000},getPlayerCountryId:()=>state.simulation.session?.playerCountryId||null,registerTurnParticipant(id,handler,options){participants.set(id,{handler,options});return()=>participants.delete(id);},events:{subscribe(type,handler){if(type==='*')listeners.add(handler);return()=>listeners.delete(handler);}}};
  let rosterCalls=0;
- const rules={async listCountryIds(){rosterCalls++;return ids;},async evaluateCountry(countryId,turn){evaluations.push({countryId,turn});simulatedClock+=evaluationCostMs;return{status:'COMPLETE',decisions:[{decisionId:'D-'+countryId+'-'+turn,scenarioId:'RESOURCE_DEFICIT',priorityScore:1,selected:{action:'IMPORT'}}]};},queueDecision(decision,turn){queued.push({decisionId:decision.decisionId,turn});return{commandId:decision.decisionId};}};
+ const rules={async listCountryIds(){rosterCalls++;return ids;},async evaluateCountry(countryId,turn){evaluations.push({countryId,turn});executionTrace.push({type:'NPC_EVALUATION',countryId,turn});simulatedClock+=evaluationCostMs;return{status:'COMPLETE',decisions:[{decisionId:'D-'+countryId+'-'+turn,scenarioId:'RESOURCE_DEFICIT',priorityScore:1,selected:{action:'IMPORT'}}]};},queueDecision(decision,turn){queued.push({decisionId:decision.decisionId,turn});return{commandId:decision.decisionId};}};
  const sandbox={console,Promise,Map,Set,WeakMap,Object,Array,Number,String,Math,Date,JSON,performance:{now:()=>simulatedClock},...(userAgent?{navigator:{userAgent,deviceMemory:2,hardwareConcurrency:4}}:{}),Omega:{Simulation:simulation,OpponentCountryRules:rules},OmegaCountryRuntimeData:{resolveCountry(v){return byId.get(String(v).toUpperCase())||null;},listProfiles(){return profiles;}},Game:{state},addEventListener(){},removeEventListener(){},setTimeout(callback){yields++;queueMicrotask(callback);return 0;}};
  vm.runInNewContext(source,sandbox,{filename:'omega_world_simulation_scheduler_v1.js'});
  const scheduler=sandbox.Omega.WorldSimulationScheduler,participant=participants.get('omega.world-simulation.scheduler.v1');
  assert.ok(participant,'scheduler must register one canonical turn participant');
- scheduler.registerCountryHandler('test.player-active-handler',async(cid,ctx)=>handled.push({countryId:cid,tier:ctx.tier,turn:ctx.turn}),{tiers:['PLAYER','ACTIVE']});
- return{ids,participants,listeners,evaluations,queued,handled,yields:()=>yields,rosterCalls:()=>rosterCalls,state,simulation,scheduler,participant,sandbox,
-  setEvaluationCost(value){evaluationCostMs=Math.max(0,Number(value)||0);}};
+ scheduler.registerCountryHandler('test.player-active-handler',async(cid,ctx)=>{handled.push({countryId:cid,tier:ctx.tier,turn:ctx.turn});executionTrace.push({type:'HANDLER',countryId:cid,tier:ctx.tier});},{tiers:['PLAYER','ACTIVE']});
+ scheduler.registerCountryHandler('test.macro-work-cost',async()=>{simulatedClock+=handlerCostMs;},{tiers:['MACRO'],priority:20});
+ return{ids,participants,listeners,evaluations,queued,handled,executionTrace,yields:()=>yields,rosterCalls:()=>rosterCalls,state,simulation,scheduler,participant,sandbox,
+  setEvaluationCost(value){evaluationCostMs=Math.max(0,Number(value)||0);},
+  setHandlerCost(value){handlerCostMs=Math.max(0,Number(value)||0);}};
 }
 test('100-game-day schedule is bounded and all 196 non-player test countries are evaluated',async()=>{
  const h=harness(197);
- for(let turn=1;turn<=100;turn++){h.state.simulation.turn=turn;h.simulation.clock.turn=turn;const r=await h.participant.handler({}, {turn,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});assert.equal(r.status,'COMPLETED');assert.ok(r.active.selected<=4);assert.ok(r.macro.selected<=8);assert.ok(r.active.selected+r.macro.selected<=12);assert.ok(!r.active.results.some(x=>x.countryId==='AA'));assert.ok(!r.macro.results.some(x=>x.countryId==='AA'));}
+ for(let turn=1;turn<=100;turn++){h.state.simulation.turn=turn;h.simulation.clock.turn=turn;const r=await h.participant.handler({}, {turn,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});assert.equal(r.status,'COMPLETED');assert.ok(r.active.selected<=4);assert.ok(r.macro.selected<=h.scheduler.LIMITS.MAX_COUNTRY_EVALUATIONS_PER_TURN);assert.ok(r.active.selected+r.macro.selected<=h.scheduler.LIMITS.MAX_COUNTRY_EVALUATIONS_PER_TURN);assert.ok(!r.active.results.some(x=>x.countryId==='AA'));assert.ok(!r.macro.results.some(x=>x.countryId==='AA'));}
  const processed=new Set(h.evaluations.map(x=>x.countryId));
  assert.equal(processed.size,196,'every non-player country, including active-tier countries, should be evaluated');
  assert.equal(processed.has('AA'),false,'player must remain outside opponent AI');
- assert.ok(h.evaluations.length<=1200);assert.ok(h.queued.length<=h.evaluations.length);assert.ok(h.yields()>0,'large turns must yield cooperatively to the browser');
+ assert.ok(h.evaluations.length<=196*100);assert.ok(h.queued.length<=h.evaluations.length);assert.ok(h.yields()>0,'large turns must yield cooperatively to the browser');
  assert.equal(h.scheduler.LIMITS.COUNTRY_BATCH_BUDGET_MS,8,'country execution slices must have a bounded time budget');assert.equal(h.scheduler.diagnostics().lastTurn,100);
 });
 test('trade events promote both counterparties and duplicate event IDs are ignored',async()=>{
@@ -54,13 +56,33 @@ test('event queue and deduplication survive scheduler recreation',()=>{
  assert.equal(second.scheduler.diagnostics().pendingEvents,before);
  assert.ok(second.state.simulation.worldSimulationScheduler.pendingEvents.some(row=>row.eventId==='WAR-1'));
 });
-test('low-resource mobile profiles limit background country work to two active and four macro countries per day',async()=>{
+test('low-resource mobile starts with the conservative two-active/four-macro baseline',async()=>{
  const h=harness(197,null,'Mobile');h.state.simulation.turn=1;h.simulation.clock.turn=1;
  const result=await h.participant.handler({}, {turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation});
  assert.equal(result.status,'COMPLETED');assert.equal(result.budget.profile,'CONSTRAINED');
  assert.equal(result.active.selected,2);assert.equal(result.macro.selected,4);
  assert.ok(h.yields()>=result.active.selected+result.macro.selected);
 });
+test('unselected active countries can fill unused macro slots without duplicate same-turn evaluation',async()=>{
+ const h=harness(197,null,'Mobile',0);
+ h.state.simulation.turn=1;h.simulation.clock.turn=1;
+ for(let index=1;index<=48;index++){
+   const id=h.ids[index];
+   h.scheduler.activateCountry(id,{turn:1,reason:'WAR',priority:100});
+ }
+ const result=await h.participant.handler({},{turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});
+ assert.equal(result.status,'COMPLETED');
+ assert.equal(result.active.selected,2);
+ assert.equal(result.macro.selected,4);
+ const activeIds=new Set(result.active.results.map(row=>row.countryId));
+ const macroIds=new Set(result.macro.results.map(row=>row.countryId));
+ assert.ok(macroIds.has(h.ids[3]),
+   'the first active country left outside the two-country mobile active slice must be eligible in the macro batch');
+ assert.equal([...macroIds].filter(id=>activeIds.has(id)).length,0,'one country must never run twice in the same turn');
+ assert.equal(h.evaluations.length,result.active.selected+result.macro.selected);
+ assert.equal(h.evaluations.some(row=>row.countryId==='AA'),false);
+});
+
 test('adaptive NPC AI budget reduces costly country evaluations and restores measured limits from save state',async()=>{
  const h=harness(197,null,'Mobile',12);
  h.state.simulation.turn=1;h.simulation.clock.turn=1;
@@ -74,17 +96,113 @@ test('adaptive NPC AI budget reduces costly country evaluations and restores mea
  h.state.simulation.turn=2;h.simulation.clock.turn=2;
  const second=await h.participant.handler({},{turn:2,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});
  assert.equal(second.status,'COMPLETED');
- assert.equal(second.budget.adaptiveLimits.reason,'MEASURED_EVALUATION_COST');
- assert.equal(second.budget.adaptiveLimits.evaluationLimit,2);
+ assert.equal(second.budget.adaptiveLimits.reason,'MEASURED_COUNTRY_WORK_BUDGET');
+ assert.equal(second.budget.adaptiveLimits.evaluationLimit,1);
  assert.equal(second.active.selected,1);
- assert.equal(second.macro.selected,1);
- assert.equal(h.evaluations.length-previousEvaluations,2,'the measured profile must cap the next turn at two evaluations');
+ assert.equal(second.macro.selected,0);
+ assert.equal(h.evaluations.length-previousEvaluations,1,'the measured profile must stop before exceeding the remaining mobile work budget');
  const restored=harness(197,h.state,'Mobile',12);
  restored.state.simulation.turn=3;restored.simulation.clock.turn=3;
  const third=await restored.participant.handler({},{turn:3,countryId:'AA',playerCountryId:'AA',state:restored.state,simulation:restored.simulation,stepDurationMs:10000});
  assert.equal(third.status,'COMPLETED');
- assert.equal(third.budget.adaptiveLimits.evaluationLimit,2,'the adaptive ceiling must survive scheduler recreation');
+ assert.equal(third.budget.adaptiveLimits.evaluationLimit,1,'the measured country-work ceiling must survive scheduler recreation');
  assert.ok(restored.scheduler.diagnostics().evaluationPerformance.profiles.CONSTRAINED.sampleCount>=stored.sampleCount);
+});
+
+test('measured NPC throughput expands beyond the old 4+8/2+4 caps while keeping player work first',async()=>{
+ const h=harness(197,null,'',0.25);
+ h.setHandlerCost(1);
+ h.state.simulation.turn=1;h.simulation.clock.turn=1;
+ const first=await h.participant.handler({},{turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});
+ assert.equal(first.status,'COMPLETED');
+ assert.ok(first.active.selected+first.macro.selected<=12,'cold start must keep the known-safe baseline');
+ h.state.simulation.turn=2;h.simulation.clock.turn=2;
+ const before=h.evaluations.length;
+ const second=await h.participant.handler({},{turn:2,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});
+ assert.equal(second.status,'COMPLETED');
+ assert.ok(second.budget.adaptiveLimits.evaluationLimit>12,'low measured country-work cost must unlock a larger same-turn batch');
+ assert.ok(second.macro.selected>8,'the macro tier must grow beyond its old fixed eight-country cap');
+ assert.ok(second.active.selected+second.macro.selected<=196,'one player plus 196 NPC identities is the hard roster ceiling');
+ assert.equal(h.evaluations.length-before,second.active.selected+second.macro.selected);
+ assert.equal(second.budget.adaptiveLimits.sampleCount>=2,true);
+ assert.ok(second.budget.adaptiveLimits.averageDurationMs>0.5,
+   'the adaptive estimate must include the macro country handler cost as well as evaluateCountry');
+ assert.equal(h.evaluations.some(row=>row.countryId==='AA'),false,'player country must never enter NPC evaluation');
+ const playerHandlerIndex=h.executionTrace.findIndex(row=>row.type==='HANDLER'&&row.tier==='PLAYER'&&row.countryId==='AA');
+ const firstNpcIndex=h.executionTrace.findIndex(row=>row.type==='NPC_EVALUATION');
+ assert.ok(playerHandlerIndex>=0&&firstNpcIndex>playerHandlerIndex,
+   'player-tier handlers must finish before the expanded NPC batch begins');
+ assert.ok(second.budget.elapsedMs<=second.budget.budgetMs,
+   'adaptive work must remain inside the canonical turn budget');
+});
+
+test('player-authored trade, finance, diplomacy and security actions create a persisted target-priority ledger',async()=>{
+ const h=harness(197);
+ h.state.simulation.turn=1;h.simulation.clock.turn=1;
+ const events=[
+  {eventId:'PLAYER-TRADE-1',eventType:'OMEGA_BILATERAL_TRADE_PROPOSAL_SENT',countryId:'AA',sourceMinistryId:'trade',simulationTurn:1,payload:{proposalId:'BTP-1',targetCountryId:'BB'}},
+  {eventId:'PLAYER-LOAN-1',eventType:'OMEGA_COUNTRY_LOAN_REQUEST_SENT',countryId:'AA',sourceMinistryId:'finance',simulationTurn:1,payload:{requestId:'LOAN-1',targetCountryId:'CC'}},
+  {eventId:'PLAYER-TREATY-1',eventType:'OMEGA_TREATY_NEGOTIATION_REQUESTED',countryId:'AA',sourceMinistryId:'foreign',simulationTurn:1,payload:{negotiationId:'TREATY-1',targetCountryId:'DD'}},
+  {eventId:'PLAYER-WAR-1',eventType:'OMEGA_WAR_DECLARED',countryId:'AA',sourceMinistryId:'defense',simulationTurn:1,payload:{targetCountryId:'EE'}}
+ ];
+ for(const event of events)assert.equal(h.scheduler.enqueueEvent(event).status,'QUEUED');
+ const ledger=h.state.simulation.worldSimulationScheduler.playerActionLedger;
+ assert.equal(ledger.length,4);
+ assert.ok(ledger.every(row=>row.sourceCountryId==='AA'&&row.status==='PENDING'));
+ assert.ok(ledger.find(row=>row.targetCountryId==='BB').priority>=160,'trade proposal receives player-action priority');
+ assert.ok(ledger.find(row=>row.targetCountryId==='CC').category==='FINANCE','loan request is classified as finance');
+ assert.ok(ledger.find(row=>row.targetCountryId==='DD').category==='DIPLOMACY','treaty request is classified as diplomacy');
+ assert.ok(ledger.find(row=>row.targetCountryId==='EE').priority>ledger.find(row=>row.targetCountryId==='BB').priority,
+   'war/security target outranks a commercial proposal');
+ const run=await h.participant.handler({},{turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});
+ assert.equal(run.status,'COMPLETED');
+ assert.equal(run.active.results[0].countryId,'EE','the player security target must be first in the active tier');
+ assert.equal(run.active.results.some(row=>row.countryId==='AA'),false,'the player must never be selected as its own NPC target');
+ assert.equal(run.macro.results.some(row=>row.countryId==='AA'),false);
+ assert.ok(run.active.results.some(row=>row.countryId==='DD'||row.countryId==='CC'||row.countryId==='BB'));
+ assert.ok(h.scheduler.diagnostics().playerActionLedger.pendingCount>=4,
+   'the action ledger should persist through the target evaluation window');
+});
+
+test('unselected player action targets run before background round-robin NPCs',async()=>{
+ const h=harness(197,null,'Mobile');
+ h.state.simulation.turn=1;h.simulation.clock.turn=1;
+ const actions=[
+  ['PLAYER-WAR-A','OMEGA_WAR_DECLARED','BB'],
+  ['PLAYER-DIPLOMACY-B','OMEGA_TREATY_NEGOTIATION_REQUESTED','CC'],
+  ['PLAYER-TRADE-C','OMEGA_BILATERAL_TRADE_PROPOSAL_SENT','DD'],
+  ['PLAYER-FINANCE-D','OMEGA_COUNTRY_LOAN_REQUEST_SENT','EE']
+ ];
+ for(const [eventId,eventType,targetCountryId] of actions){
+  assert.equal(h.scheduler.enqueueEvent({eventId,eventType,countryId:'AA',simulationTurn:1,
+    payload:{targetCountryId,requestId:eventId}}).status,'QUEUED');
+ }
+ const result=await h.participant.handler({},{turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});
+ assert.equal(result.status,'COMPLETED');
+ assert.equal(result.active.selected,2);
+ assert.deepEqual(Array.from(result.active.results,row=>row.countryId),['BB','CC'],
+   'highest-priority player targets should lead the constrained mobile active slice');
+ assert.equal(result.macro.results[0].countryId,'EE',
+   'the finance action target must be prioritized ahead of unrelated round-robin macro candidates');
+ assert.equal(result.macro.results[1].countryId,'DD',
+   'all remaining player action targets must be drained before background macro work');
+ const all=[...result.active.results,...result.macro.results].map(row=>row.countryId);
+ assert.equal(new Set(all).size,all.length,'a target must not execute twice during one turn');
+ assert.equal(all.includes('AA'),false,'the player country remains excluded from every NPC tier');
+});
+
+test('NPC-originated actions do not enter the player action ledger and player sources are enforced',()=>{
+ const h=harness(12);
+ h.state.simulation.turn=1;h.simulation.clock.turn=1;
+ const npcEvent=h.scheduler.enqueueEvent({eventId:'NPC-WAR-1',eventType:'OMEGA_WAR_DECLARED',
+   countryId:'CC',simulationTurn:1,payload:{targetCountryId:'DD'}});
+ assert.equal(npcEvent.status,'QUEUED');
+ assert.equal(h.state.simulation.worldSimulationScheduler.playerActionLedger.length,0,
+   'NPC country actions must not be mislabeled as player actions');
+ const blocked=h.scheduler.recordPlayerAction('DD','OMEGA_WAR_DECLARED',{sourceCountryId:'CC',actionId:'FALSE-PLAYER-ACTION'});
+ assert.equal(blocked.status,'BLOCKED');
+ assert.equal(blocked.reason,'PLAYER_ACTION_SOURCE_NOT_PLAYER_CONTROLLED');
+ assert.equal(h.state.simulation.worldSimulationScheduler.playerActionLedger.length,0);
 });
 
 test('same turn commits are idempotent',async()=>{

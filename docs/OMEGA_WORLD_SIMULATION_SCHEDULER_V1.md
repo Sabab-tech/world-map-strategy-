@@ -7,8 +7,8 @@ This layer coordinates the existing OMEGA simulation engine. It does not add ano
 ## Three execution tiers
 
 - **Player country:** existing detailed country systems remain authoritative. The scheduler runs player-scoped lifecycle handlers but does not run opponent AI for the player.
-- **Active countries:** countries involved in trade, diplomacy, war, sanctions, treaties, active projects, or military training are promoted temporarily. Up to four active countries are evaluated per committed game day.
-- **Global macro countries:** remaining canonical country identities are evaluated in deterministic round-robin batches of up to eight per committed game day. The opponent engine's existing FULL/STANDARD/BACKGROUND scheduler retains its 1/3/7-turn cadence and evidence-aware decision depth.
+- **Active countries:** countries involved in trade, diplomacy, war, sanctions, treaties, active projects, or military training are promoted temporarily. The active tier retains its priority cap of up to four countries (two on constrained devices).
+- **Global macro countries:** country identities not already evaluated in the active tier are evaluated in deterministic round-robin order. Active records that did not fit the small active-priority slice are eligible here, so a backlog of up to 48 active countries does not silently remove the unselected countries from the day's available work. Its per-turn batch is adaptive: the cold-start defaults remain four active plus eight macro on standard devices and two active plus four macro on constrained devices; after enough measured samples, the macro batch expands or contracts to fit the remaining NPC work budget, up to the number of eligible non-player countries (maximum 196 for a 197-country roster). The opponent engine's existing FULL/STANDARD/BACKGROUND cadence and evidence-aware decision depth remain authoritative.
 
 ## Runtime contract
 
@@ -21,9 +21,9 @@ Country identity resolution uses the canonical country runtime/identity bridge. 
 | Work | Per committed game day |
 | --- | ---: |
 | Player lifecycle handlers | 1 player country |
-| Active opponent countries | Up to 4 |
-| Global macro countries | Up to 8 |
-| Combined opponent AI evaluations | Up to 12 |
+| Active opponent countries | Up to 4 standard; 2 constrained |
+| Global macro countries | Adaptive round-robin; up to 196 eligible NPCs, subject to measured turn budget |
+| Combined opponent AI evaluations | Cold start: up to 12 standard / 6 constrained; then measured-budget adaptive, hard roster ceiling 196 |
 | Queued scheduler events | Up to 16 processed |
 | Active country set | Maximum 48 |
 | Pending event queue | Maximum 256 |
@@ -32,10 +32,31 @@ Country identity resolution uses the canonical country runtime/identity bridge. 
 | Country evaluations between browser yields | 2 standard; 1 constrained mobile |
 | Country evaluation slice budget | 8 ms target; yield occurs after a synchronous country finishes |
 | Scheduler turn budget | 52 ms standard; 28 ms constrained mobile |
-| Constrained-mobile active / macro work | Up to 2 active and 4 macro countries |
+| Constrained-mobile active / macro work | Active tier up to 2; macro tier expands from a 4-country cold-start baseline as the measured budget permits |
+
+NPC throughput is measurement-driven, not an unconditional all-country burst. The scheduler first completes the selected player's existing PLAYER-tier handlers and event work, then measures complete NPC country work (registered country handlers plus opponent evaluation). It targets at most 55% of the remaining scheduler budget on standard devices and 45% on constrained devices. The initial estimate is deliberately conservative; after two samples it uses the persisted moving estimate to select the largest round-robin batch that fits the target. Main-thread blocking/long-task pressure restores a small 4/2-country ceiling. The canonical scheduler still enforces the 52 ms standard / 28 ms constrained hard turn budget, yields cooperatively between country slices, excludes the player identity from all NPC selections, prevents a country selected in the active tier from running twice in the same turn, and caps a single turn at the number of eligible NPCs. A single synchronous handler cannot be interrupted mid-call, so one unusually expensive country can consume more than its estimate; the scheduler stops adding further countries once updated measurements show insufficient budget.
 
 Active countries expire after 30 game days unless renewed by ongoing work or a new relevant event. The macro cursor, active-country metadata, last-processed turns, compact pending events and bounded event-ID deduplication window are stored under the existing simulation state. Event intake is priority ordered: war/conflict/sanction events are protected from routine trade-event floods. A full queue removes the oldest lowest-priority item or rejects a lower-priority newcomer. The opponent rules engine's derived country-analysis cache is limited to 64 least-recently-used entries; evicted analysis is recomputed on demand. A country dirty event removes its old run and hydrated snapshot before the next calculation. Replacing or releasing a source dataset rebuilds the dependency graph and clears all derived country caches. The raw-data gateway keeps the required canonical roster plus at most four optional datasets as an LRU working set; releasing a dataset invalidates its in-flight request so a late response cannot silently repopulate stale data. Per-country actor memory is bounded to 256 countries, with the latest 64 decisions and 64 outcomes per country. Autosaves keep the small authoritative scheduler/actor state, the latest 512 history entries and 128 trace entries; derived runs and hydrated snapshots are deliberately not serialized. Concurrent requests for the same raw dataset share one fetch. Optional datasets are not loaded during engine initialization. Country economic, resource, factory and inventory data remain with their current authoritative owners.
 
+
+## Player Action Ledger and target-country priority
+
+Player-authored bilateral actions are recorded in the existing scheduler state under `simulation.worldSimulationScheduler.playerActionLedger`. The scheduler accepts a target only when the recorded actor is the current Player Country and the target is a different canonical gameplay country. Successful Ministry commands and canonical event envelopes retain the actor/source ministry, target/counterparty, command/event ID and correlation ID, so an action is captured even when the handler does not publish a separate event and NPC-originated commands cannot be mistaken for Player orders. The bilateral trade proposal flow also records the target directly because its proposal notification is emitted as a browser event rather than a Simulation Event Ledger event.
+
+The ledger is bounded to 128 recent actions. Entries have an action ID, target country, action category, priority, requested/last-activity turn and expiry turn; the default target reservation lasts eight game turns and can be shortened or extended by the caller. Repeated events with the same action/correlation ID refresh the same action instead of multiplying work. The public scheduler API exposes `recordPlayerAction(target, actionType, options)` and `resolvePlayerAction(actionId, outcome)`; diagnostics expose pending targets and their priority.
+
+| Player-authored action | Target priority |
+| --- | ---: |
+| War, sanctions, embargo, conflict, attack or ultimatum | 200 |
+| Military / defense operation | 190 |
+| Diplomacy, treaty, alliance or negotiation | 185 |
+| Loan, credit, banking, finance or foreign aid | 175 |
+| Trade, import/export proposal or contract | 170 |
+| Investment or other economic action | 160 |
+
+These values are scheduler priorities, not success scores or political judgments. They apply only when the event actor matches the current Player Country. Ordinary NPC events retain their event-type priority.
+
+Player-tier handlers and event intake still run before the NPC tiers. Among NPC work, the highest-priority active countries are selected first. Any remaining active or Player Action Ledger targets that do not fit the small ACTIVE slice are then selected ahead of background round-robin countries in the MACRO slice. A target already processed in the current turn is never run twice. This lets several Player-selected countries receive attention in one turn when the adaptive budget permits, without letting unrelated background NPC work jump ahead.
 
 ## Player-country production slices
 
