@@ -250,6 +250,7 @@ function build() {
         score, availability: score === null ? 'UNOBSERVED' : 'AVAILABLE',
         weight: WEIGHTS[indicatorId],
         availableComponentCount: available.length,
+        estimatedComponentCount: 0,
         expectedComponentCount: components.length,
         coveragePct: Number((available.length / components.length * 100).toFixed(2)),
         components: available, missingComponents
