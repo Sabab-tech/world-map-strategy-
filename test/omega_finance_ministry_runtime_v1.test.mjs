@@ -196,9 +196,9 @@ test('Finance advances only scheduler-selected countries, preserves same-turn pe
   assert.equal(bgdEconomy.gdp,bgdAfter);
 
   const npc=await registered.handler('NGA',{turn,stepDurationMs:duration,tier:'MACRO',playerCountryId:'BGD'});
-  assert.equal(npc.processed,1,JSON.stringify(npc));
-  assert.ok(ngaEconomy.gdp>ngaGdp,'A different scheduler-selected NPC must advance during the same committed turn');
-  assert.equal(context.OmegaFinanceMinistry.getFinanceState('NGA').lastProcessedTurn,turn);
+  assert.equal(npc.skipped,true,JSON.stringify(npc));
+  assert.equal(npc.reason,'NPC_COUNTRIES_USE_GLOBAL_WORLD_MACRO_PASS');
+  assert.equal(ngaEconomy.gdp,ngaGdp,'NPC GDP is applied by the one global macro pass, not a rotating Finance handler');
 
   const beforeWrongTier=ngaEconomy.gdp;
   const wrongPlayerTier=await registered.handler('NGA',{turn:turn+1,stepDurationMs:duration,tier:'PLAYER',playerCountryId:'BGD'});
@@ -1345,4 +1345,65 @@ test('bilateral Finance postings require banking authorization and reject self-l
     contractId:'CBL-SELF',transactionId:'CBL-SELF-2',amountUsd:100,principalUsd:100,interestUsd:0});
   assert.equal(self.ok,false);
   assert.equal(self.code,'BILATERAL_FINANCE_SAME_COUNTRY');
+});
+
+test('Finance is the single NPC GDP authority and catches up forty missed game days idempotently',async()=>{
+  const profile=profileData.countries.find(row=>row.iso3==='NGA');
+  assert.ok(profile&&profile.economyKey);
+  const {context,state}=createRuntime();
+  state.economy[profile.economyKey]=JSON.parse(JSON.stringify(profile.sourceValues));
+  await context.OmegaFinanceMinistry.init();
+  const economy=state.economy[profile.economyKey],initial=economy.gdp;
+  const slices=Array.from({length:40},(_,i)=>({turn:i+1,annualGrowthPct:3}));
+  const shocks=[{eventId:'WAR-NGA-1',turn:20,percent:2}];
+  const result=context.OmegaFinanceMinistry.applyWorldMacroGdp('NGA',3,{
+    turn:40,stepDurationMs:86400000,annualizationMs:31536000000,
+    growthSlices:slices,levelShocks:shocks
+  });
+  const expected=initial*Math.pow(1.03,40/365)*0.98;
+  assert.equal(result.status,'CAUGHT_UP',JSON.stringify(result));
+  assert.equal(result.turnsApplied,40);
+  assert.equal(result.levelShocksApplied,1);
+  assert.ok(Math.abs(economy.gdp-expected)<Math.max(1e-7,expected*1e-12));
+  const after=economy.gdp,marker=JSON.stringify(economy.nationalMacroGdpStateV1);
+  const replay=context.OmegaFinanceMinistry.applyWorldMacroGdp('NGA',3,{
+    turn:40,stepDurationMs:86400000,annualizationMs:31536000000,
+    growthSlices:slices,levelShocks:shocks
+  });
+  assert.equal(replay.status,'DUPLICATE');
+  assert.equal(economy.gdp,after);
+  assert.equal(JSON.stringify(economy.nationalMacroGdpStateV1),marker);
+  assert.equal(result.treasuryChanged,false);
+  assert.equal(result.debtChanged,false);
+  assert.equal(result.financeLedgerChanged,false);
+});
+test('daily and one-shot forty-day GDP compounding produce the same result, with one event shock',async()=>{
+  const profile=profileData.countries.find(row=>row.iso3==='NGA');
+  const daily=createRuntime(),bulk=createRuntime();
+  for(const harness of [daily,bulk]){
+    harness.state.economy[profile.economyKey]=JSON.parse(JSON.stringify(profile.sourceValues));
+    await harness.context.OmegaFinanceMinistry.init();
+  }
+  const step={stepDurationMs:86400000,annualizationMs:31536000000};
+  const dailyEconomy=daily.state.economy[profile.economyKey],bulkEconomy=bulk.state.economy[profile.economyKey];
+  const dailyStart=dailyEconomy.gdp,bulkStart=bulkEconomy.gdp;
+  for(let turn=1;turn<=40;turn++){
+    daily.context.OmegaFinanceMinistry.applyWorldMacroGdp('NGA',3,{...step,turn,
+      growthSlices:[{turn,annualGrowthPct:3}],
+      levelShocks:turn===20?[{eventId:'WAR-NGA-1',turn:20,percent:2}]:[]});
+  }
+  bulk.context.OmegaFinanceMinistry.applyWorldMacroGdp('NGA',3,{...step,turn:40,
+    growthSlices:Array.from({length:40},(_,i)=>({turn:i+1,annualGrowthPct:3})),
+    levelShocks:[{eventId:'WAR-NGA-1',turn:20,percent:2}]});
+  assert.ok(Math.abs(dailyEconomy.gdp-bulkEconomy.gdp)<Math.max(1e-7,dailyEconomy.gdp*1e-12));
+  assert.ok(dailyEconomy.gdp<dailyStart*Math.pow(1.03,40/365));
+  assert.ok(bulkEconomy.gdp<bulkStart*Math.pow(1.03,40/365));
+});
+test('world macro GDP application never overwrites player GDP',async()=>{
+  const {context,state}=createRuntime();
+  await context.OmegaFinanceMinistry.init();
+  const economy=state.economy.BANGLADESH,before=economy.gdp;
+  const result=context.OmegaFinanceMinistry.applyWorldMacroGdp('BGD',5,{turn:10,stepDurationMs:86400000});
+  assert.equal(result.status,'PLAYER_COUNTRY_PROTECTED');
+  assert.equal(economy.gdp,before);
 });
