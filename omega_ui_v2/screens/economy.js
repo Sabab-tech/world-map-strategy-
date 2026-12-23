@@ -988,7 +988,7 @@
     }).join('');
     return '<div class="omega-economy-v3-grid omega-economy-v3-grid--four">' +
       economyMetricCard('GDP · Finance authority',row.gdpUsd === null ? 'Not recorded' : money(row.gdpUsd,'USD'),'Finance-owned GDP value',null,'gdp') +
-      economyMetricCard('Annual real GDP growth',annual,'Base growth + indicator + event + commodity modifiers',null,'growth') +
+      economyMetricCard('Annual real GDP growth',annual,'Base growth + indicators + Macro Stability + event + commodity modifiers',null,'growth') +
       economyMetricCard('Inflation',row.inflationPct === null ? 'UNOBSERVED' : number(row.inflationPct,2) + '%','Independent inflation projection',null,'inflation') +
       economyMetricCard('Economic risk',risk,'Risk is a crisis signal, not a direct GDP penalty',null,'debt') +
       '</div>' +
