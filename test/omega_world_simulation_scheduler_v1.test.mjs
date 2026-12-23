@@ -90,7 +90,7 @@ test('adaptive NPC AI budget reduces costly country evaluations and restores mea
 });
 
 test('measured NPC throughput expands beyond the old 4+8/2+4 caps while keeping player work first',async()=>{
- const h=harness(197,null,'Desktop',0.25);
+ const h=harness(197,null,'',0.25);
  h.setHandlerCost(1);
  h.state.simulation.turn=1;h.simulation.clock.turn=1;
  const first=await h.participant.handler({},{turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});
