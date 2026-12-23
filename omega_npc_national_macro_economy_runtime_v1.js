@@ -1807,8 +1807,11 @@
     if (!isObject(root)) return { status: 'DEFERRED', reason: 'AUTHORITATIVE_WORLD_STATE_UNAVAILABLE' };
     const turn = currentTurn(context);
     const worldState = getWorldMacroState(root, true);
-    if (finite(worldState.lastProcessedTurn) !== null && worldState.lastProcessedTurn >= turn) {
-      return Object.assign({}, clone(worldState.lastResult || {}), { status: 'DUPLICATE', turn });
+    const persistedTurn = finite(worldState.lastProcessedTurn);
+    if ((persistedTurn !== null && persistedTurn >= turn) ||
+        (persistedTurn === null && finite(runtime.worldPassLastTurn) === turn)) {
+      return Object.assign({}, clone(worldState.lastResult || runtime.worldPassLastResult || {}),
+        { status: 'DUPLICATE', turn });
     }
     const playerId = playerCountryId(root);
     if (!playerId || !runtime.coreCountryIds.has(playerId)) {
@@ -1871,12 +1874,17 @@
       commoditySummary,
       failures: failures.slice(0, 32)
     };
+    // Country checkpoints are committed through the ministry transaction.
+    // Re-resolve the simulation container after those commits so a replaced
+    // simulation object cannot leave the global turn marker on a detached object.
+    const persistedWorldState = getWorldMacroState(root, true);
+    if (persistedWorldState !== worldState) Object.assign(persistedWorldState, clone(worldState));
     if (complete) {
-      worldState.lastProcessedTurn = turn;
+      persistedWorldState.lastProcessedTurn = turn;
       runtime.worldPassLastTurn = turn;
       runtime.lastProcessedTurn = turn;
     }
-    worldState.lastResult = clone(summary);
+    persistedWorldState.lastResult = clone(summary);
     runtime.worldPassLastResult = clone(summary);
     runtime.worldPassFailedCountries = results.failed;
     return summary;
