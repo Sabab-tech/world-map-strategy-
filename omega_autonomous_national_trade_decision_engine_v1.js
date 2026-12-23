@@ -17,6 +17,32 @@
   var commercialBaselineShards = Object.create(null);
   var commercialBaselineShardPromises = Object.create(null);
   var commercialBaselineShardErrors = 0;
+  var commercialBaselineShardLastUsed = Object.create(null);
+  var commercialBaselineShardUseClock = 0;
+  var commercialBaselineShardEvictions = 0;
+  var MAX_COMMERCIAL_BASELINE_SHARDS_IN_MEMORY = 4;
+  function rememberCommercialBaselineShard(shardId, data) {
+    var key = String(shardId || '');
+    if (!key || !data) return data || null;
+    commercialBaselineShards[key] = data;
+    commercialBaselineShardLastUsed[key] = ++commercialBaselineShardUseClock;
+    var keys = Object.keys(commercialBaselineShards);
+    while (keys.length > MAX_COMMERCIAL_BASELINE_SHARDS_IN_MEMORY) {
+      var oldest = keys.reduce(function (left, right) {
+        return (commercialBaselineShardLastUsed[left] || 0) <= (commercialBaselineShardLastUsed[right] || 0) ? left : right;
+      });
+      delete commercialBaselineShards[oldest];
+      delete commercialBaselineShardLastUsed[oldest];
+      commercialBaselineShardEvictions++;
+      keys = Object.keys(commercialBaselineShards);
+    }
+    return data;
+  }
+  function touchCommercialBaselineShard(shardId) {
+    var key = String(shardId || '');
+    if (commercialBaselineShards[key]) commercialBaselineShardLastUsed[key] = ++commercialBaselineShardUseClock;
+    return commercialBaselineShards[key] || null;
+  }
   var unregisterScheduler = null;
   var rulesPromise = null;
   var activeRules = null;
@@ -164,12 +190,11 @@
     var shardEntry = mapEntry(index.commodityToShard, resourceKey);
     var shardId = shardEntry.found ? String(shardEntry.value) : '';
     if (!shardId) return null;
-    if (commercialBaselineShards[shardId]) return commercialBaselineShards[shardId];
+    if (commercialBaselineShards[shardId]) return touchCommercialBaselineShard(shardId);
     var injected = g.__OmegaGlobalCommercialBaselineShards;
     if (injected && injected[shardId] &&
         injected[shardId].datasetId === 'OMEGA_GLOBAL_COMMERCIAL_BASELINE_V1') {
-      commercialBaselineShards[shardId] = injected[shardId];
-      return commercialBaselineShards[shardId];
+      return rememberCommercialBaselineShard(shardId, injected[shardId]);
     }
     if (!commercialBaselineShardPromises[shardId] && typeof g.fetch === 'function') {
       var descriptor = (index.shards || []).find(function (row) { return String(row.id) === shardId; });
@@ -183,7 +208,7 @@
                 String(data.shardId) !== shardId || !data.commodities) {
               throw new Error('GLOBAL_COMMERCIAL_BASELINE_SHARD_INVALID:' + shardId);
             }
-            commercialBaselineShards[shardId] = data;
+            rememberCommercialBaselineShard(shardId, data);
             delete commercialBaselineShardPromises[shardId];
             return data;
           }).catch(function (error) {
@@ -1076,6 +1101,8 @@
       version: VERSION, rulesStatus: rulesStatus, rulesEnabled: !!activeRules,
       commercialBaselineStatus: getCommercialBaselineIndex() ? 'READY' : commercialBaselineStatus,
       commercialBaselineLoadedShardCount: Object.keys(commercialBaselineShards).length,
+      commercialBaselineShardCache: { maxInMemory: MAX_COMMERCIAL_BASELINE_SHARDS_IN_MEMORY,
+        evictions: commercialBaselineShardEvictions, policy: 'LRU' },
       commercialBaselineShardLoadErrors: commercialBaselineShardErrors,
       rolloutMode: activeRules ? (activeRules.autonomousProposals === true ? 'AUTONOMOUS' : 'READ_ONLY_PLANNER') : 'DISABLED',
       autonomousProposals: activeRules ? activeRules.autonomousProposals === true : false,
