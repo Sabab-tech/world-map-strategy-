@@ -27,9 +27,8 @@ test('the active Government Country Overview renders the eight-indicator macro r
     'Political &amp; security stability'
   ];
   const indicators = Object.fromEntries(indicatorIds.map((id, index) => [id, {
-    score: 60 + index,
-    availability: index === 5 ? 'ESTIMATED' : 'AVAILABLE',
-    estimation: index === 5 ? { peerScope: 'WORLD_BANK_REGION_AND_INCOME_GROUP' } : null,
+    score: index === 5 ? null : 60 + index,
+    availability: index === 5 ? 'UNOBSERVED' : 'AVAILABLE',
     weight: [18,14,14,12,10,10,10,12][index],
     coveragePct: index === 5 ? 0 : 100,
     availableComponentCount: index === 5 ? 0 : 1,
@@ -44,9 +43,9 @@ test('the active Government Country Overview renders the eight-indicator macro r
         indicatorCoveragePct: 90,
         weightedEconomicScore: 64.25,
         referenceMetrics: {
-          bankNonperformingLoansPct: { value: 5.4, year: 2025, sourceName: 'IMF Financial Soundness Indicators' },
-          bankCapitalToAssetsPct: { value: 12.1, year: 2025, sourceName: 'IMF Financial Soundness Indicators' },
-          bankLiquidReservesToAssetsPct: { value: 8.2, year: 2025, sourceName: 'IMF International Financial Statistics' }
+          bankNonperformingLoansPct: { value: null, availability: 'UNOBSERVED' },
+          bankCapitalToAssetsPct: { value: null, availability: 'UNOBSERVED' },
+          bankLiquidReservesToAssetsPct: { value: null, availability: 'UNOBSERVED' }
         },
         economicRiskScore: 41.5,
         economicRiskLevel: 'MODERATE',
@@ -99,16 +98,13 @@ test('the active Government Country Overview renders the eight-indicator macro r
   assert.match(html, /Weighted economic score/);
   assert.match(html, /Economic risk/);
   for (const title of names) assert.ok(html.includes(title), title);
-  assert.match(html, /65\.0 \/ 100/);
-  assert.match(html, /Regional and income-group average/);
+  assert.match(html, /67\.0 \/ 100/);
+  assert.match(html, /Unavailable — no usable source value/);
+  assert.match(html, /Not recorded/);
+  assert.doesNotMatch(html, /Regional and income-group average/);
   assert.match(html, /Direct data coverage/);
   assert.match(html, /International banking indicators/);
   assert.match(html, /Nonperforming loans to total gross loans/);
-  assert.match(html, /5\.40%/);
-  assert.match(html, /12\.10%/);
-  assert.match(html, /8\.20%/);
-  assert.match(html, /IMF FSI \/ World Bank WDI/);
-  assert.match(html, /IMF IFS \/ World Bank WDI/);
   assert.match(html, /2025/);
   assert.match(html, /REGIONAL WAR/);
   assert.match(html, /112\.50/);
