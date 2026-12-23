@@ -241,11 +241,12 @@ test('Finance catches up a 40-turn GDP gap and matches 40 sequential one-day upd
   assert.ok(Math.abs(catchUpEconomy.gdp-sequentialGdp) <= Math.max(1e-6,sequentialGdp*1e-12),
     'the 40-day compound GDP result must match repeated daily compounding');
 
+  const afterCatchUpGdp=catchUpEconomy.gdp;
   const duplicate=caughtUp.context.OmegaFinanceMinistry.advanceCountry('BGD',{
     turn:41,stepDurationMs:86400000,tier:'PLAYER',playerCountryId:'BGD'
   });
   assert.equal(duplicate.duplicate,true);
-  assert.equal(catchUpEconomy.gdp,oneStep.processed?catchUpEconomy.gdp:openingGdp);
+  assert.equal(catchUpEconomy.gdp,afterCatchUpGdp);
   const close=caughtUp.context.OmegaFinanceMinistry.getMonthlyFiscalClose('BGD');
   assert.ok(close.history.some(row=>row.status==='PARTIAL' || row.status==='GAP'),
     'a missed calendar interval is recorded as incomplete instead of falsely claiming daily fiscal coverage');
