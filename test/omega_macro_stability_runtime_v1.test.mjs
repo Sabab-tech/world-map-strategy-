@@ -113,6 +113,26 @@ test('macro stability processes only scheduler-selected countries and is idempot
  assert.equal(context.OmegaMacroStabilityRuntime.diagnostics().schedulerHandlerRegistered,true);
 });
 
+test('Macro Stability preserves its original baseline after Finance publishes final world-macro growth',async()=>{
+ const {context,state,scheduler}=createRuntime();
+ await context.OmegaFinanceMinistry.init();
+ vm.runInNewContext(macroRuntime,context,{filename:'omega_macro_stability_runtime_v1.js'});
+ await context.OmegaMacroStabilityRuntime.init();
+ const registered=scheduler.get('omega-macro-stability');
+ const handler=registered.handler,duration=Number(macroRules.annualizationMs);
+ await handler('BGD',{turn:30,stepDurationMs:duration,tier:'PLAYER'});
+ const model=state.finance.BGD.macroStability;
+ const originalBaseline=model.baseline.gdpGrowthAnnualPct;
+ const originalAdjustment=model.lastAppliedGrowthAdjustmentPct;
+ state.economy.BANGLADESH.nationalMacroGdpStateV1={
+   authority:'OMEGA_FINANCE_MINISTRY_WORLD_MACRO_GDP',
+   lastAppliedTurn:30,annualGrowthPct:originalBaseline+originalAdjustment+2.5
+ };
+ state.economy.BANGLADESH.gdp_growth=state.economy.BANGLADESH.nationalMacroGdpStateV1.annualGrowthPct;
+ await handler('BGD',{turn:31,stepDurationMs:duration,tier:'PLAYER'});
+ assert.equal(model.baseline.gdpGrowthAnnualPct,originalBaseline);
+ assert.equal(model.lastAppliedGrowthPct,model.baseline.gdpGrowthAnnualPct+model.lastAppliedGrowthAdjustmentPct);
+});
 test('Macro Stability panel mounts only inside the dedicated Finance tab host',()=>{
  assert.match(macroRuntime,/querySelector\('\[data-omss-container\]'\)/);
  assert.match(macroRuntime,/mount\.appendChild\(el\.firstElementChild\)/);
