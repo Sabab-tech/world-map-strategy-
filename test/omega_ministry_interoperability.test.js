@@ -429,6 +429,20 @@ test('U: command -> authoritative owner -> canonical event -> republish -> peer 
   assert.equal(tradeForeign.publishedFacts['foreign.treaties'].value[s.countryB].status,'SIGNED');
 });
 
+test('central event publishing forwards the canonical actor and target to the world scheduler',()=>{
+  const s=createSandbox();
+  const received=[];
+  s.sandbox.Omega.WorldSimulationScheduler={enqueueEvent(event){received.push(event);return{status:'QUEUED'};}};
+  const event=s.mesh.emitEvent('TREATY_SIGNED',s.countryA,'foreign',
+    {targetCountryId:s.countryB,agreementId:'PLAYER-TREATY-1'},
+    {turn:3,correlationId:'PLAYER-TREATY-1'});
+  assert.equal(received.length,1,'a Ministry event should be handed to the existing world scheduler');
+  assert.equal(received[0].eventId,event.eventId,'the canonical event ID must be preserved for deduplication');
+  assert.equal(received[0].countryId,s.countryA,'the actor country must be retained');
+  assert.equal(received[0].payload.targetCountryId,s.countryB,'the counterparty must be retained');
+  assert.equal(received[0].sourceMinistryId,'foreign');
+});
+
 test('Q: newly populated data is hot-plugged on the next publication',()=>{
   const s=createSandbox();
   delete s.state.finance[s.countryA].available;
