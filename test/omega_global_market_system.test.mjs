@@ -574,6 +574,92 @@ assert.ok(turnMarketUpdates<=1,
   'the daily committed market refresh must not publish a duplicate price event for an already-covered input refresh');
 assert.equal(afterTurnMarketRefresh.scheduled,false);
 assert.equal(afterTurnMarketRefresh.inFlight,false);
+// Shared world supplier index: one initial build, then only the changed country/commodity row.
+const supplierIndexBefore=market.diagnostics().supplierIndex;
+assert.equal(supplierIndexBefore.initialized,true,'the first supplier query must initialize one shared index');
+const supplierTestCountry={
+  inventory:{copper:100},
+  production:{copper:900},
+  strategicReserve:{availableByResource:{copper:10}},
+  industrialNetwork:{
+    reservations:{'COPPER-RESERVATION-1':{resourceId:'copper',quantity:5,status:'RESERVED'}},
+    shipments:[{shipmentId:'COPPER-SHIPMENT-1',resourceId:'copper',quantity:20,status:'IN_TRANSIT'}]
+  }
+};
+globalThis.Game.state.resource.CAN=supplierTestCountry;
+globalThis.dispatchEvent(new globalThis.CustomEvent('OMEGA_RESOURCE_INVENTORY_CHANGED',{
+  detail:{countryId:'CAN',resourceId:'copper'}
+}));
+const indexedCopper=market.suppliers('copper',1,null).find(row=>row.countryId==='CA');
+assert.ok(indexedCopper,'an indexed live stock record must be available as a supplier: '+JSON.stringify({
+  supplierIndex:market.diagnostics().supplierIndex,
+  candidates:market.suppliers('copper',1,null),
+  resourceCountryKeys:Object.keys(globalThis.Game.state.resource)
+}));
+assert.equal(indexedCopper.available,65,
+  'fallback inventory stock must subtract strategic reserve, held reservations and in-transit commitments, never future production');
+const supplierIndexAfterCopper=market.diagnostics().supplierIndex;
+assert.equal(supplierIndexAfterCopper.builds,supplierIndexBefore.builds,
+  'a country/product stock event must not rebuild the world supplier index');
+assert.equal(supplierIndexAfterCopper.countriesScanned,supplierIndexBefore.countriesScanned,
+  'a country/product stock event must not rescan the 197-country roster');
+assert.ok(supplierIndexAfterCopper.resourceUpdates>supplierIndexBefore.resourceUpdates,
+  'only the changed country/product supplier row is refreshed');
+supplierTestCountry.inventory.copper=0;
+globalThis.dispatchEvent(new globalThis.CustomEvent('OMEGA_RESOURCE_INVENTORY_CHANGED',{
+  detail:{countryId:'CAN',resourceId:'copper'}
+}));
+assert.equal(market.suppliers('copper',1,null).some(row=>row.countryId==='CA'),false,
+  'a supplier must disappear as soon as its only available stock is exhausted');
+
+// Unit-aware reference pricing: raw prices are USD per canonical physical unit;
+// a recipe quote remains explicitly estimated and cannot become an executable ask.
+market.rebuild();
+const crudeReference=market.quote('crude_oil');
+assert.equal(crudeReference.referencePrice,95.3);
+assert.equal(crudeReference.referenceNumeraire,'USD');
+assert.equal(crudeReference.referencePriceProvenance,'OBSERVED_BENCHMARK');
+assert.equal(crudeReference.referenceUnit,'barrels_per_day');
+const goldReference=market.quote('gold');
+assert.equal(goldReference.referencePrice,3821);
+assert.equal(goldReference.referenceUnit,'troy_ounces');
+const steelReference=market.quote('steel');
+assert.ok(steelReference.referencePrice>0,'steel should receive a recipe-input-cost reference quote');
+assert.equal(steelReference.referencePriceProvenance,'SIMULATION_ESTIMATE');
+assert.notEqual(steelReference.status,'CLEARED',
+  'a recipe estimate is a reference-only quote, not a completed market transaction');
+assert.equal(typeof market.formatScaledMoneyUsd,'function');
+assert.equal(market.formatScaledMoneyUsd(1500000000),'$1.50B');
+assert.equal(market.formatScaledMoneyUsd(2500000),'$2.50M');
+assert.equal(market.formatScaledQuantity(2500000000000,'metric_tons'),'2.50T metric_tons');
+
+// Only completed settlements update the global weighted moving reference price.
+const settledEventFor=(settlementId,unitPrice,quantity=10)=>new globalThis.CustomEvent('OMEGA_TRADE_SETTLEMENT_COMPLETED',{
+  detail:{countryId:'BDG',payload:{
+    settlementId,resourceId:'copper',quantity,totalValue:unitPrice*quantity,
+    sellerCountryId:'CAN',sourceCountryId:'CAN',destinationCountryId:'BDG',
+    sellerCurrency:'USD',transferType:'TRADE'
+  }}
+});
+globalThis.dispatchEvent(settledEventFor('COPPER-SETTLED-PRICE-001',12000));
+globalThis.dispatchEvent(settledEventFor('COPPER-SETTLED-PRICE-002',10000));
+globalThis.dispatchEvent(settledEventFor('COPPER-SETTLED-PRICE-001',20000));
+const copperSettledIndex=globalThis.Game.state.trade.BGD.settlementPriceIndex.copper;
+assert.equal(copperSettledIndex.sampleCount,2,'settlement IDs must be idempotent');
+assert.ok(Math.abs(copperSettledIndex.weightedAveragePriceUsd-10666.66666667)<1e-5,
+  'linear recency weights 1 and 2 must produce the expected settlement-only WMA');
+assert.equal(copperSettledIndex.method,'LINEAR_RECENCY_WEIGHTED_MOVING_AVERAGE');
+assert.equal(globalThis.Game.state.trade.BGD.settlementPriceHistory.copper.length,2);
+market.rebuild();
+const copperWmaQuote=market.quote('copper');
+assert.ok(Math.abs(copperWmaQuote.referencePrice-10666.66666667)<1e-5);
+assert.equal(copperWmaQuote.referencePriceProvenance,'OBSERVED_SETTLEMENT_WMA');
+assert.equal(copperWmaQuote.referenceSource,'COMPLETED_TRADE_SETTLEMENT_WMA');
+assert.notEqual(copperWmaQuote.status,'CLEARED',
+  'a completed-settlement weighted average is a reference price, not a new executable market fill');
+assert.equal(market.diagnostics().settledPriceIndex.products,1);
+assert.equal(market.diagnostics().settledPriceIndex.samples,2);
+
 console.log('OMEGA GLOBAL MARKET CLEARING TEST PASSED');
 const marketSource=fs.readFileSync(new URL('../omega_global_market_system.js',import.meta.url),'utf8');
 const marketScheduleStart=marketSource.indexOf('function scheduleMarketRefresh(reason,event){');

@@ -271,9 +271,29 @@
       source:'Current country trade.bilateralContracts via OMEGA_BILATERAL_TRADE_AGREEMENT_V1'
     };
   }
+  function compactCurrencyAmount(value, currency, style) {
+    var amount = finiteTradeNumber(value);
+    var code = String(currency || 'USD').trim().toUpperCase() || 'USD';
+    if (amount === null) return 'Not recorded';
+    var absolute = Math.abs(amount);
+    var scale = absolute >= 1e12 ? { value:1e12, suffix:'T' }
+      : absolute >= 1e9 ? { value:1e9, suffix:'B' }
+      : absolute >= 1e6 ? { value:1e6, suffix:'M' } : null;
+    var scaled = scale ? amount / scale.value : amount;
+    var suffix = scale ? scale.suffix : '';
+    if (style === 'code') {
+      return code + ' ' + scaled.toLocaleString('en-US',{maximumFractionDigits:2}) + suffix;
+    }
+    try {
+      return new Intl.NumberFormat('en-US',{style:'currency',currency:code,maximumFractionDigits:2})
+        .format(scaled) + suffix;
+    } catch (_) {
+      return scaled.toLocaleString('en-US',{maximumFractionDigits:2}) + suffix + ' ' + code;
+    }
+  }
   function contractMoney(value, currency) {
     return value === null || value === undefined ? 'Not recorded'
-      : String(currency || '') + ' ' + new Intl.NumberFormat('en-US', { maximumFractionDigits:2 }).format(value);
+      : compactCurrencyAmount(value,currency,'code');
   }
   function settlementTotalMarkup(rows, label) {
     if (!rows.length) return '<div class="omega-v2-empty">No fixed-value total is recorded for these agreements.</div>';
@@ -456,9 +476,7 @@
     var amount = finiteTradeNumber(value);
     var code = String(currency || '').trim().toUpperCase();
     if (amount === null || !code) return 'Not recorded';
-    try {
-      return new Intl.NumberFormat('en-US',{style:'currency',currency:code,maximumFractionDigits:2}).format(amount);
-    } catch (_) { return numberTrade(amount) + ' ' + code; }
+    return compactCurrencyAmount(amount,code,'intl');
   }
   function tradeReportMoneyMap(map) {
     return Object.keys(map || {}).sort().map(function (code) {
@@ -991,9 +1009,7 @@
       var amount = finiteTradeNumber(value);
       if (amount === null) return 'Not recorded';
       var code = String(currency || 'USD').trim().toUpperCase() || 'USD';
-      try {
-        return new Intl.NumberFormat('en-US',{style:'currency',currency:code,maximumFractionDigits:2}).format(amount);
-      } catch (_) { return numberTrade(amount) + ' ' + code; }
+      return compactCurrencyAmount(amount,code,'intl');
     }
     function recordText(record, kind) {
       if (!record || finiteTradeNumber(record.value) === null) return 'Not recorded';

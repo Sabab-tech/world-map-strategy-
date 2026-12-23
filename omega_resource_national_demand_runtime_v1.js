@@ -77,6 +77,70 @@
     if (turn === null) turn = finite(g.Omega && g.Omega.Simulation && g.Omega.Simulation.clock && g.Omega.Simulation.clock.turn);
     return turn === null ? 0 : turn;
   }
+  var readOnlyDemandSnapshotCache = new Map();
+  var readOnlyDemandSnapshotCacheTurn = null;
+  var readOnlyDemandSnapshotCountryVersions = Object.create(null);
+  var readOnlyDemandSnapshotGlobalVersion = 0;
+  var readOnlyDemandSnapshotMetrics = { hits: 0, misses: 0, invalidations: 0, eventInvalidations: 0 };
+  var MAX_READ_ONLY_DEMAND_SNAPSHOTS = 197;
+  function demandSnapshotInputs(countryId) {
+    var resource = bucket(countryId, 'resource'), trade = bucket(countryId, 'trade'),
+      economy = bucket(countryId, 'economy');
+    return [
+      resource, resource && resource.inventory, resource && resource.consumption,
+      resource && resource.production, resource && resource.demandRuntime,
+      resource && resource.strategicReserve,
+      trade, trade && trade.importRequests, trade && trade.marketPrice, trade && trade.marketPriceMeta,
+      economy, economy && economy.productionAssets,
+      bucket(countryId, 'population'), bucket(countryId, 'military'), bucket(countryId, 'foreign'),
+      rules(), g.OmegaEconomicTransmissionRuntime || (g.Omega && g.Omega.EconomicTransmission)
+    ];
+  }
+  function sameDemandSnapshotInputs(left, right) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+    for (var i = 0; i < left.length; i++) if (left[i] !== right[i]) return false;
+    return true;
+  }
+  function invalidateDemandSnapshot(countryId) {
+    if (countryId) {
+      var cid = canonical(countryId);
+      if (!cid) return;
+      readOnlyDemandSnapshotCountryVersions[cid] = (readOnlyDemandSnapshotCountryVersions[cid] || 0) + 1;
+      readOnlyDemandSnapshotCache.delete(cid);
+    } else {
+      readOnlyDemandSnapshotGlobalVersion++;
+      readOnlyDemandSnapshotCache.clear();
+    }
+    readOnlyDemandSnapshotMetrics.invalidations++;
+  }
+  var READ_ONLY_DEMAND_INVALIDATION_EVENTS = [
+    'OMEGA_RESOURCE_INVENTORY_CHANGED','OMEGA_RESOURCE_INVENTORY_RECONCILED',
+    'OMEGA_RESOURCE_ECONOMY_UPDATED','OMEGA_RESOURCE_NATIONAL_DEMAND_UPDATED',
+    'OMEGA_RESOURCE_EXTRACTION_COMPLETED','OMEGA_RESOURCE_DELIVERY_COMPLETED',
+    'OMEGA_RESOURCE_FACTORY_INPUT_AVAILABLE','OMEGA_RESOURCE_FINISHED_GOODS_AVAILABLE',
+    'OMEGA_RESOURCE_DOMESTIC_SALE_SETTLED','OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED',
+    'OMEGA_FACTORY_CAPACITY_CHANGED','OMEGA_INDUSTRIAL_PRODUCTION_COMPLETED',
+    'OMEGA_TRADE_REQUEST_CREATED','OMEGA_TRADE_REQUEST_ACCEPTED','OMEGA_TRADE_REQUEST_REJECTED',
+    'OMEGA_TRADE_SHIPMENT_CREATED','OMEGA_TRADE_SETTLEMENT_COMPLETED',
+    'OMEGA_FOREX_RATE_UPDATED','OMEGA_FOREX_MARKET_UPDATED','OMEGA_FX_RATE_UPDATED',
+    'OMEGA_ECONOMIC_TRANSMISSION_UPDATED','OMEGA_MACRO_ECONOMY_UPDATED',
+    'OMEGA_WAR_STATUS_UPDATED','OMEGA_DIPLOMATIC_RELATION_UPDATED'
+  ];
+  function onDemandSnapshotInputChanged(event) {
+    var detail = event && event.detail || {}, payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
+    var ids = [detail.countryId, detail.playerCountryId, detail.sourceCountryId, detail.buyerCountryId,
+      detail.sellerCountryId, payload.countryId, payload.playerCountryId, payload.sourceCountryId,
+      payload.buyerCountryId, payload.sellerCountryId].filter(Boolean);
+    var unique = Array.from(new Set(ids.map(canonical).filter(Boolean)));
+    if (!unique.length) {
+      invalidateDemandSnapshot(null);
+      readOnlyDemandSnapshotMetrics.eventInvalidations++;
+      return;
+    }
+    unique.forEach(invalidateDemandSnapshot);
+    readOnlyDemandSnapshotMetrics.eventInvalidations++;
+  }
+
   function simulationTurnDays() {
     var s = state(), clock = g.Omega && g.Omega.Simulation && g.Omega.Simulation.clock;
     var milliseconds = finite(clock && clock.stepDurationMs);
@@ -1588,6 +1652,22 @@
       countryId: cid, turn: currentTurn(), status: 'WAITING_FOR_EVIDENCE',
       profiles: [], reason: 'RESOURCE_STATE_NOT_OBSERVED', mode: 'READ_ONLY', stateMutation: false
     };
+    var cacheTurn = currentTurn();
+    if (readOnlyDemandSnapshotCacheTurn !== cacheTurn) {
+      readOnlyDemandSnapshotCache.clear();
+      readOnlyDemandSnapshotCacheTurn = cacheTurn;
+    }
+    var cacheVersion = (readOnlyDemandSnapshotCountryVersions[cid] || 0) + ':' + readOnlyDemandSnapshotGlobalVersion;
+    var cacheInputs = demandSnapshotInputs(cid);
+    var cachedSnapshot = readOnlyDemandSnapshotCache.get(cid);
+    if (cachedSnapshot && cachedSnapshot.turn === cacheTurn && cachedSnapshot.version === cacheVersion &&
+        sameDemandSnapshotInputs(cachedSnapshot.inputs, cacheInputs)) {
+      readOnlyDemandSnapshotMetrics.hits++;
+      var cachedResult = clone(cachedSnapshot.result);
+      cachedResult.cached = true;
+      return cachedResult;
+    }
+    readOnlyDemandSnapshotMetrics.misses++;
     var priorRuntime = object(resource.demandRuntime) || {};
     var localRuntime = clone(priorRuntime);
     var metrics = referenceContext(resource, cid, localRuntime);
@@ -1714,13 +1794,21 @@
         (finite(b.priority) || 0) - (finite(a.priority) || 0) ||
         token(a.resourceId).localeCompare(token(b.resourceId));
     });
-    return {
+    var result = {
       countryId: cid, turn: currentTurn(), status: inventoryObserved ? 'ACTIVE' : 'PARTIAL',
       profiles: rows, resourceCount: rows.length,
       evidenceAuthority: 'RESOURCE_MINISTRY_READ_ONLY_NATIONAL_DEMAND_SNAPSHOT',
       mode: 'READ_ONLY', stateMutation: false, targetStockCoverageDays: coverageDays,
       inventoryObserved: inventoryObserved
     };
+    readOnlyDemandSnapshotCache.set(cid, {
+      turn: cacheTurn, version: cacheVersion, inputs: cacheInputs, result: clone(result)
+    });
+    while (readOnlyDemandSnapshotCache.size > MAX_READ_ONLY_DEMAND_SNAPSHOTS) {
+      var oldestCountry = readOnlyDemandSnapshotCache.keys().next().value;
+      readOnlyDemandSnapshotCache.delete(oldestCountry);
+    }
+    return result;
   }
 
   function diagnostics() {
@@ -1731,9 +1819,20 @@
       prepareErrors: clone(prepareErrors), rulesEnabled: cfg.enabled === true,
       configuredResourceProfiles: Object.keys(profiles()).length,
       configuredFinalProductProfiles: Object.keys(finalProfiles()).length,
+      readOnlyDemandSnapshotCache: {
+        entries: readOnlyDemandSnapshotCache.size, turn: readOnlyDemandSnapshotCacheTurn,
+        hits: readOnlyDemandSnapshotMetrics.hits, misses: readOnlyDemandSnapshotMetrics.misses,
+        invalidations: readOnlyDemandSnapshotMetrics.invalidations,
+        eventInvalidations: readOnlyDemandSnapshotMetrics.eventInvalidations,
+        maxEntries: MAX_READ_ONLY_DEMAND_SNAPSHOTS
+      },
       lastTurn: currentTurn()
     };
   }
+
+  READ_ONLY_DEMAND_INVALIDATION_EVENTS.forEach(function (eventName) {
+    try { if (typeof g.addEventListener === 'function') g.addEventListener(eventName, onDemandSnapshotInputChanged); } catch (_) {}
+  });
 
   var API = Object.freeze({
     VERSION: VERSION,
