@@ -2142,7 +2142,8 @@
         if (!withinTolerance) {
           patch.status = 'AT_RISK'; patch.retryEligibleTurn = nextDue;
           patch.lastFailureReason = 'DELIVERY_OUTSIDE_AGREED_QUANTITY_TOLERANCE';
-        } else if (completed >= num(contract.plannedDeliveryCount)) patch.status = 'COMPLETED';
+        } else if (completed >= num(contract.plannedDeliveryCount) &&
+            id(contract.contractPurpose) !== 'STRUCTURAL_RESOURCE_SUPPLY') patch.status = 'COMPLETED';
         mirrorContract(c, partner, contract.agreementId, patch);
         return { status: 'DELIVERY_SETTLED', requestId: request.requestId, agreementId: contract.agreementId };
       }
