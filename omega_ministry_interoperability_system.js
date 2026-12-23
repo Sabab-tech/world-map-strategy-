@@ -1771,6 +1771,49 @@
               this.metrics.failed+=1;
             }
           }
+          // A player-originated command can identify a foreign target even when
+          // its handler emits no canonical event. Reserve that target directly
+          // from the successful command envelope; failed/NPC commands are ignored.
+          try{
+            const scheduler=global.Omega?.WorldSimulationScheduler||global.OmegaWorldSimulationScheduler;
+            const simulation=global.Omega?.Simulation||global.Omega?.SimulationRuntime;
+            const playerRaw=global.Game?.state?.simulation?.session?.playerCountryId||
+              global.Game?.state?.simulation?.playerCountryId||
+              global.Omega?.Simulation?.getPlayerCountryId?.()||
+              global.gameState?.simulation?.session?.playerCountryId||
+              global.gameState?.playerCountryId;
+            const player=canonicalCountryId(playerRaw);
+            if(country===player&&typeof scheduler?.recordPlayerAction==='function'){
+              const targets=new Set();
+              for(const key of ['targetCountryId','counterpartyCountryId','partnerCountryId','recipientCountryId',
+                'opponentCountryId','destinationCountryId','toCountryId','attackerCountryId','defenderCountryId',
+                'aggressorCountryId','victimCountryId']){
+                const target=canonicalCountryId(payload?.[key]);
+                if(target&&target!==player)targets.add(target);
+              }
+              if(payload?.buyerCountryId&&payload?.sellerCountryId){
+                const buyer=canonicalCountryId(payload.buyerCountryId),seller=canonicalCountryId(payload.sellerCountryId);
+                if(buyer===player&&seller&&seller!==player)targets.add(seller);
+                if(seller===player&&buyer&&buyer!==player)targets.add(buyer);
+              }
+              for(const rawTarget of payload?.targetCountryIds||[]){
+                const target=canonicalCountryId(rawTarget);if(target&&target!==player)targets.add(target);
+              }
+              for(const rawTarget of payload?.affectedCountryIds||[]){
+                const target=canonicalCountryId(rawTarget);if(target&&target!==player)targets.add(target);
+              }
+              const actionId=payload?.actionId||payload?.proposalId||payload?.negotiationId||
+                payload?.requestId||payload?.loanApplicationId||payload?.decisionId||commandId;
+              const actionType=commandType+' '+String(actionId||'');
+              for(const target of targets){
+                scheduler.recordPlayerAction(target,actionType,{
+                  sourceCountryId:country,sourceMinistryId:source,actionId,eventId:commandId,
+                  correlationId:options.correlationId||commandId,turn,
+                  ttlTurns:payload?.priorityTtlTurns
+                });
+              }
+            }
+          }catch(_){}
         }else{
           row.eventsDiscarded=eventsToPublish.length;
         }
