@@ -211,8 +211,10 @@ test('Trade & Commerce exposes a read-only NPC Industry view for factory, input,
   assert.match(ui, /Global market offers/);
   assert.match(ui, /Recent settled trades/);
   const industryPanel = ui.slice(ui.indexOf('function panelMarketIndustry'), ui.indexOf('function panelMarketNegotiation'));
-  assert.doesNotMatch(industryPanel, /market\\.rebuild\\(|evaluateDemand\\(|publishStructuralSurplusOffers\\(|createRequest\\(/,
-    'opening the Industry view must only read saved runtime state and must not trigger market, demand or trade mutations');
+  for (const forbiddenCall of ['market.rebuild(', 'evaluateDemand(', 'publishStructuralSurplusOffers(', 'createRequest(']) {
+    assert.equal(industryPanel.includes(forbiddenCall), false,
+      'opening the Industry view must not call ' + forbiddenCall);
+  }
   assert.match(industryPanel, /npcIndustryRuntimeV1/);
   assert.match(industryPanel, /productionLedger/);
   assert.match(industryPanel, /constructionMaterials/);
