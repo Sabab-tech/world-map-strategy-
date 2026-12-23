@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "enabled": true,
   "limits": {
-    "maxFactoriesPerCountryTurn": 24,
+    "maxFactoriesPerCountryTurn": 2,
     "maxFactoryRowsForUi": 24,
     "maxDemandRows": 32,
     "maxRecipesToInspect": 64,
