@@ -532,8 +532,14 @@ test('finance, FX, macro and ministry time fallbacks treat one turn as one day',
     'Finance must not retain its former all-profile committed-turn loop');
   assert.match(macro, /registerCountryHandler\('omega-macro-stability',[\s\S]*?priority:10\}\)/);
   assert.match(transmission, /registerCountryHandler\('omega-economic-transmission',[\s\S]*?priority:\s*20\s*\}\)/);
-  assert.match(npcMacro, /priority: finite\(runtime\.rules\.scheduler\?\.priority\) \?\? 30/,
-    'the evidence checkpoint must observe the country Finance and transmission updates later in the same handler order');
+  assert.match(npcMacro, /simulation\.registerTurnFinalizer\(\s*WORLD_FINALIZER_ID,\s*processWorldTurn,\s*\{\s*priority:\s*finite\(runtime\.rules\.worldMacro\?\.finalizerPriority\)\s*\?\?\s*60\s*\}\s*\)/,
+    'the global NPC macro pass must register once as the committed-turn finalizer after country handlers');
+  assert.doesNotMatch(npcMacro, /registerCountryHandler\(/,
+    'the global NPC macro pass must not add a second 197-country scheduler rotation');
+  assert.match(npcMacro, /finance\.applyNpcMacroGdp\(countryId/,
+    'the committed-turn macro finalizer must apply NPC GDP through the Finance authority');
+  assert.match(simulationSource, /events\.emit\('OMEGA_SIMULATION_STEP_COMPLETED'[\s\S]*?runTurnFinalizers\(/,
+    'committed-turn finalizers must run after all daily country handlers and step completion');
   assert.match(transmission, /num\(durationMs\)\s*\?\?\s*DAY_MS/,
     'Economic Transmission must fall back to one simulated day when no authoritative duration is supplied');
   assert.match(transmission, /registerCountryHandler\('omega-economic-transmission'/);
