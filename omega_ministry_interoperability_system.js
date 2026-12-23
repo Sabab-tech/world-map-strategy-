@@ -1776,12 +1776,13 @@
           // from the successful command envelope; failed/NPC commands are ignored.
           try{
             const scheduler=global.Omega?.WorldSimulationScheduler||global.OmegaWorldSimulationScheduler;
-            const simulation=global.Omega?.Simulation||global.Omega?.SimulationRuntime;
-            const playerRaw=global.Game?.state?.simulation?.session?.playerCountryId||
-              global.Game?.state?.simulation?.playerCountryId||
-              global.Omega?.Simulation?.getPlayerCountryId?.()||
-              global.gameState?.simulation?.session?.playerCountryId||
-              global.gameState?.playerCountryId;
+            const worldRoot=global.Omega?.Simulation?.world?.state||global.Omega?.SimulationRuntime?.world?.state||
+              global.Game?.state||global.gameState;
+            const playerRaw=worldRoot?.simulation?.session?.playerCountryId||worldRoot?.simulation?.playerCountryId||
+              worldRoot?.playerCountryId||global.Omega?.Simulation?.getPlayerCountryId?.()||
+              global.Game?.playerCountryId||global.Game?.playerCountryCode||global.Game?.currentActiveCountry||
+              global.CountryIOS?.activeCountry||global.OmegaCabinetUI?.activeCountry||global.currentActiveCountry||
+              global.OMEGA_PLAYER_COUNTRY_ID;
             const player=canonicalCountryId(playerRaw);
             if(country===player&&typeof scheduler?.recordPlayerAction==='function'){
               const targets=new Set();
