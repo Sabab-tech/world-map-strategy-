@@ -370,6 +370,27 @@ test('Trade Settlement reads only selected-country bilateral commitments and kee
   assert.deepEqual(model.exportTotalByCurrency,[]);
 });
 
+test('Trade Settlement formats large currency values with M, B and T without changing stored totals', () => {
+  cleanGlobals();
+  installCountryRuntime();
+  globalThis.Game = { state:{ simulation:{turn:42}, trade:{ BGD:{ bilateralContracts:[
+    {agreementId:'BGD-IND-BILLION',partnerCountryId:'IND',buyerCountryId:'BGD',sellerCountryId:'IND',
+      role:'BUYER',resourceId:'crude_oil',status:'ACTIVE',quantityPerDelivery:1,
+      unitPrice:250000000,currency:'BDT',priceModel:'FIXED',plannedDeliveryCount:8,
+      completedDeliveries:2,nextDeliveryTurn:45,startTurn:10,durationTurns:100}
+  ] } } } };
+  globalThis.OmegaBilateralTradeAgreementV1 = {
+    getContracts(country) { return country === 'BGD' ? globalThis.Game.state.trade.BGD.bilateralContracts : []; }
+  };
+  const model = globalThis.OmegaUIV2MinistryDetail.buildTradeSettlementModel('BGD');
+  assert.equal(model.imports[0].remainingValue,1500000000,
+    'compact display must not mutate or round the underlying agreement total');
+  const root = {classList:{add(){}},addEventListener(){},contains(){return true;},innerHTML:''};
+  const result = globalThis.OmegaUIV2MinistryDetail.render(root,{ministryId:'trade',countryId:'BGD',section:'settlement'});
+  assert.equal(result.ok,true);
+  assert.match(root.innerHTML,/BDT 1\.5B/);
+});
+
 test('Trade Settlement renders without a domain data record and does not merge settled transactions', () => {
   cleanGlobals();
   installCountryRuntime();
