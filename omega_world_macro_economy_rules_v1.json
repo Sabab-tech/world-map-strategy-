@@ -1,0 +1,441 @@
+{
+  "schemaVersion": "1.0.0",
+  "modelVersion": "OMEGA_WORLD_MACRO_ECONOMY_V1",
+  "annualization": {
+    "daysPerYear": 365,
+    "averageDaysPerMonth": 30.4375
+  },
+  "growth": {
+    "baseAnnualRateBoundsPct": {
+      "min": -8,
+      "max": 10
+    },
+    "annualRateBoundsPct": {
+      "min": -12,
+      "max": 15
+    },
+    "indexAdjustmentMultiplier": 2.5,
+    "neutralScore": 50,
+    "annualizedCompounding": true
+  },
+  "indicators": [
+    {
+      "id": "industrialProductionCapacity",
+      "label": "Industrial & Production Capacity",
+      "weight": 18,
+      "components": [
+        {
+          "metric": "industryValueAddedPctGdp",
+          "weight": 45,
+          "scale": "LINEAR",
+          "min": 0,
+          "max": 50
+        },
+        {
+          "metric": "manufacturingValueAddedPctGdp",
+          "weight": 35,
+          "scale": "LINEAR",
+          "min": 0,
+          "max": 35
+        },
+        {
+          "metric": "electricityAccessPct",
+          "weight": 20,
+          "scale": "LINEAR",
+          "min": 0,
+          "max": 100
+        }
+      ]
+    },
+    {
+      "id": "investmentAndCapitalFormation",
+      "label": "Investment & Capital Formation",
+      "weight": 14,
+      "components": [
+        {
+          "metric": "grossCapitalFormationPctGdp",
+          "weight": 45,
+          "scale": "LINEAR",
+          "min": 0,
+          "max": 40
+        },
+        {
+          "metric": "rAndDSpendPctGdp",
+          "weight": 25,
+          "scale": "LINEAR",
+          "min": 0,
+          "max": 5
+        },
+        {
+          "metric": "domesticCreditPrivateSectorPctGdp",
+          "weight": 30,
+          "scale": "LINEAR",
+          "min": 0,
+          "max": 150
+        }
+      ]
+    },
+    {
+      "id": "internationalTradeAndExports",
+      "label": "International Trade & Exports",
+      "weight": 14,
+      "components": [
+        {
+          "metric": "tradeBalanceToGdpPct",
+          "weight": 45,
+          "scale": "SIGNED",
+          "min": -30,
+          "max": 30
+        },
+        {
+          "metric": "exportsUsd",
+          "weight": 30,
+          "scale": "GDP_RATIO",
+          "max": 80,
+          "requiresSameYearAs": "gdpCurrentUsd"
+        },
+        {
+          "metric": "importsUsd",
+          "weight": 25,
+          "scale": "GDP_RATIO",
+          "max": 80,
+          "requiresSameYearAs": "gdpCurrentUsd"
+        }
+      ]
+    },
+    {
+      "id": "energyAndInfrastructure",
+      "label": "Energy & Infrastructure",
+      "weight": 12,
+      "components": [
+        {
+          "metric": "electricityAccessPct",
+          "weight": 35,
+          "scale": "LINEAR",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "metric": "internetUsersPct",
+          "weight": 25,
+          "scale": "LINEAR",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "metric": "mobileSubscriptionsPer100",
+          "weight": 15,
+          "scale": "LINEAR",
+          "min": 0,
+          "max": 120
+        },
+        {
+          "metric": "fixedBroadbandSubscriptionsPer100",
+          "weight": 15,
+          "scale": "LINEAR",
+          "min": 0,
+          "max": 60
+        },
+        {
+          "metric": "renewableElectricityOutputPct",
+          "weight": 10,
+          "scale": "LINEAR",
+          "min": 0,
+          "max": 100
+        }
+      ]
+    },
+    {
+      "id": "workforceAndProductivity",
+      "label": "Workforce & Productivity",
+      "weight": 10,
+      "components": [
+        {
+          "metric": "laborForceParticipationPct",
+          "weight": 35,
+          "scale": "LINEAR",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "metric": "unemploymentRatePct",
+          "weight": 35,
+          "scale": "INVERSE",
+          "max": 25
+        },
+        {
+          "metric": "literacyRatePct",
+          "weight": 15,
+          "scale": "LINEAR",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "metric": "tertiarySchoolEnrollmentPct",
+          "weight": 15,
+          "scale": "LINEAR",
+          "min": 0,
+          "max": 100
+        }
+      ]
+    },
+    {
+      "id": "fiscalAndPublicDebtStability",
+      "label": "Fiscal & Public Debt Stability",
+      "weight": 10,
+      "components": [
+        {
+          "metric": "publicDebtToGdpPct",
+          "weight": 55,
+          "scale": "INVERSE",
+          "max": 180
+        },
+        {
+          "metric": "budgetBalancePctGdp",
+          "weight": 45,
+          "scale": "SIGNED",
+          "min": -20,
+          "max": 10
+        }
+      ]
+    },
+    {
+      "id": "inflationAndCurrencyStability",
+      "label": "Inflation & Currency Stability",
+      "weight": 10,
+      "components": [
+        {
+          "metric": "inflationPct",
+          "weight": 65,
+          "scale": "TARGET",
+          "target": 3,
+          "tolerance": 25
+        },
+        {
+          "metric": "fxReservesToGdpPct",
+          "weight": 35,
+          "scale": "LINEAR",
+          "min": 0,
+          "max": 60
+        }
+      ]
+    },
+    {
+      "id": "politicalAndSecurityStability",
+      "label": "Political & Security Stability",
+      "weight": 12,
+      "components": [
+        {
+          "metric": "politicalStabilityWgiEstimate",
+          "weight": 40,
+          "scale": "SIGNED",
+          "min": -2.5,
+          "max": 2.5
+        },
+        {
+          "metric": "ruleOfLawWgiEstimate",
+          "weight": 20,
+          "scale": "SIGNED",
+          "min": -2.5,
+          "max": 2.5
+        },
+        {
+          "metric": "governmentEffectivenessWgiEstimate",
+          "weight": 15,
+          "scale": "SIGNED",
+          "min": -2.5,
+          "max": 2.5
+        },
+        {
+          "metric": "controlOfCorruptionWgiEstimate",
+          "weight": 10,
+          "scale": "SIGNED",
+          "min": -2.5,
+          "max": 2.5
+        },
+        {
+          "metric": "regulatoryQualityWgiEstimate",
+          "weight": 10,
+          "scale": "SIGNED",
+          "min": -2.5,
+          "max": 2.5
+        },
+        {
+          "metric": "voiceAccountabilityWgiEstimate",
+          "weight": 5,
+          "scale": "SIGNED",
+          "min": -2.5,
+          "max": 2.5
+        }
+      ]
+    }
+  ],
+  "risk": {
+    "components": [
+      {
+        "id": "fiscal",
+        "indicator": "fiscalAndPublicDebtStability",
+        "weight": 30,
+        "invert": true
+      },
+      {
+        "id": "inflation",
+        "indicator": "inflationAndCurrencyStability",
+        "weight": 25,
+        "invert": true
+      },
+      {
+        "id": "workforce",
+        "indicator": "workforceAndProductivity",
+        "weight": 15,
+        "invert": true
+      },
+      {
+        "id": "politics",
+        "indicator": "politicalAndSecurityStability",
+        "weight": 20,
+        "invert": true
+      },
+      {
+        "id": "trade",
+        "indicator": "internationalTradeAndExports",
+        "weight": 10,
+        "invert": true
+      }
+    ],
+    "bands": [
+      {
+        "min": 0,
+        "max": 19,
+        "label": "VERY_LOW"
+      },
+      {
+        "min": 20,
+        "max": 39,
+        "label": "LOW"
+      },
+      {
+        "min": 40,
+        "max": 59,
+        "label": "MODERATE"
+      },
+      {
+        "min": 60,
+        "max": 79,
+        "label": "HIGH"
+      },
+      {
+        "min": 80,
+        "max": 100,
+        "label": "CRITICAL"
+      }
+    ]
+  },
+  "commodities": [
+    {
+      "id": "CRUDE_OIL",
+      "label": "Crude Oil",
+      "resourceTokens": [
+        "oil",
+        "crude_oil",
+        "petroleum",
+        "brent",
+        "wti"
+      ]
+    },
+    {
+      "id": "NATURAL_GAS",
+      "label": "Natural Gas",
+      "resourceTokens": [
+        "natural_gas",
+        "lng",
+        "gas"
+      ]
+    },
+    {
+      "id": "FOOD_COMMODITIES",
+      "label": "Food Commodities",
+      "resourceTokens": [
+        "wheat",
+        "rice",
+        "corn",
+        "maize",
+        "food",
+        "sugar",
+        "soybean",
+        "grain"
+      ]
+    },
+    {
+      "id": "INDUSTRIAL_METALS",
+      "label": "Industrial Metals",
+      "resourceTokens": [
+        "iron_ore",
+        "steel",
+        "aluminium",
+        "aluminum",
+        "copper",
+        "nickel",
+        "bauxite",
+        "zinc",
+        "metal"
+      ]
+    },
+    {
+      "id": "FERTILIZERS",
+      "label": "Fertilizers",
+      "resourceTokens": [
+        "fertilizer",
+        "urea",
+        "phosphate",
+        "potash",
+        "ammonia"
+      ]
+    },
+    {
+      "id": "CRITICAL_INPUTS",
+      "label": "Critical Industrial Inputs",
+      "resourceTokens": [
+        "lithium",
+        "cobalt",
+        "rare_earth",
+        "semiconductor",
+        "silicon",
+        "battery",
+        "polymer",
+        "chemical"
+      ]
+    }
+  ],
+  "events": {
+    "defaultDurationTurns": 30,
+    "maxDurationTurns": 180,
+    "maxRetainedEvents": 512,
+    "maxSeenEventIds": 1024,
+    "autoDetection": true,
+    "autoWar": {
+      "growthPenaltyAnnualPct": -2.4,
+      "gdpLevelShockPct": 0.8
+    },
+    "autoConflict": {
+      "growthPenaltyAnnualPct": -1.5,
+      "gdpLevelShockPct": 0.45
+    },
+    "autoSanction": {
+      "growthPenaltyAnnualPct": -0.7,
+      "gdpLevelShockPct": 0.15
+    },
+    "regionalExposure": 0.3,
+    "tradePartnerExposure": 0.25,
+    "sourceExposure": 1,
+    "targetExposure": 0.9,
+    "oneTimeShockMaxPct": 2.5,
+    "recoveryTurns": 30,
+    "recoveryMaxAnnualPct": 0.6
+  },
+  "persistence": {
+    "maxGrowthHistory": 400,
+    "maxEventHistory": 512,
+    "maxCountryHistory": 197
+  }
+}
