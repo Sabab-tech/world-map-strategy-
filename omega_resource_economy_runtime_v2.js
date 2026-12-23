@@ -3682,8 +3682,12 @@
     return{countryId:cid,turn:turn(),mineCount:Array.isArray(rs.mines)?rs.mines.length:0,inventoryBefore:before,inventoryAfter:after,inventoryDelta:delta,
       extractionFiscal:extractionFiscal,factoriesExecuted:prod.executed.length,factoriesBlocked:prod.blocked.length,blockedFacilities:prod.blocked,nationalDemand:nationalDemand};
   }
-  function processCountry(c,industrialResult,options){
-    var cid=canonical(c),prod=industrialResult?productionSummaryFromIndustrialResult(cid,industrialResult):executeFactories(cid,options);
+  function processCountry(c,industrialResult){
+    var cid=canonical(c),prod=industrialResult?productionSummaryFromIndustrialResult(cid,industrialResult):executeFactories(cid);
+    return finalizeCountryProcessing(cid,prod);
+  }
+  function processCountryWithOptions(c,options){
+    var cid=canonical(c),prod=executeFactories(cid,options);
     return finalizeCountryProcessing(cid,prod);
   }
   async function processCountryForTurn(c,industrialResult,industrialCheckpointed){
@@ -5049,7 +5053,7 @@
     processStorageDeterioration:function(c,p){return resourceCommand('OMEGA_RESOURCE_ECON_PROCESS_STORAGE_DETERIORATION',c,p);},
     recordShipmentLoss:function(c,p){return resourceCommand('OMEGA_RESOURCE_ECON_RECORD_SHIPMENT_LOSS',c,p);},
     attestStockLossCoverage:function(c,source){return resourceCommand('OMEGA_RESOURCE_ECON_ATTEST_STOCK_LOSS_COVERAGE',c,{source:source});},
-    processCountry:processCountry,executeCountryFactories:executeFactories,resolvePriceWithProvenance:resolvePriceWithProvenance,
+    processCountry:processCountry,processCountryWithOptions:processCountryWithOptions,executeCountryFactories:executeFactories,resolvePriceWithProvenance:resolvePriceWithProvenance,
     submitBuyerOrder:submitBuyerOrder,settleBuyerOrders:settleBuyerOrders,
     marketFreeQuantity:marketFreeQuantity,marketBatchAllocations:marketBatchAllocations,publishMarketOffers:publishMarketOffers};
   g.Omega=g.Omega||{};g.Omega.ResourceEconomy=API;g.OmegaResourceEconomy=API;boot();
