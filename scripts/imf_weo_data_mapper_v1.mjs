@@ -25,6 +25,9 @@ const finite = value => {
   return Number.isFinite(number) ? number : null;
 };
 
+// IMF DataMapper also exposes several non-country regional/world aggregates.
+const NON_COUNTRY_AGGREGATE_IDS = new Set(['EUU', 'WEOWORLD', 'OEMDC', 'ADVEC']);
+
 export function parseImfWEODataMapperSeries(payload, indicatorCode, {
   minYear = IMF_WEO_MIN_YEAR,
   maxYear = IMF_WEO_REFERENCE_YEAR
@@ -35,7 +38,8 @@ export function parseImfWEODataMapperSeries(payload, indicatorCode, {
 
   for (const [rawIso3, yearValues] of Object.entries(series)) {
     const iso3 = String(rawIso3 || '').trim().toUpperCase();
-    if (!/^[A-Z0-9]{3}$/.test(iso3) || !yearValues || typeof yearValues !== 'object' || Array.isArray(yearValues)) continue;
+    if (!/^[A-Z0-9]{3}$/.test(iso3) || NON_COUNTRY_AGGREGATE_IDS.has(iso3) ||
+        !yearValues || typeof yearValues !== 'object' || Array.isArray(yearValues)) continue;
     const observations = Object.entries(yearValues)
       .map(([yearText, rawValue]) => ({ year: Number(yearText), value: finite(rawValue) }))
       .filter(item => Number.isInteger(item.year) && item.year >= minYear && item.year <= maxYear && item.value !== null)
