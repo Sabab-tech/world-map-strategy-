@@ -5,6 +5,7 @@ import vm from 'node:vm';
 
 const engineSource = await readFile(new URL('../omega_autonomous_national_trade_decision_engine_v1.js', import.meta.url), 'utf8');
 const rules = JSON.parse(await readFile(new URL('../omega_autonomous_national_trade_decision_rules_v1.json', import.meta.url), 'utf8'));
+const worldPartnerNetwork = JSON.parse(await readFile(new URL('../omega_world_trade_partner_network_v1.json', import.meta.url), 'utf8'));
 
 test('production rollout enables the three bounded autonomous trade stages together', () => {
   assert.equal(rules.enabled, true);
@@ -20,7 +21,7 @@ test('production rollout enables the three bounded autonomous trade stages toget
 
 function createRuntime(options = {}) {
   const state = {
-    simulation: { turn: 1, session: { playerCountryId: 'USA' } },
+    simulation: { turn: 1, session: { playerCountryId: options.playerCountryId || 'USA' } },
     trade: {
       AUS: { importRequests: [], bilateralProposalOutbox: [], bilateralProposalInbox: [], bilateralContracts: [] },
       CAN: { importRequests: [], bilateralProposalOutbox: [], bilateralProposalInbox: [], bilateralContracts: [] },
@@ -216,6 +217,7 @@ function createRuntime(options = {}) {
     },
     __OmegaGlobalCommercialBaselineIndex: options.commercialBaselineIndex,
     __OmegaGlobalCommercialBaselineShards: options.commercialBaselineShards,
+    __OmegaWorldTradePartnerNetwork: options.partnerNetwork,
     __OmegaAutonomousNationalTradeDecisionRules: options.pendingRules ? undefined : (() => {
       const configured = structuredClone(rules);
       if (options.readOnly === true || (options.enablePhase2 !== true && options.partialPhase2 !== true)) {
@@ -645,4 +647,41 @@ test('handles a 197-country fixture without enumerating the global roster or sta
   assert.equal(runtime.metrics.syncCalls, 0);
   assert.equal(runtime.schedulerRegistrations.length, 1);
   assert.equal(runtime.context.Omega.AutonomousNationalTradeDecisionV1.diagnostics().createsIndependentScheduler, false);
+});
+
+
+test('197-country preferred partner network is exposed to trade planning while Player Country remains manual', async () => {
+  const runtime = createRuntime({ partnerNetwork: worldPartnerNetwork, playerCountryId: 'BGD' });
+  const api = runtime.context.Omega.AutonomousNationalTradeDecisionV1;
+  const partners = api.getPreferredTradePartners('BGD');
+  assert.equal(api.diagnostics().worldTradePartnerNetworkStatus, 'READY');
+  assert.equal(api.diagnostics().worldTradePartnerNetworkCountryCount, 197);
+  assert.ok(partners.length >= 15);
+  assert.ok(partners.some(row => row.countryId === 'CHN'));
+  assert.ok(partners.some(row => row.countryId === 'IND'));
+
+  const playerVisit = await runtime.process('BGD', 1);
+  assert.equal(playerVisit.status, 'SKIPPED');
+  assert.equal(playerVisit.reason, 'PLAYER_COUNTRY_AUTOMATION_DISABLED');
+  assert.equal(runtime.metrics.supplierCalls, 0);
+  assert.equal(runtime.metrics.proposalCalls, 0);
+  assert.equal(runtime.metrics.syncCalls, 0);
+  assert.equal(api.diagnostics().playerCountryAutomation, false);
+});
+
+test('NPC trade planning uses the generated preferred network as its partner boundary', async () => {
+  const runtime = createRuntime({
+    partnerNetwork: worldPartnerNetwork,
+    playerCountryId: 'USA',
+    noRelations: true,
+    enablePhase2: true,
+    suppliers: [{ countryId: 'CHN', available: 100 }],
+    priceMap: { CHN: 10 }
+  });
+  const ausPartners = runtime.context.Omega.AutonomousNationalTradeDecisionV1.getPreferredTradePartners('AUS');
+  assert.ok(ausPartners.some(row => row.countryId === 'CHN'));
+  const result = await runtime.process('AUS', 1);
+  assert.equal(result.status, 'PLANNED');
+  assert.equal(result.topCandidate.targetCountryId, 'CHN');
+  assert.equal(runtime.metrics.supplierCalls, 1);
 });

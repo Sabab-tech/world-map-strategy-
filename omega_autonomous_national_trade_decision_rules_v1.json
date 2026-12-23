@@ -16,7 +16,7 @@
   },
   "limits": {
     "maxResourceRows": 4,
-    "maxRelationshipCandidates": 8,
+    "maxRelationshipCandidates": 15,
     "maxSupplierRows": 3,
     "maxCandidates": 3,
     "maxMarketIntelligenceSyncsPerCountryTurn": 1,

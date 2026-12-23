@@ -9,6 +9,11 @@
   var HANDLER_ID = 'omega.autonomous-national-trade-decision.country-runtime';
   var COMMAND_TYPE = 'OMEGA_AUTONOMOUS_NATIONAL_TRADE_CHECKPOINT';
   var RULES_URL = './omega_autonomous_national_trade_decision_rules_v1.json';
+  var WORLD_TRADE_PARTNER_NETWORK_URL = './omega_world_trade_partner_network_v1.json';
+  var worldTradePartnerNetwork = null;
+  var worldTradePartnerNetworkPromise = null;
+  var worldTradePartnerNetworkStatus = 'NOT_LOADED';
+  var worldTradePartnerNetworkError = null;
   var COMMERCIAL_BASELINE_INDEX_URL = './omega_global_commercial_baseline_v1.json';
   var commercialBaselineIndex = null;
   var commercialBaselineIndexPromise = null;
@@ -164,7 +169,81 @@
       });
     return commercialBaselineIndexPromise;
   }
+  function validateWorldTradePartnerNetwork(data) {
+    if (!data || data.datasetId !== 'OMEGA_WORLD_TRADE_PARTNER_NETWORK_V1' ||
+        !data.countries || data.countryScope && data.countryScope.countryCount !== 197 ||
+        Object.keys(data.countries).length !== 197) return false;
+    var ids = Object.keys(data.countries), idSet = new Set(ids), partnerSets = Object.create(null);
+    for (var i = 0; i < ids.length; i++) {
+      var countryId = ids[i], row = data.countries[countryId];
+      if (!/^[A-Z]{3}$/.test(countryId) || !row || canonical(row.countryId) !== countryId ||
+          !Array.isArray(row.partners) || row.partners.length < 15 ||
+          Number(row.partnerCount) !== row.partners.length) return false;
+      partnerSets[countryId] = new Set();
+      for (var j = 0; j < row.partners.length; j++) {
+        var partnerId = id(row.partners[j] && row.partners[j].countryId);
+        if (!idSet.has(partnerId) || partnerId === countryId || partnerSets[countryId].has(partnerId))
+          return false;
+        if (finite(row.partners[j].preferenceWeight) === null) return false;
+        partnerSets[countryId].add(partnerId);
+      }
+    }
+    for (var sourceId = 0; sourceId < ids.length; sourceId++) {
+      var source = ids[sourceId];
+      for (var target of partnerSets[source]) {
+        if (!partnerSets[target] || !partnerSets[target].has(source)) return false;
+      }
+    }
+    return data.coverage && data.coverage.countryCount === 197 &&
+      data.coverage.minimumPartnerCount >= 15 && data.coverage.connectedComponents === 1;
+  }
+  function getWorldTradePartnerNetwork() {
+    if (worldTradePartnerNetwork) return worldTradePartnerNetwork;
+    var injected = g.__OmegaWorldTradePartnerNetwork;
+    if (injected && validateWorldTradePartnerNetwork(injected)) {
+      worldTradePartnerNetwork = injected;
+      worldTradePartnerNetworkStatus = 'READY';
+      worldTradePartnerNetworkError = null;
+      return worldTradePartnerNetwork;
+    }
+    return null;
+  }
+  function loadWorldTradePartnerNetwork() {
+    var ready = getWorldTradePartnerNetwork();
+    if (ready) return Promise.resolve(ready);
+    if (worldTradePartnerNetworkPromise) return worldTradePartnerNetworkPromise;
+    if (typeof g.fetch !== 'function') {
+      worldTradePartnerNetworkStatus = 'UNAVAILABLE';
+      return Promise.resolve(null);
+    }
+    worldTradePartnerNetworkStatus = 'LOADING';
+    worldTradePartnerNetworkPromise = g.fetch(WORLD_TRADE_PARTNER_NETWORK_URL, { cache: 'force-cache' })
+      .then(function (response) {
+        if (!response || !response.ok) throw new Error('WORLD_TRADE_PARTNER_NETWORK_FETCH_FAILED');
+        return response.json();
+      }).then(function (data) {
+        if (!validateWorldTradePartnerNetwork(data)) throw new Error('WORLD_TRADE_PARTNER_NETWORK_INVALID');
+        worldTradePartnerNetwork = data;
+        g.__OmegaWorldTradePartnerNetwork = data;
+        worldTradePartnerNetworkStatus = 'READY';
+        worldTradePartnerNetworkError = null;
+        return data;
+      }).catch(function (error) {
+        worldTradePartnerNetworkStatus = 'FAILED';
+        worldTradePartnerNetworkError = String(error && error.message || error);
+        worldTradePartnerNetworkPromise = null;
+        return null;
+      });
+    return worldTradePartnerNetworkPromise;
+  }
   function commercialPartnerRows(countryId) {
+    var network = getWorldTradePartnerNetwork();
+    var networkCountry = network && network.countries && network.countries[canonical(countryId)];
+    if (networkCountry && Array.isArray(networkCountry.partners)) {
+      return networkCountry.partners.map(function (row) {
+        return [canonical(row.countryId), finite(row.preferenceWeight)];
+      }).filter(function (row) { return /^[A-Z]{3}$/.test(row[0]) && row[1] !== null; });
+    }
     var index = getCommercialBaselineIndex();
     var row = index && mapEntry(index.countries, canonical(countryId));
     var value = row && row.found ? row.value : null;
@@ -430,7 +509,8 @@
     if (!row || typeof row !== 'object') {
       return baselineScore === null
         ? { status: 'UNKNOWN', relation: null, score: null }
-        : { status: 'KNOWN', relation: null, score: baselineScore, source: 'GLOBAL_COMMERCIAL_BASELINE' };
+        : { status: 'KNOWN', relation: null, score: baselineScore,
+            source: getWorldTradePartnerNetwork() ? 'WORLD_TRADE_PARTNER_NETWORK' : 'GLOBAL_COMMERCIAL_BASELINE' };
     }
     if (row.war_state === true || row.sanctions === true || row.tradeEmbargo === true)
       return { status: 'BLOCKED', relation: row, score: 0 };
@@ -608,8 +688,11 @@
     var foreign = bucket(countryId, 'foreign') || {};
     var relationMap = foreign.relations && typeof foreign.relations === 'object' ? foreign.relations : {};
     var commercialCandidates = commercialPartnerRows(countryId).map(function (row) { return canonical(row && row[0]); });
+    var partnerNetworkReady = !!getWorldTradePartnerNetwork();
+    var candidatePool = partnerNetworkReady ? commercialCandidates :
+      Object.keys(relationMap).map(canonical).concat(commercialCandidates);
     var candidateMap = Object.create(null);
-    Object.keys(relationMap).map(canonical).concat(commercialCandidates).forEach(function (partner) {
+    candidatePool.forEach(function (partner) {
       if (/^[A-Z]{3}$/.test(partner) && partner !== countryId) candidateMap[partner] = true;
     });
     var partnerIds = Object.keys(candidateMap).map(function (partner) {
@@ -924,6 +1007,15 @@
         return { status: 'SKIPPED', reason: !player ? 'PLAYER_COUNTRY_NOT_SELECTED' : 'PLAYER_COUNTRY_AUTOMATION_DISABLED',
           countryId: countryId, playerCountryId: player };
       }
+      if (typeof g.fetch === 'function' && !getWorldTradePartnerNetwork()) {
+        if (worldTradePartnerNetworkStatus !== 'LOADING' && worldTradePartnerNetworkStatus !== 'FAILED')
+          loadWorldTradePartnerNetwork();
+        runtimeStats.deferred++;
+        return { status: 'DEFERRED',
+          reason: worldTradePartnerNetworkStatus === 'FAILED'
+            ? 'WORLD_TRADE_PARTNER_NETWORK_UNAVAILABLE' : 'WORLD_TRADE_PARTNER_NETWORK_LOADING',
+          networkStatus: worldTradePartnerNetworkStatus };
+      }
       if (!bucket(countryId, 'trade') || !bucket(countryId, 'resource')) {
         runtimeStats.skipped++;
         return { status: 'SKIPPED', reason: 'COUNTRY_ECONOMIC_STATE_NOT_READY', countryId: countryId };
@@ -1100,6 +1192,10 @@
     return {
       version: VERSION, rulesStatus: rulesStatus, rulesEnabled: !!activeRules,
       commercialBaselineStatus: getCommercialBaselineIndex() ? 'READY' : commercialBaselineStatus,
+      worldTradePartnerNetworkStatus: getWorldTradePartnerNetwork() ? 'READY' : worldTradePartnerNetworkStatus,
+      worldTradePartnerNetworkCountryCount: getWorldTradePartnerNetwork() ? Object.keys(worldTradePartnerNetwork.countries).length : 0,
+      worldTradePartnerNetworkMinimumPartnerCount: getWorldTradePartnerNetwork() ? worldTradePartnerNetwork.coverage.minimumPartnerCount : 0,
+      worldTradePartnerNetworkError: worldTradePartnerNetworkError,
       commercialBaselineLoadedShardCount: Object.keys(commercialBaselineShards).length,
       commercialBaselineShardCache: { maxInMemory: MAX_COMMERCIAL_BASELINE_SHARDS_IN_MEMORY,
         evictions: commercialBaselineShardEvictions, policy: 'LRU' },
@@ -1149,6 +1245,7 @@
   }
   function init() {
     loadCommercialBaselineIndex();
+    loadWorldTradePartnerNetwork();
     prepare();
     install();
     if (!g.__omegaAutonomousNationalTradeDecisionHook) {
@@ -1166,6 +1263,16 @@
     getDecisionState: function (countryId) { return currentCheckpoint(canonical(countryId)); },
     getCommercialBaselineIndex: getCommercialBaselineIndex,
     getCommercialBaselineProfile: commercialProductProfile,
+    getWorldTradePartnerNetwork: getWorldTradePartnerNetwork,
+    getPreferredTradePartners: function (countryId) {
+      var network = getWorldTradePartnerNetwork();
+      var cid = canonical(countryId);
+      var row = network && network.countries && network.countries[cid];
+      if (row && Array.isArray(row.partners)) return clone(row.partners);
+      return commercialPartnerRows(cid).map(function (partner) {
+        return { countryId: canonical(partner && partner[0]), preferenceWeight: finite(partner && partner[1]) };
+      });
+    },
     getCommercialBaselineDiagnostics: function () {
       return { status: getCommercialBaselineIndex() ? 'READY' : commercialBaselineStatus,
         loadedShardCount: Object.keys(commercialBaselineShards).length,
