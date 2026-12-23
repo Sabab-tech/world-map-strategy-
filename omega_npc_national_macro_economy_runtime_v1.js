@@ -49,6 +49,8 @@
     if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value);
     return null;
   };
+  const clamp = (value, minimum = 0, maximum = 100) =>
+    Math.max(minimum, Math.min(maximum, value));
   const clone = (value, seen = new WeakMap()) => {
     if (value === null || typeof value !== 'object') return value;
     if (seen.has(value)) return seen.get(value);
