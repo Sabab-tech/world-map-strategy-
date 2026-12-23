@@ -95,10 +95,10 @@
   },
   "playerCountryPolicy": {
     "selectedPlayerCountryMayAppearAsPartner": true,
-    "selectedPlayerCountryAutonomousDecisionEnabled": false,
-    "selectedPlayerCountryIsSkippedByExistingTradeDecisionEngine": true,
     "everyNpcCountryReservesOnePlayerCountryPartnerSlot": true,
-    "playerSlotAppliedAtRuntime": true
+    "playerSlotAppliedAtRuntime": true,
+    "selectedPlayerCountryAutonomousDecisionEnabled": false,
+    "selectedPlayerCountryIsSkippedByExistingTradeDecisionEngine": true
   },
   "policies": {
     "partnerRowsArePreferences": true,
