@@ -639,15 +639,18 @@
     Object.keys(relationMap).map(canonical).concat(commercialCandidates).forEach(function (partner) {
       if (/^[A-Z]{3}$/.test(partner) && partner !== countryId) partnerMap[partner] = true;
     });
-    var partners = Object.keys(partnerMap).map(function (partner) {
+    var player = playerCountryId();
+    var maximumPartners = Math.max(1, finite(activeRules.limits.maxRelationshipCandidates) || 15);
+    var rankedPartners = Object.keys(partnerMap).map(function (partner) {
       return { countryId: partner, relation: relationEvidence(countryId, partner) };
     }).filter(function (row) { return row.relation.status === 'KNOWN' && row.relation.score >= 0.6; })
-      .sort(function (a, b) { return b.relation.score - a.relation.score || a.countryId.localeCompare(b.countryId); });
-    var player = playerCountryId();
-    if (player && player !== countryId && !partners.some(function (row) { return row.countryId === player; })) {
-      var playerRow = partners.find(function (row) { return row.countryId === player; });
-      if (playerRow) partners.unshift(playerRow);
-    }
+      .sort(function (a, b) {
+        var playerPriority = player && player !== countryId
+          ? Number(b.countryId === player) - Number(a.countryId === player) : 0;
+        return playerPriority || b.relation.score - a.relation.score || a.countryId.localeCompare(b.countryId);
+      });
+    // The relationship scan and partner demand reads stay bounded to the configured network.
+    var partners = rankedPartners.slice(0, maximumPartners);
     var partnerRows = Object.create(null);
     function partnerProfile(partner, resourceId) {
       if (!Object.prototype.hasOwnProperty.call(partnerRows, partner)) partnerRows[partner] = demandRows(partner);
