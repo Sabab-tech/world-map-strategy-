@@ -278,14 +278,14 @@
     if(reservations&&typeof reservations==='object'&&!Array.isArray(reservations)){
       for(const row of Object.values(reservations)){
         if(!row||supplierResourceToken(row.resourceId)!==wanted)continue;
-        if(!['RESERVED','IN_TRANSIT','ACTIVE'].includes(id(row.status)))continue;
+        if(!['RESERVED','ACTIVE'].includes(id(row.status)))continue;
         reserved+=Math.max(0,n(row.quantity)||0);
       }
     }
     const batchReservations=Array.isArray(network?.batchReservations)?network.batchReservations:[];
     for(const row of batchReservations){
       if(!row||supplierResourceToken(row.resourceId)!==wanted)continue;
-      if(!['RESERVED','IN_TRANSIT','ACTIVE'].includes(id(row.status)))continue;
+      if(!['RESERVED','ACTIVE'].includes(id(row.status)))continue;
       reserved+=Math.max(0,n(row.remainingQuantity??row.quantity)||0);
     }
     return reserved;
@@ -314,16 +314,18 @@
       available=Math.max(0,rawFree+processedFree-protectedStock);
       authority='RAW_AND_PROCESSED_WAREHOUSE_FREE_STOCK';
     }else if(tradeable!==null){
-      const committed=Math.max(supplierReservationTotal(network,rid),supplierTransitTotal(network,rid));
+      const warehouseReserved=Math.max(mapQuantity(raw.reservedByResource,rid)||0,
+        mapQuantity(processed.reservedByResource,rid)||0);
+      const committed=Math.max(supplierReservationTotal(network,rid)+supplierTransitTotal(network,rid),warehouseReserved);
       available=Math.max(0,tradeable-protectedStock-committed);
       authority='PUBLISHED_TRADE_AVAILABILITY_NET_OF_PROTECTION';
     }else{
       const inventory=mapQuantity(rs.inventory,rid);
       if(inventory===null)return null;
-      const committed=Math.max(supplierReservationTotal(network,rid),supplierTransitTotal(network,rid));
       const warehouseReserved=Math.max(mapQuantity(raw.reservedByResource,rid)||0,
         mapQuantity(processed.reservedByResource,rid)||0);
-      available=Math.max(0,inventory-protectedStock-Math.max(committed,warehouseReserved));
+      const committed=Math.max(supplierReservationTotal(network,rid)+supplierTransitTotal(network,rid),warehouseReserved);
+      available=Math.max(0,inventory-protectedStock-committed);
       authority='LEGACY_INVENTORY_NET_OF_COMMITMENTS';
     }
     return{countryId:canonical(countryId),resourceId:String(rid),available:Number(available.toFixed(6)),
