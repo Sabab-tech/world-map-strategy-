@@ -153,7 +153,7 @@
     const row={eventId:String(detail?.eventId||payload?.eventId||payload?.commandId||payload?.correlationId||('WSE-'+sequence)),
       eventType:type,simulationTurn:num(detail?.simulationTurn??payload?.simulationTurn??state()?.simulation?.turn),
       priority:eventPriority(type),sequence,payload:{}};
-    for(const key of ['countryId','sourceCountryId','destinationCountryId','targetCountryId','buyerCountryId','sellerCountryId','actorCountryId','counterpartyCountryId','fromCountryId','toCountryId','recipientCountryId','ownerCountryId','decisionId','requestId','projectId','treatyId','status','reason'])
+    for(const key of ['countryId','sourceCountryId','destinationCountryId','targetCountryId','buyerCountryId','sellerCountryId','actorCountryId','counterpartyCountryId','fromCountryId','toCountryId','recipientCountryId','ownerCountryId','decisionId','requestId','projectId','treatyId','status','reason','severity','durationTurns','endTurn','growthPenaltyAnnualPct','growthBonusAnnualPct','gdpLevelShockPct','commodityGroup','category','affectedCountryIds'])
       if(payload?.[key]!==undefined)row.payload[key]=payload[key];
     if(Array.isArray(payload?.affectedCountryIds))row.payload.affectedCountryIds=payload.affectedCountryIds.slice(0,16);
     return row;
