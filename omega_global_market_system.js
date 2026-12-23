@@ -1233,8 +1233,13 @@
       activeProductIndex=previousProductIndex;
     }
   }
+  function baselinePrice(rid){
+    const value=rawReferencePrice(rid);
+    return value?clone(Object.assign({status:'KNOWN',resourceId:String(rid||'').trim(),numeraire:'USD'},value)):
+      {status:'UNKNOWN',resourceId:String(rid||'').trim(),price:null,source:null,numeraire:null};
+  }
   function quote(rid){
-    const key=String(rid||'').trim();
+     const key=String(rid||'').trim();
     const row=g.__OmegaMarketBooks?.[key]||g.__OmegaMarketBooks?.[Object.keys(g.__OmegaMarketBooks||{}).find(x=>token(x)===token(key))];
     const product=describeProduct(key);
     const q=row?.clearing||{resourceId:key,productType:product.productType,productRole:product.productRole||null,status:'UNAVAILABLE',priceDiscovery:'UNAVAILABLE',clearingPriceUsd:null,bestBidUsd:null,bestAskUsd:null,referencePrice:null,settlementAuthority:'PRICE_DISCOVERY_ONLY'};
@@ -2087,7 +2092,7 @@
     if(state()?.simulation?.turn!==undefined)rebuild();
     return diagnostics();
   }
-  const API=Object.freeze({VERSION,diagnostics,rebuild,rebuildCountry,quote,localPrice,localPriceFromUsd,bestCrossBorderBid,executableLocalPrice,suppliers,privateCompanySuppliers,setSellerAskingPrice,formatScaledMoneyUsd,formatScaledQuantity,
+  const API=Object.freeze({VERSION,diagnostics,rebuild,rebuildCountry,quote,baselinePrice,localPrice,localPriceFromUsd,bestCrossBorderBid,executableLocalPrice,suppliers,privateCompanySuppliers,setSellerAskingPrice,formatScaledMoneyUsd,formatScaledQuantity,
     describeProduct,productCatalog,marketLanes,requestCompanyResearch,getCompanyResearchRequests,resolveCompanyResearch,inspectCommodityEvidence});
   g.Omega=g.Omega||{};g.Omega.GlobalMarket=API;g.OmegaGlobalMarket=API;
   try{init();}catch(e){g.OmegaGlobalMarketError=String(e?.message||e);}
