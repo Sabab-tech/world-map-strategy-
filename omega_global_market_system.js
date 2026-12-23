@@ -252,6 +252,8 @@
   let supplierIndexInitialized=false,supplierIndexSource=null,supplierIndexBuilds=0,
     supplierIndexCountriesScanned=0,supplierIndexResourceRowsScanned=0,
     supplierIndexCountryUpdates=0,supplierIndexResourceUpdates=0,supplierIndexQueries=0;
+  let supplierIndexStateCountryIds=new Set(),supplierIndexStateCountryCount=0,
+    supplierIndexRosterDeltaScans=0;
   const supplierResourceToken=value=>token(value);
   function mapQuantity(map,rid){
     if(!map||typeof map!=='object'||Array.isArray(map))return null;
@@ -364,6 +366,7 @@
   function updateSupplierCountry(countryId,resourceIds){
     const cid=canonical(countryId);if(!cid)return false;
     const rs=supplierCountryResourceState(cid);
+    if(rs)supplierIndexStateCountryIds.add(cid);
     const selected=Array.isArray(resourceIds)?[...new Set(resourceIds.map(supplierResourceToken).filter(Boolean))]:null;
     if(!selected){
       removeSupplierCountry(cid);
@@ -385,8 +388,10 @@
   }
   function rebuildSupplierIndex(){
     supplierIndexByResource.clear();
-    const ids=countries();
-    supplierIndexSource=state()?.resource||null;
+    const ids=countries(),resourceRoot=state()?.resource||{};
+    supplierIndexSource=resourceRoot;
+    supplierIndexStateCountryIds=new Set(Object.keys(resourceRoot).map(canonical).filter(Boolean));
+    supplierIndexStateCountryCount=Object.keys(resourceRoot).length;
     supplierIndexCountriesScanned=0;
     supplierIndexResourceRowsScanned=0;
     for(const cid of ids){
@@ -398,8 +403,27 @@
     supplierIndexBuilds++;
     return{countryCount:ids.length,commodityCount:supplierIndexByResource.size};
   }
+  function syncSupplierIndexCountryRoster(){
+    const resourceRoot=state()?.resource||{},keys=Object.keys(resourceRoot);
+    if(keys.length===supplierIndexStateCountryCount)return false;
+    supplierIndexRosterDeltaScans++;
+    const current=new Set(keys.map(canonical).filter(Boolean));
+    for(const cid of current)if(!supplierIndexStateCountryIds.has(cid))updateSupplierCountry(cid);
+    for(const prior of supplierIndexStateCountryIds)if(!current.has(prior))removeSupplierCountry(prior);
+    supplierIndexStateCountryIds=current;
+    supplierIndexStateCountryCount=keys.length;
+    return true;
+  }
   function ensureSupplierIndex(){
-    if(!supplierIndexInitialized||supplierIndexSource!==(state()?.resource||null))rebuildSupplierIndex();
+    const resourceRoot=state()?.resource||null;
+    if(!supplierIndexInitialized||supplierIndexSource!==resourceRoot){
+      rebuildSupplierIndex();
+      return;
+    }
+    // Country bucket creation/removal is detected without rescanning country inventories.
+    // Only roster key changes trigger this bounded key reconciliation; commodity stock
+    // changes continue to use the event-driven per-country/per-product path.
+    syncSupplierIndexCountryRoster();
   }
   function updateSupplierIndexFromEvent(event){
     if(!SUPPLIER_INDEX_EVENTS.has(String(event?.type||'')))return;
@@ -2036,6 +2060,7 @@
         builds:supplierIndexBuilds,countriesScanned:supplierIndexCountriesScanned,
         resourceRowsScanned:supplierIndexResourceRowsScanned,countryUpdates:supplierIndexCountryUpdates,
         resourceUpdates:supplierIndexResourceUpdates,queries:supplierIndexQueries,
+        stateCountryCount:supplierIndexStateCountryCount,rosterDeltaScans:supplierIndexRosterDeltaScans,
         updateMode:'COUNTRY_AND_COMMODITY_EVENT_INVALIDATION'},
       settledPriceIndex:{marketOwner:playerSimulationCountryId(),
         products:Object.keys(playerSimulationCountryId()?countryValue(playerSimulationCountryId(),'trade.settlementPriceIndex')||{}:{}).length,
