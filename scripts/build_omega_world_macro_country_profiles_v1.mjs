@@ -11,7 +11,8 @@ const ALLOWED_STATUSES = new Set([
   'WORLD_BANK_API_OBSERVATION',
   'DERIVED_SAME_YEAR_OBSERVATIONS',
   'UNDP_HDR_OBSERVATION',
-  'TRANSPARENCY_INTERNATIONAL_CPI_2025'
+  'TRANSPARENCY_INTERNATIONAL_CPI_2025',
+  'IMF_WEO_DATAMAPPER_VALUE'
 ]);
 const WEIGHTS = Object.freeze({
   industrialProductionCapacity: 18,
@@ -136,25 +137,40 @@ function build() {
     const gdp = cache.gdpCurrentUsd;
     const exports = cache.exportsUsd;
     const imports = cache.importsUsd;
+    const exportsToGdp = cache.exportsToGdpPct;
+    const importsToGdp = cache.importsToGdpPct;
     const fdi = cache.foreignDirectInvestmentUsd;
     const sameYear = (a, b) => a?.availability === 'AVAILABLE' && b?.availability === 'AVAILABLE' && a.year === b.year;
     const derived = {};
-    if (sameYear(exports, gdp) && gdp.value > 0) {
+    if (exportsToGdp?.availability === 'AVAILABLE') {
+      derived.exportToGdpPct = {
+        ...exportsToGdp, key: 'exportToGdpPct',
+        method: 'DIRECT_WORLD_BANK_EXPORTS_OF_GOODS_AND_SERVICES_PERCENT_OF_GDP'
+      };
+    } else if (sameYear(exports, gdp) && gdp.value > 0) {
       derived.exportToGdpPct = {
         key: 'exportToGdpPct', value: exports.value / gdp.value * 100,
         year: gdp.year, status: 'DERIVED_SAME_YEAR_OBSERVATIONS',
         sourceId: 'OMEGA_WORLD_MACRO_DERIVED_V1', sourceName: 'OMEGA same-year macro derivation',
         sourceUrl: null, availability: 'AVAILABLE', method: 'exportsUsd / gdpCurrentUsd * 100'
       };
-    } else derived.exportToGdpPct = { key: 'exportToGdpPct', value: null, availability: 'UNOBSERVED', reason: 'SAME_YEAR_EXPORT_AND_GDP_REQUIRED' };
-    if (sameYear(exports, imports) && sameYear(exports, gdp) && gdp.value > 0) {
+    } else derived.exportToGdpPct = { key: 'exportToGdpPct', value: null, availability: 'UNOBSERVED', reason: 'DIRECT_EXPORT_SHARE_OR_SAME_YEAR_EXPORT_AND_GDP_REQUIRED' };
+    if (sameYear(exportsToGdp, importsToGdp)) {
+      derived.tradeOpennessPctGdp = {
+        key: 'tradeOpennessPctGdp', value: exportsToGdp.value + importsToGdp.value,
+        year: exportsToGdp.year,
+        status: 'DERIVED_SAME_YEAR_OBSERVATIONS',
+        sourceId: 'OMEGA_WORLD_MACRO_DERIVED_V1', sourceName: 'OMEGA same-year WDI trade-share derivation',
+        sourceUrl: null, availability: 'AVAILABLE', method: 'exportsToGdpPct + importsToGdpPct'
+      };
+    } else if (sameYear(exports, imports) && sameYear(exports, gdp) && gdp.value > 0) {
       derived.tradeOpennessPctGdp = {
         key: 'tradeOpennessPctGdp', value: (exports.value + imports.value) / gdp.value * 100,
         year: gdp.year, status: 'DERIVED_SAME_YEAR_OBSERVATIONS',
         sourceId: 'OMEGA_WORLD_MACRO_DERIVED_V1', sourceName: 'OMEGA same-year macro derivation',
         sourceUrl: null, availability: 'AVAILABLE', method: '(exportsUsd + importsUsd) / gdpCurrentUsd * 100'
       };
-    } else derived.tradeOpennessPctGdp = { key: 'tradeOpennessPctGdp', value: null, availability: 'UNOBSERVED', reason: 'SAME_YEAR_EXPORT_IMPORT_AND_GDP_REQUIRED' };
+    } else derived.tradeOpennessPctGdp = { key: 'tradeOpennessPctGdp', value: null, availability: 'UNOBSERVED', reason: 'DIRECT_SAME_YEAR_EXPORT_IMPORT_SHARES_OR_SAME_YEAR_USD_EXPORT_IMPORT_AND_GDP_REQUIRED' };
     if (sameYear(fdi, gdp) && gdp.value > 0) {
       derived.foreignDirectInvestmentToGdpPct = {
         key: 'foreignDirectInvestmentToGdpPct', value: fdi.value / gdp.value * 100,
@@ -243,19 +259,24 @@ function build() {
           direction
         });
       }
+      const estimatedComponentCount = available.filter(item => item.status === 'IMF_WEO_DATAMAPPER_VALUE').length;
+      const availableComponentCount = available.length - estimatedComponentCount;
       const score = available.length
         ? Number((available.reduce((sum, item) => sum + item.score, 0) / available.length).toFixed(2))
         : null;
+      const availability = score === null ? 'UNOBSERVED' :
+        estimatedComponentCount > 0 ? 'ESTIMATED' : 'AVAILABLE';
       indicators[indicatorId] = {
-        score, availability: score === null ? 'UNOBSERVED' : 'AVAILABLE',
+        score, availability,
         weight: WEIGHTS[indicatorId],
-        availableComponentCount: available.length,
-        estimatedComponentCount: 0,
+        availableComponentCount,
+        estimatedComponentCount,
         expectedComponentCount: components.length,
         coveragePct: Number((available.length / components.length * 100).toFixed(2)),
         components: available, missingComponents
       };
-      coverage[indicatorId][score === null ? 'unobserved' : 'available']++;
+      coverage[indicatorId][availability === 'ESTIMATED' ? 'estimated' :
+        (score === null ? 'unobserved' : 'available')]++;
     }
     const baseGrowth = valueFor(iso3, 'gdpGrowthPct');
     const baselineGdp = valueFor(iso3, 'gdpCurrentUsd');
@@ -354,7 +375,7 @@ function build() {
   return {
     metadata: {
       datasetId: 'OMEGA_WORLD_MACRO_COUNTRY_PROFILES_V1',
-      schemaVersion: '1.2.0',
+      schemaVersion: '1.3.0',
       modelVersion: 'OMEGA_WORLD_MACRO_MODEL_V3',
       referenceYear: REFERENCE_YEAR,
       maxObservationAgeYears: MAX_OBSERVATION_AGE,
@@ -363,7 +384,7 @@ function build() {
       sourceRegistryGeneratedAt: registry.metadata.generatedAt || null,
       sourceRoster: 'minister_country_roster_manifest_v1.json',
       scoreMethod: 'CORE_197_SOURCE_BACKED_COMPONENT_PERCENTILE_MEAN_V3',
-      missingValuePolicy: 'UNOBSERVED_COMPONENTS_REMAIN_NULL; SCORES_USE_ONLY_COUNTRY_SOURCE_BACKED_COMPONENTS',
+      missingValuePolicy: 'UNOBSERVED_COMPONENTS_REMAIN_NULL; IMF_WEO_DATAMAPPER_FALLBACKS_ARE_ESTIMATED_AND_NEVER_RELABELLED_AS_OBSERVED',
       weights: WEIGHTS,
       countryCoverage: counts,
       indicatorCoverage: coverage,
@@ -378,7 +399,8 @@ function build() {
         'Bank asset quality, Tier 1 capital and bank liquidity use IMF Financial Soundness Indicators or International Financial Statistics mirrored in World Bank WDI.',
         'When a country lacks a usable component for an indicator, that component remains UNOBSERVED and is excluded from the country score.',
         'Natural-resource entries indicate recorded endowment context only, never net export capacity.',
-        'Observed and same-year derived inputs retain their year and provenance; unavailable inputs are never replaced with peer-country averages.'
+        'Observed and same-year derived inputs retain their year and provenance; unavailable inputs are never replaced with peer-country averages.',
+        'IMF WEO DataMapper fallback values are separately labelled ESTIMATED because the time-series API omits each country’s latest-actual-year flag; NPC observed-score decisions do not consume estimated-only indicators.'
       ]
     },
     countries
