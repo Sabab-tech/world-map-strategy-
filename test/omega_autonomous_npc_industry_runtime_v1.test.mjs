@@ -10,6 +10,7 @@ const rules = {
   enabled:true,
   limits:{
     maxFactoriesPerCountryTurn:2,
+    maxFactoryAssetScanPerCountryTurn:64,
     maxFactoryRowsForUi:24,
     maxDemandRows:32,
     maxRecipesToInspect:64,
