@@ -359,9 +359,9 @@
     const rows=[];for(const[cid,row]of Object.entries(meta.activeCountries)){if(cid===player){delete meta.activeCountries[cid];continue;}if(num(row?.expiresAtTurn,-1)<turn){delete meta.activeCountries[cid];continue;}rows.push({id:cid,row});}
     rows.sort((a,b)=>num(b.row?.priority)-num(a.row?.priority)||num(a.row?.lastProcessedTurn,-1)-num(b.row?.lastProcessedTurn,-1)||num(a.row?.lastActivatedTurn)-num(b.row?.lastActivatedTurn)||a.id.localeCompare(b.id));return rows.slice(0,LIMITS.ACTIVE_COUNTRIES_PER_TURN);
   }
-  function selectMacro(ids,meta,turn,player,limit=LIMITS.MACRO_COUNTRIES_PER_TURN){
+  function selectMacro(ids,meta,turn,player,limit=LIMITS.MACRO_COUNTRIES_PER_TURN,activeCountryIds){
     if(!ids.length)return{selected:[],nextCursor:0,cursorAfterSelected:[]};
-    const active=new Set(Object.keys(meta.activeCountries));let cursor=Math.max(0,Math.floor(num(meta.macroCursor)))%ids.length,scanned=0;
+    const active=new Set(Array.isArray(activeCountryIds)?activeCountryIds:Object.keys(meta.activeCountries));let cursor=Math.max(0,Math.floor(num(meta.macroCursor)))%ids.length,scanned=0;
     const selected=[],cursorAfterSelected=[];
     while(scanned<ids.length&&selected.length<limit){
       const cid=ids[cursor];scanned++;cursor=(cursor+1)%ids.length;
@@ -395,7 +395,7 @@
     const events=await processEvents(base,meta),playerHandlers=await runHandlers(player,'PLAYER',base);
     meta.lastProcessedTurn[player]=turn;meta.lastSuccessfulTurn[player]=turn;meta.counters.player=num(meta.counters.player)+1;
     const activeCandidates=selectActive(meta,turn,player);
-    const activeReservations=Object.keys(meta.activeCountries).filter(id=>id!==player&&known.has(id)).length;
+    const activeReservations=activeCandidates.length;
     const macroCountryCapacity=Math.max(0,Math.min(LIMITS.MAX_COUNTRY_EVALUATIONS_PER_TURN,ids.length-1-activeReservations));
     const remainingTurnBudgetMs=Math.max(0,turnBudgetMs-(clockNow()-turnStartedAt));
     const adaptiveLimits=adaptiveEvaluationLimits(meta,constrained,remainingTurnBudgetMs,activeCandidates.length,macroCountryCapacity);
@@ -432,7 +432,7 @@
     }
     meta.counters.active=num(meta.counters.active)+activeResults.length;
     const macroLimit=adaptiveLimits.macroLimit;
-    const macro=selectMacro(ids,meta,turn,player,macroLimit),macroResults=[];
+    const macro=selectMacro(ids,meta,turn,player,macroLimit,active.map(item=>item.id)),macroResults=[];
     if(!macro.selected.length)meta.macroCursor=macro.nextCursor;
     for(let index=0;index<macro.selected.length;index++){
       if(!hasCountryWorkBudget()){budgetExhausted=true;break;}
