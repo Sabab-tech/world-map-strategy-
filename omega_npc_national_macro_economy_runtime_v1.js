@@ -1521,10 +1521,9 @@
     const turn = currentTurn(context);
     if (isObject(previous) && finite(previous.lastProcessedTurn) !== null && previous.lastProcessedTurn >= turn) {
       const finance = g.OmegaFinanceMinistry || g.Omega?.FinanceMinistry;
-      const replay = finance?.advanceCountry?.(countryId, {
+      const replay = finance?.applyNpcMacroGdp?.(countryId, {
         turn,
         stepDurationMs: context.stepDurationMs,
-        tier: 'MACRO',
         playerCountryId: context.playerCountryId
       });
       return { status: 'ALREADY_CHECKPOINTED', countryId, turn, finance: replay || null };
@@ -1570,7 +1569,7 @@
         reason: 'NO_VERIFIED_COMMODITY_LEVEL_IMPORT_EXPORT_DEPENDENCY',
         countryGroupExposure: {}
       },
-      lastAppliedTurn: turn,
+      financeGdpAppliedTurn: finite(previous?.financeGdpAppliedTurn),
       appliedTurn: turn,
       lastCheckpointAuthority: 'OMEGA_NPC_NATIONAL_MACRO_ECONOMY_WORLD_FINALIZER',
       authority: 'MACRO_RESULT_ONLY_FINANCE_MINISTRY_OWNS_ACTUAL_GDP',
@@ -1603,15 +1602,14 @@
       };
     }
     const finance = g.OmegaFinanceMinistry || g.Omega?.FinanceMinistry;
-    if (!finance || typeof finance.advanceCountry !== 'function') {
-      return { status: 'FAILED', countryId, turn, reason: 'FINANCE_COUNTRY_ADVANCER_UNAVAILABLE', commandId: committed.commandId };
+    if (!finance || typeof finance.applyNpcMacroGdp !== 'function') {
+      return { status: 'FAILED', countryId, turn, reason: 'FINANCE_NPC_MACRO_GDP_ADAPTER_UNAVAILABLE', commandId: committed.commandId };
     }
     let financeResult = null;
     try {
-      financeResult = finance.advanceCountry(countryId, {
+      financeResult = finance.applyNpcMacroGdp(countryId, {
         turn,
         stepDurationMs: context.stepDurationMs,
-        tier: 'MACRO',
         playerCountryId: context.playerCountryId
       });
     } catch (error) {
