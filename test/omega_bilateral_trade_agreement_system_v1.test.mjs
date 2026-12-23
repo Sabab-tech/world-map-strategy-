@@ -1031,7 +1031,7 @@ test('bilateral trade market intelligence, negotiation, contract execution and b
     .find(row => row.agreementId === structuralAgreementId);
   assert.equal(contractAwaitingRenewal.renewalStatus, 'PROPOSED',
     'the buyer country must automatically propose renewal before the current agreement expires');
-  const automaticRenewalProposal = globalThis.Game.state.trade.BGD.bilateralProposalOutbox
+  const automaticRenewalProposal = bilateral.getProposals('BGD').outbox
     .find(row => row.previousAgreementId === structuralAgreementId);
   assert.ok(automaticRenewalProposal, JSON.stringify(automaticRenewalReview));
   assert.equal(automaticRenewalProposal.contractPurpose, 'STRUCTURAL_RESOURCE_SUPPLY');
