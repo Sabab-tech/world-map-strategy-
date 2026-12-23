@@ -195,10 +195,22 @@ test('Finance scheduler retains only the player tier while macro callers can adv
   assert.equal(replay.duplicate,true);
   assert.equal(bgdEconomy.gdp,bgdAfter);
 
-  const npc=context.OmegaFinanceMinistry.advanceCountry('NGA',{turn,stepDurationMs:duration,tier:'MACRO',playerCountryId:'BGD'});
+  const ngaFinance=context.OmegaFinanceMinistry.getFinanceState('NGA');
+  const ngaTreasury=ngaFinance.treasuryBalanceUsd;
+  const ngaDebt=ngaEconomy.debt;
+  const ngaLedgerCount=ngaFinance.ledger.length;
+  ngaEconomy.npcMacroEconomy={lastProcessedTurn:turn,annualGrowthRatePct:2,financeGdpAppliedTurn:turn-1};
+  const npc=context.OmegaFinanceMinistry.applyNpcMacroGdp('NGA',{
+    turn,stepDurationMs:duration,playerCountryId:'BGD'
+  });
   assert.equal(npc.processed,1,JSON.stringify(npc));
-  assert.ok(ngaEconomy.gdp>ngaGdp,'A different scheduler-selected NPC must advance during the same committed turn');
-  assert.equal(context.OmegaFinanceMinistry.getFinanceState('NGA').lastProcessedTurn,turn);
+  assert.ok(ngaEconomy.gdp>ngaGdp,'NPC GDP must use the country macro annual growth rate');
+  assert.equal(ngaEconomy.debt,ngaDebt,'NPC macro-only GDP progression must not accrue national debt interest');
+  assert.equal(context.OmegaFinanceMinistry.getFinanceState('NGA').treasuryBalanceUsd,ngaTreasury,
+    'NPC macro-only progression must not update Treasury revenue or cash');
+  assert.equal(context.OmegaFinanceMinistry.getFinanceState('NGA').ledger.length,ngaLedgerCount,
+    'NPC macro-only progression must not post Finance ledger transactions');
+  assert.equal(ngaEconomy.npcMacroEconomy.financeGdpAppliedTurn,turn);
 
   const beforeWrongTier=ngaEconomy.gdp;
   const wrongPlayerTier=await registered.handler('NGA',{turn:turn+1,stepDurationMs:duration,tier:'PLAYER',playerCountryId:'BGD'});
