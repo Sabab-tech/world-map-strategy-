@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "datasetId": "OMEGA_IMF_WORLD_ECONOMIC_OUTLOOK_V1",
+    "schemaVersion": "1.0.0",
+    "source": "International Monetary Fund",
+    "release": "October 2026",
+    "apiBase": "https://www.imf.org/external/datamapper/api/v1",
+    "requestedPeriods": [
+      2024,
+      2025,
+      2026
+    ],
+    "successfulSeries": [],
+    "refreshedSeries": [],
+    "failedSeries": [],
+    "indicatorCoverage": {},
+    "countryCount": 0,
+    "generatedAt": null,
+    "refreshStatus": "REFERENCE_SEED"
+  },
+  "countries": {}
+}
