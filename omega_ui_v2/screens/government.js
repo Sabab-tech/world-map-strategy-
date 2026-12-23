@@ -228,23 +228,13 @@
       politicalSecurityStability:'Political & security stability'
     };
     var indicators = profile.indicators || {};
-    var scoreBasisNames = {
-      WORLD_BANK_REGION_AND_INCOME_GROUP: 'Regional and income-group average',
-      WORLD_BANK_REGION: 'Regional average',
-      SUBREGION_AND_INCOME_GROUP: 'Subregion and income-group average',
-      CONTINENT_AND_INCOME_GROUP: 'Continental and income-group average',
-      SUBREGION: 'Subregional average',
-      CONTINENT: 'Continental average',
-      WORLD_BANK_INCOME_GROUP: 'Income-group average',
-      GLOBAL_OBSERVED_COUNTRY_AVERAGE: 'Global comparable-country average'
-    };
     var rows = Object.keys(names).map(function (id) {
       var row = indicators[id] || {};
       var indicatorScore = finite(row.score);
       var coverage = finite(row.coveragePct);
-      var basis = row.availability === 'ESTIMATED'
-        ? (scoreBasisNames[row.estimation && row.estimation.peerScope] || 'Comparable-country average')
-        : 'Observed indicators';
+      var basis = row.availability === 'AVAILABLE' ? 'Source-backed / same-year derived inputs' :
+        row.availability === 'ESTIMATED' ? 'Estimate — excluded from national total' :
+        'Unavailable — no usable source value';
       return '<tr><td>' + esc(names[id]) + '</td><td>' +
         esc(indicatorScore === null ? 'Not recorded' : indicatorScore.toFixed(1) + ' / 100') +
         '</td><td>' + esc(finite(row.weight) === null ? 'Not recorded' : row.weight + '%') +
@@ -298,7 +288,7 @@
       : '<p class="omega-v2-card-meta">No cleared international market quote is available for the registered commodity groups.</p>';
     return '<section class="omega-v2-overview omega-v2-world-macro" data-omega-world-macro-country="' + esc(profile.countryId) + '">' +
       '<h2 class="omega-v2-section-title">World macroeconomic outlook</h2>' +
-      '<p class="omega-v2-card-meta">Every country has all eight national economic scores. Directly sourced indicators are combined with comparable regional and income-group averages where needed.</p>' +
+      '<p class="omega-v2-card-meta">All eight indicators are tracked for each country. Scores use only that country’s source-backed observations and valid same-year derivations; missing values stay unrecorded rather than being replaced with another country’s average.</p>' +
       '<div class="omega-v2-kpis">' + kpis + '</div>' +
       '<h3 class="omega-v2-section-title">Eight national economic indicators</h3>' +
       '<div class="omega-v2-card"><table class="omega-v2-data-table"><thead><tr><th>Indicator</th><th>Score</th><th>Weight</th><th>Score basis</th><th>Direct data coverage</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
