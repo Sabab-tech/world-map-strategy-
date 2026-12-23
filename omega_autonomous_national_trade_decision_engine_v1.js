@@ -256,7 +256,7 @@
     return scheduler.existingSchedulerOnly === true &&
       Array.isArray(scheduler.tiers) && scheduler.tiers.indexOf('ACTIVE') >= 0 &&
       scheduler.tiers.indexOf('MACRO') >= 0 && scheduler.playerCountryAutomation === false &&
-      finite(limits.maxResourceRows) >= 1 && finite(limits.maxResourceRows) <= 8 &&
+      finite(limits.maxResourceRows) >= 1 && finite(limits.maxResourceRows) <= 41 &&
       finite(limits.maxRelationshipCandidates) >= 1 && finite(limits.maxRelationshipCandidates) <= 16 &&
       finite(limits.maxCandidates) >= 1 && finite(limits.maxCandidates) <= 3 &&
       finite(limits.maxMarketIntelligenceSyncsPerCountryTurn) === 1 &&
@@ -265,7 +265,7 @@
       finite(limits.maxCounterofferEvaluationsPerCountryTurn) === 1 &&
       finite(policy.targetCoverageDays) > 0 && finite(policy.exportReserveDays) > 0 &&
       finite(policy.deliveryIntervalDays) > 0 && finite(policy.maxPurchaseDays) >= policy.deliveryIntervalDays &&
-      [12, 24, 60, 84, 120].indexOf(finite(policy.proposalDurationMonths)) >= 0 &&
+      [12, 24, 36, 48, 60, 72, 84, 96, 108, 120].indexOf(finite(policy.proposalDurationMonths)) >= 0 &&
       typeof input.autonomousProposals === 'boolean' &&
       typeof input.autonomousCounteroffers === 'boolean' &&
       typeof input.marketIntelligenceSyncEnabled === 'boolean' &&
@@ -419,12 +419,14 @@
     }).sort(function (a, b) {
       function nationalNeedScore(row) {
         var daily = nonNegative(row.demandPerDay);
+        var production = nonNegative(row.productionPerDay);
+        var structuralPriority = production === null || daily === null ? 0 : Math.abs(production - daily) / Math.max(1, daily);
         var stock = nonNegative(row.spendableStockAfter);
         var inbound = nonNegative(row.pendingImportQuantity);
         if (daily === null || daily <= 0 || stock === null || inbound === null) return 0;
         var importGap = Math.max(0, daily * activeRules.policy.targetCoverageDays - stock - inbound);
         var exportable = Math.max(0, stock - daily * activeRules.policy.exportReserveDays);
-        return Math.max(importGap, exportable) / Math.max(1, daily * activeRules.policy.targetCoverageDays);
+        return Math.max(structuralPriority, Math.max(importGap, exportable) / Math.max(1, daily * activeRules.policy.targetCoverageDays));
       }
       return nationalNeedScore(b) - nationalNeedScore(a) ||
         (finite(b.priority) || 0) - (finite(a.priority) || 0) ||
@@ -962,7 +964,10 @@
       checkpoint.plan = null;
       checkpoint.candidateIndex = 0;
       checkpoint.nextDecisionTurn = turnNumber + activeRules.policy.decisionCooldownTurns;
-    } else checkpoint.phase = 'MARKET_INTELLIGENCE';
+    } else {
+      var nextCandidate = plan.candidates[checkpoint.candidateIndex];
+      checkpoint.phase = nextCandidate && nextCandidate.contractPurpose === 'STRUCTURAL_RESOURCE_SUPPLY' ? 'VALIDATE' : 'MARKET_INTELLIGENCE';
+    }
   }
   function unwrap(result) {
     return result && result.status === 'APPLIED' && result.result ? result.result : result;
