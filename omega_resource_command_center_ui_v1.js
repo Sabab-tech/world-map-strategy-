@@ -1910,7 +1910,7 @@
     const processed = resource.processedWarehouse && resource.processedWarehouse.availableByResource &&
       typeof resource.processedWarehouse.availableByResource === 'object'
       ? resource.processedWarehouse.availableByResource : {};
-    const turn = Number(world.simulation && world.simulation.turn ?? world.turn ?? world.simulationTurn) || 0;
+    const turn = Number((world.simulation && world.simulation.turn) ?? world.turn ?? world.simulationTurn) || 0;
     const fmt = value => value === null || value === undefined || value === '' || !Number.isFinite(Number(value))
       ? '—' : Number(value).toLocaleString('en-US', { maximumFractionDigits:3 });
     const qty = (value, unit) => fmt(value) + (unit ? ' ' + esc(unit) : '');
