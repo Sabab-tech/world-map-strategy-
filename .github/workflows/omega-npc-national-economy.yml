@@ -11,19 +11,11 @@ on:
       - "national_accounts_rules_v1.json"
       - "test/omega_national_accounts_runtime_v1.test.mjs"
       - "docs/OMEGA_PHASE4A_NATIONAL_ACCOUNTS_FOUNDATION.md"
-name: OMEGA NPC National Macro-Economy Runtime
-# Country-decision analysis, NPC autonomy, intelligence and treaty regressions share this release gate.
-
-on:
-  pull_request:
-    paths:
-      - "omega_npc_national_macro_economy_runtime_v1.js"
-      - "docs/OMEGA_PHASE3C_MACRO_EVIDENCE_MATRIX_V1.md"
-      - "test/omega_npc_macro_evidence_contract_v1.test.mjs"
-      - "omega_national_accounts_runtime_v1.js"
-      - "national_accounts_rules_v1.json"
-      - "test/omega_national_accounts_runtime_v1.test.mjs"
-      - "docs/OMEGA_PHASE4A_NATIONAL_ACCOUNTS_FOUNDATION.md"
+      - "npc_national_macro_economy_rules_v1.json"
+      - "omega_world_macro_country_profiles_v1.json"
+      - "scripts/build_omega_world_macro_country_profiles_v1.mjs"
+      - "test/omega_world_macro_country_profiles_v1.test.mjs"
+      - "omega-offline-map-sw.js"
       - "test/omega_npc_national_macro_economy_runtime_v1.test.mjs"
       - "omega_global_trade_system.js"
       - "test/omega_global_trade_system.test.mjs"
@@ -58,66 +50,11 @@ on:
       - "national_accounts_rules_v1.json"
       - "test/omega_national_accounts_runtime_v1.test.mjs"
       - "docs/OMEGA_PHASE4A_NATIONAL_ACCOUNTS_FOUNDATION.md"
-name: OMEGA NPC National Macro-Economy Runtime
-# Country-decision analysis, NPC autonomy, intelligence and treaty regressions share this release gate.
-
-on:
-  pull_request:
-    paths:
-      - "omega_npc_national_macro_economy_runtime_v1.js"
-      - "docs/OMEGA_PHASE3C_MACRO_EVIDENCE_MATRIX_V1.md"
-      - "test/omega_npc_macro_evidence_contract_v1.test.mjs"
-      - "omega_national_accounts_runtime_v1.js"
-      - "national_accounts_rules_v1.json"
-      - "test/omega_national_accounts_runtime_v1.test.mjs"
-      - "docs/OMEGA_PHASE4A_NATIONAL_ACCOUNTS_FOUNDATION.md"
-name: OMEGA NPC National Macro-Economy Runtime
-# Country-decision analysis, NPC autonomy, intelligence and treaty regressions share this release gate.
-
-on:
-  pull_request:
-    paths:
-      - "omega_npc_national_macro_economy_runtime_v1.js"
-      - "docs/OMEGA_PHASE3C_MACRO_EVIDENCE_MATRIX_V1.md"
-      - "test/omega_npc_macro_evidence_contract_v1.test.mjs"
-      - "omega_national_accounts_runtime_v1.js"
-      - "national_accounts_rules_v1.json"
-      - "test/omega_national_accounts_runtime_v1.test.mjs"
-      - "docs/OMEGA_PHASE4A_NATIONAL_ACCOUNTS_FOUNDATION.md"
-      - "test/omega_npc_national_macro_economy_runtime_v1.test.mjs"
-      - "omega_global_trade_system.js"
-      - "test/omega_global_trade_system.test.mjs"
-      - "omega_opponent_treaty_lifecycle_system.js"
-      - "test/omega_opponent_treaty_lifecycle_system.test.mjs"
-      - "omega_country_decision_analysis_runtime_v1.js"
-      - "omega_opponent_covert_operations_v1.js"
-      - "omega_opponent_autonomy_system.js"
-      - "opponent_country_rules.js"
-      - "omega_ministry_interoperability_system.js"
-      - "test/omega_country_decision_analysis_runtime.test.mjs"
-      - "omega_resource_command_center_ui_v1.js"
-      - "test/omega_resource_command_center_ui_v1.test.mjs"
-      - "omega_finance_ministry_runtime_v1.js"
-      - "test/omega_finance_ministry_runtime_v1.test.mjs"
-      - "omega_macro_stability_runtime_v1.js"
-      - "test/omega_macro_stability_runtime_v1.test.mjs"
-      - "omega_economic_transmission_runtime_v1.js"
-      - "test/omega_economic_transmission_runtime_v1.test.mjs"
-      - "omega_world_simulation_scheduler_v1.js"
-      - "test/omega_world_simulation_scheduler_v1.test.mjs"
-      - "test/omega_simulation_daily_clock.test.mjs"
-      - "omega_simulation_runtime.js"
-      - "package.json"
-      - "omega_ministry_state_transaction.js"
-      - ".github/workflows/omega-npc-national-economy.yml"
-  push:
-    branches: [main]
-    paths:
-      - "omega_npc_national_macro_economy_runtime_v1.js"
-      - "omega_national_accounts_runtime_v1.js"
-      - "national_accounts_rules_v1.json"
-      - "test/omega_national_accounts_runtime_v1.test.mjs"
-      - "docs/OMEGA_PHASE4A_NATIONAL_ACCOUNTS_FOUNDATION.md"
+      - "npc_national_macro_economy_rules_v1.json"
+      - "omega_world_macro_country_profiles_v1.json"
+      - "scripts/build_omega_world_macro_country_profiles_v1.mjs"
+      - "test/omega_world_macro_country_profiles_v1.test.mjs"
+      - "omega-offline-map-sw.js"
       - "test/omega_npc_national_macro_economy_runtime_v1.test.mjs"
       - "omega_global_trade_system.js"
       - "test/omega_global_trade_system.test.mjs"
