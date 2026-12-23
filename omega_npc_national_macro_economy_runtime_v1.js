@@ -1240,19 +1240,21 @@
       metricId: 'politicalSecurityStability', risk: 100 - politicalScore, weight: 15
     });
     const totalWeight = parts.reduce((sum, item) => sum + item.weight, 0);
+    const riskScore = totalWeight > 0
+      ? Number((parts.reduce((sum, item) => sum + item.risk * item.weight, 0) / totalWeight).toFixed(2))
+      : null;
+    const level = riskScore === null ? 'UNOBSERVED' :
+      riskScore >= 80 ? 'CRITICAL' :
+        riskScore >= 60 ? 'HIGH' :
+          riskScore >= 40 ? 'MODERATE' :
+            riskScore >= 20 ? 'LOW' : 'VERY_LOW';
     return {
-      score: totalWeight > 0
-        ? Number((parts.reduce((sum, item) => sum + item.risk * item.weight, 0) / totalWeight).toFixed(2))
-        : null,
+      score: riskScore,
       availableWeight: totalWeight,
       expectedWeight: 100,
       coveragePct: Number(totalWeight.toFixed(2)),
       components: parts,
-      level: totalWeight === 0 ? 'UNOBSERVED' :
-        (parts.length && parts.reduce((sum, item) => sum + item.risk * item.weight, 0) / totalWeight >= 80 ? 'CRITICAL' :
-          (parts.reduce((sum, item) => sum + item.risk * item.weight, 0) / totalWeight >= 60 ? 'HIGH' :
-            (parts.reduce((sum, item) => sum + item.risk * item.weight, 0) / totalWeight >= 40 ? 'MODERATE' :
-              (parts.reduce((sum, item) => sum + item.risk * item.weight, 0) / totalWeight >= 20 ? 'LOW' : 'VERY_LOW')))
+      level
     };
   }
 
