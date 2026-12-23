@@ -591,7 +591,11 @@ globalThis.dispatchEvent(new globalThis.CustomEvent('OMEGA_RESOURCE_INVENTORY_CH
   detail:{countryId:'CAN',resourceId:'copper'}
 }));
 const indexedCopper=market.suppliers('copper',1,null).find(row=>row.countryId==='CAN');
-assert.ok(indexedCopper,'an indexed live stock record must be available as a supplier');
+assert.ok(indexedCopper,'an indexed live stock record must be available as a supplier: '+JSON.stringify({
+  supplierIndex:market.diagnostics().supplierIndex,
+  candidates:market.suppliers('copper',1,null),
+  resourceCountryKeys:Object.keys(globalThis.Game.state.resource)
+}));
 assert.equal(indexedCopper.available,65,
   'fallback inventory stock must subtract strategic reserve, held reservations and in-transit commitments, never future production');
 const supplierIndexAfterCopper=market.diagnostics().supplierIndex;
