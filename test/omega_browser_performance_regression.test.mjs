@@ -694,10 +694,13 @@ test('world geometry becomes usable before supporting datasets and resumes witho
   const analyticsRuntime = read('omega_finance_analytics_runtime_v1.js');
   const resourceMinistry = read('omega_ui_v2/screens/resource-ministry.js');
   assert.ok(financeRuntime.includes('global.Game.Map.__omegaMapUiActive === true) return;') &&
-    financeRuntime.includes("registerCountryHandler('omega-finance-ministry',advanceCountry") &&
+    financeRuntime.includes("registerCountryHandler('omega-finance-ministry',advanceScheduledCountry") &&
+    financeRuntime.includes('function advanceScheduledCountry(countryValue,context={})') &&
+    financeRuntime.includes('NPC_COUNTRIES_USE_GLOBAL_WORLD_MACRO_PASS') &&
+    financeRuntime.includes('function applyWorldMacroGdp(countryValue,annualGrowthPct,context={})') &&
     financeRuntime.includes('advanceFinanceProfile(p,root,turnNumber,dt,years,newYearIndex)') &&
     !financeRuntime.includes("global.addEventListener?.('OMEGA_SIMULATION_TURN_COMMITTED'"),
-    'Finance calculations continue through scheduler-selected countries while hidden Finance Ministry metrics stop repainting');
+    'detailed player Finance continues while NPC GDP is delegated to the one global macro pass and hidden Finance Ministry metrics stop repainting');
   assert.ok(forexRuntime.includes('global.Game.Map.__omegaMapUiActive === true) return;') &&
     forexRuntime.includes('simulationTick(turn, duration);'),
     'currency and FX calculations continue while the hidden FX panel stops repainting');
