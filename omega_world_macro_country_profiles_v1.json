@@ -7,7 +7,7 @@
     "maxObservationAgeYears": 5,
     "countryCount": 197,
     "sourceRegistry": "country_general_data_registry_v1.json",
-    "sourceRegistryGeneratedAt": "2026-12-22T09:29:15.869Z",
+    "sourceRegistryGeneratedAt": "2026-12-23T12:28:16.446Z",
     "sourceRoster": "minister_country_roster_manifest_v1.json",
     "scoreMethod": "CORE_197_EMPIRICAL_PEER_PERCENTILE_MEAN_V1",
     "missingValuePolicy": "UNOBSERVED_IS_NULL_AND_AVAILABLE_WEIGHTS_ARE_RENORMALIZED",
