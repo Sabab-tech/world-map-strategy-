@@ -90,50 +90,6 @@
   function canonicalIso3(value) {
     const raw = String(value ?? '').trim();
     if (!raw) return null;
-    const worldProfiles = fixtures?.worldProfiles || await fetchJson(WORLD_PROFILES_URL);
-    const worldProfileIds = isObject(worldProfiles?.countries)
-      ? Object.keys(worldProfiles.countries).map(value => String(value).trim().toUpperCase()).sort()
-      : [];
-    const worldWeights = worldProfiles?.metadata?.weights;
-    const worldWeightTotal = isObject(worldWeights)
-      ? Object.values(worldWeights).reduce((sum, value) => sum + (finite(value) ?? 0), 0)
-      : 0;
-    const requiredWorldIndicators = [
-      'industrialProductionCapacity', 'investmentCapitalFormation', 'internationalTradeExports',
-      'energyInfrastructure', 'workforceProductivity', 'fiscalDebtStability',
-      'inflationCurrencyStability', 'politicalSecurityStability'
-    ];
-    if (!isObject(worldProfiles?.metadata) ||
-        worldProfiles.metadata.datasetId !== 'OMEGA_WORLD_MACRO_COUNTRY_PROFILES_V1' ||
-        Number(worldProfiles.metadata.countryCount) !== coreIds.length ||
-        stable(worldProfileIds) !== stable(coreIds) ||
-        Math.abs(worldWeightTotal - 100) > 1e-8 ||
-        stable(Object.keys(worldWeights || {}).sort()) !== stable(requiredWorldIndicators.slice().sort())) {
-      throw new Error('NPC_MACRO_WORLD_PROFILE_ROSTER_OR_WEIGHT_SCHEMA_MISMATCH');
-    }
-    const worldProfilesByIso3 = new Map();
-    for (const iso3 of coreIds) {
-      const country = worldProfiles.countries[iso3];
-      if (!isObject(country) || !isObject(country.indicators) ||
-          stable(Object.keys(country.indicators).sort()) !== stable(requiredWorldIndicators.slice().sort())) {
-        throw new Error('NPC_MACRO_WORLD_PROFILE_COUNTRY_INDICATORS_INVALID:' + iso3);
-      }
-      for (const indicatorId of requiredWorldIndicators) {
-        const indicator = country.indicators[indicatorId];
-        const score = indicator?.score;
-        if (!isObject(indicator) || finite(indicator.weight) !== finite(worldWeights[indicatorId]) ||
-            (score !== null && (finite(score) === null || finite(score) < 0 || finite(score) > 100)) ||
-            (score === null && indicator.availability !== 'UNOBSERVED') ||
-            (score !== null && indicator.availability !== 'AVAILABLE')) {
-          throw new Error('NPC_MACRO_WORLD_PROFILE_INDICATOR_INVALID:' + iso3 + ':' + indicatorId);
-        }
-      }
-      if (country.baseAnnualGrowthPct !== null && finite(country.baseAnnualGrowthPct) === null) {
-        throw new Error('NPC_MACRO_WORLD_PROFILE_GROWTH_INVALID:' + iso3);
-      }
-      worldProfilesByIso3.set(iso3, country);
-    }
-
     const finance = g.OmegaFinanceMinistry || g.Omega?.FinanceMinistry;
     try {
       const profile = finance?.resolveCountry?.(raw);
@@ -227,6 +183,50 @@
         }
       }
       baselineInputsByIso3.set(iso3, country);
+    }
+
+    const worldProfiles = fixtures?.worldProfiles || await fetchJson(WORLD_PROFILES_URL);
+    const worldProfileIds = isObject(worldProfiles?.countries)
+      ? Object.keys(worldProfiles.countries).map(value => String(value).trim().toUpperCase()).sort()
+      : [];
+    const worldWeights = worldProfiles?.metadata?.weights;
+    const worldWeightTotal = isObject(worldWeights)
+      ? Object.values(worldWeights).reduce((sum, value) => sum + (finite(value) ?? 0), 0)
+      : 0;
+    const requiredWorldIndicators = [
+      'industrialProductionCapacity', 'investmentCapitalFormation', 'internationalTradeExports',
+      'energyInfrastructure', 'workforceProductivity', 'fiscalDebtStability',
+      'inflationCurrencyStability', 'politicalSecurityStability'
+    ];
+    if (!isObject(worldProfiles?.metadata) ||
+        worldProfiles.metadata.datasetId !== 'OMEGA_WORLD_MACRO_COUNTRY_PROFILES_V1' ||
+        Number(worldProfiles.metadata.countryCount) !== coreIds.length ||
+        stable(worldProfileIds) !== stable(coreIds) ||
+        Math.abs(worldWeightTotal - 100) > 1e-8 ||
+        stable(Object.keys(worldWeights || {}).sort()) !== stable(requiredWorldIndicators.slice().sort())) {
+      throw new Error('NPC_MACRO_WORLD_PROFILE_ROSTER_OR_WEIGHT_SCHEMA_MISMATCH');
+    }
+    const worldProfilesByIso3 = new Map();
+    for (const iso3 of coreIds) {
+      const country = worldProfiles.countries[iso3];
+      if (!isObject(country) || !isObject(country.indicators) ||
+          stable(Object.keys(country.indicators).sort()) !== stable(requiredWorldIndicators.slice().sort())) {
+        throw new Error('NPC_MACRO_WORLD_PROFILE_COUNTRY_INDICATORS_INVALID:' + iso3);
+      }
+      for (const indicatorId of requiredWorldIndicators) {
+        const indicator = country.indicators[indicatorId];
+        const score = indicator?.score;
+        if (!isObject(indicator) || finite(indicator.weight) !== finite(worldWeights[indicatorId]) ||
+            (score !== null && (finite(score) === null || finite(score) < 0 || finite(score) > 100)) ||
+            (score === null && indicator.availability !== 'UNOBSERVED') ||
+            (score !== null && indicator.availability !== 'AVAILABLE')) {
+          throw new Error('NPC_MACRO_WORLD_PROFILE_INDICATOR_INVALID:' + iso3 + ':' + indicatorId);
+        }
+      }
+      if (country.baseAnnualGrowthPct !== null && finite(country.baseAnnualGrowthPct) === null) {
+        throw new Error('NPC_MACRO_WORLD_PROFILE_GROWTH_INVALID:' + iso3);
+      }
+      worldProfilesByIso3.set(iso3, country);
     }
 
     const finance = g.OmegaFinanceMinistry || g.Omega?.FinanceMinistry;
