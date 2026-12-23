@@ -1615,7 +1615,11 @@
   function advanceFinanceProfile(p,root,turnNumber,dt,years,newYearIndex){
     if(!isPlayable(p))return{processed:0,unavailable:true,duplicate:false,externalTreasuryChanged:false};
     const fm=ensureFinanceState(p,root);
-    const alreadyProcessed=finite(fm.lastProcessedTurn)!==null&&turnNumber<=fm.lastProcessedTurn;
+    const previousFinanceTurn=finite(fm.lastProcessedTurn);
+    const financeAnchorTurn=previousFinanceTurn!==null?previousFinanceTurn:finite(fm.initializedTurn);
+    const elapsedTurns=Math.max(1,turnNumber-(financeAnchorTurn!==null?financeAnchorTurn:turnNumber-1));
+    const progressionYears=years*elapsedTurns;
+    const alreadyProcessed=previousFinanceTurn!==null&&turnNumber<=previousFinanceTurn;
     if(alreadyProcessed){
       const externalTreasuryChanged=reconcileExternalTreasury(p,fm,root,turnNumber,dt);
       if(externalTreasuryChanged){
@@ -1639,8 +1643,11 @@
     const gdpBefore=finite(e.gdp)??finite(p.indicators?.gdpCurrentUsd);
     if(gdpBefore===null||gdpBefore<=0)return{processed:0,unavailable:true,duplicate:false,externalTreasuryChanged};
     prepareMonthlyFiscalPeriod(fm,p,turnNumber,dt,root);
-    const growth=clamp(finite(e.gdp_growth)??finite(p.indicators?.gdpGrowthPct)??0,-99,100);
-    const gdpAfter=Math.max(0,gdpBefore*Math.pow(1+growth/100,years));e.gdp=gdpAfter;
+    const macroGrowth=String(p.countryCode||'').toUpperCase()!==String(getPlayerCode()||'').toUpperCase()
+      ?finite(e.npcMacroEconomy?.annualGrowthRatePct):null;
+    const growth=clamp(macroGrowth??finite(e.gdp_growth)??finite(p.indicators?.gdpGrowthPct)??0,-99,100);
+    const gdpAfter=Math.max(0,gdpBefore*Math.pow(1+growth/100,progressionYears));e.gdp=gdpAfter;
+    e.gdp_growth=Number(growth.toFixed(6));
     const debtBefore=Math.max(0,finite(e.debt)??finite(p.indicators?.publicDebtUsd)??0);
     const rate=clamp(finite(fm.policy?.interestRateAnnualPct)??Number(rules.defaultPolicyInterestRatePct||3),0,100);
     // World Bank contract principal/interest are handled by the separate loan ledger.
@@ -1651,7 +1658,7 @@
       const state=worldBankApi&&typeof worldBankApi.diagnostics==='function'?worldBankApi.diagnostics():null;
       if(state?.initialized&&typeof worldBankApi.getOutstandingBalance==='function'&&typeof worldBankApi.accrueInterest==='function'){
         worldBankBalance=Math.min(debtBefore,Math.max(0,finite(worldBankApi.getOutstandingBalance(p.countryCode))||0));
-        worldBankInterest=Math.max(0,finite(worldBankApi.accrueInterest(p.countryCode,years,turnNumber))||0);
+        worldBankInterest=Math.max(0,finite(worldBankApi.accrueInterest(p.countryCode,progressionYears,turnNumber))||0);
       }
     }catch(_){}
     const governmentBanking=global.OmegaGovernmentBanking||(global.Omega&&global.Omega.GovernmentBanking);
@@ -1662,10 +1669,10 @@
           Math.max(0,finite(governmentBanking.getInstitutionOutstandingBalance(p.countryCode))||0));
     }catch(_){}
     const nonWorldBankDebt=Math.max(0,debtBefore-worldBankBalance-institutionBalance);
-    const interest=nonWorldBankDebt*(Math.pow(1+rate/100,years)-1);
+    const interest=nonWorldBankDebt*(Math.pow(1+rate/100,progressionYears)-1);
     const debtAfter=debtBefore+interest+worldBankInterest;
     recalculateFiscal(p,fm,e);
-    const income=(finite(fm.fiscalModel.annualRevenueUsd)||0)*years;
+    const income=(finite(fm.fiscalModel.annualRevenueUsd)||0)*progressionYears;
     fm.treasuryBalanceUsd=Math.max(0,(finite(fm.treasuryBalanceUsd)||0)+income-interest);
     recordMonthlyFiscalTurn(fm,turnNumber,dt,income,interest,root);
     fm.cumulativeRevenueUsd=(finite(fm.cumulativeRevenueUsd)||0)+income;
@@ -1681,7 +1688,7 @@
     fb.taxRevenue=(finite(fb.taxRevenue)||0)+income;
     fb.revenue=(finite(fb.revenue)||0)+income;
     const inflation=finite(e.inflation)??finite(p.indicators?.inflationRatePct)??0;
-    fm.priceIndex=(finite(fm.priceIndex)||100)*Math.pow(Math.max(.0001,1+inflation/100),years);
+    fm.priceIndex=(finite(fm.priceIndex)||100)*Math.pow(Math.max(.0001,1+inflation/100),progressionYears);
     fm.lastProcessedTurn=turnNumber;fm.revision=(finite(fm.revision)||0)+1;
     updateFiscalPeriodAccount(fm,turnNumber);
     updateAutomaticNationalReserve(p,fm,turnNumber);
@@ -1689,7 +1696,8 @@
     e.revenue=finite(fb.revenue)??fm.fiscalModel.annualRevenueUsd;
     e.expenditure=finite(fb.spending)??fm.fiscalModel.annualSpendingUsd;
     syncEconomyRecord(p,fm,root);
-    return{processed:1,unavailable:false,duplicate:false,externalTreasuryChanged,revision:fm.revision};
+    return{processed:1,unavailable:false,duplicate:false,externalTreasuryChanged,revision:fm.revision,
+      elapsedTurns,progressionYears,appliedGrowthRatePct:growth};
   }
   function advanceCountry(countryValue,context={}){
     if(!initialized)return{ok:false,reason:'NOT_INITIALIZED',processed:0};
@@ -1738,7 +1746,7 @@
     if(typeof scheduler?.registerCountryHandler!=='function')return false;
     if(unregisterSchedulerHandler)return true;
     unregisterSchedulerHandler=scheduler.registerCountryHandler('omega-finance-ministry',advanceCountry,
-      {tiers:['PLAYER','ACTIVE','MACRO'],priority:15});
+      {tiers:['PLAYER'],priority:15});
     return typeof unregisterSchedulerHandler==='function';
   }
   function departmentOptions(selected){
