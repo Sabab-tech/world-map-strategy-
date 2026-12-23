@@ -304,9 +304,6 @@
     const processed=rs.processedWarehouse&&typeof rs.processedWarehouse==='object'?rs.processedWarehouse:{};
     const rawTotal=mapQuantity(raw.availableByResource,rid),processedTotal=mapQuantity(processed.availableByResource,rid);
     const hasWarehouse=rawTotal!==null||processedTotal!==null;
-    const warehouseFree=hasWarehouse
-      ?Math.max(0,(rawTotal||0)-mapQuantity(raw.reservedByResource,rid)||0)+Math.max(0,(processedTotal||0)-mapQuantity(processed.reservedByResource,rid)||0)
-      :null;
     const protectedStock=mapQuantity(rs.strategicReserve?.availableByResource,rid)||0;
     const network=rs.industrialNetwork||{};
     const tradeable=mapQuantity(rs.tradeAvailability,rid);
@@ -368,13 +365,17 @@
     const selected=Array.isArray(resourceIds)?[...new Set(resourceIds.map(supplierResourceToken).filter(Boolean))]:null;
     if(!selected){
       removeSupplierCountry(cid);
-      for(const rid of supplierResourceKeys(rs))indexSupplierRow(cid,rid,rs);
+      const keys=supplierResourceKeys(rs);
+      for(const rid of keys)indexSupplierRow(cid,rid,rs);
+      supplierIndexResourceUpdates+=keys.length;
     }else{
+      const currentKeys=supplierResourceKeys(rs);
       for(const key of selected){
         const prior=supplierIndexByResource.get(key);if(prior){prior.delete(cid);if(!prior.size)supplierIndexByResource.delete(key);}
-        const rid=supplierResourceKeys(rs).find(value=>supplierResourceToken(value)===key)||key;
+        const rid=currentKeys.find(value=>supplierResourceToken(value)===key)||key;
         indexSupplierRow(cid,rid,rs);
       }
+      supplierIndexResourceUpdates+=selected.length;
     }
     supplierIndexCountryUpdates++;
     return true;
@@ -471,8 +472,8 @@
     const resourceRows=g.ResourceMinistryEngine?.resourceTypes||null;
     const catalog=g.OmegaResourceIndustrialCatalogData||g.Omega?.ResourceIndustrialCatalogData||
       g.OmegaResourceIndustrialNetwork?.catalog||g.Omega?.ResourceIndustrialNetwork?.catalog||null;
-    if(estimatedFactoryPriceCache&&estimatedFactoryPriceSources?.resourceRows===resourceRows&&estimatedFactoryPriceSources?.catalog===catalog)
-      return estimatedFactoryPriceCache.get(key)||null;
+    if(estimatedFactoryPriceCache&&estimatedFactoryPriceSources?.resourceRows===resourceRows&&estimatedFactoryPriceSources?.catalog===catalog&&
+       estimatedFactoryPriceCache.has(key))return estimatedFactoryPriceCache.get(key);
     const nextSeen=new Set(seen);nextSeen.add(key);
     const recipes=[];
     for(const [inputId,rule] of Object.entries(catalog?.processingRules||{})){
@@ -487,15 +488,15 @@
     for(const recipe of recipes){
       const inputs=Object.entries(recipe.inputs||{}),outputs=Object.entries(recipe.outputs||{});
       if(!inputs.length||!outputs.length)continue;
-      let inputCost=0,inputCount=0;
+      let inputCost=0,inputCount=0,unpricedInput=false;
       for(const [inputId,quantity] of inputs){
         const amount=n(quantity);if(amount===null||amount<=0)continue;
         const raw=rawReferencePrice(inputId);
         const upstream=raw||factoryPriceEstimate(inputId,nextSeen);
-        if(!upstream||n(upstream.price)===null||upstream.price<=0)continue;
+        if(!upstream||n(upstream.price)===null||upstream.price<=0){unpricedInput=true;break;}
         inputCost+=upstream.price*amount;inputCount++;
       }
-      if(!inputCount)continue;
+      if(!inputCount||unpricedInput)continue;
       const sellable=outputs.reduce((sum,[outputId,quantity])=>{
         const output=describeProduct(outputId);
         const amount=n(quantity)||0;
@@ -507,11 +508,11 @@
         product.productRole==='CO_PRODUCT'?0.78:product.productRole==='PRIMARY_OUTPUT'?1.12:1;
       estimates.push({price:(inputCost/sellable)*1.16*share,sourceRecipeIds:product.sourceRecipeIds||[]});
     }
-    if(!estimates.length)return null;
-    const price=estimates.reduce((sum,row)=>sum+row.price,0)/estimates.length;
     if(!estimatedFactoryPriceCache||estimatedFactoryPriceSources?.resourceRows!==resourceRows||estimatedFactoryPriceSources?.catalog!==catalog){
       estimatedFactoryPriceCache=new Map();estimatedFactoryPriceSources={resourceRows,catalog};
     }
+    if(!estimates.length){estimatedFactoryPriceCache.set(key,null);return null;}
+    const price=estimates.reduce((sum,row)=>sum+row.price,0)/estimates.length;
     const result={price,unit:product.unit||'SIMULATION_RESOURCE_UNIT',source:'RECIPE_INPUT_COST_ESTIMATE',
       numeraire:'LOCAL',referenceOnly:true,priceProvenance:'SIMULATION_ESTIMATE',
       confidence:'LOW',sourceRecipeIds:product.sourceRecipeIds||[],processingMarkup:0.16};
@@ -1034,7 +1035,9 @@
     return{resourceId:rid,productType:product.productType,productRole:product.productRole||null,status,numeraire:'USD',settlementAuthority:'PRICE_DISCOVERY_ONLY',clearingPriceUsd:clearing,bestBidUsd:bestBid,bestBidCountryId,bestAskUsd:bestAsk,matchedQuantity:matched,blockedTradePairs:blockedPairs,
       bidDepth:bids.reduce((s,x)=>s+(n(x.quantity)||0),0),askDepth:asks.filter(x=>x.referenceOnly!==true).reduce((s,x)=>s+(n(x.quantity)||0),0),referenceAskDepth:asks.filter(x=>x.referenceOnly===true).reduce((s,x)=>s+(n(x.quantity)||0),0),
       priceDiscovery:clearing!==null?'ORDER_BOOK_CROSSING':(bestBid!==null&&bestAsk!==null?'NEGOTIATION_RANGE':ref?'REFERENCE_ONLY':'UNAVAILABLE'),
-      referencePrice:ref?.price??null,referenceUnit:ref?.unit??null,referenceSource:ref?.source??null,matches,vwapUsd:vwap,spreadUsd:spread,volatilityUsd,
+      referencePrice:ref?.price??null,referenceUnit:ref?.unit??null,referenceSource:ref?.source??null,
+      referenceNumeraire:ref?.numeraire||'LOCAL',referencePriceProvenance:ref?.priceProvenance||null,
+      referenceConfidence:ref?.confidence||null,matches,vwapUsd:vwap,spreadUsd:spread,volatilityUsd,
       microstructure:{bidCount:bids.length,askCount:asks.filter(x=>x.referenceOnly!==true).length,referenceAskCount:asks.filter(x=>x.referenceOnly===true).length},
       generatedTurn:turn(),orderBookDepth:{bid:bids.length,ask:asks.filter(x=>x.referenceOnly!==true).length,referenceAsks:asks.filter(x=>x.referenceOnly===true).length}};
   }
@@ -1155,10 +1158,14 @@
   }
   function localPrice(countryId,rid){
     const q=quote(rid),c=canonical(countryId);
-    const usd=q.clearingPriceUsd??q.referencePrice;
-    if(usd===null||usd===undefined)return null;
+    if(q.clearingPriceUsd!==null&&q.clearingPriceUsd!==undefined){
+      const rate=usdRate(c);if(rate===null)return null;
+      return currency(c)==='USD'?q.clearingPriceUsd:q.clearingPriceUsd*rate;
+    }
+    if(q.referencePrice===null||q.referencePrice===undefined)return null;
+    if(q.referenceNumeraire==='LOCAL')return q.referencePrice;
     const rate=usdRate(c);if(rate===null)return null;
-    return currency(c)==='USD'?usd:usd*rate;
+    return currency(c)==='USD'?q.referencePrice:q.referencePrice*rate;
   }
   function executableLocalPrice(countryId,rid){
     const q=quote(rid),c=canonical(countryId);
@@ -1323,9 +1330,10 @@
         if(String(prior?.authority||'')!=='PLAYER_AUTHORIZED_SELLER_ASK'){
           const rate=usdRate(ctx.countryId);
           if(rate!==null){
-            prices[key]=currency(ctx.countryId)==='USD'?reference:reference*rate;
-            priceMeta[metaKey]={authority:'GLOBAL_MARKET_REFERENCE_PRICE',priceProvenance:'REFERENCE',
-              executablePrice:false,turn:turn(),numeraire:'USD'};
+            prices[key]=q?.referenceNumeraire==='LOCAL'?reference:(currency(ctx.countryId)==='USD'?reference:reference*rate);
+            priceMeta[metaKey]={authority:q?.referencePriceProvenance==='SIMULATION_ESTIMATE'?'GLOBAL_MARKET_RECIPE_ESTIMATE':'GLOBAL_MARKET_REFERENCE_PRICE',
+              priceProvenance:q?.referencePriceProvenance||'REFERENCE',executablePrice:false,turn:turn(),
+              numeraire:q?.referenceNumeraire||'USD',referenceConfidence:q?.referenceConfidence||null};
           }
         }
       }
