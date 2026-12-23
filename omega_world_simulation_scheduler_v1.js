@@ -4,12 +4,12 @@
  */
 (function (g) {
   'use strict';
-  const VERSION = '1.3.3';
-  const LIMITS = Object.freeze({ MACRO_COUNTRIES_PER_TURN:8, ACTIVE_COUNTRIES_PER_TURN:4, CONSTRAINED_MACRO_COUNTRIES_PER_TURN:4, CONSTRAINED_ACTIVE_COUNTRIES_PER_TURN:2, MAX_ACTIVE_COUNTRIES:48, ACTIVE_TTL_TURNS:30, MAX_EVENTS_PER_TURN:16, MAX_EVENT_QUEUE:256, MAX_SEEN_EVENT_IDS:512, MAX_QUEUED_DECISIONS_PER_COUNTRY:1, ROSTER_REFRESH_TURNS:30, COUNTRY_EVALUATIONS_PER_YIELD:2, COUNTRY_BATCH_BUDGET_MS:8, EVENT_BATCH_BUDGET_MS:6, MOBILE_TURN_BUDGET_MS:28, DESKTOP_TURN_BUDGET_MS:52 });
+  const VERSION = '1.4.0';
+  const LIMITS = Object.freeze({ MACRO_COUNTRIES_PER_TURN:8, ACTIVE_COUNTRIES_PER_TURN:4, CONSTRAINED_MACRO_COUNTRIES_PER_TURN:4, CONSTRAINED_ACTIVE_COUNTRIES_PER_TURN:2, MAX_COUNTRY_EVALUATIONS_PER_TURN:196, MAX_ACTIVE_COUNTRIES:48, ACTIVE_TTL_TURNS:30, MAX_EVENTS_PER_TURN:16, MAX_EVENT_QUEUE:256, MAX_SEEN_EVENT_IDS:512, MAX_QUEUED_DECISIONS_PER_COUNTRY:1, ROSTER_REFRESH_TURNS:30, COUNTRY_EVALUATIONS_PER_YIELD:2, COUNTRY_BATCH_BUDGET_MS:8, EVENT_BATCH_BUDGET_MS:6, MOBILE_TURN_BUDGET_MS:28, DESKTOP_TURN_BUDGET_MS:52 });
   if (g.Omega?.WorldSimulationScheduler?.VERSION === VERSION) return;
   const AI_BUDGET = Object.freeze({
     MOBILE_TARGET_FRACTION:0.45,DESKTOP_TARGET_FRACTION:0.55,
-    MIN_EVALUATIONS_PER_TURN:2,EMA_ALPHA:0.25,SAMPLE_WINDOW:8,
+    MIN_EVALUATIONS_PER_TURN:1,COLD_START_COUNTRY_COST_MS:2,MIN_MEASURED_COUNTRY_COST_MS:0.5,EMA_ALPHA:0.25,SAMPLE_WINDOW:8,
     MOBILE_BLOCKING_PRESSURE_MS:8,DESKTOP_BLOCKING_PRESSURE_MS:14,LONG_TASK_PRESSURE_MS:50
   });
   const EVENT_PATTERN = /TRADE|DIPLOMAC|RELATION|FOREIGN|TREATY|WAR|SANCTION|CONFLICT|BORDER|CRISIS|DISASTER|PROJECT|MILITARY|IMPORT|EXPORT|COVERT|ESPIONAGE|SABOTAGE|SETTLEMENT/i;
@@ -279,38 +279,60 @@
       lastLongTaskCount:sample.longTaskCount,lastMaxLongTaskMs:sample.maxLongTaskMs,
       lastTier:sample.tier,lastSampleTurn:sample.turn,recentSamples:samples};
   }
-  function adaptiveEvaluationLimits(meta,constrained,turnBudgetMs){
+  function combinedCountryWorkSample(handlers,result){
+    const rows=(Array.isArray(handlers)?handlers:[]).concat([result||{}]);
+    const durationMs=rows.reduce((total,row)=>total+Math.max(0,num(row?.durationMs)),0);
+    const blocking=rows.map(row=>row?.mainThreadBlockingMs).filter(value=>typeof value==='number'&&Number.isFinite(value));
+    const longTasks=rows.map(row=>row?.longTaskCount).filter(value=>typeof value==='number'&&Number.isFinite(value));
+    const maxLongTasks=rows.map(row=>row?.maxLongTaskMs).filter(value=>typeof value==='number'&&Number.isFinite(value));
+    return Object.assign({},result||{},{
+      durationMs:Number(durationMs.toFixed(2)),
+      mainThreadBlockingMs:blocking.length?Number(blocking.reduce((sum,value)=>sum+Math.max(0,value),0).toFixed(2)):null,
+      longTaskCount:longTasks.length?longTasks.reduce((sum,value)=>sum+Math.max(0,value),0):null,
+      maxLongTaskMs:maxLongTasks.length?Math.max(...maxLongTasks):null
+    });
+  }
+  function adaptiveEvaluationLimits(meta,constrained,remainingTurnBudgetMs,activeCountryCapacity,macroCountryCapacity){
     const profileName=constrained?'CONSTRAINED':'STANDARD';
     const measured=meta.evaluationPerformanceV1?.profiles?.[profileName]||{};
     const baseActive=constrained?LIMITS.CONSTRAINED_ACTIVE_COUNTRIES_PER_TURN:LIMITS.ACTIVE_COUNTRIES_PER_TURN;
     const baseMacro=constrained?LIMITS.CONSTRAINED_MACRO_COUNTRIES_PER_TURN:LIMITS.MACRO_COUNTRIES_PER_TURN;
-    const baseTotal=baseActive+baseMacro;
-    const targetBudgetMs=turnBudgetMs*(constrained?AI_BUDGET.MOBILE_TARGET_FRACTION:AI_BUDGET.DESKTOP_TARGET_FRACTION);
+    const activeCapacity=Math.max(0,Math.min(baseActive,Math.floor(num(activeCountryCapacity))));
+    const macroCapacity=Math.max(0,Math.min(LIMITS.MAX_COUNTRY_EVALUATIONS_PER_TURN,Math.floor(num(macroCountryCapacity))));
+    const totalCapacity=Math.min(LIMITS.MAX_COUNTRY_EVALUATIONS_PER_TURN,activeCapacity+macroCapacity);
+    const targetBudgetMs=Math.max(0,remainingTurnBudgetMs)*(constrained?AI_BUDGET.MOBILE_TARGET_FRACTION:AI_BUDGET.DESKTOP_TARGET_FRACTION);
     const sampleCount=Math.max(0,Math.floor(num(measured.sampleCount)));
     const averageDurationMs=Math.max(0,num(measured.averageDurationMs));
     const averageBlockingMs=Number.isFinite(Number(measured.averageMainThreadBlockingMs))
       ?Math.max(0,Number(measured.averageMainThreadBlockingMs)):0;
-    const effectiveCostMs=Math.max(averageDurationMs,averageBlockingMs*1.5);
-    let evaluationLimit=baseTotal,reason='BASELINE_LIMITS';
-    if(sampleCount>=2&&effectiveCostMs>0){
-      evaluationLimit=Math.max(AI_BUDGET.MIN_EVALUATIONS_PER_TURN,
-        Math.min(baseTotal,Math.floor(targetBudgetMs/Math.max(1,effectiveCostMs))));
-      if(evaluationLimit<baseTotal)reason='MEASURED_EVALUATION_COST';
+    const measuredCountryCostMs=Math.max(averageDurationMs,averageBlockingMs*1.5,AI_BUDGET.MIN_MEASURED_COUNTRY_COST_MS);
+    const estimatedCountryCostMs=sampleCount>=2?measuredCountryCostMs:AI_BUDGET.COLD_START_COUNTRY_COST_MS;
+    let evaluationLimit=0,reason='NO_REMAINING_TURN_BUDGET';
+    if(targetBudgetMs>0&&totalCapacity>0){
+      if(sampleCount>=2){
+        evaluationLimit=Math.min(totalCapacity,Math.floor(targetBudgetMs/estimatedCountryCostMs));
+        reason=evaluationLimit>baseActive+baseMacro?'MEASURED_COUNTRY_THROUGHPUT':'MEASURED_COUNTRY_WORK_BUDGET';
+      }else{
+        evaluationLimit=Math.min(totalCapacity,baseActive+baseMacro,Math.floor(targetBudgetMs/estimatedCountryCostMs));
+        reason=evaluationLimit<baseActive+baseMacro?'COLD_START_BUDGET_GUARD':'COLD_START_BASELINE';
+      }
       const blockingThreshold=constrained?AI_BUDGET.MOBILE_BLOCKING_PRESSURE_MS:AI_BUDGET.DESKTOP_BLOCKING_PRESSURE_MS;
       const longTaskPressure=num(measured.recentMaxLongTaskMs)>=AI_BUDGET.LONG_TASK_PRESSURE_MS;
-      if(averageBlockingMs>=blockingThreshold||longTaskPressure){
+      if(sampleCount>=2&&(averageBlockingMs>=blockingThreshold||longTaskPressure)){
         evaluationLimit=Math.min(evaluationLimit,constrained?2:4);
         reason='MAIN_THREAD_PRESSURE';
       }
     }
-    evaluationLimit=Math.max(Math.min(AI_BUDGET.MIN_EVALUATIONS_PER_TURN,baseTotal),Math.min(baseTotal,evaluationLimit));
-    const activeLimit=Math.min(baseActive,Math.max(1,Math.ceil(evaluationLimit*baseActive/baseTotal)));
-    const macroLimit=Math.min(baseMacro,Math.max(1,evaluationLimit-activeLimit));
+    evaluationLimit=Math.max(0,Math.min(totalCapacity,evaluationLimit));
+    const activeLimit=Math.min(activeCapacity,evaluationLimit);
+    const macroLimit=Math.min(macroCapacity,Math.max(0,evaluationLimit-activeLimit));
     return{profile:profileName,sampleCount,averageDurationMs:Number(averageDurationMs.toFixed(2)),
       averageMainThreadBlockingMs:averageBlockingMs?Number(averageBlockingMs.toFixed(2)):null,
-      recentMaxLongTaskMs:num(measured.recentMaxLongTaskMs),targetBudgetMs:Number(targetBudgetMs.toFixed(2)),
-      estimatedEvaluationCostMs:Number(effectiveCostMs.toFixed(2)),evaluationLimit:activeLimit+macroLimit,
-      activeLimit,macroLimit,baseActiveLimit:baseActive,baseMacroLimit:baseMacro,reason};
+      recentMaxLongTaskMs:num(measured.recentMaxLongTaskMs),remainingTurnBudgetMs:Number(Math.max(0,remainingTurnBudgetMs).toFixed(2)),
+      targetBudgetMs:Number(targetBudgetMs.toFixed(2)),estimatedEvaluationCostMs:Number(estimatedCountryCostMs.toFixed(2)),
+      evaluationLimit:activeLimit+macroLimit,activeLimit,macroLimit,
+      activeCapacity,macroCapacity,totalCountryCapacity:totalCapacity,
+      baseActiveLimit:baseActive,baseMacroLimit:baseMacro,maximumCountryEvaluations:LIMITS.MAX_COUNTRY_EVALUATIONS_PER_TURN,reason};
   }
   async function evaluateOpponent(cid,turn,tier){
     const rules=g.Omega?.OpponentCountryRules||g.OmegaOpponentCountryRules;if(typeof rules?.evaluateCountry!=='function')return{status:'SKIPPED',reason:'OPPONENT_RULES_UNAVAILABLE'};
@@ -372,9 +394,15 @@
       stepDurationMs:ctx.stepDurationMs||sim()?.clock?.stepDurationMs||null};
     const events=await processEvents(base,meta),playerHandlers=await runHandlers(player,'PLAYER',base);
     meta.lastProcessedTurn[player]=turn;meta.lastSuccessfulTurn[player]=turn;meta.counters.player=num(meta.counters.player)+1;
-    const adaptiveLimits=adaptiveEvaluationLimits(meta,constrained,turnBudgetMs);
+    const activeCandidates=selectActive(meta,turn,player);
+    const activeReservations=Object.keys(meta.activeCountries).filter(id=>id!==player&&known.has(id)).length;
+    const macroCountryCapacity=Math.max(0,Math.min(LIMITS.MAX_COUNTRY_EVALUATIONS_PER_TURN,ids.length-1-activeReservations));
+    const remainingTurnBudgetMs=Math.max(0,turnBudgetMs-(clockNow()-turnStartedAt));
+    const adaptiveLimits=adaptiveEvaluationLimits(meta,constrained,remainingTurnBudgetMs,activeCandidates.length,macroCountryCapacity);
     const activeLimit=adaptiveLimits.activeLimit;
-    const active=selectActive(meta,turn,player).slice(0,activeLimit),activeResults=[];let budgetExhausted=false;
+    const active=activeCandidates.slice(0,activeLimit),activeResults=[];let budgetExhausted=false;
+    const hasCountryWorkBudget=()=>clockNow()-turnStartedAt<turnBudgetMs&&
+      clockNow()-turnStartedAt+adaptiveLimits.estimatedEvaluationCostMs<=turnBudgetMs;
     let evaluationsSinceYield=0,sliceStartedAt=clockNow();
     const yieldWithinBudget=async()=>{
       evaluationsSinceYield++;
@@ -384,9 +412,9 @@
       }
     };
     for(const item of active){
-      if(clockNow()-turnStartedAt>=turnBudgetMs){budgetExhausted=true;break;}
+      if(!hasCountryWorkBudget()){budgetExhausted=true;break;}
       const handlers=await runHandlers(item.id,'ACTIVE',base),result=await evaluateOpponent(item.id,turn,'ACTIVE');
-      recordEvaluationSample(meta,adaptiveLimits.profile,'ACTIVE',result,turn);
+      recordEvaluationSample(meta,adaptiveLimits.profile,'ACTIVE',combinedCountryWorkSample(handlers,result),turn);
       activeResults.push({countryId:item.id,handlers,result});
       item.row.lastProcessedTurn=turn;item.row.lastEvaluationStatus=result.status;meta.lastProcessedTurn[item.id]=turn;
       if(result.status==='COMPLETE')meta.lastSuccessfulTurn[item.id]=turn;
@@ -398,9 +426,9 @@
     const macro=selectMacro(ids,meta,turn,player,macroLimit),macroResults=[];
     if(!macro.selected.length)meta.macroCursor=macro.nextCursor;
     for(let index=0;index<macro.selected.length;index++){
-      if(clockNow()-turnStartedAt>=turnBudgetMs){budgetExhausted=true;break;}
+      if(!hasCountryWorkBudget()){budgetExhausted=true;break;}
       const id=macro.selected[index],handlers=await runHandlers(id,'MACRO',base),result=await evaluateOpponent(id,turn,'MACRO');
-      recordEvaluationSample(meta,adaptiveLimits.profile,'MACRO',result,turn);
+      recordEvaluationSample(meta,adaptiveLimits.profile,'MACRO',combinedCountryWorkSample(handlers,result),turn);
       macroResults.push({countryId:id,handlers,result});
       meta.lastProcessedTurn[id]=turn;if(result.status==='COMPLETE')meta.lastSuccessfulTurn[id]=turn;
       meta.macroCursor=macro.cursorAfterSelected[index]??macro.nextCursor;
@@ -455,7 +483,7 @@
   function diagnostics(){
     const root=state(),m=root?ensureMeta(root):{};
     return{version:VERSION,installed,engineIntegrated:true,
-      tiers:{player:'DETAILED_EXISTING_RUNTIME',active:'EVENT_AND_WORKLOAD_DRIVEN',macro:'ADAPTIVE_BOUNDED_ROUND_ROBIN'},
+      tiers:{player:'DETAILED_EXISTING_RUNTIME',active:'EVENT_AND_WORKLOAD_DRIVEN',macro:'ADAPTIVE_BUDGETED_ROUND_ROBIN'},
       rosterCount:num(m.rosterCount),activeCountryCount:isObject(m.activeCountries)?Object.keys(m.activeCountries).length:0,
       limits:clone(LIMITS),lastPlayerCountryId,lastTurn:lastBatch?.turn??null,lastBatch:clone(lastBatch),
       totalEvaluated,totalQueued,totalEvaluationErrors,totalYieldCount,pendingEvents:eventQueue.length,eventOverflowCount,
