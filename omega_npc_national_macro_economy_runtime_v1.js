@@ -1808,7 +1808,7 @@
     const turn = currentTurn(context);
     const worldState = getWorldMacroState(root, true);
     if (finite(worldState.lastProcessedTurn) !== null && worldState.lastProcessedTurn >= turn) {
-      return Object.assign({ status: 'DUPLICATE', turn }, clone(worldState.lastResult || {}));
+      return Object.assign({}, clone(worldState.lastResult || {}), { status: 'DUPLICATE', turn });
     }
     const playerId = playerCountryId(root);
     if (!playerId || !runtime.coreCountryIds.has(playerId)) {
