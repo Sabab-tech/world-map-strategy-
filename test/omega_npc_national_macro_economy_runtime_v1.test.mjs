@@ -45,6 +45,12 @@ function createHarness(options = {}) {
         },
         treaties: { AAA: { status:'ACTIVE', treatyType:'TRADE', activatedTurn:2 } },
         policy: { stance:'COOPERATIVE' }
+      },
+      DDD: {
+        relations: {
+          BBB: { overall:20, trade:30, trust:20, political:10,
+            border_tension:65, military_threat:55, war_state:false, sanctions:false }
+        }
       }
     },
     trade: {
@@ -549,11 +555,18 @@ test('one authoritative world pass evaluates every non-player country and Financ
   assert.equal(beta.countryId, 'BBB');
   assert.equal(beta.weightedEconomicScore, 60);
   assert.equal(beta.indexGrowthAdjustmentPp, 0.5);
-  assert.equal(beta.annualGrowthRatePct, -0.05,
-    'source baseline + index modifier + active bilateral war and sanctions should produce one annual growth rate');
+  assert.equal(beta.annualGrowthRatePct, -0.3,
+    'source baseline + index modifier + war, sanctions and observed border tension should produce one annual growth rate');
   assert.equal(beta.authority, 'MACRO_RESULT_ONLY_FINANCE_MINISTRY_OWNS_ACTUAL_GDP');
-  assert.equal(delta.eventGrowthAdjustmentPp, -1.1,
-    'a neighbouring non-belligerent country receives a smaller regional exposure penalty');
+  assert.equal(delta.eventGrowthAdjustmentPp, -1.35,
+    'a neighbouring non-belligerent receives war/sanctions spillover plus its direct observed border-crisis exposure');
+  const tension = h.state.simulation.worldMacroEconomyV1.activeEvents['REGIONAL_TENSION:BBB:DDD'];
+  assert.equal(tension.eventType, 'BORDER_CRISIS_RISK');
+  assert.equal(tension.thresholdBand, '50-69');
+  assert.equal(tension.militaryConflictEligible, false,
+    'border tension without both political pressure and military support must not be elevated to military-conflict risk');
+  assert.equal(h.state.foreign.DDD.relations.BBB.war_state, false,
+    'risk classification must never declare a war or mutate the authoritative bilateral relation');
   assert.equal(beta.levelShock.applied, false,
     'the macro runtime must not invent physical damage or repeat GDP level deductions');
   assert.notEqual(h.state.economy.BBB.gdp, 2500000,
@@ -563,6 +576,49 @@ test('one authoritative world pass evaluates every non-player country and Financ
     'NPC GDP progression must not accrue Treasury revenue or spend the Treasury balance');
   assert.equal(h.context.Omega.NpcNationalMacroEconomy.getSnapshot('BBB').lastProcessedTurn, 3);
   assert.equal(h.context.Omega.NpcNationalMacroEconomy.getWorldOverview().lastProcessedTurn, 3);
+});
+
+test('global macro pass defers when the authoritative player country cannot be resolved', async () => {
+  const h = createHarness();
+  h.state.simulation.session.playerCountryId = null;
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  const result = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(result.status, 'DEFERRED');
+  assert.equal(result.reason, 'PLAYER_COUNTRY_ID_UNAVAILABLE');
+  assert.equal(h.financeApplications.length, 0,
+    'macro pass must not accidentally treat the unresolved player country as an NPC');
+  assert.equal(h.state.simulation.worldMacroEconomyV1.lastProcessedTurn, null);
+});
+
+test('Finance failure on first macro day preserves its prior applied turn and catches up next day', async () => {
+  const h = createHarness();
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finance = h.context.Omega.FinanceMinistry;
+  const apply = finance.applyNpcMacroGdp.bind(finance);
+  let failFirstBetaApplication = true;
+  finance.applyNpcMacroGdp = (countryId, options = {}) => {
+    if (countryId === 'BBB' && options.turn === 3 && failFirstBetaApplication) {
+      failFirstBetaApplication = false;
+      return { ok:false, reason:'TEMPORARY_FINANCE_FAILURE', processed:0 };
+    }
+    return apply(countryId, options);
+  };
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  const first = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(first.status, 'PARTIAL');
+  assert.equal(h.state.economy.BBB.npcMacroEconomy.financeGdpAppliedTurn, 2,
+    'the first uncommitted GDP day remains the Finance catch-up anchor');
+  assert.equal(h.state.economy.BBB.gdp, 2500000,
+    'failed NPC GDP application must not mutate GDP');
+  h.state.simulation.turn = 4;
+  const second = await finalizer.handler({ turn:4, stepDurationMs:86400000, state:h.state });
+  assert.equal(second.status, 'COMPLETED');
+  const betaApplication = h.financeApplications.find(row => row.countryId === 'BBB' && row.turn === 4);
+  assert.ok(betaApplication);
+  assert.equal(betaApplication.elapsedTurns, 2,
+    'Finance must apply the two elapsed game days from the last successful GDP checkpoint');
+  assert.equal(h.state.economy.BBB.npcMacroEconomy.financeGdpAppliedTurn, 4);
 });
 
 test('world finalizer is idempotent per turn and event end transitions into recovery without replaying shocks', async () => {
