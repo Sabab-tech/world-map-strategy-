@@ -499,6 +499,97 @@ test('checkpoint deltas never aggregate different resource or physical units', a
 });
 
 
+test('one authoritative world pass evaluates every non-player country and Finance applies GDP once', async () => {
+  const h = createHarness();
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  assert.ok(finalizer, 'one global macro finalizer must be registered');
+  const result = await finalizer.handler({
+    turn:3, stepDurationMs:86400000, state:h.state
+  });
+  assert.equal(result.status, 'COMPLETED', JSON.stringify(result));
+  assert.equal(result.countryCount, 4);
+  assert.equal(result.skippedPlayerCountry, 1);
+  assert.equal(result.processedCountries, 3);
+  assert.equal(result.failedCountries, 0);
+  assert.equal(h.financeApplications.length, 3);
+  assert.deepEqual(h.financeApplications.map(row => row.countryId).sort(), ['BBB','CCC','DDD']);
+  assert.equal(h.state.economy.AAA.npcMacroEconomy, undefined);
+  const beta = h.state.economy.BBB.npcMacroEconomy;
+  const delta = h.state.economy.DDD.npcMacroEconomy;
+  assert.equal(beta.countryId, 'BBB');
+  assert.equal(beta.weightedEconomicScore, 60);
+  assert.equal(beta.indexGrowthAdjustmentPp, 0.5);
+  assert.equal(beta.annualGrowthRatePct, -0.05,
+    'source baseline + index modifier + active bilateral war and sanctions should produce one annual growth rate');
+  assert.equal(beta.authority, 'MACRO_RESULT_ONLY_FINANCE_MINISTRY_OWNS_ACTUAL_GDP');
+  assert.equal(delta.eventGrowthAdjustmentPp, -1.1,
+    'a neighbouring non-belligerent country receives a smaller regional exposure penalty');
+  assert.equal(beta.levelShock.applied, false,
+    'the macro runtime must not invent physical damage or repeat GDP level deductions');
+  assert.equal(h.state.economy.BBB.gdp, 2500000,
+    'the macro runtime produces a rate but only the Finance adapter is allowed to own GDP writes');
+  assert.equal(h.context.Omega.NpcNationalMacroEconomy.getSnapshot('BBB').lastProcessedTurn, 3);
+  assert.equal(h.context.Omega.NpcNationalMacroEconomy.getWorldOverview().lastProcessedTurn, 3);
+});
+
+test('world finalizer is idempotent per turn and event end transitions into recovery without replaying shocks', async () => {
+  const h = createHarness();
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  const first = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  const calls = h.financeApplications.length;
+  const replay = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(first.status, 'COMPLETED');
+  assert.equal(replay.status, 'DUPLICATE');
+  assert.equal(h.financeApplications.length, calls,
+    'a replay of the same committed game day must not apply Finance a second time');
+  h.state.foreign.BBB.relations.CCC.war_state = false;
+  h.state.foreign.BBB.relations.CCC.sanctions = false;
+  h.state.simulation.turn = 4;
+  const next = await finalizer.handler({ turn:4, stepDurationMs:86400000, state:h.state });
+  assert.equal(next.status, 'COMPLETED');
+  const state = h.state.simulation.worldMacroEconomyV1;
+  assert.equal(state.activeEvents['REGIONAL_WAR:BBB:CCC'], undefined);
+  assert.ok(state.eventHistory.some(event => event.eventType === 'REGIONAL_WAR' &&
+    event.status === 'ENDED' && event.recoveryUntilTurn === 34));
+  assert.ok(h.state.economy.BBB.npcMacroEconomy.eventGrowthAdjustmentPp > 0,
+    'post-war reconstruction is a temporary annual modifier, not an immediate GDP level grant');
+});
+
+test('commodity market indices use cleared prices and keep country dependency unobserved without trade evidence', async () => {
+  const h = createHarness();
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  const macro = h.state.simulation.worldMacroEconomyV1;
+  assert.equal(macro.commodityIndices.crudeOil.index, 100);
+  h.setCommodityQuotePrice(110);
+  h.state.simulation.turn = 4;
+  await finalizer.handler({ turn:4, stepDurationMs:86400000, state:h.state });
+  assert.equal(macro.commodityIndices.crudeOil.index, 110);
+  assert.ok(macro.commodityEvents.some(event => event.eventType === 'GLOBAL_COMMODITY_PRICE_SHOCK' &&
+    event.groupId === 'crudeOil' && event.direction === 'UP'));
+  assert.equal(h.state.economy.BBB.npcMacroEconomy.commodityExposure.status, 'UNOBSERVED',
+    'recorded resource endowment or an orderbook price alone does not establish net import/export dependency');
+});
+
+test('country indicator weights renormalize over observed values and never turn UNOBSERVED into zero', async () => {
+  const h = createHarness();
+  const source = h.context.__OMEGA_NPC_MACRO_FIXTURES__.worldProfiles.countries.BBB;
+  source.indicators.inflationCurrencyStability.score = null;
+  source.indicators.inflationCurrencyStability.availability = 'UNOBSERVED';
+  const api = h.context.Omega.NpcNationalMacroEconomy;
+  await api.init();
+  const result = api.getCountryMacroProfile('BBB');
+  assert.equal(result.weightedEconomicScore, 60);
+  assert.equal(result.indicatorWeightAvailable, 90);
+  assert.equal(result.indicatorCoveragePct, 90);
+  assert.equal(result.indicators.inflationCurrencyStability.score, null);
+  assert.equal(result.indicators.inflationCurrencyStability.availability, 'UNOBSERVED');
+  assert.equal(result.indicators.inflationCurrencyStability.weight, 10);
+});
+
 test('static shell, server bootstrap and offline cache load the same runtime/config',()=>{
   const staticIndex=indexHtml.indexOf('omega_npc_national_macro_economy_runtime_v1.js');
   const staticTrade=indexHtml.indexOf('omega_global_trade_system.js');
