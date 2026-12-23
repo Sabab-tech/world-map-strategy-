@@ -122,7 +122,10 @@
   function currentPlayerCountry(root=state()){
     const simRuntime=sim();
     const candidates=[root?.simulation?.session?.playerCountryId,root?.simulation?.playerCountryId,
-      root?.playerCountryId,simRuntime?.getPlayerCountryId?.()];
+      root?.playerCountryId,simRuntime?.getPlayerCountryId?.(),
+      g.Game?.playerCountryId,g.Game?.playerCountryCode,g.Game?.playerCountry,g.Game?.currentActiveCountry,
+      g.CountryIOS?.activeCountry,g.OmegaCabinetUI?.activeCountry,g.currentActiveCountry,g.playerCountry,
+      g.OMEGA_PLAYER_COUNTRY_ID];
     for(const raw of candidates){const id=countryId(raw);if(id)return id;}
     return null;
   }
