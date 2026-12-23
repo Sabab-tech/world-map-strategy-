@@ -69,7 +69,7 @@ function createRuntime(options = {}) {
   const schedulerRegistrations = [];
   const dispatchLog = [];
   const reports = new Map();
-  const metrics = { supplierCalls: 0, marketPriceCalls: 0, previewCalls: 0, proposalCalls: 0, syncCalls: 0, acceptCalls: 0, demandCalls: {} };
+  const metrics = { supplierCalls: 0, marketPriceCalls: 0, previewCalls: 0, proposalCalls: 0, syncCalls: 0, acceptCalls: 0, marketOfferCalls: 0, publishedOffers: [], demandCalls: {} };
   const key = (a, b) => a + '|' + b;
 
   const interop = {
@@ -190,6 +190,10 @@ function createRuntime(options = {}) {
     }
   };
   if (options.structuralResources === true) {
+    market.publishStructuralSurplusOffers = (countryId, profiles) => {
+      metrics.marketOfferCalls++; metrics.publishedOffers.push({ countryId, profiles: structuredClone(profiles) });
+      return { accepted: true, publishedOfferCount: profiles.length };
+    };
     market.describeProduct = resourceId => resourceId === 'iron_ore'
       ? { id: 'iron_ore', productType: 'RAW_RESOURCE', unit: 'metric_tonne' }
       : { id: resourceId, productType: 'FACTORY_PRODUCT' };
@@ -291,6 +295,9 @@ test('structural raw-resource imports and exports use net production, relationsh
   assert.equal(importing.metrics.marketPriceCalls, 0);
   assert.equal(importing.metrics.syncCalls, 0);
   assert.equal(importing.metrics.proposalCalls, 0);
+  assert.equal(importing.metrics.marketOfferCalls, 1);
+  assert.equal(importing.metrics.publishedOffers[0].countryId, 'AUS');
+  assert.equal(importing.metrics.publishedOffers[0].profiles[0].productionPerDay, 1);
 
   const exportingProfiles = {
     AUS: {
@@ -311,6 +318,7 @@ test('structural raw-resource imports and exports use net production, relationsh
   assert.equal(exportPlan.topCandidate.quantityPerDelivery, 1170);
   assert.equal(exporting.metrics.supplierCalls, 0);
   assert.equal(exporting.metrics.marketPriceCalls, 0);
+  assert.equal(exporting.metrics.marketOfferCalls, 1);
 
   const contracted = createRuntime({
     enablePhase2: true, structuralResources: true, structuralProfiles: profiles,
