@@ -3,7 +3,7 @@
  */
 "use strict";
 // Bump this shell namespace for every deployed app-shell release so installed clients refresh cached scripts and styles.
-const CACHE_NAME = "omega-offline-atlas-shell-v195";
+const CACHE_NAME = "omega-offline-atlas-shell-v196";
 const DATA_CACHE_NAME = "omega-country-data-v1";
 const DATA_CACHE_MAX_ENTRIES = 48;
 const DATA_CACHE_MAX_BYTES = 48 * 1024 * 1024;
@@ -27,6 +27,8 @@ const REQUIRED_FACTORY_INPUT_ASSETS = [
   "./country_private_factory_starting_baseline_v1.json",
   "./omega_resource_logistics_runtime_v1.js",
   "./omega_resource_economy_runtime_v2.js",
+  "./omega_autonomous_npc_industry_runtime_v1.js",
+  "./omega_autonomous_npc_industry_rules_v1.json",
   "./omega_resource_national_demand_runtime_v1.js",
   "./omega_resource_industrial_network_v1.js",
   "./omega_resource_startup_baseline_v1.js",
