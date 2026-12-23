@@ -107,6 +107,8 @@ test('the active Government Country Overview renders the eight-indicator macro r
   assert.match(html, /5\.40%/);
   assert.match(html, /12\.10%/);
   assert.match(html, /8\.20%/);
+  assert.match(html, /IMF FSI \/ World Bank WDI/);
+  assert.match(html, /IMF IFS \/ World Bank WDI/);
   assert.match(html, /2025/);
   assert.match(html, /REGIONAL WAR/);
   assert.match(html, /112\.50/);
