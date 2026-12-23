@@ -1890,6 +1890,145 @@
   }
 
 
+  function panelMarketIndustry(country) {
+    const world = state() || {};
+    const cid = activeCountry(country);
+    const economy = world.economy && world.economy[cid] || {};
+    const resource = world.resource && world.resource[cid] || {};
+    const trade = world.trade && world.trade[cid] || {};
+    const checkpoint = economy.npcIndustryRuntimeV1 || {};
+    const industrial = economy.industrialRuntime || {};
+    const network = resource.industrialNetwork || {};
+    const assets = Array.isArray(economy.productionAssets) ? economy.productionAssets : [];
+    const projects = Array.isArray(network.projects) ? network.projects : [];
+    const contracts = Array.isArray(trade.bilateralContracts) ? trade.bilateralContracts : [];
+    const requests = Array.isArray(trade.importRequests) ? trade.importRequests : [];
+    const offers = Array.isArray(trade.offerBook) ? trade.offerBook : [];
+    const globalLedger = trade.globalTradeLedger || {};
+    const settlements = Array.isArray(globalLedger.settlements) ? globalLedger.settlements : [];
+    const inventory = resource.inventory && typeof resource.inventory === 'object' ? resource.inventory : {};
+    const processed = resource.processedWarehouse && resource.processedWarehouse.availableByResource &&
+      typeof resource.processedWarehouse.availableByResource === 'object'
+      ? resource.processedWarehouse.availableByResource : {};
+    const turn = Number(world.simulation && world.simulation.turn ?? world.turn ?? world.simulationTurn) || 0;
+    const fmt = value => value === null || value === undefined || value === '' || !Number.isFinite(Number(value))
+      ? '—' : Number(value).toLocaleString('en-US', { maximumFractionDigits:3 });
+    const qty = (value, unit) => fmt(value) + (unit ? ' ' + esc(unit) : '');
+    const stock = id => {
+      const key = Object.keys(inventory).find(value => String(value).toLowerCase() === String(id).toLowerCase());
+      return key === undefined ? null : Number(inventory[key]);
+    };
+    const productName = id => {
+      try { return resourceName(id); } catch (_) { return String(id || 'Unknown product'); }
+    };
+    const activeContracts = contracts.filter(row => row && ['ACTIVE','AT_RISK','RATIFICATION_PENDING'].includes(String(row.status || '').toUpperCase()));
+    const activeProjects = projects.filter(row => row && String(row.projectType || '').toUpperCase() === 'FACTORY_CONSTRUCTION' &&
+      ['UNDER_CONSTRUCTION','COMPLETED'].includes(String(row.status || '').toUpperCase()));
+    const factoryRows = Array.isArray(checkpoint.factoryRows) ? checkpoint.factoryRows : [];
+    const decision = checkpoint.lastFactoryDecision || null;
+    const production = checkpoint.lastProduction || null;
+    const currentProductionRows = Array.isArray(industrial.productionLedger)
+      ? industrial.productionLedger.filter(row => Number(row && row.turn) === turn).slice(-24) : [];
+    const listedOffers = offers.filter(row => row && !['CANCELLED','EXPIRED','WITHDRAWN','FILLED'].includes(String(row.status || '').toUpperCase()))
+      .slice(-12).reverse();
+    const recentSettlements = settlements.filter(row => row && ['SETTLED','DELIVERY_SETTLED','PHYSICAL_TRANSFER_COMPLETED'].includes(String(row.status || '').toUpperCase()))
+      .slice(-12).reverse();
+    const projectRows = activeProjects.slice(-10).reverse().map(row =>
+      '<tr><td><strong>' + esc(row.factoryType || 'Factory') + '</strong><small>' + esc(row.projectId || '') + '</small></td>' +
+      '<td>' + esc(String(row.status || 'UNKNOWN').replace(/_/g,' ')) + '</td>' +
+      '<td>' + fmt(Number(row.progressPct || 0) * 100) + '%</td>' +
+      '<td>' + (row.remainingDays == null ? '—' : fmt(row.remainingDays) + ' days') + '</td></tr>'
+    ).join('');
+    const factoryCards = factoryRows.map(row => {
+      const inputs = (Array.isArray(row.inputs) ? row.inputs : []).map(input =>
+        '<div class="omega-industry-flow-row"><span>' + esc(productName(input.resourceId)) + '</span><span>' +
+        qty(input.available, '') + ' / ' + qty(input.requiredPerDay, '/day') +
+        (Number(input.shortagePerDay) > 1e-9 ? ' <b class="omega-industry-warning">Short ' + fmt(input.shortagePerDay) + '/day</b>' :
+          ' <b class="omega-industry-good">Ready</b>') + '</span></div>'
+      ).join('');
+      const outputs = (Array.isArray(row.outputs) ? row.outputs : []).map(output =>
+        '<div class="omega-industry-flow-row"><span>' + esc(productName(output.resourceId)) + '</span><span>' +
+        qty(output.available, '') + ' stock · ' + qty(output.outputPerDay, '/day') + ' output</span></div>'
+      ).join('');
+      return '<article class="omega-industry-factory-card"><header><div><strong>' +
+        esc(row.name || row.factoryType || 'Factory') + '</strong><small>' + esc(row.factoryId || '') + '</small></div>' +
+        '<span class="omega-industry-status">' + esc(String(row.productionStatus || row.status || 'UNKNOWN').replace(/_/g,' ')) + '</span></header>' +
+        (inputs ? '<h4>Raw material inputs</h4>' + inputs : '') +
+        (outputs ? '<h4>Factory output and stock</h4>' + outputs : '') +
+        (row.constructionProjectId ? '<small>Project: ' + esc(row.constructionProjectId) + '</small>' : '') +
+        '</article>';
+    }).join('');
+    const contractRows = activeContracts.slice(-10).reverse().map(row =>
+      '<tr><td>' + esc(productName(row.resourceId)) + '</td><td>' + esc(row.partnerCountryId || row.sellerCountryId || row.buyerCountryId || '—') +
+      '</td><td>' + esc(row.role || '—') + '</td><td>' + qty(row.quantityPerDelivery, '') + ' / ' +
+      fmt(row.intervalDays) + 'd</td><td>' + esc(String(row.status || '').replace(/_/g,' ')) + '</td></tr>'
+    ).join('');
+    const requestRows = requests.filter(row => row && !['SETTLED','CANCELLED','REJECTED','EXPIRED'].includes(String(row.status || '').toUpperCase()))
+      .slice(-8).reverse().map(row =>
+        '<tr><td>' + esc(productName(row.resourceId)) + '</td><td>' + esc(row.sellerCountryId || row.targetCountryId || '—') +
+        '</td><td>' + qty(row.remainingQuantity ?? row.quantity, '') + '</td><td>' +
+        esc(String(row.status || 'UNKNOWN').replace(/_/g,' ')) + '</td></tr>'
+      ).join('');
+    const offerRows = listedOffers.map(row =>
+      '<tr><td>' + esc(productName(row.resourceId)) + '</td><td>' + esc(row.countryId || row.sellerCountryId || cid) +
+      '</td><td>' + qty(row.quantity, '') + '</td><td>' + esc(String(row.status || 'ACTIVE').replace(/_/g,' ')) +
+      '</td><td>' + esc(row.source || '—') + '</td></tr>'
+    ).join('');
+    const settlementRows = recentSettlements.map(row =>
+      '<tr><td>' + esc(productName(row.resourceId)) + '</td><td>' +
+      esc(row.buyerCountryId || row.sellerCountryId || row.countryId || '—') + '</td><td>' +
+      qty(row.quantity, '') + '</td><td>' + esc(String(row.status || 'SETTLED').replace(/_/g,' ')) + '</td></tr>'
+    ).join('');
+    const buildMaterials = decision && Array.isArray(decision.constructionMaterials) ? decision.constructionMaterials : [];
+    const materialRows = buildMaterials.map(row =>
+      '<div class="omega-industry-flow-row"><span>' + esc(productName(row.resourceId)) + '</span><span>' +
+      fmt(row.available) + ' / ' + fmt(row.required) +
+      (Number(row.shortfall) > 1e-9 ? ' <b class="omega-industry-warning">Short ' + fmt(row.shortfall) + '</b>' :
+        ' <b class="omega-industry-good">Ready</b>') + '</span></div>'
+    ).join('');
+    const buildStatus = decision ? String(decision.status || 'UNKNOWN').replace(/_/g,' ') : 'Not reviewed yet';
+    const coverage = decision && decision.supplyCoverage !== undefined ? fmt(Number(decision.supplyCoverage) * 100) + '%' : '—';
+    const title = 'NPC industry and supply';
+    return '<section class="omega-market-activity omega-market-industry" data-market-industry="true">' +
+      '<header class="omega-market-activity-heading"><div><h2>' + title + '</h2><p>' +
+      esc(cid) + ' · Turn ' + fmt(turn) + ' · Read-only operational snapshot</p></div></header>' +
+      '<div class="omega-market-activity-metrics">' +
+      '<article><small>Registered factories</small><strong>' + fmt(assets.length) + '</strong></article>' +
+      '<article><small>Active contracts</small><strong>' + fmt(activeContracts.length) + '</strong></article>' +
+      '<article><small>Factories visited this turn</small><strong>' + fmt(production && production.factoriesVisited) + '</strong></article>' +
+      '<article><small>Produced this turn</small><strong>' + fmt(production && production.factoriesExecuted) + '</strong></article>' +
+      '</div>' +
+      '<section><h3>Factory operations</h3>' +
+      (factoryCards || '<p class="omega-market-activity-note">No saved NPC factory-operation snapshot for this country yet.</p>') +
+      '</section>' +
+      '<section><h3>Factory construction and commissioning</h3>' +
+      '<div class="omega-market-activity-table-wrap"><table><thead><tr><th>Factory / project</th><th>Status</th><th>Progress</th><th>Remaining</th></tr></thead><tbody>' +
+      (projectRows || '<tr><td colspan="4">No factory construction project is recorded.</td></tr>') +
+      '</tbody></table></div></section>' +
+      '<section><h3>Next factory decision</h3><p class="omega-market-activity-note">Decision: <strong>' +
+      esc(buildStatus) + '</strong> · Existing supply coverage: ' + coverage +
+      (decision && decision.reason ? ' · ' + esc(String(decision.reason).replace(/_/g,' ')) : '') +
+      '</p>' + (materialRows ? '<h4>Construction material readiness</h4>' + materialRows : '') +
+      (decision && decision.inputEvidence ? '<p class="omega-market-activity-note">Recipe input evidence: ' +
+        esc(decision.inputEvidence.map(row => row.resourceId + ' — ' + row.status).join(' · ')) + '</p>' : '') +
+      '</section>' +
+      '<section><h3>Import requests</h3><div class="omega-market-activity-table-wrap"><table><thead><tr><th>Product</th><th>Supplier</th><th>Quantity</th><th>Status</th></tr></thead><tbody>' +
+      (requestRows || '<tr><td colspan="4">No open import request is recorded.</td></tr>') +
+      '</tbody></table></div></section>' +
+      '<section><h3>Long-term supply contracts</h3><div class="omega-market-activity-table-wrap"><table><thead><tr><th>Resource</th><th>Partner</th><th>Role</th><th>Delivery</th><th>Status</th></tr></thead><tbody>' +
+      (contractRows || '<tr><td colspan="5">No active import/export contract is recorded.</td></tr>') +
+      '</tbody></table></div></section>' +
+      '<section><h3>Global market offers</h3><div class="omega-market-activity-table-wrap"><table><thead><tr><th>Product</th><th>Seller</th><th>Quantity</th><th>Status</th><th>Source</th></tr></thead><tbody>' +
+      (offerRows || '<tr><td colspan="5">No active offer is recorded for this country.</td></tr>') +
+      '</tbody></table></div></section>' +
+      '<section><h3>Recent settled trades</h3><div class="omega-market-activity-table-wrap"><table><thead><tr><th>Product</th><th>Partner</th><th>Quantity</th><th>Status</th></tr></thead><tbody>' +
+      (settlementRows || '<tr><td colspan="4">No settled trade is recorded.</td></tr>') +
+      '</tbody></table></div></section>' +
+      '<p class="omega-market-activity-note">This view reads saved runtime records only. It does not run a market rebuild, reserve inventory, place orders, or move Treasury funds. Unknown records are not inferred.</p>' +
+      '</section>';
+  }
+
+
   function panelMarketNegotiation(country, feedback) {
     const world=state()||{},simulation=world.simulation||{};
     const playerRaw=simulation.session&&simulation.session.playerCountryId||simulation.playerCountryId||world.playerCountryId||'';
@@ -2716,6 +2855,7 @@
     selectedMarketView = options.initialView === 'transactions' ? 'transactions' :
       options.initialView === 'commodities' ? 'commodities' : 'intentions';
     if (options.initialView === 'negotiate') selectedMarketView = 'negotiate';
+    if (options.initialView === 'industry') selectedMarketView = 'industry';
     root.__omegaMarketDashboardOptions = {
       countryId: selectedCountry,
       onClose: typeof options.onClose === 'function' ? options.onClose : null
@@ -2788,12 +2928,14 @@
         '<button type="button" data-market-view="intentions" aria-current="' + (selectedMarketView === 'intentions' ? 'page' : 'false') + '">Country Intentions</button>' +
         '<button type="button" data-market-view="commodities" aria-current="' + (selectedMarketView === 'commodities' ? 'page' : 'false') + '">Commodities</button>' +
         '<button type="button" data-market-view="transactions" aria-current="' + (selectedMarketView === 'transactions' ? 'page' : 'false') + '">Transactions</button>' +
-        '<button type="button" data-market-view="negotiate" aria-current="' + (selectedMarketView === 'negotiate' ? 'page' : 'false') + '">Negotiate</button></nav>';
+        '<button type="button" data-market-view="negotiate" aria-current="' + (selectedMarketView === 'negotiate' ? 'page' : 'false') + '">Negotiate</button>' +
+        '<button type="button" data-market-view="industry" aria-current="' + (selectedMarketView === 'industry' ? 'page' : 'false') + '">Industry</button></nav>';
       const marketBody = selectedMarketView === 'transactions'
         ? panelMarketTransactions(scopedCountry)
         : selectedMarketView === 'negotiate' ? panelMarketNegotiation(scopedCountry, marketIntentFeedback)
-          : selectedMarketView === 'intentions' ? panelMarketIntentions(scopedCountry, marketIntentFeedback)
-            : panelMarket(scopedCountry);
+          : selectedMarketView === 'industry' ? panelMarketIndustry(scopedCountry)
+            : selectedMarketView === 'intentions' ? panelMarketIntentions(scopedCountry, marketIntentFeedback)
+              : panelMarket(scopedCountry);
       const activityCss = '.omega-market-view-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}' +
         '.omega-market-view-tabs button{min-height:36px;padding:7px 12px;border:1px solid #28516d;border-radius:8px;background:#0b2034;color:#d5edf8;font:inherit;font-size:11px;font-weight:800}' +
         '.omega-market-view-tabs button[aria-current="page"]{border-color:#22c9ff;background:#0b4260;color:#f0fbff}' +
@@ -2811,6 +2953,14 @@
         '.omega-market-activity th,.omega-market-activity td{padding:8px;border-bottom:1px solid #1d3448;text-align:left;vertical-align:top;white-space:normal}' +
         '.omega-market-activity th{position:sticky;top:0;background:#102b42;color:#bae6fd;z-index:1}' +
         '.omega-market-activity td small{display:block;color:#8ba8bb;font-size:10px;margin-top:3px}' +
+        '.omega-industry-factory-card{border:1px solid #25445c;background:#091b2a;border-radius:9px;padding:10px;margin:8px 0;min-width:0}' +
+        '.omega-industry-factory-card>header{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap}' +
+        '.omega-industry-factory-card>header strong{font-size:12px;color:#e0f2fe}.omega-industry-factory-card>header small{display:block;color:#8daec6;font-size:9px;margin-top:3px}' +
+        '.omega-industry-factory-card h4,.omega-market-industry h4{font-size:10px;color:#9cc6dd;margin:9px 0 4px}' +
+        '.omega-industry-flow-row{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid #173247;font-size:10px;flex-wrap:wrap}' +
+        '.omega-industry-flow-row>span:last-child{text-align:right;color:#c9e3f1}.omega-industry-warning{color:#fbbf24}.omega-industry-good{color:#86efac}' +
+        '.omega-industry-status{font-size:9px;color:#a7f3d0;border:1px solid #28614f;border-radius:20px;padding:3px 7px}' +
+        '.omega-market-industry section{min-width:0}' +
         '@media(max-width:600px){.omega-market-activity-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.omega-market-activity-heading{align-items:stretch}}' +
         '.omega-market-intentions{display:flex;flex-direction:column;gap:10px;min-width:0;color:#e2f3ff}' +
         '.omega-market-intentions-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;padding:12px;border:1px solid #23618a;border-radius:10px;background:linear-gradient(135deg,#0a2945,#07172c)}' +
@@ -2862,6 +3012,8 @@
       'OMEGA_RESOURCE_DELIVERY_COMPLETED', 'OMEGA_RESOURCE_PROCESSING_COMPLETED',
       'OMEGA_RESOURCE_INVENTORY_RECONCILED', 'OMEGA_RESOURCE_FACTORY_INPUT_AVAILABLE',
       'OMEGA_RESOURCE_FINISHED_GOODS_AVAILABLE', 'OMEGA_FACTORY_PRODUCTION_CYCLE_COMPLETED',
+      'OMEGA_NPC_INDUSTRY_DECISION_UPDATED', 'OMEGA_INDUSTRIAL_PRODUCTION_COMPLETED',
+      'OMEGA_FACTORY_CAPACITY_CHANGED',
       'OMEGA_RESOURCE_ECONOMY_UPDATED', 'OMEGA_MARKET_PRICE_UPDATED',
       'OMEGA_DAILY_PIPELINE_STATUS_UPDATED',
       'OMEGA_FINANCE_STATE_UPDATED', 'OMEGA_GOVERNMENT_BANKING_TRADE_SETTLED'
@@ -2986,7 +3138,8 @@
           const nextView = target.getAttribute('data-market-view');
           selectedMarketView = nextView === 'transactions' ? 'transactions' :
             nextView === 'commodities' ? 'commodities' :
-            nextView === 'negotiate' ? 'negotiate' : 'intentions';
+            nextView === 'negotiate' ? 'negotiate' :
+            nextView === 'industry' ? 'industry' : 'intentions';
           marketIntentFeedback = '';
           renderEmbedded();
           return;
