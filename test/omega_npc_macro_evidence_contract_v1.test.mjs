@@ -29,20 +29,30 @@ test('NPC macro uses one source-aware 197-country input bundle, not the six-reco
   assert.match(builder, /Object\.keys\(outputCountries\)\.length !== 197/);
 });
 
-test('NPC macro remains an evidence projection on the existing bounded scheduler', async () => {
+test('NPC macro runs one global 197-country finalizer while Finance alone writes NPC GDP', async () => {
   const rules = await readJson('npc_national_macro_economy_rules_v1.json');
   const runtime = await readText('omega_npc_national_macro_economy_runtime_v1.js');
+  const finance = await readText('omega_finance_ministry_runtime_v1.js');
+  const profiles = await readJson('omega_world_macro_country_profiles_v1.json');
   assert.equal(rules.baseline.missingValuePolicy, 'NULL_REMAINS_UNOBSERVED');
-  assert.equal(rules.scheduler.existingSchedulerOnly, true);
-  assert.deepEqual(rules.scheduler.tiers, ['ACTIVE', 'MACRO']);
-  assert.equal(rules.scheduler.playerCountryAutomation, false);
-  assert.equal(rules.scheduler.perTurnNetworkIo, false);
+  assert.equal(rules.worldMacro.countryPassCount, 197);
+  assert.equal(rules.worldMacro.playerCountryUsesExistingFullSimulation, true);
+  assert.equal(rules.worldMacro.financeIsOnlyGdpWriter, true);
+  assert.equal(rules.worldMacro.commodityMarkets.countryEffectsRequireVerifiedCommodityLevelTradeExposure, true);
   assert.equal(rules.persistence.ownerMinistry, 'economy');
   assert.equal(rules.persistence.statePath, 'economy.npcMacroEconomy');
   assert.equal(rules.persistence.sameTurnPolicy, 'ONE_CHECKPOINT_PER_COUNTRY_PER_COMMITTED_TURN');
-  assert.match(runtime, /PLAYER_COUNTRY_REMAINS_PLAYER_CONTROLLED/);
-  assert.match(runtime, /EVIDENCE_BACKED_MODELLED_PROJECTION_NOT_OFFICIAL_NATIONAL_ACCOUNTS/);
-  assert.match(runtime, /PROGRESSION_CALIBRATED/);
+  assert.equal(profiles.metadata.countryCount, 197);
+  assert.equal(Object.values(profiles.metadata.weights).reduce((sum, value) => sum + value, 0), 100);
+  assert.match(runtime, /registerTurnFinalizer/);
+  assert.doesNotMatch(runtime, /registerCountryHandler\s*\(/);
+  assert.match(runtime, /FULL_197_COUNTRY_GLOBAL_MACRO_PASS/);
+  assert.match(runtime, /NPC_MACRO_WORLD_PROFILE_ROSTER_OR_WEIGHT_SCHEMA_MISMATCH/);
+  assert.match(runtime, /UNOBSERVED/);
+  assert.match(finance, /function applyNpcMacroGdp\(/);
+  assert.match(finance, /NPC_MACRO_ANNUAL_GROWTH_UNOBSERVED/);
+  assert.match(finance, /NPC_MACRO_GDP_ONLY/);
+  assert.match(finance, /tiers:\['PLAYER'\]/);
 });
 
 test('factory output evidence keeps resource identities and declared units separate', async () => {
