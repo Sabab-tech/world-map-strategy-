@@ -1778,7 +1778,11 @@
       if(cap===null||cap<=0){row.reason='PRODUCTION_CAPACITY_UNAVAILABLE';blocked.push(row);records.push(row);yield;continue;}
       if(!Object.keys(rc.inputs).length){row.reason='INPUT_RECIPE_UNOBSERVED';blocked.push(row);records.push(row);yield;continue;}
       if(!Object.keys(rc.outputs).length){row.reason='OUTPUT_RECIPE_UNOBSERVED';blocked.push(row);records.push(row);yield;continue;}
-      var scale=cap,available={};
+      // NPC macro production follows each factory recipe's in-game cycle length.
+      // The player economy path remains unchanged unless the caller explicitly opts in.
+      var cycleDays=options.respectCycleDays===true?Math.max(1,num(asset.cycleDays)||1):1;
+      var productionCapacity=cap/cycleDays;
+      var scale=productionCapacity,available={};
       Object.keys(rc.inputs).forEach(function(rid){
         var key=Object.prototype.hasOwnProperty.call(inv,rid)?rid:Object.keys(inv).find(function(k){return tok(k)===tok(rid);});
         var amount=key==null?null:num(inv[key]);available[rid]=amount===null?0:amount;
