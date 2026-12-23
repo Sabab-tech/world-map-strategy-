@@ -1020,12 +1020,12 @@
       }
     }
     if (target === seller && alternativeEvidence.bestAlternativeBuyerPrice !== null && alternativeEvidence.bestAlternativeBuyerPrice > proposedPrice * 1.15) {
-      }
-    result.decisionFactors = Object.assign(result.decisionFactors, { exportableSupply: available, buyerAvailableForeignCurrency: funds, buyerSettlementCost: buyerCost,
+      result.decisionFactors = Object.assign(result.decisionFactors, { exportableSupply: available, buyerAvailableForeignCurrency: funds, buyerSettlementCost: buyerCost,
         observedSellerMarketPrice: marketPrice, buyerDemandPerInterval: demandNeed, alternativeMarketEvidence: alternativeEvidence,
         relationshipScore: rel, score: Number(totalScore.toFixed(4)), scoreBasis: 'DETERMINISTIC_MULTI_FACTOR' });
       result.decision = 'REJECT'; result.reason = 'BETTER_COMPETING_BUYER_OFFER_AVAILABLE'; result.confidence = 0.8;
       return result;
+    }
     }
     result.decisionFactors = Object.assign(result.decisionFactors, {
       exportableSupply: available, buyerAvailableForeignCurrency: funds, buyerGrossAvailableForeignCurrency: grossFunds,
