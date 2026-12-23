@@ -205,6 +205,7 @@ test('global commodity market uses the user artwork in the offline shell cache',
   for (const asset of [
     'omega_autonomous_national_trade_decision_engine_v1.js',
     'omega_autonomous_national_trade_decision_rules_v1.json',
+    'omega_world_trade_partner_network_v1.json',
     'assets/omega-global-market/market-header.svg',
     'assets/omega-global-market/raw-mining.svg',
     'assets/omega-global-market/factory-refinery.svg',

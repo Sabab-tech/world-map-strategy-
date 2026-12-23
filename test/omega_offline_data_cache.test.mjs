@@ -109,6 +109,8 @@ test('offline install precaches the shell but not the large resource registry sh
     'the Food & Agriculture runtime must be available offline');
   assert.ok(requested.some(path=>path.endsWith('/food_agriculture_rules_v1.json')),
     'the Food & Agriculture rules must be available offline');
+  assert.ok(requested.some(path=>path.endsWith('/omega_world_trade_partner_network_v1.json')),
+    'the complete 197-country trade partner graph must be pre-cached for offline trade decisions');
   assert.ok(h.cacheStores.has(shellCacheName),
     'the current app-shell revision must install so existing clients receive the latest clock runtime');
   assert.ok(!requested.some(path=>path.endsWith('/resource_site_master_registry_v1.json')));
@@ -160,7 +162,7 @@ test('cached shell scripts do not trigger another background network request on 
 test('boot-critical world and country economy JSON remain available from the shell cache offline',async()=>{
   const h=createCacheHarness();await h.install();
   h.setOffline(true);
-  for(const file of ['world.json','economy_global_profiles_v1.json','finance_runtime_rules_v1.json','omega_global_market_system.js']){
+  for(const file of ['world.json','economy_global_profiles_v1.json','finance_runtime_rules_v1.json','omega_global_market_system.js','omega_world_trade_partner_network_v1.json']){
     const response=await h.request('https://omega.test/game/'+file);
     assert.equal(response.status,200,file+' must be served from the app shell cache');
   }
