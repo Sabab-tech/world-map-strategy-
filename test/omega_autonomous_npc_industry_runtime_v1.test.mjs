@@ -324,3 +324,39 @@ test('factory build remains blocked when one or more recipe inputs lack three-da
   assert.equal(result.factoryDecision.status,'WAITING_FOR_INPUT_SUPPLY');
   assert.equal(result.factoryDecision.reason,'FACTORY_INPUT_SUPPLY_NOT_READY');
 });
+
+
+test('NPC industry shares one 64-row asset window across production selection, build review and Industry snapshot', async () => {
+  const factories = Array.from({ length:100 }, (_, index) => ({
+    id:'FACTORY-' + String(index).padStart(3,'0'),
+    factoryType:'STEEL_AND_ALLOY_WORKS',
+    status:'OPERATIONAL',
+    capacityPerDay:100,
+    cycleDays:2,
+    inputCoefficients:{iron_concentrate:1},
+    outputProfile:{STEEL:0.72}
+  }));
+  const h = createHarness({
+    factories,
+    inventory:{iron_concentrate:1000}
+  });
+
+  const result = await h.context.Omega.AutonomousNpcIndustryRuntime.processCountry('BBB',{
+    turn:20,
+    playerCountryId:'AAA'
+  });
+
+  assert.equal(result.status,'COMPLETED',JSON.stringify(result));
+  assert.equal(result.factoriesVisited,2);
+  assert.equal(result.factoriesExecuted,2);
+  assert.equal(result.production.assetRowsInspected,64);
+  assert.equal(result.production.assetRowsAvailable,100);
+  assert.equal(result.production.assetScanComplete,false);
+  assert.equal(result.factoryDecision.status,'WAITING');
+  assert.equal(result.factoryDecision.reason,'FACTORY_ASSET_SCAN_INCOMPLETE');
+  assert.equal(result.factoryDecision.assetRowsInspected,64);
+  assert.equal(h.metrics.investmentProposalCalls,0,
+    'an incomplete country factory index cannot justify a new build proposal');
+  assert.equal(h.state.economy.BBB.npcIndustryRuntimeV1.factoryRows.length,24,
+    'the Industry snapshot reuses the bounded window and never scans the full productionAssets array');
+});
