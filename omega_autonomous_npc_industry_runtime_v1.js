@@ -401,7 +401,8 @@
         if (coefficient === null || coefficient <= 0) return;
         var targetUnit = recipe.inputUnit || profile.inputUnit || 'SIMULATION_RESOURCE_UNIT';
         var conversion = conversionFactor(resource, resourceId, targetUnit, rules, catalog);
-        var quantity = conversion.factor === null ? null : dailyUnits * coefficient / conversion.factor;
+        var recipeQuantity = dailyUnits * coefficient;
+        var quantity = conversion.factor === null ? null : recipeQuantity / conversion.factor;
         var key = token(resourceId);
         if (quantity !== null) {
           if (addRate(inputNeed, inputUnits, resourceId, quantity, conversion.stockUnit)) {
@@ -411,14 +412,16 @@
           }
         } else {
           inputRows[key] = inputRows[key] || {
-            resourceId: resourceId, quantityPerDay: null, unit: conversion.stockUnit,
-            status: conversion.status, factoryTypes: []
+            resourceId: resourceId, quantityPerDay: recipeQuantity, unit: targetUnit,
+            status: conversion.status, tradeComparable: false, factoryTypes: []
           };
           inputRows[key].factoryTypes.push(factoryType);
         }
         row.inputs.push({
-          resourceId: resourceId, requiredPerDay: quantity, unit: conversion.stockUnit,
-          status: quantity === null ? conversion.status : 'CALCULATED'
+          resourceId: resourceId, requiredPerDay: quantity === null ? recipeQuantity : quantity,
+          unit: quantity === null ? targetUnit : conversion.stockUnit,
+          status: quantity === null ? conversion.status : 'CALCULATED',
+          tradeComparable: quantity !== null
         });
       });
       Object.keys(outputs).sort().forEach(function (resourceId) {
@@ -426,29 +429,32 @@
         if (coefficient === null || coefficient <= 0) return;
         var targetUnit = recipe.outputUnit || profile.outputUnit || 'SIMULATION_RESOURCE_UNIT';
         var conversion = conversionFactor(resource, resourceId, targetUnit, rules, catalog);
-        var quantity = conversion.factor === null ? null : dailyUnits * coefficient / conversion.factor;
+        var recipeQuantity = dailyUnits * coefficient;
+        var quantity = conversion.factor === null ? recipeQuantity : recipeQuantity / conversion.factor;
         var key = token(resourceId);
-        if (quantity !== null) {
+        if (conversion.factor !== null) {
           if (addRate(production, productionUnits, resourceId, quantity, conversion.stockUnit)) {
             productionRows[key] = {
               resourceId: resourceId, quantityPerDay: production[key], unit: conversion.stockUnit,
-              status: 'CALCULATED_SIMULATION_OUTPUT'
+              tradeComparable: true, status: 'CALCULATED_SIMULATION_OUTPUT'
             };
           } else {
             productionRows[key] = {
-              resourceId: resourceId, quantityPerDay: null, unit: null, status: 'OUTPUT_UNIT_CONFLICT'
+              resourceId: resourceId, quantityPerDay: null, unit: null,
+              tradeComparable: false, status: 'OUTPUT_UNIT_CONFLICT'
             };
           }
         } else {
           productionRows[key] = {
-            resourceId: resourceId, quantityPerDay: null, unit: conversion.stockUnit,
-            status: conversion.status
+            resourceId: resourceId, quantityPerDay: recipeQuantity, unit: targetUnit,
+            tradeComparable: false, status: conversion.status
           };
         }
         row.outputs.push({
           resourceId: resourceId, available: null, outputPerDay: quantity,
-          unit: conversion.stockUnit || targetUnit,
-          status: quantity === null ? conversion.status : 'CALCULATED'
+          unit: conversion.factor === null ? targetUnit : conversion.stockUnit,
+          status: conversion.factor === null ? conversion.status : 'CALCULATED',
+          tradeComparable: conversion.factor !== null
         });
       });
       factoryRows.push(row);
@@ -490,10 +496,14 @@
     });
     Object.keys(allKeys).sort().forEach(function (key) {
       var p = productionRows[key], input = inputRows[key], people = populationRows[key];
-      var pValue = p && finite(p.quantityPerDay);
-      var iValue = input && finite(input.quantityPerDay);
+      var pValue = p && p.tradeComparable !== false ? finite(p.quantityPerDay) : null;
+      var iValue = input && input.tradeComparable !== false ? finite(input.quantityPerDay) : null;
       var cValue = people && finite(people.quantityPerDay);
-      var unitConflict = !!(p && input && p.unit && input.unit && token(p.unit) !== token(input.unit));
+      var knownUnits = [p && p.tradeComparable !== false ? p.unit : null,
+        input && input.tradeComparable !== false ? input.unit : null, people && people.unit].filter(Boolean);
+      var unitConflict = knownUnits.some(function (unit, index) {
+        return index > 0 && token(unit) !== token(knownUnits[0]);
+      });
       var totalDemand = iValue === null && cValue === null ? null :
         (iValue === null ? cValue : (cValue === null ? iValue : Math.max(iValue, cValue)));
       var net = pValue === null || totalDemand === null || unitConflict ? null : pValue - totalDemand;
