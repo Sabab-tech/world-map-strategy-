@@ -262,7 +262,9 @@ test('universal material processing allocates one shared capacity budget across 
   assert.ok(universal.outputs.some(row => row.resourceId === 'TAILINGS' &&
     Math.abs(row.outputPerDay - 280) < 1e-8));
   assert.equal(snapshot.factoryInputNeedPerDay.phosphate, 1000);
-  assert.equal(snapshot.rawResourceProductionRows.phosphate.quantityPerDay, 1000);
+  assert.equal(snapshot.balanceByResource.phosphate.productionPerDay, 1000);
+  assert.equal(snapshot.balanceByResource.phosphate.productionEvidenceStatus,
+    'OBSERVED_NATIONAL_RESOURCE_PRODUCTION');
   assert.equal(snapshot.balanceByResource.phosphate.balancePerDay, 0);
   assert.equal(snapshot.unmappedFactoryTypes.some(row =>
     row.factoryType === 'UNIVERSAL_MATERIALS_ELEMENTS_PROCESSING_PLANT'), false);
