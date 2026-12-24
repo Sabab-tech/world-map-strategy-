@@ -12,6 +12,8 @@
   var activeRules = null;
   var activeCatalog = null;
   var preparedModelFingerprint = null;
+  var factoryOutputUnitIndex = Object.create(null);
+  var factoryOutputIndexCatalog = null;
   var preparePromise = null;
   var prepareStatus = 'NOT_READY';
   var inFlight = new Map();
@@ -329,6 +331,7 @@
       }
       activeCatalog = catalog;
       activeRules = rules;
+      rebuildFactoryOutputUnitIndex(catalog);
       preparedModelFingerprint = fingerprint({
         demandProfiles: activeRules.demand && activeRules.demand.resourceProfiles || {},
         finalProductProfiles: activeRules.finalProductProfiles || {},
@@ -349,6 +352,22 @@
     });
     return preparePromise;
   }
+  function rebuildFactoryOutputUnitIndex(catalog) {
+    if (factoryOutputIndexCatalog === catalog) return;
+    var next = Object.create(null);
+    [record(catalog && catalog.processingRules), record(catalog && catalog.downstreamFactoryRecipes)]
+      .forEach(function (recipes) {
+        Object.keys(recipes).forEach(function (key) {
+          var recipe = recipes[key] || {};
+          Object.keys(record(recipe.outputs)).forEach(function (resourceId) {
+            var normalized = token(resourceId);
+            if (normalized) next[normalized] = true;
+          });
+        });
+      });
+    factoryOutputUnitIndex = next;
+    factoryOutputIndexCatalog = catalog;
+  }
   function conversionFactor(resource, resourceId, targetUnit, rules, catalog) {
     var profileHit = findProfile(resourceId, rules);
     var profile = profileHit && object(profileHit.profile) ? profileHit.profile : null;
@@ -364,6 +383,16 @@
       return { factor: null, stockUnit: liveStockUnit, status: 'INVENTORY_UNIT_CONFLICT' };
     }
     var stockUnit = liveStockUnit || expectedStockUnit;
+    if (!profile && !liveStockUnit && token(targetUnit) === 'simulation_resource_unit' &&
+        factoryOutputUnitIndex[token(resourceId)]) {
+      var rawRows = g.ResourceMinistryEngine && g.ResourceMinistryEngine.resourceTypes;
+      var isCanonicalRawResource = Array.isArray(rawRows) && rawRows.some(function (row) {
+        return token(row && (row.id || row.resourceId)) === token(resourceId);
+      });
+      if (!isCanonicalRawResource) {
+        return { factor: 1, stockUnit: targetUnit, status: 'DECLARED_FACTORY_SIMULATION_UNIT' };
+      }
+    }
     if (!profile && !liveStockUnit) return {
       factor: null, stockUnit: null, status: 'DEMAND_AND_INVENTORY_UNIT_UNAVAILABLE'
     };
