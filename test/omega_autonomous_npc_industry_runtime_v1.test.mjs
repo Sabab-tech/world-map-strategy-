@@ -183,7 +183,7 @@ test('NPC industry calculates every factory type as a single cached country aggr
     'the checked-in industrial catalog must expose all 21 aggregate factory types');
   const harness = createHarness({ playerCountryId: 'USA', country: 'BGD', population: 2000000 });
   const api = harness.context.OmegaAutonomousNpcIndustryRuntime;
-  const prepared = await api.prepare();
+  const prepared = await api.prepare({ catalog: catalogData, rules: economyRules });
   assert.equal(prepared.status, 'READY', 'aggregate source preparation must be ready: ' + JSON.stringify(prepared));
   const result = await api.processCountry('BGD', { turn: 1, playerCountryId: 'USA' });
   assert.equal(result.status, 'COMPLETED');
@@ -241,6 +241,8 @@ test('NPC industry calculates every factory type as a single cached country aggr
 test('unchanged inputs reuse the persisted aggregate; input revision and population changes recalculate once', async () => {
   const harness = createHarness({ playerCountryId: 'USA', country: 'BGD', population: 2000000 });
   const api = harness.context.OmegaAutonomousNpcIndustryRuntime;
+  const prepared = await api.prepare({ catalog: catalogData, rules: economyRules });
+  assert.equal(prepared.status, 'READY', JSON.stringify(prepared));
   const first = await api.processCountry('BGD', { turn: 10, playerCountryId: 'USA' });
   assert.equal(first.status, 'COMPLETED');
   const initialCalculations = api.diagnostics().calculations;
@@ -287,6 +289,8 @@ test('all 196 NPC countries complete their first aggregate calculation and reuse
   assert.equal(countryIds.length, 197, 'approved gameplay roster must contain 197 countries');
   const harness = createHarness({ playerCountryId: 'USA' });
   const api = harness.context.OmegaAutonomousNpcIndustryRuntime;
+  const prepared = await api.prepare({ catalog: catalogData, rules: economyRules });
+  assert.equal(prepared.status, 'READY', JSON.stringify(prepared));
   for (let turn = 1; turn <= 100; turn++) {
     harness.state.simulation.turn = turn;
     for (const countryId of harness.countryIds) {
