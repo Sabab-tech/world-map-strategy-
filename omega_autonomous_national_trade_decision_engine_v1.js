@@ -912,9 +912,28 @@
         var marketProfiles = rawMarketProfiles.concat(npcAggregateMarketProfiles(countryId, aggregateMarket));
         try { aggregateMarket.publishStructuralSurplusOffers(countryId, marketProfiles); } catch (_) {}
       }
-      if (activeRules.autonomousProposals !== true) return [];
-      return buildStructuralResourceCandidates(countryId, checkpoint, aggregateDemand, aggregateMarket, activeRules.policy)
-        .slice(0, activeRules.limits.maxCandidates);
+      // Read-only national intents remain visible even when NPC automation is
+      // disabled. Publishing an evidenced seller offer is a separate market
+      // projection and does not authorize bilateral proposals or counteroffers.
+      if (activeRules.autonomousProposals !== true) return buildPublicIntentCandidates(countryId);
+      var hasStructuralRawDemand = !!(aggregateMarket &&
+        typeof aggregateMarket.describeProduct === 'function' && aggregateDemand.some(function (row) {
+          try { return id(aggregateMarket.describeProduct(row.resourceId)?.productType) === 'RAW_RESOURCE'; }
+          catch (_) { return false; }
+        }));
+      if (hasStructuralRawDemand) {
+        var structuralCandidates = buildStructuralResourceCandidates(
+          countryId, checkpoint, aggregateDemand, aggregateMarket, activeRules.policy);
+        // Preserve the bounded manufactured-goods planner alongside the
+        // source-backed raw-resource contract planner.
+        var manufacturedCandidates = buildPublicIntentCandidates(countryId).filter(function (candidate) {
+          try { return id(aggregateMarket.describeProduct(candidate.resourceId)?.productType) !== 'RAW_RESOURCE'; }
+          catch (_) { return false; }
+        });
+        return structuralCandidates.concat(manufacturedCandidates)
+          .slice(0, activeRules.limits.maxCandidates);
+      }
+      return buildPublicIntentCandidates(countryId);
     }
     if (activeRules.autonomousProposals !== true) return buildPublicIntentCandidates(countryId);
     var demand = demandRows(countryId), marketApi = market(), tradeApi = globalTrade();
