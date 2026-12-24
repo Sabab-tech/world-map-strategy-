@@ -256,8 +256,9 @@
       var factoryProfileCount = Object.keys(object(catalog && catalog.factoryProfiles) || {}).length;
       if (factoryProfileCount === 0 && network && typeof network.loadCatalog === 'function') {
         var catalogReport = await network.loadCatalog();
-        catalog = g.OmegaResourceIndustrialCatalogData ||
-          g.Omega && g.Omega.ResourceIndustrialCatalogData || null;
+        catalog = catalogReport && object(catalogReport.catalog) ? catalogReport.catalog :
+          (g.OmegaResourceIndustrialCatalogData ||
+            g.Omega && g.Omega.ResourceIndustrialCatalogData || null);
         factoryProfileCount = Object.keys(object(catalog && catalog.factoryProfiles) || {}).length;
         if (!catalog || !catalogReport || catalogReport.status !== 'READY') {
           throw new Error('INDUSTRIAL_CATALOG_BLOCKED:' +
