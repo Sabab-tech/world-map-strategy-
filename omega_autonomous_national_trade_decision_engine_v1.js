@@ -403,6 +403,43 @@
     if (!row || !Object.prototype.hasOwnProperty.call(row, key)) return null;
     return finite(row[key]);
   }
+  function npcAggregateMarketProfiles(countryId, marketApi) {
+    var industry = npcAggregateIndustrySnapshot(countryId);
+    if (!industry || !marketApi || typeof marketApi.describeProduct !== 'function') return [];
+    var productionRows = industry.productionRows || {};
+    var balances = industry.balanceByResource || {};
+    var output = [];
+    Object.keys(productionRows).forEach(function (key) {
+      var row = productionRows[key];
+      if (!row || row.tradeComparable === false) return;
+      var resourceId = String(row.resourceId || key).trim();
+      var production = finite(row.quantityPerDay);
+      if (!resourceId || production === null || production <= 0) return;
+      var product = null;
+      try { product = marketApi.describeProduct(resourceId); } catch (_) {}
+      if (!product || id(product.productType) !== 'FACTORY_PRODUCT') return;
+      var balanceKey = Object.keys(balances).find(function (candidate) {
+        return token(candidate) === token(resourceId);
+      });
+      var balance = balanceKey === undefined ? null : balances[balanceKey];
+      var demand = finite(balance && balance.overlapSafeDemandPerDay);
+      var unit = String(row.unit || balance && balance.unit || '').trim();
+      var demandUnit = String(balance && balance.unit || '').trim();
+      if (demand === null || demand < 0 || !unit || !demandUnit ||
+          token(unit) !== token(demandUnit)) return;
+      output.push({
+        resourceId: resourceId,
+        productionPerDay: production,
+        demandPerDay: demand,
+        unit: unit,
+        source: 'NPC_AGGREGATE_FACTORY_OUTPUT_AND_NATIONAL_DEMAND',
+        productionEvidence: row.status || 'SIMULATED_AGGREGATE_FACTORY_CAPACITY',
+        demandEvidence: balance.demandOverlapPolicy || 'POPULATION_AND_FACTORY_INPUT_DEMAND'
+      });
+    });
+    return output;
+  }
+
   function demandRows(countryId) {
     var api = g.Omega && g.Omega.ResourceNationalDemandRuntime || g.OmegaResourceNationalDemandRuntime;
     if (!api || typeof api.evaluateDemand !== 'function') return [];
@@ -425,19 +462,24 @@
     var industry = economy.npcIndustryRuntimeV1 || {};
     var decision = industry.lastFactoryDecision || {};
     var decisionStatus = id(decision.status);
-    var assets = Array.isArray(economy.productionAssets) ? economy.productionAssets : [];
+    // The normal NPC aggregate path has no per-factory assets. Read the legacy
+    // asset list only for a real, evidenced construction decision that needs
+    // commissioning reconciliation.
+    var needsAssetReconciliation = decisionStatus === 'PROJECT_SUBMITTED' && !!decision.projectId;
+    var assets = needsAssetReconciliation && Array.isArray(economy.productionAssets)
+      ? economy.productionAssets : [];
     var resource = bucket(countryId, 'resource') || {};
-    var projects = Array.isArray(resource.industrialNetwork && resource.industrialNetwork.projects)
+    var projects = decisionStatus === 'PROJECT_SUBMITTED' &&
+      Array.isArray(resource.industrialNetwork && resource.industrialNetwork.projects)
       ? resource.industrialNetwork.projects : [];
-    var factoryAlreadyCommissioned = !!(decision.projectId && assets.some(function (asset) {
+    var factoryAlreadyCommissioned = !!(needsAssetReconciliation && assets.some(function (asset) {
       return String(asset && (asset.constructionProjectId || asset.buildProjectId) || '') === String(decision.projectId) &&
         !['DECOMMISSIONED','DESTROYED','TECHNOLOGY_LOCKED','BLOCKED'].includes(id(asset.status));
     }));
-    var factoryProjectPending = decisionStatus === 'PROJECT_SUBMITTED' &&
-      projects.some(function (project) {
-        return String(project && project.projectId || '') === String(decision.projectId || '') &&
-          id(project.projectType) === 'FACTORY_CONSTRUCTION' && id(project.status) === 'UNDER_CONSTRUCTION';
-      });
+    var factoryProjectPending = needsAssetReconciliation && projects.some(function (project) {
+      return String(project && project.projectId || '') === String(decision.projectId || '') &&
+        id(project.projectType) === 'FACTORY_CONSTRUCTION' && id(project.status) === 'UNDER_CONSTRUCTION';
+    });
 
     function addPlannedDemand(resourceId, dailyQuantity, field) {
       var key = token(resourceId), daily = nonNegative(dailyQuantity);
@@ -709,8 +751,6 @@
   }
   function buildStructuralResourceCandidates(countryId, checkpoint, demand, marketApi, policy) {
     var bilateralApi = bilateral();
-    try { if (typeof marketApi?.publishStructuralSurplusOffers === 'function')
-      marketApi.publishStructuralSurplusOffers(countryId, demand); } catch (_) {}
     if (!marketApi || typeof marketApi.describeProduct !== 'function' ||
         typeof marketApi.baselinePrice !== 'function' || !bilateralApi ||
         typeof bilateralApi.getContracts !== 'function') return [];
@@ -839,19 +879,25 @@
   function buildCandidates(countryId, checkpoint) {
     if (activeRules.autonomousProposals !== true) return buildPublicIntentCandidates(countryId);
     var demand = demandRows(countryId), marketApi = market(), tradeApi = globalTrade();
-    // When registered raw-resource identities are present, structural planning is authoritative.
-    // Unknown production never becomes a guessed export, and partner selection never compares prices.
+    var aggregateIndustry = npcAggregateIndustrySnapshot(countryId);
+    if (aggregateIndustry) {
+      // Publish all evidenced aggregate factory-product surplus to the same shared
+      // market order book. Raw-resource offers remain sourced from the national
+      // demand snapshot; no NPC productionAssets or per-factory rows are inspected.
+      if (marketApi && typeof marketApi.publishStructuralSurplusOffers === 'function') {
+        var marketProfiles = demand.concat(npcAggregateMarketProfiles(countryId, marketApi));
+        try { marketApi.publishStructuralSurplusOffers(countryId, marketProfiles); } catch (_) {}
+      }
+      return buildStructuralResourceCandidates(countryId, checkpoint, demand, marketApi, activeRules.policy)
+        .slice(0, activeRules.limits.maxCandidates);
+    }
+    // Non-aggregate legacy NPC/player fixtures retain their existing bounded path.
+    // The live NPC aggregate path above never enters the individual factory path.
     if (marketApi && typeof marketApi.describeProduct === 'function' && demand.some(function (row) {
       try { return id(marketApi.describeProduct(row.resourceId)?.productType) === 'RAW_RESOURCE'; } catch (_) { return false; }
     })) {
-      var structuralCandidates = buildStructuralResourceCandidates(countryId, checkpoint, demand, marketApi, activeRules.policy);
-      // Preserve the pre-existing trade path for manufactured goods; only registered raw
-      // resources move to the structural supply-contract rules above.
-      var manufacturedCandidates = buildPublicIntentCandidates(countryId).filter(function (candidate) {
-        try { return id(marketApi.describeProduct(candidate.resourceId)?.productType) !== 'RAW_RESOURCE'; }
-        catch (_) { return false; }
-      });
-      return structuralCandidates.concat(manufacturedCandidates).slice(0, activeRules.limits.maxCandidates);
+      return buildStructuralResourceCandidates(countryId, checkpoint, demand, marketApi, activeRules.policy)
+        .slice(0, activeRules.limits.maxCandidates);
     }
     if (!marketApi || typeof marketApi.executableLocalPrice !== 'function' ||
         typeof marketApi.suppliers !== 'function' || !tradeApi || typeof tradeApi.settlementValues !== 'function') return [];
