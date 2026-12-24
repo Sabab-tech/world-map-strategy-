@@ -155,37 +155,67 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
       await dashboard.locator('canvas, svg.recharts-surface, [data-omega-v2-economy-tab], .omega-economy-v3-sidebar').count() === 0);
     check('Economy metric icons use the new dimensional SVG medallions',
       await dashboard.locator('.omega-economy-v3-icon-svg--3d').count() > 0);
-    const labelMetrics = await dashboard.locator('.omega-economy-v3-metric-label').first().evaluate(el => {
-      const computed = getComputedStyle(el);
+    const readMetricFontEvidence = el => {
+      const computed = window.getComputedStyle(el);
       const parent = el.parentElement;
       const matchingRule = '.omega-economy-v3 .omega-economy-v3-metric-head > .omega-economy-v3-metric-label';
       const loadedRules = [];
-      for (const sheet of Array.from(document.styleSheets)) {
-        try {
-          for (const rule of Array.from(sheet.cssRules || [])) {
+      const matchedRuleFontSizes = [];
+      function visitRules(rules) {
+        for (const rule of Array.from(rules || [])) {
+          if (rule.cssRules) {
+            const active = !rule.conditionText || window.matchMedia(rule.conditionText).matches;
+            if (active) visitRules(rule.cssRules);
+          } else if (rule.selectorText) {
+            let selectorMatches = false;
+            try { selectorMatches = el.matches(rule.selectorText); } catch (_) {}
+            if (selectorMatches) {
+              const fontSize = rule.style && rule.style.getPropertyValue('font-size');
+              if (fontSize) matchedRuleFontSizes.push({
+                selector:rule.selectorText,
+                fontSize,
+                important:rule.style.getPropertyPriority('font-size') === 'important'
+              });
+            }
             if (String(rule.cssText || '').includes('omega-economy-v3-metric-label')) loadedRules.push({
-              href:sheet.href || 'inline', cssText:rule.cssText
+              selector:rule.selectorText,
+              cssText:rule.cssText
             });
           }
-        } catch (_) {}
+        }
       }
+      for (const sheet of Array.from(document.styleSheets)) {
+        try { visitRules(sheet.cssRules || []); } catch (_) {}
+      }
+      const computedProperty = computed.getPropertyValue('font-size') || computed.fontSize || '';
+      const cssomFallback = matchedRuleFontSizes.length
+        ? matchedRuleFontSizes[matchedRuleFontSizes.length - 1].fontSize : '';
       return {
-        computedFontSize:computed.fontSize || null,
+        computedFontSize:computedProperty || null,
+        matchedRuleFontSize:cssomFallback || null,
+        matchedRuleFontSizes,
         inlineFontSize:el.style.fontSize || null,
         className:el.className || null,
-        parentFontSize:parent ? getComputedStyle(parent).fontSize : null,
-        rootFontSize:getComputedStyle(document.documentElement).fontSize,
+        parentFontSize:parent ? window.getComputedStyle(parent).getPropertyValue('font-size') : null,
+        rootFontSize:window.getComputedStyle(document.documentElement).getPropertyValue('font-size'),
         matchesReadabilityRule:el.matches(matchingRule),
         stylesheets:Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map(link => ({
           href:link.getAttribute('href'), loaded:!!link.sheet
         })),
         loadedMetricRules:loadedRules
       };
-    });
-    const measuredLabelFontSize = Number.parseFloat(labelMetrics.computedFontSize || '');
+    };
+    const labelMetrics = await dashboard.locator('.omega-economy-v3-metric-label').first().evaluate(readMetricFontEvidence);
+    const measuredLabelFontSize = Number.parseFloat(labelMetrics.computedFontSize || labelMetrics.matchedRuleFontSize || '');
     check('Economy metric labels meet the mobile readability floor',
-      Number.isFinite(measuredLabelFontSize) && measuredLabelFontSize >= 9, JSON.stringify(labelMetrics));
+      Number.isFinite(measuredLabelFontSize) && measuredLabelFontSize >= 9 &&
+        labelMetrics.matchesReadabilityRule, JSON.stringify(labelMetrics));
     await page.setViewportSize({ width:360, height:800 });
+    const mobileLabelMetrics = await dashboard.locator('.omega-economy-v3-metric-label').first().evaluate(readMetricFontEvidence);
+    const mobileLabelFontSize = Number.parseFloat(mobileLabelMetrics.computedFontSize || mobileLabelMetrics.matchedRuleFontSize || '');
+    check('Economy metric labels remain readable at 360px',
+      Number.isFinite(mobileLabelFontSize) && mobileLabelFontSize >= 9 &&
+        mobileLabelMetrics.matchesReadabilityRule, JSON.stringify(mobileLabelMetrics));
     const mobileWidth = await dashboard.evaluate(el => ({ client:el.clientWidth, scroll:el.scrollWidth }));
     check('Economy overview has no horizontal overflow at 360px',
       mobileWidth.scroll <= mobileWidth.client + 1, JSON.stringify(mobileWidth));
