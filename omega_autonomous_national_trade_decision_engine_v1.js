@@ -901,7 +901,15 @@
       // proposals are enabled. It uses only the saved aggregate and declared
       // demand profiles; no NPC productionAssets or factory rows are inspected.
       if (aggregateMarket && typeof aggregateMarket.publishStructuralSurplusOffers === 'function') {
-        var marketProfiles = aggregateDemand.concat(npcAggregateMarketProfiles(countryId, aggregateMarket));
+        // Raw-resource profiles already carry mining/production and population/
+        // factory-input demand. Finished factory goods are read once from the
+        // aggregate output snapshot. Together this stays within the market profile
+        // cap without duplicating the same commodity row.
+        var rawMarketProfiles = aggregateDemand.filter(function (row) {
+          try { return id(aggregateMarket.describeProduct(row.resourceId)?.productType) === 'RAW_RESOURCE'; }
+          catch (_) { return false; }
+        });
+        var marketProfiles = rawMarketProfiles.concat(npcAggregateMarketProfiles(countryId, aggregateMarket));
         try { aggregateMarket.publishStructuralSurplusOffers(countryId, marketProfiles); } catch (_) {}
       }
       if (activeRules.autonomousProposals !== true) return [];
