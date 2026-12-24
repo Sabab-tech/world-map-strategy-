@@ -62,6 +62,7 @@ function createHarness(options = {}) {
     }
   };
   const industrialNetwork = {
+    catalog: catalogData,
     async loadCatalog() {
       callStats.catalogLoads++;
       context.OmegaResourceIndustrialCatalogData = catalogData;
