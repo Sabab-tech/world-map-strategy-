@@ -155,9 +155,36 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
       await dashboard.locator('canvas, svg.recharts-surface, [data-omega-v2-economy-tab], .omega-economy-v3-sidebar').count() === 0);
     check('Economy metric icons use the new dimensional SVG medallions',
       await dashboard.locator('.omega-economy-v3-icon-svg--3d').count() > 0);
-    const labelFontSize = await dashboard.locator('.omega-economy-v3-metric-label').first().evaluate(el => getComputedStyle(el).fontSize);
+    const labelMetrics = await dashboard.locator('.omega-economy-v3-metric-label').first().evaluate(el => {
+      const computed = getComputedStyle(el);
+      const parent = el.parentElement;
+      const matchingRule = '.omega-economy-v3 .omega-economy-v3-metric-head > .omega-economy-v3-metric-label';
+      const loadedRules = [];
+      for (const sheet of Array.from(document.styleSheets)) {
+        try {
+          for (const rule of Array.from(sheet.cssRules || [])) {
+            if (String(rule.cssText || '').includes('omega-economy-v3-metric-label')) loadedRules.push({
+              href:sheet.href || 'inline', cssText:rule.cssText
+            });
+          }
+        } catch (_) {}
+      }
+      return {
+        computedFontSize:computed.fontSize || null,
+        inlineFontSize:el.style.fontSize || null,
+        className:el.className || null,
+        parentFontSize:parent ? getComputedStyle(parent).fontSize : null,
+        rootFontSize:getComputedStyle(document.documentElement).fontSize,
+        matchesReadabilityRule:el.matches(matchingRule),
+        stylesheets:Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map(link => ({
+          href:link.getAttribute('href'), loaded:!!link.sheet
+        })),
+        loadedMetricRules:loadedRules
+      };
+    });
+    const measuredLabelFontSize = Number.parseFloat(labelMetrics.computedFontSize || '');
     check('Economy metric labels meet the mobile readability floor',
-      Number.parseFloat(labelFontSize) >= 9, labelFontSize);
+      Number.isFinite(measuredLabelFontSize) && measuredLabelFontSize >= 9, JSON.stringify(labelMetrics));
     await page.setViewportSize({ width:360, height:800 });
     const mobileWidth = await dashboard.evaluate(el => ({ client:el.clientWidth, scroll:el.scrollWidth }));
     check('Economy overview has no horizontal overflow at 360px',
