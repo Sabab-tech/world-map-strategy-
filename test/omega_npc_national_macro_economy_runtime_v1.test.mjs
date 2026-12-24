@@ -187,6 +187,7 @@ function createHarness(options = {}) {
   };
   const financeApplications = [];
   const financeLastTurn = new Map();
+  const npcConsumptionCalls = [];
   let commodityQuotePrice = 100;
   let generalDataCalls = 0;
   const countryGeneralDataApi = {
@@ -325,12 +326,28 @@ function createHarness(options = {}) {
       status: 'COMPLETED', countryId, turn: options.turn, modelMode: 'AGGREGATE'
     })
   };
+  context.Omega.ResourceNationalDemandRuntime = {
+    processCountry: async (countryId, completedFactoryRows = []) => {
+      const turn = Number(state.simulation.turn || 0);
+      npcConsumptionCalls.push({ countryId, turn,
+        completedFactoryRowCount: Array.isArray(completedFactoryRows) ? completedFactoryRows.length : null });
+      const resource = state.resource[countryId] || (state.resource[countryId] = { inventory: {} });
+      resource.demandRuntime = {
+        lastTurn: turn, status: 'WAITING_FOR_INVENTORY',
+        lastSummary: { consumedResourceCount: 0 }
+      };
+      return { countryId, turn, status: 'WAITING_FOR_INVENTORY',
+        consumedResourceCount: 0, reason: 'TEST_COUNTRY_HAS_NO_OPENING_INVENTORY' };
+    }
+  };
+  context.OmegaResourceNationalDemandRuntime = context.Omega.ResourceNationalDemandRuntime;
   context.window = context;
   context.globalThis = context;
   vm.runInNewContext(transactionSource, context, { filename: 'omega_ministry_state_transaction.js' });
   vm.runInNewContext(runtimeSource, context, { filename: 'omega_npc_national_macro_economy_runtime_v1.js' });
   return { context, state, profiles, countryHandlers, finalizers, commandHandlers, commands, events,
-    financeApplications, setCommodityQuotePrice(value) { commodityQuotePrice = value; },
+    financeApplications, npcConsumptionCalls,
+    setCommodityQuotePrice(value) { commodityQuotePrice = value; },
     get generalDataCalls() { return generalDataCalls; } };
 }
 
@@ -661,6 +678,32 @@ test('one authoritative world pass evaluates every non-player country and Financ
     'NPC GDP progression must not accrue Treasury revenue or spend the Treasury balance');
   assert.equal(h.context.Omega.NpcNationalMacroEconomy.getSnapshot('BBB').lastProcessedTurn, 3);
   assert.equal(h.context.Omega.NpcNationalMacroEconomy.getWorldOverview().lastProcessedTurn, 3);
+});
+
+test('NPC population consumption runs once per country turn through the existing resource demand runtime', async () => {
+  const h = createHarness();
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  assert.ok(finalizer, 'one global macro finalizer must be registered');
+
+  const first = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(first.status, 'COMPLETED', JSON.stringify(first));
+  assert.equal(h.npcConsumptionCalls.length, 3);
+  assert.deepEqual(h.npcConsumptionCalls.map(row => row.countryId).sort(), ['BBB','CCC','DDD']);
+  assert.ok(h.npcConsumptionCalls.every(row => row.completedFactoryRowCount === 0),
+    'NPC demand consumes aggregate population and input rates, not player factory rows');
+
+  const sameTurnReplay = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(sameTurnReplay.status, 'DUPLICATE');
+  assert.equal(h.npcConsumptionCalls.length, 3,
+    'a same-turn world replay must not debit the same NPC population demand twice');
+
+  h.state.simulation.turn = 4;
+  const nextTurn = await finalizer.handler({ turn:4, stepDurationMs:86400000, state:h.state });
+  assert.equal(nextTurn.status, 'COMPLETED', JSON.stringify(nextTurn));
+  assert.equal(h.npcConsumptionCalls.length, 6,
+    'each NPC must receive one new national consumption pass on the next simulation turn');
+  assert.equal(h.npcConsumptionCalls.filter(row => row.turn === 4).length, 3);
 });
 
 test('world finalizer fails closed and does not commit a day when aggregate industry runtime is unavailable', async () => {
