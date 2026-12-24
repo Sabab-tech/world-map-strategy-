@@ -16,7 +16,7 @@ function createRuntimeContext(options = {}) {
     mines: []
   };
   const worldState = {
-    simulation: { turn: 1, session: { playerCountryId: 'USA' } },
+    simulation: { turn: 1, session: { playerCountryId: options.playerCountryId || 'BGD' } },
     resource: { BGD: resourceState },
     population: { BGD: { totalPopulation: 1000000 } },
     economy: { BGD: { gdp: 1000000000, productionAssets: [] } },
@@ -74,7 +74,7 @@ function createRuntimeContext(options = {}) {
       MinistryInteroperability: interoperability,
       Simulation: {
         clock: { turn: 1, stepDurationMs: 86400000 },
-        getPlayerCountryId() { return 'USA'; }
+        getPlayerCountryId() { return worldState.simulation.session.playerCountryId; }
       }
     },
     OmegaCanonicalIdentityRegistry: {
@@ -329,7 +329,32 @@ test('daily demand remains stable over 365 turns and keeps bounded history witho
 });
 
 test('opponent procurement is evidence-routed, rate-limited, and never auto-issued for the player country by default', async () => {
-  const { context, worldState } = createRuntimeContext({ inventory: {}, consumption: {} });
+  const { context, worldState } = createRuntimeContext({
+    playerCountryId: 'USA', inventory: {}, consumption: {}
+  });
+  const stockUnitByRateUnit = demandRules.stockUnitByRateUnit || {};
+  const populationConsumptionPerDay = {};
+  const populationConsumptionUnits = {};
+  Object.entries(demandRules.resourceProfiles || {}).forEach(([resourceId, profile]) => {
+    const key = resourceId.normalize('NFKC').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    const rate = Number(profile.basePerMillionPopulation);
+    populationConsumptionPerDay[key] = Number.isFinite(rate) && rate >= 0 ? rate : null;
+    populationConsumptionUnits[key] = stockUnitByRateUnit[profile.unit] || null;
+  });
+  worldState.economy.BGD.npcIndustryRuntimeV1 = {
+    schemaVersion: '2.0.0', modelMode: 'AGGREGATE', countryId: 'BGD',
+    inputFingerprint: 'NPC-PROCUREMENT-TEST-FIXTURE',
+    population: { value: 1000000, status: 'LIVE_RUNTIME', source: 'TEST_FIXTURE' },
+    productionPerDay: {}, productionRows: {},
+    factoryInputNeedPerDay: {}, factoryInputSourcesByResource: {}, factoryInputRows: {},
+    populationConsumptionPerDay, populationConsumptionUnits, populationConsumptionRows: {},
+    balanceByResource: {}
+  };
+  context.Omega.AutonomousNpcIndustryRuntime = {
+    async processCountry(countryId, options = {}) {
+      return { status: 'CACHED', countryId, turn: options.turn, modelMode: 'AGGREGATE' };
+    }
+  };
   const decisions = [];
   context.OmegaOpponentAutonomy = {
     routeDecision(decision, turn) {
