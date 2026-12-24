@@ -594,7 +594,7 @@ test('world finalizer fails closed and does not commit a day when aggregate indu
   const result = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
   assert.equal(result.status, 'PARTIAL');
   assert.equal(result.failedCountries, 3);
-  assert.deepEqual(result.failures.map(row => row.countryId).sort(), ['BBB','CCC','DDD']);
+  assert.deepEqual(Array.from(result.failures, row => row.countryId).sort(), ['BBB','CCC','DDD']);
   assert.ok(result.failures.every(row => row.reason ===
     'NPC_AGGREGATE_INDUSTRY_BLOCKED:NPC_INDUSTRY_RUNTIME_NOT_READY'));
   assert.equal(h.state.simulation.worldMacroEconomyV1.lastProcessedTurn, null,
