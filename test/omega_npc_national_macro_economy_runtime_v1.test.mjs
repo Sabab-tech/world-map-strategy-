@@ -317,6 +317,14 @@ function createHarness(options = {}) {
     __OMEGA_NPC_MACRO_FIXTURES__: { manifest, rules: fixtureRules, inputs: fixtureInputs, worldProfiles },
     addEventListener() {}
   };
+  // Production boot loads the aggregate industry runtime before the macro
+  // finalizer. Macro-only tests use this explicit completed aggregate fixture;
+  // tests for a missing runtime remove it and assert fail-closed behavior.
+  context.Omega.AutonomousNpcIndustryRuntime = {
+    processCountry: async (countryId, options = {}) => ({
+      status: 'COMPLETED', countryId, turn: options.turn, modelMode: 'AGGREGATE'
+    })
+  };
   context.window = context;
   context.globalThis = context;
   vm.runInNewContext(transactionSource, context, { filename: 'omega_ministry_state_transaction.js' });
@@ -576,6 +584,21 @@ test('one authoritative world pass evaluates every non-player country and Financ
     'NPC GDP progression must not accrue Treasury revenue or spend the Treasury balance');
   assert.equal(h.context.Omega.NpcNationalMacroEconomy.getSnapshot('BBB').lastProcessedTurn, 3);
   assert.equal(h.context.Omega.NpcNationalMacroEconomy.getWorldOverview().lastProcessedTurn, 3);
+});
+
+test('world finalizer fails closed and does not commit a day when aggregate industry runtime is unavailable', async () => {
+  const h = createHarness();
+  delete h.context.Omega.AutonomousNpcIndustryRuntime;
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  const result = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(result.status, 'PARTIAL');
+  assert.equal(result.failedCountries, 3);
+  assert.deepEqual(result.failures.map(row => row.countryId).sort(), ['BBB','CCC','DDD']);
+  assert.ok(result.failures.every(row => row.reason ===
+    'NPC_AGGREGATE_INDUSTRY_BLOCKED:NPC_INDUSTRY_RUNTIME_NOT_READY'));
+  assert.equal(h.state.simulation.worldMacroEconomyV1.lastProcessedTurn, null,
+    'the global day must remain uncommitted until every NPC aggregate result is available');
 });
 
 test('global macro pass defers when the authoritative player country cannot be resolved', async () => {
