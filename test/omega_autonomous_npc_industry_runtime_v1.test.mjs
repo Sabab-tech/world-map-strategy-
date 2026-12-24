@@ -270,6 +270,20 @@ test('universal material processing allocates one shared capacity budget across 
   assert.equal(api.diagnostics().factoryProductionExecutions, 0);
   assert.equal(harness.callStats.productionCalls, 0);
   assert.equal(harness.callStats.projectAdvanceCalls, 0);
+  harness.state.simulation.turn = 2;
+  const unchanged = await api.processCountry('ESH', { turn: 2, playerCountryId: 'USA' });
+  assert.equal(unchanged.status, 'CACHED',
+    'unchanged raw output should reuse the same aggregate calculation on the next turn');
+
+  harness.state.resource.ESH.production.phosphate = 2000;
+  const recalculated = await api.processCountry('ESH', { turn: 2, playerCountryId: 'USA' });
+  assert.equal(recalculated.status, 'COMPLETED',
+    'a changed observed raw-output rate must invalidate the aggregate cache');
+  const updated = harness.state.economy.ESH.npcIndustryRuntimeV1;
+  assert.equal(updated.productionRows.phosphate_concentrate.quantityPerDay, 1440);
+  assert.equal(updated.factoryInputNeedPerDay.phosphate, 2000);
+  assert.equal(api.diagnostics().calculations, 2);
+  assert.equal(api.diagnostics().cacheHits, 1);
   assert.equal(harness.callStats.buildProposalCalls, 0);
 });
 
