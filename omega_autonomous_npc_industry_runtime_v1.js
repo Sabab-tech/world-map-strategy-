@@ -282,13 +282,11 @@
   }
   function conversionFactor(resource, resourceId, targetUnit, rules, catalog) {
     var profileHit = findProfile(resourceId, rules);
-    if (!profileHit || !object(profileHit.profile)) return {
-      factor: null, stockUnit: null, status: 'DEMAND_UNIT_PROFILE_UNAVAILABLE'
-    };
+    var profile = profileHit && object(profileHit.profile) ? profileHit.profile : null;
     var demand = rules.demand || {};
     var unitMap = object(demand.stockUnitByRateUnit) || {};
-    var profileUnit = String(profileHit.profile.unit || '').trim();
-    var mappedKey = findByToken(unitMap, profileUnit);
+    var profileUnit = String(profile && profile.unit || '').trim();
+    var mappedKey = profileUnit ? findByToken(unitMap, profileUnit) : null;
     var expectedStockUnit = mappedKey === null ? null : String(unitMap[mappedKey] || '').trim();
     var liveUnits = object(resource && resource.inventoryUnits) || {};
     var liveKey = findByToken(liveUnits, resourceId);
@@ -297,6 +295,9 @@
       return { factor: null, stockUnit: liveStockUnit, status: 'INVENTORY_UNIT_CONFLICT' };
     }
     var stockUnit = liveStockUnit || expectedStockUnit;
+    if (!profile && !liveStockUnit) return {
+      factor: null, stockUnit: null, status: 'DEMAND_AND_INVENTORY_UNIT_UNAVAILABLE'
+    };
     if (!stockUnit) return { factor: null, stockUnit: null, status: 'STOCK_UNIT_NOT_DECLARED' };
     if (token(stockUnit) === token(targetUnit)) return { factor: 1, stockUnit: stockUnit, status: 'DECLARED_UNIT_MATCH' };
     var policy = object(catalog.factoryCatalogPolicy) || {};
