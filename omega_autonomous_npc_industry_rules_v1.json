@@ -15,6 +15,7 @@
     "minimumProductStockCoverageDays": 30,
     "inputReadinessCoverageDays": 3,
     "capexShareOfAvailableInvestmentBudget": 0.05,
-    "minimumGovernmentContributionUsd": 1000
+    "minimumGovernmentContributionUsd": 1000,
+    "factoryRetryCooldownTurns": 5
   }
 }
