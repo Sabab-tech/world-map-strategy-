@@ -1831,6 +1831,24 @@
       if (activeRate === null || activeRate < 0) activeRate = 0;
       var npcPopulationRate = npcIndustrySnapshot
         ? resourceValue(npcIndustrySnapshot.populationConsumptionPerDay, resourceId) : null;
+      if (npcIndustrySnapshot && npcPopulationRate === null && activeRate <= 0) {
+        rows.push({
+          resourceId: resourceId, unit: profile.unit || null, status: inventoryObserved ? 'UNKNOWN' : 'WAITING_FOR_INVENTORY',
+          demandPerDay: null, demandThisTurn: null, availableStock: inventoryObserved
+            ? (resourceValue(inventory, resourceId) || 0) : null,
+          spendableStockAfter: null, pendingImportQuantity: inboundByResource[token(resourceId)] || 0,
+          unresolvedImportRequestCount: unresolvedByResource[token(resourceId)] || 0,
+          stockCoverageTargetDays: coverageDays, procurementScore: null, priority: finite(profile.priority) || 1,
+          unmetDemand: null, deficit: null, surplus: null, productionPerDay: resourceValue(production, resourceId),
+          productionEvidenceStatus: resourceValue(production, resourceId) === null ? 'UNKNOWN' :
+            (npcIndustrySnapshot.productionRows && npcIndustrySnapshot.productionRows[token(resourceId)]
+              ? 'SIMULATED_AGGREGATE_FACTORY_CAPACITY' : 'OBSERVED'),
+          domesticBalancePerDay: null, demandSource: 'PER_CAPITA_CONSUMPTION_RATE_UNAVAILABLE',
+          demandProvenance: 'UNKNOWN', demandEvidenceStatus: 'UNKNOWN',
+          inventoryObserved: inventoryObserved, unknownFactors: ['PER_CAPITA_CONSUMPTION_RATE_UNAVAILABLE']
+        });
+        return;
+      }
       var baseline = npcIndustrySnapshot
         ? {
           rate: npcPopulationRate === null ? activeRate : npcPopulationRate,
