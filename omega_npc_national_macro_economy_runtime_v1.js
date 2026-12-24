@@ -1771,8 +1771,20 @@
     const savedDemand = resource && isObject(resource.demandRuntime) ? resource.demandRuntime : null;
     const savedDemandTurn = finite(savedDemand && savedDemand.lastTurn);
     if (savedDemandTurn !== null && savedDemandTurn >= turn) {
-      // A same-turn replay or same-turn industry invalidation must never debit
-      // national consumption twice. The next simulation turn owns the next debit.
+      // A same-turn replay must never debit national consumption twice. Preserve
+      // any previous failure instead of treating a failed debit as a successful
+      // idempotent checkpoint.
+      const priorRows = Object.values(isObject(savedDemand.byResource) ? savedDemand.byResource : {});
+      const priorFailures = priorRows.filter(row => row && row.consumeStatus &&
+        !['APPLIED', 'NO_DEBIT_REQUIRED', 'UNKNOWN_INVENTORY'].includes(String(row.consumeStatus).toUpperCase()));
+      if ((savedDemand.publishStatus && savedDemand.publishStatus !== 'APPLIED') || priorFailures.length) {
+        return {
+          status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
+          reason: priorFailures.length ? 'NPC_INVENTORY_CONSUMPTION_DEBIT_FAILED' : 'NPC_DEMAND_CHECKPOINT_PUBLISH_FAILED',
+          failedConsumptionRows: clone(priorFailures.slice(0, 16)),
+          industry: industryResult, consumption: clone(savedDemand)
+        };
+      }
       return {
         status: 'COMPLETED', countryId, turn, industry: industryResult,
         consumption: { status: 'ALREADY_APPLIED_THIS_TURN', lastTurn: savedDemandTurn,
