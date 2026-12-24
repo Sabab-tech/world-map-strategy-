@@ -552,8 +552,14 @@
     if (!demandRows.length) return { status: 'WAITING', reason: 'NO_EVIDENCE_BACKED_PRODUCT_DEMAND' };
     var projects = Array.isArray(resource.industrialNetwork && resource.industrialNetwork.projects)
       ? resource.industrialNetwork.projects : [];
-    var recipes = Object.entries(catalog.downstreamFactoryRecipes).slice(0,
-      Math.max(1, Math.floor(finite(activeRules.limits.maxRecipesToInspect) || 64)));
+    var recipes = [], recipeLimit = Math.max(1, Math.floor(finite(activeRules.limits.maxRecipesToInspect) || 64));
+    // Stop enumeration at the configured budget instead of allocating a full
+    // Object.entries() array for a large industrial recipe catalog.
+    for (var recipeKey in catalog.downstreamFactoryRecipes) {
+      if (!Object.prototype.hasOwnProperty.call(catalog.downstreamFactoryRecipes, recipeKey)) continue;
+      recipes.push([recipeKey, catalog.downstreamFactoryRecipes[recipeKey]]);
+      if (recipes.length >= recipeLimit) break;
+    }
     var candidates = [];
     for (var d = 0; d < demandRows.length; d++) {
       var demand = demandRows[d], resourceId = token(demand.resourceId);
