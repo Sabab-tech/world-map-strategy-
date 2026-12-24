@@ -1751,11 +1751,33 @@
     return String(asset&&(asset.stage||asset.assetStage)||'').toUpperCase()||'UNKNOWN';
   }
 
-  function* executeFactorySteps(c){
-    var econ=bucket(c,'economy')||{},assets=Array.isArray(econ.productionAssets)?econ.productionAssets:[],inv=invObj(c),records=[],blocked=[],executed=[];
-    for(var index=0;index<assets.length;index++){
-      var asset=assets[index];
-      var fid=String(asset.projectId||asset.assetId||asset.id||asset.siteId||('ASSET_'+index)),st=stage(asset),rc=recipe(asset),
+  function* executeFactorySteps(c,options){
+    options=options||{};
+    var econ=bucket(c,'economy')||{},sourceAssets=Array.isArray(econ.productionAssets)?econ.productionAssets:[],
+      inv=invObj(c),records=[],blocked=[],executed=[],assetRows=[],
+      allowedIds=Array.isArray(options.factoryIds)?new Set(options.factoryIds.map(String)):null,
+      maximumFactories=num(options.maxFactories);
+    maximumFactories=maximumFactories===null?null:Math.max(0,Math.floor(maximumFactories));
+    if(Array.isArray(options.factoryIndices)){
+      options.factoryIndices.slice(0,maximumFactories===null?options.factoryIndices.length:maximumFactories).forEach(function(rawPosition){
+        var position=Math.floor(num(rawPosition));
+        if(Number.isInteger(position)&&position>=0&&position<sourceAssets.length&&sourceAssets[position])
+          assetRows.push({asset:sourceAssets[position],position:position});
+      });
+    }else{
+      for(var sourcePosition=0;sourcePosition<sourceAssets.length;sourcePosition++){
+        var sourceAsset=sourceAssets[sourcePosition];
+        var sourceId=String(sourceAsset.projectId||sourceAsset.assetId||sourceAsset.id||sourceAsset.siteId||('ASSET_'+sourcePosition));
+        if(allowedIds&&!allowedIds.has(sourceId))continue;
+        if(maximumFactories!==null&&assetRows.length>=maximumFactories)break;
+        assetRows.push({asset:sourceAsset,position:sourcePosition});
+      }
+    }
+    for(var index=0;index<assetRows.length;index++){
+      var asset=assetRows[index].asset;
+      var sourcePosition=assetRows[index].position;
+      var fid=String(asset.projectId||asset.assetId||asset.id||asset.siteId||('ASSET_'+sourcePosition));
+      var st=stage(asset),rc=recipe(asset),
         cap=num(asset.capacity!=null?asset.capacity:(asset.productionCapacity!=null?asset.productionCapacity:asset.throughput)),
         explicitOwner=String(asset.ownerCompanyId||asset.ownerId||'').trim(),
         ownerCompanyId=explicitOwner||'UNKNOWN_SOURCE',
@@ -1769,7 +1791,11 @@
       if(cap===null||cap<=0){row.reason='PRODUCTION_CAPACITY_UNAVAILABLE';blocked.push(row);records.push(row);yield;continue;}
       if(!Object.keys(rc.inputs).length){row.reason='INPUT_RECIPE_UNOBSERVED';blocked.push(row);records.push(row);yield;continue;}
       if(!Object.keys(rc.outputs).length){row.reason='OUTPUT_RECIPE_UNOBSERVED';blocked.push(row);records.push(row);yield;continue;}
-      var scale=cap,available={};
+      // NPC macro production follows each factory recipe's in-game cycle length.
+      // The player economy path remains unchanged unless the caller explicitly opts in.
+      var cycleDays=options.respectCycleDays===true?Math.max(1,num(asset.cycleDays)||1):1;
+      var productionCapacity=cap/cycleDays;
+      var scale=productionCapacity,available={};
       Object.keys(rc.inputs).forEach(function(rid){
         var key=Object.prototype.hasOwnProperty.call(inv,rid)?rid:Object.keys(inv).find(function(k){return tok(k)===tok(rid);});
         var amount=key==null?null:num(inv[key]);available[rid]=amount===null?0:amount;
@@ -1814,10 +1840,10 @@
       emit(row.stage==='PROCESSING'?'OMEGA_RESOURCE_PROCESSING_COMPLETED':'OMEGA_INDUSTRIAL_PRODUCTION_COMPLETED',c,done,'resource-economy');
       yield;
     }
-    return{assets:assets,records:records,executed:executed,blocked:blocked};
+    return{assets:assetRows.map(function(row){return row.asset;}),records:records,executed:executed,blocked:blocked};
   }
-  function executeFactories(c){
-    var iterator=executeFactorySteps(c),step;
+  function executeFactories(c,options){
+    var iterator=executeFactorySteps(c,options),step;
     do{step=iterator.next();}while(!step.done);
     return step.value;
   }
@@ -3673,6 +3699,10 @@
     var cid=canonical(c),prod=industrialResult?productionSummaryFromIndustrialResult(cid,industrialResult):executeFactories(cid);
     return finalizeCountryProcessing(cid,prod);
   }
+  function processCountryWithOptions(c,options){
+    var cid=canonical(c),prod=executeFactories(cid,options);
+    return finalizeCountryProcessing(cid,prod);
+  }
   async function processCountryForTurn(c,industrialResult,industrialCheckpointed){
     var cid=canonical(c),prod;
     if(industrialResult)prod=productionSummaryFromIndustrialResult(cid,industrialResult);
@@ -5036,7 +5066,7 @@
     processStorageDeterioration:function(c,p){return resourceCommand('OMEGA_RESOURCE_ECON_PROCESS_STORAGE_DETERIORATION',c,p);},
     recordShipmentLoss:function(c,p){return resourceCommand('OMEGA_RESOURCE_ECON_RECORD_SHIPMENT_LOSS',c,p);},
     attestStockLossCoverage:function(c,source){return resourceCommand('OMEGA_RESOURCE_ECON_ATTEST_STOCK_LOSS_COVERAGE',c,{source:source});},
-    executeCountryFactories:executeFactories,resolvePriceWithProvenance:resolvePriceWithProvenance,
+    processCountry:processCountry,processCountryWithOptions:processCountryWithOptions,executeCountryFactories:executeFactories,resolvePriceWithProvenance:resolvePriceWithProvenance,
     submitBuyerOrder:submitBuyerOrder,settleBuyerOrders:settleBuyerOrders,
     marketFreeQuantity:marketFreeQuantity,marketBatchAllocations:marketBatchAllocations,publishMarketOffers:publishMarketOffers};
   g.Omega=g.Omega||{};g.Omega.ResourceEconomy=API;g.OmegaResourceEconomy=API;boot();

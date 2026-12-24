@@ -29,6 +29,11 @@ function createRuntime(options = {}) {
       CAN: { importRequests: [], bilateralProposalOutbox: [], bilateralProposalInbox: [], bilateralContracts: [] },
       MEX: { importRequests: [], bilateralProposalOutbox: [], bilateralProposalInbox: [], bilateralContracts: [] }
     },
+    economy: {
+      AUS: { productionAssets: [], npcIndustryRuntimeV1: { lastFactoryDecision: null } },
+      CAN: { productionAssets: [], npcIndustryRuntimeV1: { lastFactoryDecision: null } },
+      MEX: { productionAssets: [], npcIndustryRuntimeV1: { lastFactoryDecision: null } }
+    },
     resource: {
       AUS: {
         inventory: { iron_ore: 5 },
@@ -60,6 +65,7 @@ function createRuntime(options = {}) {
   }
   if (options.contracts) state.trade.AUS.bilateralContracts = structuredClone(options.contracts);
   if (options.outbox) state.trade.AUS.bilateralProposalOutbox = structuredClone(options.outbox);
+  if (options.industryDecision) state.economy.AUS.npcIndustryRuntimeV1.lastFactoryDecision = structuredClone(options.industryDecision);
   if (options.structuralProfiles) Object.entries(options.structuralProfiles).forEach(([countryId, profiles]) => {
     state.resource[countryId] = state.resource[countryId] || { inventory: {} };
     state.resource[countryId].demandRuntime = { byResource: structuredClone(profiles) };
@@ -336,6 +342,105 @@ test('structural raw-resource imports and exports use net production, relationsh
   assert.equal(contracted.metrics.marketPriceCalls, 0);
 });
 
+
+
+
+test('planned factory recipe inputs feed the existing bounded NPC import planner before a new factory is commissioned', async () => {
+  const profiles = {
+    AUS: {
+      iron_ore: { resourceId:'iron_ore', demandPerDay:0, productionPerDay:5,
+        spendableStockAfter:0, pendingImportQuantity:0, unresolvedImportRequestCount:0 }
+    },
+    CAN: {
+      iron_ore: { resourceId:'iron_ore', demandPerDay:50, productionPerDay:89,
+        spendableStockAfter:1000, pendingImportQuantity:0, unresolvedImportRequestCount:0 }
+    },
+    MEX: {}
+  };
+  const runtime = createRuntime({
+    enablePhase2:true, structuralResources:true, structuralProfiles:profiles,
+    industryDecision:{
+      status:'WAITING_FOR_INPUT_SUPPLY',
+      inputEvidence:[{
+        resourceId:'iron_ore',dailyNeed:20,status:'SHORTAGE',
+        domesticProductionPerDay:5,existingDemandPerDay:0,stock:0
+      }]
+    }
+  });
+  const plan = await runtime.process('AUS',1);
+  assert.equal(plan.status,'PLANNED');
+  assert.equal(plan.topCandidate.direction,'IMPORT');
+  assert.equal(plan.topCandidate.targetCountryId,'CAN');
+  assert.equal(plan.topCandidate.quantityPerDelivery,450,
+    'the planned factory consumes 20 tonnes/day; existing production supplies 5, so the 15-tonne/day gap is sourced over 30 days');
+  assert.equal(runtime.metrics.supplierCalls,0,
+    'planned factory inputs reuse structural production evidence and do not trigger a supplier price scan');
+  assert.equal(runtime.metrics.marketPriceCalls,0);
+});
+
+
+test('planned factory inputs remain unknown and are not sourced without observed production evidence', async () => {
+  const profiles = {
+    AUS: {
+      iron_ore: { resourceId:'iron_ore', demandPerDay:0, productionPerDay:null,
+        spendableStockAfter:0, pendingImportQuantity:0, unresolvedImportRequestCount:0 }
+    },
+    CAN: {
+      iron_ore: { resourceId:'iron_ore', demandPerDay:50, productionPerDay:89,
+        spendableStockAfter:1000, pendingImportQuantity:0, unresolvedImportRequestCount:0 }
+    },
+    MEX: {}
+  };
+  const runtime = createRuntime({
+    enablePhase2:true, structuralResources:true, structuralProfiles:profiles,
+    industryDecision:{
+      status:'WAITING_FOR_INPUT_SUPPLY',
+      inputEvidence:[{
+        resourceId:'iron_ore',dailyNeed:20,status:'SHORTAGE',
+        domesticProductionPerDay:null,existingDemandPerDay:0,stock:0
+      }]
+    }
+  });
+  const plan = await runtime.process('AUS',1);
+  assert.equal(plan.status,'HOLD',
+    'unknown production evidence must not become a fabricated import or export offer');
+  assert.equal(runtime.metrics.proposalCalls,0);
+});
+
+test('factory construction BOM shortfalls feed the existing NPC import planner over the procurement horizon', async () => {
+  const profiles = {
+    AUS: {
+      iron_ore: { resourceId:'iron_ore', demandPerDay:0, productionPerDay:0,
+        spendableStockAfter:0, pendingImportQuantity:0, unresolvedImportRequestCount:0 }
+    },
+    CAN: {
+      iron_ore: { resourceId:'iron_ore', demandPerDay:50, productionPerDay:89,
+        spendableStockAfter:1000, pendingImportQuantity:0, unresolvedImportRequestCount:0 }
+    },
+    MEX: {}
+  };
+  const runtime = createRuntime({
+    enablePhase2:true, structuralResources:true, structuralProfiles:profiles,
+    industryDecision:{
+      status:'WAITING_FOR_CONSTRUCTION_MATERIALS',
+      constructionMaterials:[{
+        resourceId:'iron_ore',required:20,available:0,shortfall:20,
+        sufficient:false,unit:'SIMULATION_RESOURCE_UNIT'
+      }]
+    }
+  });
+
+  const plan = await runtime.process('AUS',1);
+  assert.equal(plan.status,'PLANNED');
+  assert.equal(plan.topCandidate.direction,'IMPORT');
+  assert.equal(plan.topCandidate.resourceId,'iron_ore');
+  assert.equal(plan.topCandidate.targetCountryId,'CAN');
+  assert.ok(Math.abs(plan.topCandidate.quantityPerDelivery - 20) < 1e-5,
+    'a one-off 20-unit BOM shortfall is spread across 30 sourcing days, then consolidated back into the 20-unit import gap; actual=' +
+      plan.topCandidate.quantityPerDelivery);
+  assert.equal(runtime.metrics.supplierCalls,0);
+  assert.equal(runtime.metrics.marketPriceCalls,0);
+});
 
 test('global commercial baseline expands NPC trade partners and only ranks live market evidence', async () => {
   const baselineIndex = {

@@ -410,13 +410,78 @@
     try { snapshot = api.evaluateDemand(countryId); } catch (_) { return []; }
     if (!snapshot || !Array.isArray(snapshot.profiles) ||
         !['ACTIVE', 'PARTIAL'].includes(String(snapshot.status || '').toUpperCase())) return [];
-    return snapshot.profiles.filter(function (row) {
+    var rows = snapshot.profiles.filter(function (row) {
       return row && typeof row === 'object' &&
         finite(row.demandPerDay) !== null && finite(row.demandPerDay) >= 0 &&
         finite(row.spendableStockAfter) !== null &&
         finite(row.pendingImportQuantity) !== null &&
         finite(row.unresolvedImportRequestCount) !== null;
-    }).sort(function (a, b) {
+    }).map(function (row) { return clone(row); });
+
+    // A planned, evidence-backed NPC factory must be able to source its recipe inputs
+    // before it is commissioned. Reuse the same national deficit planner and bilateral
+    // contracts: never create a second sourcing engine or invent production/stock.
+    var economy = bucket(countryId, 'economy') || {};
+    var industry = economy.npcIndustryRuntimeV1 || {};
+    var decision = industry.lastFactoryDecision || {};
+    var decisionStatus = id(decision.status);
+    var assets = Array.isArray(economy.productionAssets) ? economy.productionAssets : [];
+    var resource = bucket(countryId, 'resource') || {};
+    var projects = Array.isArray(resource.industrialNetwork && resource.industrialNetwork.projects)
+      ? resource.industrialNetwork.projects : [];
+    var factoryAlreadyCommissioned = !!(decision.projectId && assets.some(function (asset) {
+      return String(asset && (asset.constructionProjectId || asset.buildProjectId) || '') === String(decision.projectId) &&
+        !['DECOMMISSIONED','DESTROYED','TECHNOLOGY_LOCKED','BLOCKED'].includes(id(asset.status));
+    }));
+    var factoryProjectPending = decisionStatus === 'PROJECT_SUBMITTED' &&
+      projects.some(function (project) {
+        return String(project && project.projectId || '') === String(decision.projectId || '') &&
+          id(project.projectType) === 'FACTORY_CONSTRUCTION' && id(project.status) === 'UNDER_CONSTRUCTION';
+      });
+
+    function addPlannedDemand(resourceId, dailyQuantity, field) {
+      var key = token(resourceId), daily = nonNegative(dailyQuantity);
+      if (!key || daily === null || daily <= 1e-9) return;
+      var row = rows.find(function (item) { return token(item.resourceId) === key; });
+      // A valid national profile with a known production rate is mandatory. If the
+      // resource has no observed production/demand row, it remains UNKNOWN and no
+      // import or export decision is fabricated.
+      if (!row || nonNegative(row.productionPerDay) === null) return;
+      row.demandPerDay = Number(((nonNegative(row.demandPerDay) || 0) + daily).toFixed(8));
+      row[field] = Number(((nonNegative(row[field]) || 0) + daily).toFixed(8));
+      row.demandEvidence = 'NATIONAL_DEMAND_PLUS_EVIDENCED_FACTORY_PIPELINE';
+      row.priority = Math.max(finite(row.priority) || 0, finite(decision.priority) || 0);
+    }
+
+    var inputPlanActive = decisionStatus === 'WAITING_FOR_INPUT_SUPPLY' ||
+      (factoryProjectPending && !factoryAlreadyCommissioned);
+    if (inputPlanActive && Array.isArray(decision.inputEvidence)) {
+      decision.inputEvidence.slice(0, activeRules.limits.maxResourceRows).forEach(function (input) {
+        if (!input) return;
+        var inputStatus = id(input.status);
+        if (decisionStatus === 'WAITING_FOR_INPUT_SUPPLY' && inputStatus !== 'SHORTAGE') return;
+        if (decisionStatus === 'PROJECT_SUBMITTED' && inputStatus !== 'READY') return;
+        addPlannedDemand(input.resourceId, input.dailyNeed, 'plannedFactoryInputPerDay');
+      });
+    }
+
+    // Construction BOM shortages are one-off material requirements, not ongoing
+    // factory consumption. Spread only the evidenced shortfall across the same
+    // national procurement horizon so the existing import/contract planner can
+    // source the exact quantity without adding a parallel construction market.
+    if (decisionStatus === 'WAITING_FOR_CONSTRUCTION_MATERIALS' &&
+        Array.isArray(decision.constructionMaterials)) {
+      var constructionSourcingDays = Math.max(1, finite(activeRules.policy.targetCoverageDays) || 30);
+      decision.constructionMaterials.slice(0, activeRules.limits.maxResourceRows).forEach(function (material) {
+        if (!material) return;
+        var shortfall = nonNegative(material.shortfall);
+        if (shortfall === null || shortfall <= 1e-9) return;
+        addPlannedDemand(material.resourceId, shortfall / constructionSourcingDays,
+          'plannedFactoryConstructionMaterialPerDay');
+      });
+    }
+
+    return rows.sort(function (a, b) {
       function nationalNeedScore(row) {
         var daily = nonNegative(row.demandPerDay);
         var production = nonNegative(row.productionPerDay);

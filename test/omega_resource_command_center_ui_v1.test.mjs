@@ -197,6 +197,34 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.match(ui, /bilateral\.syncMarket\(player, npcCountry\)/);
 });
 
+
+test('Trade & Commerce exposes a read-only NPC Industry view for factory, input, contract and market status', () => {
+  for (const requiredText of [
+    'function panelMarketIndustry(country)',
+    'data-market-view="industry"',
+    'panelMarketIndustry(scopedCountry)',
+    'Industry and supply',
+    'Raw material inputs',
+    'Factory output and stock',
+    'Construction material readiness',
+    'Factory roster audit:',
+    'SIMULATION_RESOURCE_UNIT',
+    'Construction BOM shortfalls are added to the existing bounded NPC trade planner',
+    'Import requests',
+    'Long-term supply contracts',
+    'Global market offers',
+    'Recent settled trades'
+  ]) assert.ok(ui.includes(requiredText), requiredText);
+  const industryPanel = ui.slice(ui.indexOf('function panelMarketIndustry'), ui.indexOf('function panelMarketNegotiation'));
+  for (const forbiddenCall of ['market.rebuild(', 'evaluateDemand(', 'publishStructuralSurplusOffers(', 'createRequest(']) {
+    assert.equal(industryPanel.includes(forbiddenCall), false,
+      'opening the Industry view must not call ' + forbiddenCall);
+  }
+  for (const requiredText of ['npcIndustryRuntimeV1','productionLedger','constructionMaterials'])
+    assert.ok(industryPanel.includes(requiredText), requiredText);
+});
+
+
 test('global commodity market uses the user artwork in the offline shell cache', () => {
   const serviceWorker = fs.readFileSync('omega-offline-map-sw.js', 'utf8');
   const shellCacheMatch = serviceWorker.match(/CACHE_NAME = "omega-offline-atlas-shell-v([0-9]+)"/);
@@ -205,6 +233,8 @@ test('global commodity market uses the user artwork in the offline shell cache',
   for (const asset of [
     'omega_autonomous_national_trade_decision_engine_v1.js',
     'omega_autonomous_national_trade_decision_rules_v1.json',
+    'omega_autonomous_npc_industry_runtime_v1.js',
+    'omega_autonomous_npc_industry_rules_v1.json',
     'assets/omega-global-market/market-header.svg',
     'assets/omega-global-market/raw-mining.svg',
     'assets/omega-global-market/factory-refinery.svg',

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": "1.0.0",
+  "enabled": true,
+  "limits": {
+    "maxFactoriesPerCountryTurn": 2,
+    "maxFactoryRowsForUi": 24,
+    "maxDemandRows": 32,
+    "maxRecipesToInspect": 64,
+    "maxHistory": 32,
+    "maxFactoryAssetScanPerCountryTurn": 64
+  },
+  "policy": {
+    "factoryReviewCooldownTurns": 90,
+    "buildWhenTotalSupplyCoverageBelow": 0.65,
+    "minimumProductStockCoverageDays": 30,
+    "inputReadinessCoverageDays": 3,
+    "capexShareOfAvailableInvestmentBudget": 0.05,
+    "minimumGovernmentContributionUsd": 1000,
+    "factoryRetryCooldownTurns": 5
+  }
+}
