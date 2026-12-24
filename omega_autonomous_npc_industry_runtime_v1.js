@@ -207,7 +207,7 @@
   function getRateResourceProfileMap(rules) {
     var all = {};
     var raw = record(rules && rules.demand && rules.demand.resourceProfiles);
-    var finalRows = object(rules && rules.finalProductProfiles) || {};
+    var finalRows = record(rules && rules.finalProductProfiles);
     Object.keys(raw).forEach(function (key) { all[token(key)] = { id: key, profile: raw[key], kind: 'RESOURCE_DEMAND' }; });
     Object.keys(finalRows).forEach(function (key) {
       if (!all[token(key)]) all[token(key)] = { id: key, profile: finalRows[key], kind: 'FINAL_PRODUCT_DEMAND' };
