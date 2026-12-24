@@ -226,10 +226,12 @@ test('NPC industry calculates every factory type as a single cached country aggr
   const universal = snapshot.factoryRows.find(row =>
     row.factoryType === 'UNIVERSAL_MATERIALS_ELEMENTS_PROCESSING_PLANT');
   assert.equal(universal.factoryCount, 10);
-  assert.equal(universal.status, 'RECIPE_UNMAPPED');
+  assert.equal(universal.status, 'WAITING_FOR_RAW_INPUT_SUPPLY',
+    'the universal plant has 42 registered resource-specific processing rules and waits only for observed feed');
   assert.equal(universal.outputs.length, 0);
-  assert.ok(snapshot.unmappedFactoryTypes.some(row =>
-    row.factoryType === 'UNIVERSAL_MATERIALS_ELEMENTS_PROCESSING_PLANT'));
+  assert.equal(universal.processingRouteCount, 42);
+  assert.equal(snapshot.unmappedFactoryTypes.some(row =>
+    row.factoryType === 'UNIVERSAL_MATERIALS_ELEMENTS_PROCESSING_PLANT'), false);
 
   assert.equal(harness.callStats.productionCalls, 0);
   assert.equal(harness.callStats.projectAdvanceCalls, 0);
@@ -237,6 +239,38 @@ test('NPC industry calculates every factory type as a single cached country aggr
   assert.equal(api.diagnostics().factoryAssetRowsInspected, 0);
   assert.equal(api.diagnostics().factoryProductionExecutions, 0);
   assert.equal(api.diagnostics().autonomousBuildProposals, 0);
+});
+
+test('universal material processing allocates one shared capacity budget across observed raw-resource feed', async () => {
+  const harness = createHarness({ playerCountryId: 'USA', country: 'ESH', population: 1000000 });
+  harness.state.resource.ESH.production = { phosphate: 1000 };
+  const api = harness.context.OmegaAutonomousNpcIndustryRuntime;
+  const prepared = await api.prepare({ catalog: catalogData, rules: economyRules });
+  assert.equal(prepared.status, 'READY', JSON.stringify(prepared));
+  const result = await api.processCountry('ESH', { turn: 1, playerCountryId: 'USA' });
+  assert.equal(result.status, 'COMPLETED', JSON.stringify(result));
+  const snapshot = harness.state.economy.ESH.npcIndustryRuntimeV1;
+  const universal = snapshot.factoryRows.find(row =>
+    row.factoryType === 'UNIVERSAL_MATERIALS_ELEMENTS_PROCESSING_PLANT');
+  assert.equal(universal.factoryCount, 30);
+  assert.equal(universal.status, 'AGGREGATED');
+  assert.equal(universal.processingRouteCount, 42);
+  assert.ok(universal.inputs.some(row => row.resourceId === 'phosphate' &&
+    Math.abs(row.requiredPerDay - 1000) < 1e-8));
+  assert.ok(universal.outputs.some(row => row.resourceId === 'PHOSPHATE_CONCENTRATE' &&
+    Math.abs(row.outputPerDay - 720) < 1e-8));
+  assert.ok(universal.outputs.some(row => row.resourceId === 'TAILINGS' &&
+    Math.abs(row.outputPerDay - 280) < 1e-8));
+  assert.equal(snapshot.factoryInputNeedPerDay.phosphate, 1000);
+  assert.equal(snapshot.rawResourceProductionRows.phosphate.quantityPerDay, 1000);
+  assert.equal(snapshot.balanceByResource.phosphate.balancePerDay, 0);
+  assert.equal(snapshot.unmappedFactoryTypes.some(row =>
+    row.factoryType === 'UNIVERSAL_MATERIALS_ELEMENTS_PROCESSING_PLANT'), false);
+  assert.equal(api.diagnostics().factoryAssetRowsInspected, 0);
+  assert.equal(api.diagnostics().factoryProductionExecutions, 0);
+  assert.equal(harness.callStats.productionCalls, 0);
+  assert.equal(harness.callStats.projectAdvanceCalls, 0);
+  assert.equal(harness.callStats.buildProposalCalls, 0);
 });
 
 test('unchanged inputs reuse the persisted aggregate; input revision and population changes recalculate once', async () => {
