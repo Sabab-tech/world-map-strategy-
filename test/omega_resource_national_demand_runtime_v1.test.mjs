@@ -706,6 +706,10 @@ test('NPC aggregate population and factory-input consumption debit inventory thr
     'one million people consume 180 processed-food units from the NPC inventory');
   assert.equal(npcResource.inventory.steel, 40,
     'the aggregate factory recipe consumes 10 steel units without visiting individual factories');
+  assert.equal(npcResource.consumption.processed_food, 180,
+    'the published national consumption ledger retains household demand');
+  assert.equal(npcResource.consumption.steel, 10,
+    'the NPC consumption ledger also records aggregate factory input demand');
   assert.equal(npcResource.demandRuntime.npcIndustryInputFingerprint, 'NPC-INDUSTRY-INPUT-1');
   assert.equal(h.calls.filter(row => row.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH').length, 1,
     'daily NPC demand is committed through one bounded inventory batch');
