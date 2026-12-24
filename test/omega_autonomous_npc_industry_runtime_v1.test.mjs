@@ -363,8 +363,8 @@ test('NPC industry shares one 64-row asset window across production selection, b
 });
 
 
-test('NPC industry completes a multi-turn asset audit without rescanning more than 64 factories per turn', async () => {
-  const factories = Array.from({ length:65 }, (_, index) => ({
+test('NPC industry completes a 100-factory rolling audit across turns without rescanning more than 64 rows per turn', async () => {
+  const factories = Array.from({ length:100 }, (_, index) => ({
     id:'FACTORY-' + String(index).padStart(3,'0'),
     factoryType:'STEEL_AND_ALLOY_WORKS',
     status:'OPERATIONAL',
@@ -377,28 +377,39 @@ test('NPC industry completes a multi-turn asset audit without rescanning more th
     factories,
     inventory:{iron_concentrate:1000}
   });
+  const api = h.context.Omega.AutonomousNpcIndustryRuntime;
 
-  let result = await h.context.Omega.AutonomousNpcIndustryRuntime.processCountry('BBB',{
-    turn:20,
-    playerCountryId:'AAA'
-  });
+  let result = await api.processCountry('BBB',{turn:20,playerCountryId:'AAA'});
+  assert.equal(result.production.assetRowsInspected,64);
+  assert.equal(result.production.assetRowsAvailable,100);
   assert.equal(result.production.assetScanComplete,false);
   assert.equal(result.factoryDecision.reason,'FACTORY_ASSET_AUDIT_INCOMPLETE');
   assert.equal(h.state.economy.BBB.npcIndustryRuntimeV1.lastFactoryReviewTurn,null,
     'an incomplete scan must not start the 90-turn factory-review cooldown');
 
-  result = await h.context.Omega.AutonomousNpcIndustryRuntime.processCountry('BBB',{
-    turn:21,
-    playerCountryId:'AAA'
-  });
-  assert.equal(result.production.assetRowsInspected,64);
-  assert.equal(result.production.assetRowsAvailable,65);
+  for (let turn = 21; turn <= 38; turn++) {
+    result = await api.processCountry('BBB',{turn:turn,playerCountryId:'AAA'});
+    assert.equal(result.status,'COMPLETED',JSON.stringify(result));
+    assert.equal(result.production.assetRowsInspected,64,
+      'each country turn is capped at 64 inspected factory asset rows');
+    assert.equal(result.production.assetRowsAvailable,100);
+    assert.equal(result.factoriesVisited,2);
+    assert.equal(result.factoriesExecuted,2);
+    if (turn < 38) {
+      assert.equal(result.production.assetScanComplete,false,
+        'the rolling coverage must remain incomplete until the final unseen factory row is included');
+      assert.equal(result.factoryDecision.reason,'FACTORY_ASSET_AUDIT_INCOMPLETE');
+    }
+  }
+
   assert.equal(result.production.assetScanComplete,true);
-  assert.equal(result.production.assetAuditCoveredRows,65);
+  assert.equal(result.production.assetAuditCoveredRows,100,
+    'the persisted compact audit must aggregate every factory row across bounded turns');
   assert.equal(result.factoryDecision.reason,'NO_FACTORY_RECIPE_MATCHES_OBSERVED_DEMAND',
-    'the completed audit must include the existing factory outside the first 64-row slice');
-  assert.equal(h.metrics.investmentProposalCalls,0,
-    'existing factory capacity must prevent duplicate factory investment');
+    'completed supply coverage across all 100 operational factories must prevent duplicate construction');
+  assert.equal(h.metrics.investmentProposalCalls,0);
+  assert.equal(h.state.economy.BBB.npcIndustryRuntimeV1.lastFactoryReviewTurn,38,
+    'the normal 90-turn cooldown begins only after a complete roster audit');
 });
 
 
