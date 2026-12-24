@@ -218,9 +218,10 @@ test('NPC industry calculates every factory type as a single cached country aggr
 
   const steel = snapshot.productionRows.steel;
   assert.ok(steel && steel.quantityPerDay > 0,
-    'factory output remains calculated even when there is no declared trade-unit bridge');
-  assert.equal(steel.tradeComparable, false,
-    'unknown output units must not be passed into trade as if they matched household demand units');
+    'factory output remains calculated even when there is no household demand profile');
+  assert.equal(steel.tradeComparable, true,
+    'factory-to-factory outputs and inputs share the recipe-declared SIMULATION_RESOURCE_UNIT');
+  assert.equal(steel.unit, 'SIMULATION_RESOURCE_UNIT');
 
   const universal = snapshot.factoryRows.find(row =>
     row.factoryType === 'UNIVERSAL_MATERIALS_ELEMENTS_PROCESSING_PLANT');
