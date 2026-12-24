@@ -835,6 +835,9 @@
       economyRevision: finite(economy.npcIndustryInputRevision) || 0,
       resourceRevision: finite(resource.npcIndustryInputRevision) || 0,
       inventoryUnits: object(resource.inventoryUnits) || {},
+      rawProduction: object(resource.production) && Object.keys(resource.production).length
+        ? resource.production : (object(resource.dailyProduction) || {}),
+      rawProductionUnits: object(resource.productionUnits) || {},
       modelInputFingerprint: preparedModelFingerprint,
       dirtyRevision: Number(dirtyByCountry[countryId] || 0),
       globalDirtyRevision: globalDirtyRevision
