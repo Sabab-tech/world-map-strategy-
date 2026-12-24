@@ -337,7 +337,8 @@
         finalProductProfiles: activeRules.finalProductProfiles || {},
         stockUnitByRateUnit: activeRules.demand && activeRules.demand.stockUnitByRateUnit || {},
         factoryProfiles: activeCatalog.factoryProfiles || {},
-        factoryRecipes: activeCatalog.downstreamFactoryRecipes || {}
+        factoryRecipes: activeCatalog.downstreamFactoryRecipes || {},
+        resourceProcessingRules: activeCatalog.processingRules || {}
       });
       prepareStatus = 'READY';
       return { status: 'READY', baseline: baselineReport, catalogVersion: catalog.version || catalog.schemaVersion || null };
