@@ -465,6 +465,22 @@
       });
     }
 
+    // Construction BOM shortages are one-off material requirements, not ongoing
+    // factory consumption. Spread only the evidenced shortfall across the same
+    // national procurement horizon so the existing import/contract planner can
+    // source the exact quantity without adding a parallel construction market.
+    if (decisionStatus === 'WAITING_FOR_CONSTRUCTION_MATERIALS' &&
+        Array.isArray(decision.constructionMaterials)) {
+      var constructionSourcingDays = Math.max(1, finite(activeRules.policy.targetCoverageDays) || 30);
+      decision.constructionMaterials.slice(0, activeRules.limits.maxResourceRows).forEach(function (material) {
+        if (!material) return;
+        var shortfall = nonNegative(material.shortfall);
+        if (shortfall === null || shortfall <= 1e-9) return;
+        addPlannedDemand(material.resourceId, shortfall / constructionSourcingDays,
+          'plannedFactoryConstructionMaterialPerDay');
+      });
+    }
+
     return rows.sort(function (a, b) {
       function nationalNeedScore(row) {
         var daily = nonNegative(row.demandPerDay);
