@@ -1208,6 +1208,28 @@
         runtimeStats.skipped++;
         return { status: 'SKIPPED', reason: 'COUNTRY_ECONOMIC_STATE_NOT_READY', countryId: countryId };
       }
+      // Structural trade consumes the persisted aggregate rates. Ensure the one-time
+      // aggregate exists before planning; never fall back to per-factory NPC execution.
+      var industryRuntime = g.Omega && g.Omega.AutonomousNpcIndustryRuntime || g.OmegaAutonomousNpcIndustryRuntime;
+      if (!industryRuntime || typeof industryRuntime.processCountry !== 'function') {
+        return { status: 'DEFERRED', countryId: countryId, turn: turnNumber,
+          stage: 'NPC_AGGREGATE_INDUSTRY', reason: 'NPC_AGGREGATE_INDUSTRY_RUNTIME_UNAVAILABLE' };
+      }
+      var industryResult = await industryRuntime.processCountry(countryId, {
+        turn: turnNumber, playerCountryId: player
+      });
+      if (!industryResult || ['FAILED', 'DEFERRED'].includes(String(industryResult.status || '').toUpperCase())) {
+        return { status: 'DEFERRED', countryId: countryId, turn: turnNumber,
+          stage: industryResult && industryResult.stage || 'NPC_AGGREGATE_INDUSTRY',
+          reason: industryResult && industryResult.reason || 'NPC_AGGREGATE_INDUSTRY_NOT_READY',
+          industry: industryResult || null };
+      }
+      var industryState = bucket(countryId, 'economy').npcIndustryRuntimeV1;
+      if (!industryState || industryState.schemaVersion !== '2.0.0' ||
+          industryState.modelMode !== 'AGGREGATE' || !industryState.inputFingerprint) {
+        return { status: 'DEFERRED', countryId: countryId, turn: turnNumber,
+          stage: 'NPC_AGGREGATE_INDUSTRY_CHECKPOINT', reason: 'NPC_AGGREGATE_INDUSTRY_CHECKPOINT_UNAVAILABLE' };
+      }
       var checkpoint = currentCheckpoint(countryId);
       // Saves created while autonomous proposals were enabled may contain a pending
       // MARKET_INTELLIGENCE or VALIDATE phase. In the read-only national-intent
