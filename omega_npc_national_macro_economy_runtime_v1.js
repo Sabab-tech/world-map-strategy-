@@ -552,7 +552,7 @@
     }
     const rows = {};
     const seen = new Set();
-    for (const record of ledger.slice(-256)) {
+    for (const record of (ledger || []).slice(-256)) {
       const status = String(record?.status || '').toUpperCase();
       if (!['AVAILABLE_TO_ECONOMY', 'AVAILABLE', 'COMPLETED'].includes(status)) continue;
       const batchIds = Array.isArray(record?.createdBatchIds) ? record.createdBatchIds : [];
@@ -907,6 +907,7 @@
       status, modelVersion: String(runtime.rules.modelVersion || VERSION),
       interval: { fromTurn: finite(previous?.lastProcessedTurn) ?? Math.max(0, turn - 1), toTurn: turn, elapsedTurns, elapsedYears: years },
       gdpBaselineUsd: baseGdp, gdpProjectionUsd, gdpGrowthBaselinePct: baseGrowth, gdpGrowthProjectionPct: projectedGrowth,
+      totalGrowthContributionPp, industryContributionPp,
       industrialOutputGrowthPct, industrialOutputIndex,
       tradeBalanceToGdpAnnualizedPct: tradeBalanceToGdpPct, tradeGrowthContributionPp: tradeContributionPp,
       investmentBaselineGrossCapitalFormationPctGdp: grossCapitalFormationPctGdp,
