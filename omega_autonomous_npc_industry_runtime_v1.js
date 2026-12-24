@@ -354,7 +354,8 @@
     return preparePromise;
   }
   function rebuildFactoryOutputUnitIndex(catalog) {
-    if (factoryOutputIndexCatalog === catalog) return;
+    // Rebuild once per source preparation, even when the catalog object is
+    // mutated in place by a hot reload or save-data migration.
     var next = Object.create(null);
     [record(catalog && catalog.processingRules), record(catalog && catalog.downstreamFactoryRecipes)]
       .forEach(function (recipes) {
