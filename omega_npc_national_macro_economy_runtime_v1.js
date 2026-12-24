@@ -572,14 +572,35 @@
         rows[key].batchCount += 1;
       }
     }
-    if (Object.keys(rows).length) return {
+    const actualLedgerRowCount = Object.keys(rows).length;
+    const aggregateEvidence = aggregateCapacityEvidence();
+    if (aggregateEvidence) {
+      var aggregateRowsAdded = 0;
+      for (const [key, aggregateRow] of Object.entries(aggregateEvidence.value.rows || {})) {
+        // A realized finished-goods row wins for the same product and declared
+        // unit. Aggregate capacity fills only products absent from that ledger.
+        if (rows[key]) continue;
+        rows[key] = clone(aggregateRow);
+        aggregateRowsAdded++;
+      }
+      if (actualLedgerRowCount === 0) return aggregateEvidence;
+      if (aggregateRowsAdded > 0) return {
+        value: { rows, sourceRecordCount: ledger.length,
+          sampledRecordCount: Math.min(ledger.length, 256),
+          sampledBatchCount: batches.length, aggregateCapacityRowsAdded: aggregateRowsAdded },
+        availability: 'AVAILABLE', unit: 'RESOURCE_ID_AND_DECLARED_UNIT',
+        authority: 'COUNTRY_FINISHED_GOODS_LEDGER_PLUS_NPC_AGGREGATE_FACTORY_CAPACITY_MODEL',
+        source: 'resource.finishedGoodsLedger+economy.npcIndustryRuntimeV1.productionRows',
+        evidenceType: 'OBSERVED_FINISHED_GOODS_PLUS_SIMULATED_AGGREGATE_CAPACITY',
+        note: 'Realized finished-goods batches are retained for matching product/unit rows; the aggregate recipe model fills only missing product/unit rows. Aggregate quantities are capacity estimates, not stock or settled sales. Unlike commodities and units are never summed.'
+      };
+    }
+    if (actualLedgerRowCount > 0) return {
       value: { rows, sourceRecordCount: ledger.length, sampledRecordCount: Math.min(ledger.length, 256), sampledBatchCount: batches.length },
       availability: 'AVAILABLE', unit: 'RESOURCE_ID_AND_DECLARED_UNIT',
       authority: 'COUNTRY_FINISHED_GOODS_LEDGER', source: 'resource.finishedGoodsLedger',
       note: 'Quantities remain separated by canonical resource identity and declared unit; no unlike commodities are summed.'
     };
-    const aggregateEvidence = aggregateCapacityEvidence();
-    if (aggregateEvidence) return aggregateEvidence;
     if (!ledger) return {
       value: null, availability: 'UNOBSERVED', unit: 'RESOURCE_ID_AND_DECLARED_UNIT',
       authority: 'COUNTRY_FINISHED_GOODS_LEDGER', source: 'resource.finishedGoodsLedger',
