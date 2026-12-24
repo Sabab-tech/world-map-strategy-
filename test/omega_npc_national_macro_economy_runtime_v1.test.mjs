@@ -402,6 +402,43 @@ test('NPC aggregate factory output drives industrial growth when the finished-go
     'aggregate industry growth contributes through the existing capped GDP-growth formula');
 });
 
+test('NPC aggregate output fills missing products while matching finished-goods ledger rows remain authoritative', async () => {
+  const h = createHarness();
+  h.state.resource.BBB = {
+    finishedGoodsLedger: [{
+      ledgerId: 'FG-STEEL-REAL-1', status: 'AVAILABLE',
+      createdBatchIds: ['FG-STEEL-BATCH-1']
+    }],
+    batches: [{
+      batchId: 'FG-STEEL-BATCH-1', resourceId: 'steel',
+      quantity: 50, unit: 'TONNES', status: 'AVAILABLE'
+    }]
+  };
+  h.state.economy.BBB.npcIndustryRuntimeV1 = {
+    schemaVersion: '2.0.0', modelMode: 'AGGREGATE', countryId: 'BBB',
+    productionRows: {
+      steel: { resourceId: 'steel', quantityPerDay: 100, unit: 'TONNES',
+        tradeComparable: true, status: 'CALCULATED_SIMULATION_OUTPUT' },
+      processed_food: { resourceId: 'processed_food', quantityPerDay: 300, unit: 'TONNES',
+        tradeComparable: true, status: 'CALCULATED_SIMULATION_OUTPUT' }
+    }
+  };
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const result = await h.context.Omega.NpcNationalMacroEconomy.processCountry('BBB', {
+    turn: 3, stepDurationMs: 86400000, state: h.state
+  });
+  assert.equal(result.status, 'CHECKPOINTED', JSON.stringify(result));
+  const evidence = h.state.economy.BBB.npcMacroEconomy.liveActivity.industrialOutputByResourceUnit;
+  assert.equal(evidence.authority,
+    'COUNTRY_FINISHED_GOODS_LEDGER_PLUS_NPC_AGGREGATE_FACTORY_CAPACITY_MODEL');
+  assert.equal(evidence.evidenceType, 'OBSERVED_FINISHED_GOODS_PLUS_SIMULATED_AGGREGATE_CAPACITY');
+  assert.equal(evidence.value.rows['steel|TONNES'].quantity, 50,
+    'realized finished-goods quantity wins when the product/unit already exists');
+  assert.equal(evidence.value.rows['processed_food|TONNES'].quantity, 300,
+    'aggregate factory capacity fills a product/unit absent from the finished-goods ledger');
+  assert.equal(evidence.value.aggregateCapacityRowsAdded, 1);
+});
+
 test('NPC macro checkpoint uses live country state and records only SETTLED trade ledger rows', async () => {
   const h = createHarness();
   await h.context.Omega.NpcNationalMacroEconomy.init();
