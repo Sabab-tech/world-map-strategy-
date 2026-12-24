@@ -1239,7 +1239,12 @@
       };
       factors.transmittedDemand = demanded;
       var demandThisTurn = demanded * turnDays;
-      var consumerDemandThisTurn = (hasActiveFactoryInputSignal ? consumerDemanded : demanded) * turnDays;
+      // Player factories debit their own recipe inputs during production.
+      // NPC factories are aggregate math only, so this same national-demand
+      // batch must also debit their aggregate factory-input requirement once.
+      // The max(population, factory input) overlap rule above prevents double use.
+      var consumerDemandThisTurn = (npcIndustrySnapshot
+        ? demanded : (hasActiveFactoryInputSignal ? consumerDemanded : demanded)) * turnDays;
       var consumptionKey = outputConsumptionLookup.key(rid) || rid;
       outputConsumption[consumptionKey] = hasActiveFactoryInputSignal ? consumerDemanded : demanded;
       var stockValue = hasInventoryBook ? inventoryLookup.value(rid) : null;
@@ -1313,7 +1318,9 @@
         activeFactoryInputDemandIsSimulationOnly:(activeFactoryInputSourcesByResource[token(rid)] ||
           activeFactoryInputSourcesByResource[rid] || []).some(function (row) { return row.simulationOnlyUnitBridge === true; }),
         completedFactoryInputRatePerDay:inputDailyRate,
-        factoryConsumption:inputQty, nationalConsumption:consumed,
+        aggregateFactoryInputDemandPerDay:npcIndustrySnapshot ? factoryDemanded : null,
+        factoryConsumption:npcIndustrySnapshot ? (factoryDemanded * turnDays) : inputQty,
+        nationalConsumption:consumed,
         fulfilledDemand: fulfilled, unmetDemand: unmet,
         inventoryBefore: stock, inventoryAfter: inventoryAfter, protectedStock: protectedQty,
         spendableStockAfter: remainingSpendable, stockCoverageDays: coverage, stockCoverageTurns: coverage,
