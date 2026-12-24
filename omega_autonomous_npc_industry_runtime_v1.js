@@ -36,6 +36,7 @@
     },
     policy: {
       factoryReviewCooldownTurns: 90,
+      factoryRetryCooldownTurns: 5,
       buildWhenTotalSupplyCoverageBelow: 0.65,
       minimumProductStockCoverageDays: 30,
       inputReadinessCoverageDays: 3,
@@ -171,6 +172,7 @@
       finite(limits.maxRecipesToInspect) >= 1 && finite(limits.maxRecipesToInspect) <= 128 &&
       finite(limits.maxHistory) >= 1 && finite(limits.maxHistory) <= 64 &&
       finite(policy.factoryReviewCooldownTurns) >= 1 &&
+      finite(policy.factoryRetryCooldownTurns) >= 1 && finite(policy.factoryRetryCooldownTurns) <= 30 &&
       finite(policy.buildWhenTotalSupplyCoverageBelow) > 0 &&
       finite(policy.buildWhenTotalSupplyCoverageBelow) <= 1 &&
       finite(policy.minimumProductStockCoverageDays) >= 1 &&
@@ -626,9 +628,20 @@
     return candidates[0] || { status: 'WAITING', reason: 'NO_FACTORY_RECIPE_MATCHES_OBSERVED_DEMAND' };
   }
   async function considerFactoryBuild(countryId, next, turn, assetWindow) {
-    var cooldown = Math.max(1, Math.floor(finite(activeRules.policy.factoryReviewCooldownTurns) || 90));
+    var previousDecision = next.lastFactoryDecision || {};
+    var previousStatus = id(previousDecision.status);
+    var needsSupplyRetry = [
+      'WAITING_FOR_INPUT_SUPPLY',
+      'WAITING_FOR_CONSTRUCTION_MATERIALS',
+      'WAITING_FOR_FINANCE',
+      'WAITING_FOR_FINANCE_RUNTIME'
+    ].indexOf(previousStatus) >= 0;
+    var cooldown = Math.max(1, Math.floor(needsSupplyRetry
+      ? (finite(activeRules.policy.factoryRetryCooldownTurns) || 5)
+      : (finite(activeRules.policy.factoryReviewCooldownTurns) || 90)));
     if (next.lastFactoryReviewTurn !== null && next.lastFactoryReviewTurn !== undefined &&
-        turn - Number(next.lastFactoryReviewTurn) < cooldown) return { status: 'COOLDOWN' };
+        turn - Number(next.lastFactoryReviewTurn) < cooldown) return { status: 'COOLDOWN',
+          retryInTurns: cooldown - (turn - Number(next.lastFactoryReviewTurn)), previousDecision: previousStatus };
     stats.buildReviews++;
     var candidate = chooseFactoryBuild(countryId, assetWindow);
     // An incomplete bounded audit is not a completed policy review. Do not impose
