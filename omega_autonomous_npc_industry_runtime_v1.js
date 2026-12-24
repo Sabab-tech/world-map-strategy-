@@ -356,7 +356,7 @@
       var delta = (cursor - previousCursor + assets.length) % assets.length;
       if (delta > 0 && delta <= inspectedCount && pending.coveredSpan >= delta) {
         var remaining = Math.max(0, assets.length - pending.coveredSpan);
-        var overlap = Math.max(0, pending.coveredSpan - delta);
+        var overlap = Math.max(0, inspectedCount - delta);
         var newCount = Math.min(delta, remaining, Math.max(0, inspectedCount - overlap));
         if (newCount > 0) {
           addFactoryAuditRows(countryId, pending, rows.slice(overlap, overlap + newCount));
