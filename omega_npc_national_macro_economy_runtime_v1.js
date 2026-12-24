@@ -1713,6 +1713,14 @@
         playerCountryId: context.playerCountryId
       });
       const industry = await processNpcIndustryCountry(countryId, context, turn);
+      if (industry && ['FAILED', 'DEFERRED'].includes(String(industry.status || '').toUpperCase())) {
+        return {
+          status: 'FAILED', countryId, turn,
+          reason: 'NPC_AGGREGATE_INDUSTRY_BLOCKED:' + String(industry.reason || industry.status),
+          stage: industry.stage || 'NPC_AGGREGATE_INDUSTRY',
+          finance: replay || null, industry
+        };
+      }
       return { status: 'ALREADY_CHECKPOINTED', countryId, turn, finance: replay || null, industry };
     }
     const score = weightedEconomicScore(countryProfile);
@@ -1811,6 +1819,15 @@
       return { status: 'FAILED', countryId, turn, reason: financeResult.reason || 'FINANCE_MACRO_APPLICATION_REJECTED', commandId: committed.commandId, finance: financeResult };
     }
     const industry = await processNpcIndustryCountry(countryId, context, turn);
+    if (industry && ['FAILED', 'DEFERRED'].includes(String(industry.status || '').toUpperCase())) {
+      return {
+        status: 'FAILED', countryId, turn,
+        reason: 'NPC_AGGREGATE_INDUSTRY_BLOCKED:' + String(industry.reason || industry.status),
+        stage: industry.stage || 'NPC_AGGREGATE_INDUSTRY',
+        checkpointCommandId: committed.commandId,
+        finance: financeResult, industry
+      };
+    }
     return {
       status: 'COMPLETED',
       countryId,
