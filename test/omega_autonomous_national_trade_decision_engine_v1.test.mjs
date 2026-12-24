@@ -407,6 +407,40 @@ test('planned factory inputs remain unknown and are not sourced without observed
   assert.equal(runtime.metrics.proposalCalls,0);
 });
 
+test('factory construction BOM shortfalls feed the existing NPC import planner over the procurement horizon', async () => {
+  const profiles = {
+    AUS: {
+      iron_ore: { resourceId:'iron_ore', demandPerDay:0, productionPerDay:0,
+        spendableStockAfter:0, pendingImportQuantity:0, unresolvedImportRequestCount:0 }
+    },
+    CAN: {
+      iron_ore: { resourceId:'iron_ore', demandPerDay:50, productionPerDay:89,
+        spendableStockAfter:1000, pendingImportQuantity:0, unresolvedImportRequestCount:0 }
+    },
+    MEX: {}
+  };
+  const runtime = createRuntime({
+    enablePhase2:true, structuralResources:true, structuralProfiles:profiles,
+    industryDecision:{
+      status:'WAITING_FOR_CONSTRUCTION_MATERIALS',
+      constructionMaterials:[{
+        resourceId:'iron_ore',required:20,available:0,shortfall:20,
+        sufficient:false,unit:'SIMULATION_RESOURCE_UNIT'
+      }]
+    }
+  });
+
+  const plan = await runtime.process('AUS',1);
+  assert.equal(plan.status,'PLANNED');
+  assert.equal(plan.topCandidate.direction,'IMPORT');
+  assert.equal(plan.topCandidate.resourceId,'iron_ore');
+  assert.equal(plan.topCandidate.targetCountryId,'CAN');
+  assert.equal(plan.topCandidate.quantityPerDelivery,20,
+    'a one-off 20-unit BOM shortfall is spread across 30 sourcing days, then consolidated back into the 20-unit import gap');
+  assert.equal(runtime.metrics.supplierCalls,0);
+  assert.equal(runtime.metrics.marketPriceCalls,0);
+});
+
 test('global commercial baseline expands NPC trade partners and only ranks live market evidence', async () => {
   const baselineIndex = {
     schemaVersion: 1,
