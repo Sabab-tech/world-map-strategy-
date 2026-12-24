@@ -1298,7 +1298,7 @@
       var coveragePressure = coverage !== null && coverageTarget > 0 ? clamp((coverageTarget - coverage) / coverageTarget, 0, 1) : 0;
       var score = Math.max(shortagePressure, lowStockCoverage ? coveragePressure : 0) * (finite(profile.priority) || 1);
       var summary = {
-        resourceId: rid, unit: profile.unit || aggregateUnit || null,
+        resourceId: rid, unit: aggregateUnit || profile.unit || null,
         status: stock === null ? 'WAITING_FOR_INVENTORY' : (unmet > 1e-9 ? 'SHORTAGE' : (lowStockCoverage ? 'LOW_COVERAGE' : 'BALANCED')),
         baselineRate: baseline.rate, baselineSource: baseline.source,
         baselineProvenance: baseline.provenance || 'LEGACY_PROVENANCE_UNSPECIFIED',
@@ -1868,7 +1868,7 @@
         ? resourceValue(npcIndustrySnapshot.populationConsumptionPerDay, resourceId) : null;
       if (npcIndustrySnapshot && npcPopulationRate === null && activeRate <= 0) {
         rows.push({
-          resourceId: resourceId, unit: profile.unit || aggregateUnit || null, status: inventoryObserved ? 'UNKNOWN' : 'WAITING_FOR_INVENTORY',
+          resourceId: resourceId, unit: aggregateUnit || profile.unit || null, status: inventoryObserved ? 'UNKNOWN' : 'WAITING_FOR_INVENTORY',
           demandPerDay: null, demandThisTurn: null, availableStock: inventoryObserved
             ? (resourceValue(inventory, resourceId) || 0) : null,
           spendableStockAfter: null, pendingImportQuantity: inboundByResource[token(resourceId)] || 0,
