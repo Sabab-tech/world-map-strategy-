@@ -134,6 +134,12 @@ function createHarness(options = {}) {
     OmegaGovernmentInvestmentRuntimeV1: investment,
     __OmegaResourceEconomyRules: economyRules,
     OmegaMinistryInteroperability: interoperability,
+    async fetch(url) {
+      if (String(url).includes('resource_industrial_catalog_v1.json')) {
+        return { ok: true, async json() { return clone(catalogData); } };
+      }
+      throw new Error('UNEXPECTED_AGGREGATE_SOURCE_FETCH:' + url);
+    },
     addEventListener(type, listener) {
       const rows = listeners.get(type) || [];
       rows.push(listener);
