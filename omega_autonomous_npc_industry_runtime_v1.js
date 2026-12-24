@@ -253,10 +253,12 @@
       var catalog = g.OmegaResourceIndustrialCatalogData ||
         g.Omega && g.Omega.ResourceIndustrialCatalogData || null;
       var network = industrialNetwork();
-      if (!catalog && network && typeof network.loadCatalog === 'function') {
+      var factoryProfileCount = Object.keys(object(catalog && catalog.factoryProfiles) || {}).length;
+      if (factoryProfileCount === 0 && network && typeof network.loadCatalog === 'function') {
         var catalogReport = await network.loadCatalog();
         catalog = g.OmegaResourceIndustrialCatalogData ||
           g.Omega && g.Omega.ResourceIndustrialCatalogData || null;
+        factoryProfileCount = Object.keys(object(catalog && catalog.factoryProfiles) || {}).length;
         if (!catalog || !catalogReport || catalogReport.status !== 'READY') {
           throw new Error('INDUSTRIAL_CATALOG_BLOCKED:' +
             String(catalogReport && catalogReport.reason || catalogReport && catalogReport.status || 'UNKNOWN'));
@@ -264,8 +266,9 @@
       }
       if (!catalog) throw new Error('INDUSTRIAL_CATALOG_NOT_AVAILABLE');
       var rules = await loadRules();
-      if (!Object.keys(object(catalog.factoryProfiles) || {}).length) {
-        throw new Error('INDUSTRIAL_FACTORY_PROFILE_CATALOG_EMPTY');
+      if (factoryProfileCount === 0) {
+        throw new Error('INDUSTRIAL_FACTORY_PROFILE_CATALOG_EMPTY:' +
+          'catalogKeys=' + Object.keys(catalog).join(',') + ';profilesType=' + typeof catalog.factoryProfiles);
       }
       activeCatalog = catalog;
       activeRules = rules;
