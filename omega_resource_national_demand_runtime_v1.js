@@ -83,7 +83,7 @@
   var readOnlyDemandSnapshotGlobalVersion = 0;
   var readOnlyDemandSnapshotMetrics = { hits: 0, misses: 0, invalidations: 0, eventInvalidations: 0 };
   var MAX_READ_ONLY_DEMAND_SNAPSHOTS = 197;
-  function demandSnapshotInputs(countryId) {
+  function demandSnapshotInputs(countryId, aggregateOverride) {
     var resource = bucket(countryId, 'resource'), trade = bucket(countryId, 'trade'),
       economy = bucket(countryId, 'economy');
     return [
@@ -91,7 +91,8 @@
       resource && resource.production, resource && resource.demandRuntime,
       resource && resource.strategicReserve,
       trade, trade && trade.importRequests, trade && trade.marketPrice, trade && trade.marketPriceMeta,
-      economy, economy && economy.productionAssets,
+      economy, economy && economy.productionAssets, economy && economy.npcAggregateIndustryV1,
+      aggregateOverride || null,
       bucket(countryId, 'population'), bucket(countryId, 'military'), bucket(countryId, 'foreign'),
       rules(), g.OmegaEconomicTransmissionRuntime || (g.Omega && g.Omega.EconomicTransmission)
     ];
@@ -448,54 +449,74 @@
       simulationOnly:true };
   }
 
-  function activeFactoryInputDailyRates(factoryAssets, resource, profileLookup) {
+  function factoryInputDailyRatesForAsset(asset, resource, profileLookup) {
     var rates = {}, sources = {}, units = object(resource && resource.inventoryUnits) || {};
     var stockUnitByRateUnit = object(rules().stockUnitByRateUnit) || {};
     var excluded = ['CLOSED', 'DECOMMISSIONED', 'BLOCKED', 'TECHNOLOGY_LOCKED',
       'UNDER_CONSTRUCTION', 'MAINTENANCE', 'CANCELLED', 'CANCELED', 'DESTROYED',
       'OFFLINE', 'PAUSED', 'SUSPENDED', 'FAILED'];
-    (Array.isArray(factoryAssets) ? factoryAssets : []).forEach(function (asset) {
-      if (!asset || excluded.indexOf(id(asset.status)) >= 0) return;
-      var inputs = object(asset.inputCoefficients) || object(asset.inputs) || {};
-      if (!Object.keys(inputs).length) return;
-      var capacity = finite(asset.capacityPerDay);
-      if (capacity === null || capacity <= 0) capacity = finite(asset.ratedCapacityPerDay);
-      if (capacity === null || capacity <= 0) capacity = finite(asset.productionCapacity);
-      if (capacity === null || capacity <= 0) capacity = finite(asset.capacity);
-      if (capacity === null || capacity <= 0) return;
-      var cycleDays = finite(asset.cycleDays);
-      if (cycleDays === null || cycleDays <= 0) cycleDays = 1;
-      var assetUnitMap = object(asset.inputUnits) || {};
-      Object.keys(inputs).forEach(function (resourceId) {
-        var coefficient = finite(inputs[resourceId]);
-        if (coefficient === null || coefficient <= 0) return;
-        var inventoryKey = resourceKey(units, resourceId);
-        var recordedStockUnit = inventoryKey === null ? null : String(units[inventoryKey] || '').trim() || null;
-        var profile = profileFor(resourceId, profileLookup) || {};
-        var expectedStockUnit = stockUnitByRateUnit[String(profile.unit || '').trim()] || null;
-        var sourceUnit = recordedStockUnit || expectedStockUnit;
-        var assetUnitKey = resourceKey(assetUnitMap, resourceId);
-        var targetUnit = (assetUnitKey === null ? null : String(assetUnitMap[assetUnitKey] || '').trim()) ||
-          String(asset.inputUnit || asset.recipeInputUnit || '').trim() || null;
-        if (!sourceUnit || !targetUnit) return;
-        var bridge = factoryInputUnitBridge(sourceUnit, targetUnit);
-        if (!bridge) return;
-        var dailyRate = capacity * coefficient / cycleDays / bridge.factor;
-        if (!(dailyRate > 0) || !Number.isFinite(dailyRate)) return;
-        var key = resourceKey(rates, resourceId) || token(resourceId);
-        rates[key] = (rates[key] || 0) + dailyRate;
-        if (!sources[key]) sources[key] = [];
-        sources[key].push({
-          factoryId:String(asset.id || asset.factoryId || asset.factoryType || 'UNNAMED_FACTORY'),
-          resourceId:token(resourceId), quantityPerDay:dailyRate,
-          sourceUnit:sourceUnit, factoryInputUnit:targetUnit,
-          unitBridgeAuthority:bridge.authority || 'IDENTICAL_DECLARED_UNIT',
-          simulationOnlyUnitBridge:bridge.simulationOnly === true,
-          source:'ACTIVE_FACTORY_RECIPE_CAPACITY'
-        });
+    if (!asset || asset.productionEnabled === false || excluded.indexOf(id(asset.status)) >= 0) {
+      return { rates: rates, sources: sources };
+    }
+    var inputs = object(asset.inputCoefficients) || object(asset.inputs) || {};
+    if (!Object.keys(inputs).length) return { rates: rates, sources: sources };
+    var capacity = finite(asset.capacityPerDay);
+    if (capacity === null || capacity <= 0) capacity = finite(asset.ratedCapacityPerDay);
+    if (capacity === null || capacity <= 0) capacity = finite(asset.productionCapacity);
+    if (capacity === null || capacity <= 0) capacity = finite(asset.capacity);
+    if (capacity === null || capacity <= 0) return { rates: rates, sources: sources };
+    var cycleDays = finite(asset.cycleDays);
+    if (cycleDays === null || cycleDays <= 0) cycleDays = 1;
+    var efficiency = finite(asset.productivityPct);
+    if (efficiency === null) efficiency = finite(asset.capacityUtilizationPct);
+    if (efficiency === null) efficiency = finite(asset.operationalEfficiency);
+    if (efficiency === null) efficiency = finite(asset.productionHealth && asset.productionHealth.productivityPct);
+    if (efficiency === null) efficiency = 100;
+    if (efficiency > 1) efficiency /= 100;
+    efficiency = clamp(efficiency, 0, 1);
+    var assetUnitMap = object(asset.inputUnits) || {};
+    Object.keys(inputs).forEach(function (resourceId) {
+      var coefficient = finite(inputs[resourceId]);
+      if (coefficient === null || coefficient <= 0) return;
+      var inventoryKey = resourceKey(units, resourceId);
+      var recordedStockUnit = inventoryKey === null ? null : String(units[inventoryKey] || '').trim() || null;
+      var profile = profileFor(resourceId, profileLookup) || {};
+      var expectedStockUnit = stockUnitByRateUnit[String(profile.unit || '').trim()] || null;
+      var sourceUnit = recordedStockUnit || expectedStockUnit;
+      var assetUnitKey = resourceKey(assetUnitMap, resourceId);
+      var targetUnit = (assetUnitKey === null ? null : String(assetUnitMap[assetUnitKey] || '').trim()) ||
+        String(asset.inputUnit || asset.recipeInputUnit || '').trim() || null;
+      if (!sourceUnit || !targetUnit) return;
+      var bridge = factoryInputUnitBridge(sourceUnit, targetUnit);
+      if (!bridge) return;
+      var dailyRate = capacity * coefficient / cycleDays / bridge.factor * efficiency;
+      if (!(dailyRate > 0) || !Number.isFinite(dailyRate)) return;
+      var key = resourceKey(rates, resourceId) || token(resourceId);
+      rates[key] = (rates[key] || 0) + dailyRate;
+      if (!sources[key]) sources[key] = [];
+      sources[key].push({
+        factoryId: String(asset.id || asset.factoryId || asset.factoryType || 'UNNAMED_FACTORY'),
+        resourceId: token(resourceId), quantityPerDay: dailyRate,
+        sourceUnit: sourceUnit, factoryInputUnit: targetUnit,
+        unitBridgeAuthority: bridge.authority || 'IDENTICAL_DECLARED_UNIT',
+        simulationOnlyUnitBridge: bridge.simulationOnly === true,
+        source: 'ACTIVE_FACTORY_RECIPE_CAPACITY'
       });
     });
-    return { rates:rates, sources:sources };
+    return { rates: rates, sources: sources };
+  }
+
+  function activeFactoryInputDailyRates(factoryAssets, resource, profileLookup) {
+    var aggregate = { rates: {}, sources: {} };
+    (Array.isArray(factoryAssets) ? factoryAssets : []).forEach(function (asset) {
+      var row = factoryInputDailyRatesForAsset(asset, resource, profileLookup);
+      Object.keys(row.rates).forEach(function (key) {
+        aggregate.rates[key] = (aggregate.rates[key] || 0) + row.rates[key];
+        if (!aggregate.sources[key]) aggregate.sources[key] = [];
+        aggregate.sources[key] = aggregate.sources[key].concat(row.sources[key] || []);
+      });
+    });
+    return aggregate;
   }
 
   function protectedStockMap(resource) {
@@ -1657,8 +1678,13 @@
       readOnlyDemandSnapshotCache.clear();
       readOnlyDemandSnapshotCacheTurn = cacheTurn;
     }
+    var economy = bucket(cid, 'economy') || {};
+    var savedAggregate = object(aggregateOverride) ? aggregateOverride :
+      object(economy.npcAggregateIndustryV1) ? economy.npcAggregateIndustryV1 : null;
+    if (savedAggregate && (savedAggregate.schemaVersion !== '1.0.0' ||
+        canonical(savedAggregate.countryId) !== cid)) savedAggregate = null;
     var cacheVersion = (readOnlyDemandSnapshotCountryVersions[cid] || 0) + ':' + readOnlyDemandSnapshotGlobalVersion;
-    var cacheInputs = demandSnapshotInputs(cid);
+    var cacheInputs = demandSnapshotInputs(cid, savedAggregate);
     var cachedSnapshot = readOnlyDemandSnapshotCache.get(cid);
     if (cachedSnapshot && cachedSnapshot.turn === cacheTurn && cachedSnapshot.version === cacheVersion &&
         sameDemandSnapshotInputs(cachedSnapshot.inputs, cacheInputs)) {
@@ -1684,13 +1710,24 @@
       if (isConfirmedInboundImport(row)) inboundByResource[key] = (inboundByResource[key] || 0) + quantity;
       else unresolvedByResource[key] = (unresolvedByResource[key] || 0) + 1;
     });
-    var economy = bucket(cid, 'economy') || {};
-    var activeFactoryDemand = activeFactoryInputDailyRates(economy.productionAssets, resource);
+    var aggregate = savedAggregate;
+    var activeFactoryDemand = aggregate && object(aggregate.inputConsumptionPerDay)
+      ? { rates: aggregate.inputConsumptionPerDay, sources: object(aggregate.inputDemandSources) || {} }
+      : activeFactoryInputDailyRates(economy.productionAssets, resource);
     var activeRates = activeFactoryDemand.rates || {};
     var activeSources = activeFactoryDemand.sources || {};
     var resourceIds = Object.keys(profiles());
     var consumption = object(resource.consumption) || {};
-    var production = object(resource.production) || {};
+    var production = Object.assign({}, object(resource.production) || {});
+    var factoryProduction = aggregate && object(aggregate.factoryProductionPerDay)
+      ? aggregate.factoryProductionPerDay : {};
+    Object.keys(factoryProduction).forEach(function (resourceId) {
+      var factoryRate = nonNegative(resourceValue(factoryProduction, resourceId));
+      if (factoryRate === null) return;
+      var existingRate = resourceValue(production, resourceId);
+      var key = resourceKey(production, resourceId) || resourceId;
+      production[key] = (existingRate === null ? 0 : existingRate) + factoryRate;
+    });
     [consumption, production, activeRates].forEach(function (map) {
       Object.keys(map).forEach(function (resourceId) {
         if (!resourceIds.some(function (existing) { return token(existing) === token(resourceId); })) resourceIds.push(resourceId);
@@ -1735,7 +1772,9 @@
           stockCoverageTargetDays: coverageDays, procurementScore: null, priority: priority,
           unmetDemand: null, deficit: null, surplus: null,
           productionPerDay: resourceValue(production, resourceId),
-          productionEvidenceStatus: resourceValue(production, resourceId) === null ? 'UNKNOWN' : 'OBSERVED',
+          productionEvidenceStatus: resourceValue(resource.production || resource.dailyProduction, resourceId) !== null ? 'OBSERVED' :
+            (resourceValue(factoryProduction, resourceId) !== null ? 'MODELED_FROM_NPC_FACTORY_CAPACITY' : 'UNKNOWN'),
+          factoryProductionPerDay: resourceValue(factoryProduction, resourceId),
           domesticBalancePerDay: null,
           demandSource: 'NO_BASELINE_OR_REQUIRED_METRICS', demandProvenance: 'UNKNOWN',
           demandEvidenceStatus: 'UNKNOWN', inventoryObserved: stockValue !== null,
@@ -1787,7 +1826,9 @@
         deficit: deficit, surplus: surplus, demandSource: baseline.source || null,
         demandProvenance: baseline.provenance || 'UNKNOWN', demandEvidenceStatus: evidenceStatus,
         productionPerDay: resourceValue(production, resourceId),
-        productionEvidenceStatus: resourceValue(production, resourceId) === null ? 'UNKNOWN' : 'OBSERVED',
+        productionEvidenceStatus: resourceValue(resource.production || resource.dailyProduction, resourceId) !== null ? 'OBSERVED' :
+          (resourceValue(factoryProduction, resourceId) !== null ? 'MODELED_FROM_NPC_FACTORY_CAPACITY' : 'UNKNOWN'),
+        factoryProductionPerDay: resourceValue(factoryProduction, resourceId),
         domesticBalancePerDay: resourceValue(production, resourceId) === null ? null : resourceValue(production, resourceId) - dailyDemand,
         baselineRate: baseline.rate, currentPrice: currentPrice, inventoryObserved: stockValue !== null,
         activeFactoryInputDemandPerDay: activeRate,
@@ -1847,6 +1888,7 @@
     processCountry: processCountry,
     calculateDemand: calculateDemand,
     evaluateDemand: evaluateDemand,
+    calculateFactoryInputDailyRatesForAsset: factoryInputDailyRatesForAsset,
     evaluateFinalProductDemand: evaluateFinalProductDemand,
     submitConsumerBuyerOrders: submitConsumerBuyerOrders,
     authorizePlayerSupplyLifeline: authorizePlayerSupplyLifeline,
