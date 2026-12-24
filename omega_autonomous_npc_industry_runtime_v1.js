@@ -11,6 +11,7 @@
   var COMMAND_TYPE = 'OMEGA_AUTONOMOUS_NPC_INDUSTRY_CHECKPOINT';
   var activeRules = null;
   var activeCatalog = null;
+  var preparedModelFingerprint = null;
   var preparePromise = null;
   var prepareStatus = 'NOT_READY';
   var inFlight = new Map();
@@ -268,12 +269,20 @@
       }
       activeCatalog = catalog;
       activeRules = rules;
+      preparedModelFingerprint = fingerprint({
+        demandProfiles: activeRules.demand && activeRules.demand.resourceProfiles || {},
+        finalProductProfiles: activeRules.finalProductProfiles || {},
+        stockUnitByRateUnit: activeRules.demand && activeRules.demand.stockUnitByRateUnit || {},
+        factoryProfiles: activeCatalog.factoryProfiles || {},
+        factoryRecipes: activeCatalog.downstreamFactoryRecipes || {}
+      });
       prepareStatus = 'READY';
       return { status: 'READY', baseline: baselineReport, catalogVersion: catalog.version || catalog.schemaVersion || null };
     }).catch(function (error) {
       prepareStatus = 'BLOCKED';
       activeRules = null;
       activeCatalog = null;
+      preparedModelFingerprint = null;
       return { status: 'BLOCKED', reason: String(error && error.message || error) };
     }).finally(function () {
       preparePromise = null;
@@ -577,17 +586,13 @@
       demandRuleVersion: activeRules && activeRules.demand && activeRules.demand.ruleVersion || null,
       population: population.value,
       populationStatus: population.status,
+      populationSource: population.source,
+      populationObservationYear: population.observationYear,
       factoryCounts: counts,
       economyRevision: finite(economy.npcIndustryInputRevision) || 0,
       resourceRevision: finite(resource.npcIndustryInputRevision) || 0,
       inventoryUnits: object(resource.inventoryUnits) || {},
-      modelInputFingerprint: fingerprint({
-        demandProfiles: activeRules && activeRules.demand && activeRules.demand.resourceProfiles || {},
-        finalProductProfiles: activeRules && activeRules.finalProductProfiles || {},
-        stockUnitByRateUnit: activeRules && activeRules.demand && activeRules.demand.stockUnitByRateUnit || {},
-        factoryProfiles: activeCatalog && activeCatalog.factoryProfiles || {},
-        factoryRecipes: activeCatalog && activeCatalog.downstreamFactoryRecipes || {}
-      }),
+      modelInputFingerprint: preparedModelFingerprint,
       dirtyRevision: Number(dirtyByCountry[countryId] || 0),
       globalDirtyRevision: globalDirtyRevision
     });
@@ -756,6 +761,17 @@
   });
   try {
     if (typeof g.addEventListener === 'function') {
+      g.addEventListener('OMEGA_RESOURCE_INDUSTRIAL_CATALOG_UPDATED', function () {
+        activeCatalog = null;
+        activeRules = null;
+        preparedModelFingerprint = null;
+        void prepare();
+      });
+      g.addEventListener('OMEGA_RESOURCE_ECONOMY_RULES_UPDATED', function () {
+        activeRules = null;
+        preparedModelFingerprint = null;
+        void prepare();
+      });
       g.addEventListener('OMEGA_COUNTRY_FACTORY_STARTING_BASELINE_READY', function () {
         if (!activeRules || !activeCatalog) void prepare();
       });
