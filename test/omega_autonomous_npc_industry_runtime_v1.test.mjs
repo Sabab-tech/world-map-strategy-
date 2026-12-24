@@ -144,6 +144,7 @@ function createHarness(options = {}) {
   context.Omega = {
     MinistryInteroperability: interoperability,
     CountryFactoryStartingBaselineV1: baselineApi,
+    ResourceIndustrialCatalogData: catalogData,
     ResourceIndustrialNetwork: industrialNetwork,
     ResourceEconomy: resourceEconomy,
     GovernmentInvestmentRuntimeV1: investment,
