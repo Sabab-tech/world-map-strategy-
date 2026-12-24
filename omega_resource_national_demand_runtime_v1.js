@@ -1658,7 +1658,7 @@
 
   // Read-only per-country demand snapshot for bounded NPC planning.
   // Unlike processCountry(), this path never consumes inventory or publishes state.
-  function evaluateDemand(countryId) {
+  function evaluateDemand(countryId, aggregateOverride) {
     var cid = canonical(countryId), cfg = rules();
     if (!cid || !/^[A-Z]{3}$/.test(cid)) return {
       countryId: cid || null, turn: currentTurn(), status: 'SKIPPED',
