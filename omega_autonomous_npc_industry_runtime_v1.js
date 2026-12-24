@@ -288,28 +288,53 @@
     return capacity !== null && capacity > 0 && object(inputs) && Object.keys(inputs).length > 0 &&
       object(outputs) && Object.keys(outputs).length > 0;
   }
-  function selectFactories(countryId, saved) {
+  function createFactoryAssetWindow(countryId, saved) {
     var economy = countryBucket('economy', countryId) || {};
     var assets = Array.isArray(economy.productionAssets) ? economy.productionAssets : [];
-    if (!assets.length) return { ids: [], nextCursor: 0, scannedCount: 0 };
+    var scanLimit = Math.max(1, Math.floor(finite(activeRules.limits.maxFactoryAssetScanPerCountryTurn) || 64));
+    var cursor = assets.length
+      ? Math.max(0, Math.floor(finite(saved.factoryCursor) || 0)) % assets.length
+      : 0;
+    var inspectedCount = Math.min(assets.length, scanLimit);
+    var rows = [];
+    for (var i = 0; i < inspectedCount; i++) {
+      var position = (cursor + i) % assets.length;
+      rows.push({ asset: assets[position], position: position });
+    }
+    return {
+      rows: rows,
+      assetCount: assets.length,
+      inspectedCount: inspectedCount,
+      scanLimit: scanLimit,
+      cursor: cursor,
+      complete: inspectedCount >= assets.length
+    };
+  }
+  function selectFactories(countryId, saved, assetWindow) {
+    var economy = countryBucket('economy', countryId) || {};
+    var assets = Array.isArray(economy.productionAssets) ? economy.productionAssets : [];
+    if (!assets.length) return { ids: [], indices: [], nextCursor: 0, scannedCount: 0,
+      assetRowsInspected: 0, scanLimit: assetWindow && assetWindow.scanLimit || 64 };
     var maximum = Math.max(1, Math.floor(finite(activeRules.limits.maxFactoriesPerCountryTurn) || 2));
-    var scanLimit = Math.max(maximum, Math.floor(finite(activeRules.limits.maxFactoryAssetScanPerCountryTurn) || 64));
-    var cursor = Math.max(0, Math.floor(finite(saved.factoryCursor) || 0)) % assets.length;
+    var windowRows = Array.isArray(assetWindow && assetWindow.rows) ? assetWindow.rows : [];
     var ids = [], indices = [], scanned = 0;
-    while (scanned < Math.min(assets.length, scanLimit) && ids.length < maximum) {
-      var position = (cursor + scanned) % assets.length;
-      var asset = assets[position];
+    while (scanned < windowRows.length && ids.length < maximum) {
+      var row = windowRows[scanned];
+      var asset = row && row.asset;
+      var position = row && row.position;
       scanned++;
       if (!activeFactory(asset)) continue;
       var factoryId = String(asset.id || asset.assetId || asset.projectId || '').trim();
       if (factoryId) { ids.push(factoryId); indices.push(position); }
     }
+    var cursor = assetWindow && Number.isFinite(assetWindow.cursor) ? assetWindow.cursor : 0;
     return {
       ids: ids,
       indices: indices,
-      nextCursor: (cursor + Math.max(1, scanned)) % assets.length,
+      nextCursor: assets.length ? (cursor + Math.max(1, scanned)) % assets.length : 0,
       scannedCount: scanned,
-      scanLimit: scanLimit
+      assetRowsInspected: assetWindow && assetWindow.inspectedCount || 0,
+      scanLimit: assetWindow && assetWindow.scanLimit || 64
     };
   }
   function activeContractDailyCoverage(countryId, resourceId) {
@@ -342,9 +367,11 @@
     var cycle = Math.max(1, finite(asset.cycleDays) || 1);
     return coefficient === null || capacity === null || capacity <= 0 ? 0 : capacity * coefficient / cycle;
   }
-  function existingOutputRate(countryId, resourceId) {
+  function existingOutputRate(countryId, resourceId, inspectedAssets) {
     var economy = countryBucket('economy', countryId) || {};
-    var assets = Array.isArray(economy.productionAssets) ? economy.productionAssets : [];
+    var assets = Array.isArray(inspectedAssets)
+      ? inspectedAssets
+      : (Array.isArray(economy.productionAssets) ? economy.productionAssets : []);
     var result = 0;
     assets.forEach(function (asset) {
       if (activeFactory(asset)) result += outputRateForAsset(countryId, asset, resourceId);
@@ -429,10 +456,20 @@
     });
     return result.slice(0, Math.max(1, Math.floor(finite(activeRules.limits.maxDemandRows) || 32)));
   }
-  function chooseFactoryBuild(countryId) {
+  function chooseFactoryBuild(countryId, assetWindow) {
     var resource = countryBucket('resource', countryId) || {};
-    var economy = countryBucket('economy', countryId) || {};
     var trade = countryBucket('trade', countryId) || {};
+    var inspectedRows = Array.isArray(assetWindow && assetWindow.rows) ? assetWindow.rows : [];
+    var assets = inspectedRows.map(function (row) { return row && row.asset; }).filter(Boolean);
+    if (!assetWindow || assetWindow.complete !== true) {
+      return {
+        status: 'WAITING',
+        reason: 'FACTORY_ASSET_SCAN_INCOMPLETE',
+        assetRowsInspected: assetWindow && assetWindow.inspectedCount || 0,
+        assetRowsAvailable: assetWindow && assetWindow.assetCount !== undefined ? assetWindow.assetCount : null,
+        assetScanLimit: assetWindow && assetWindow.scanLimit || null
+      };
+    }
     var network = industrialNetwork();
     var catalog = g.OmegaResourceIndustrialCatalogData || g.Omega && g.Omega.ResourceIndustrialCatalogData;
     if (!catalog || !object(catalog.factoryProfiles) || !object(catalog.downstreamFactoryRecipes) ||
@@ -443,7 +480,6 @@
     var demandMap = resource.demandRuntime && resource.demandRuntime.byResource || {};
     var demandRows = finalDemandRows(countryId, resource, demandMap);
     if (!demandRows.length) return { status: 'WAITING', reason: 'NO_EVIDENCE_BACKED_PRODUCT_DEMAND' };
-    var assets = Array.isArray(economy.productionAssets) ? economy.productionAssets : [];
     var projects = Array.isArray(resource.industrialNetwork && resource.industrialNetwork.projects)
       ? resource.industrialNetwork.projects : [];
     var recipes = Object.entries(catalog.downstreamFactoryRecipes).slice(0,
@@ -456,7 +492,7 @@
       var stock = nonNegative(demand.stock) || 0;
       var stockDays = stock / demandPerDay;
       if (stockDays >= (finite(activeRules.policy.minimumProductStockCoverageDays) || 30)) continue;
-      var localDaily = existingOutputRate(countryId, resourceId);
+      var localDaily = existingOutputRate(countryId, resourceId, assets);
       var importDaily = activeContractDailyCoverage(countryId, resourceId);
       var supplyCoverage = (localDaily + importDaily) / demandPerDay;
       if (supplyCoverage >= (finite(activeRules.policy.buildWhenTotalSupplyCoverageBelow) || 0.65)) continue;
@@ -524,12 +560,12 @@
     });
     return candidates[0] || { status: 'WAITING', reason: 'NO_FACTORY_RECIPE_MATCHES_OBSERVED_DEMAND' };
   }
-  async function considerFactoryBuild(countryId, next, turn) {
+  async function considerFactoryBuild(countryId, next, turn, assetWindow) {
     var cooldown = Math.max(1, Math.floor(finite(activeRules.policy.factoryReviewCooldownTurns) || 90));
     if (next.lastFactoryReviewTurn !== null && next.lastFactoryReviewTurn !== undefined &&
         turn - Number(next.lastFactoryReviewTurn) < cooldown) return { status: 'COOLDOWN' };
     stats.buildReviews++;
-    var candidate = chooseFactoryBuild(countryId);
+    var candidate = chooseFactoryBuild(countryId, assetWindow);
     next.lastFactoryReviewTurn = turn;
     if (candidate.status !== 'READY') {
       next.lastFactoryDecision = clone(candidate);
@@ -606,10 +642,10 @@
     if (!accepted) stats.buildBlocked++;
     return decision;
   }
-  function buildFactoryRows(countryId, productionResult) {
-    var economy = countryBucket('economy', countryId) || {};
+  function buildFactoryRows(countryId, productionResult, assetWindow) {
     var resource = countryBucket('resource', countryId) || {};
-    var assets = Array.isArray(economy.productionAssets) ? economy.productionAssets : [];
+    var inspectedRows = Array.isArray(assetWindow && assetWindow.rows) ? assetWindow.rows : [];
+    var assets = inspectedRows.map(function (row) { return row && row.asset; }).filter(Boolean);
     var inventory = object(resource.inventory) ? resource.inventory : {};
     var executedById = Object.create(null), blockedById = Object.create(null);
     (Array.isArray(productionResult && productionResult.executed) ? productionResult.executed : []).forEach(function (row) {
@@ -684,7 +720,8 @@
           projectProgress = { status: 'FAILED', reason: String(error && error.message || error) };
         }
       }
-      var selected = selectFactories(cid, next);
+      var assetWindow = createFactoryAssetWindow(cid, next);
+      var selected = selectFactories(cid, next, assetWindow);
       next.factoryCursor = selected.nextCursor;
       var productionResult = { assets: [], records: [], executed: [], blocked: [] };
       var pipelineResult = { status: 'UNAVAILABLE', reason: 'RESOURCE_ECONOMY_PROCESS_COUNTRY_API_UNAVAILABLE' };
@@ -718,12 +755,12 @@
         status: 'SKIPPED', reason: 'NO_ELIGIBLE_FACTORY_IN_THIS_BOUNDED_SLICE'
       };
       var buildDecision = { status: 'NOT_REVIEWED', reason: 'FACTORY_BUILD_REVIEW_COOLDOWN' };
-      try { buildDecision = await considerFactoryBuild(cid, next, turn); }
+      try { buildDecision = await considerFactoryBuild(cid, next, turn, assetWindow); }
       catch (error) {
         buildDecision = { status: 'FAILED', reason: String(error && error.message || error) };
         stats.errors++;
       }
-      next.factoryRows = buildFactoryRows(cid, productionResult);
+      next.factoryRows = buildFactoryRows(cid, productionResult, assetWindow);
       next.lastProduction = {
         status: pipelineResult && pipelineResult.status ||
           (pipelineResult && pipelineResult.factoriesBlocked > 0 ? 'DEGRADED' :
@@ -732,6 +769,9 @@
         factoriesVisited: selected.ids.length,
         factoriesExecuted: productionResult.executed.length,
         factoriesBlocked: productionResult.blocked.length,
+        assetRowsInspected: assetWindow.inspectedCount,
+        assetRowsAvailable: assetWindow.assetCount,
+        assetScanComplete: assetWindow.complete,
         factoryIds: selected.ids.slice(),
         completedOutputRows: productionResult.executed.map(function (row) {
           return { factoryId: row.facilityId, outputs: clone(row.outputQuantities || {}), transactionId: row.transactionId || null };
