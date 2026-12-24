@@ -2007,12 +2007,21 @@
     const buildMaterials = decision && Array.isArray(decision.constructionMaterials) ? decision.constructionMaterials : [];
     const materialRows = buildMaterials.map(row =>
       '<div class="omega-industry-flow-row"><span>' + esc(productName(row.resourceId)) + '</span><span>' +
-      fmt(row.available) + ' / ' + fmt(row.required) +
+      fmt(row.available) + ' / ' + fmt(row.required) + ' ' + esc(row.unit || decision.constructionMaterialUnit || 'SIMULATION_RESOURCE_UNIT') +
       (Number(row.shortfall) > 1e-9 ? ' <b class="omega-industry-warning">Short ' + fmt(row.shortfall) + '</b>' :
         ' <b class="omega-industry-good">Ready</b>') + '</span></div>'
     ).join('');
     const buildStatus = decision ? String(decision.status || 'UNKNOWN').replace(/_/g,' ') : 'Not reviewed yet';
     const coverage = decision && decision.supplyCoverage !== undefined ? fmt(Number(decision.supplyCoverage) * 100) + '%' : '—';
+    const auditCovered = production && (production.assetAuditCoveredRows ?? production.assetRowsInspected);
+    const auditAvailable = production && production.assetRowsAvailable;
+    const auditSummary = auditAvailable !== null && auditAvailable !== undefined
+      ? 'Factory roster audit: ' + fmt(auditCovered || 0) + ' / ' + fmt(auditAvailable) + ' rows covered' +
+        (production.assetScanComplete ? ' · complete' : ' · incremental scan; construction review waits for full coverage')
+      : 'Factory roster audit: not yet recorded';
+    const constructionProcurementNote = decision && decision.status === 'WAITING_FOR_CONSTRUCTION_MATERIALS'
+      ? '<p class="omega-market-activity-note">Construction BOM shortfalls are added to the existing bounded NPC trade planner only when the national resource production profile is known. Unknown production remains on hold; no stock or import is fabricated.</p>'
+      : '';
     const title = 'Industry and supply';
     return '<section class="omega-market-activity omega-market-industry" data-market-industry="true">' +
       '<header class="omega-market-activity-heading"><div><h2>' + title + '</h2><p>' +
@@ -2023,6 +2032,7 @@
       '<article><small>Factories visited this turn</small><strong>' + fmt(production && production.factoriesVisited) + '</strong></article>' +
       '<article><small>Produced this turn</small><strong>' + fmt(production && production.factoriesExecuted) + '</strong></article>' +
       '</div>' +
+      '<p class="omega-market-activity-note">' + esc(auditSummary) + '</p>' +
       '<section><h3>Factory operations</h3>' +
       (factoryCards || '<p class="omega-market-activity-note">No saved NPC factory-operation snapshot for this country yet.</p>') +
       '</section>' +
@@ -2036,6 +2046,7 @@
       '</p>' + (materialRows ? '<h4>Construction material readiness</h4>' + materialRows : '') +
       (decision && decision.inputEvidence ? '<p class="omega-market-activity-note">Recipe input evidence: ' +
         esc(decision.inputEvidence.map(row => row.resourceId + ' — ' + row.status).join(' · ')) + '</p>' : '') +
+      constructionProcurementNote +
       '</section>' +
       '<section><h3>Import requests</h3><div class="omega-market-activity-table-wrap"><table><thead><tr><th>Product</th><th>Supplier</th><th>Quantity</th><th>Status</th></tr></thead><tbody>' +
       (requestRows || '<tr><td colspan="4">No open import request is recorded.</td></tr>') +
