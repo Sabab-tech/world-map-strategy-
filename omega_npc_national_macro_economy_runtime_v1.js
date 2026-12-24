@@ -1746,14 +1746,63 @@
     if (!industry || typeof industry.processCountry !== 'function') {
       return { status: 'DEFERRED', reason: 'NPC_INDUSTRY_RUNTIME_NOT_READY' };
     }
+    let industryResult;
     try {
-      return await industry.processCountry(countryId, {
+      industryResult = await industry.processCountry(countryId, {
         turn,
         playerCountryId: context?.playerCountryId || null
       });
     } catch (error) {
-      return { status: 'FAILED', reason: String(error?.message || error) };
+      return { status: 'FAILED', reason: String(error?.message || error), stage: 'NPC_AGGREGATE_INDUSTRY' };
     }
+    if (!industryResult || ['FAILED', 'DEFERRED', 'SKIPPED'].includes(
+      String(industryResult.status || '').toUpperCase())) return industryResult || {
+        status: 'FAILED', reason: 'NPC_AGGREGATE_INDUSTRY_RESULT_MISSING'
+      };
+
+    const demand = g.OmegaResourceNationalDemandRuntime || g.Omega?.ResourceNationalDemandRuntime;
+    if (!demand || typeof demand.processCountry !== 'function') {
+      return { status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
+        reason: 'NPC_NATIONAL_CONSUMPTION_RUNTIME_NOT_READY', industry: industryResult };
+    }
+    const root = rootState(context);
+    const profile = findProfile(countryId);
+    const resource = profile ? countryRecord(root, 'resource', profile, countryId) : null;
+    const savedDemand = resource && isObject(resource.demandRuntime) ? resource.demandRuntime : null;
+    const savedDemandTurn = finite(savedDemand && savedDemand.lastTurn);
+    if (savedDemandTurn !== null && savedDemandTurn >= turn) {
+      // A same-turn replay or same-turn industry invalidation must never debit
+      // national consumption twice. The next simulation turn owns the next debit.
+      return {
+        status: 'COMPLETED', countryId, turn, industry: industryResult,
+        consumption: { status: 'ALREADY_APPLIED_THIS_TURN', lastTurn: savedDemandTurn,
+          consumedResourceCount: finite(savedDemand.lastSummary && savedDemand.lastSummary.consumedResourceCount) || 0 }
+      };
+    }
+    let consumption;
+    try {
+      // This existing runtime calculates NPC per-capita + aggregate factory-input
+      // demand and commits consumption through the resource inventory authority.
+      // It is deliberately not the player's mine/factory production turn.
+      consumption = await demand.processCountry(countryId, []);
+    } catch (error) {
+      return { status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
+        reason: String(error?.message || error), industry: industryResult };
+    }
+    const consumptionStatus = String(consumption && consumption.status || '').toUpperCase();
+    if (!consumption || ['FAILED', 'DEFERRED', 'DISABLED', 'WAITING_FOR_NPC_AGGREGATE_INDUSTRY',
+      'WAITING_FOR_PLAYER_COUNTRY'].includes(consumptionStatus)) {
+      return {
+        status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
+        reason: 'NPC_NATIONAL_CONSUMPTION_BLOCKED:' + String(consumption && (consumption.reason || consumption.status) || 'NO_RESULT'),
+        industry: industryResult, consumption: consumption || null
+      };
+    }
+    return {
+      status: 'COMPLETED', countryId, turn, industry: industryResult,
+      consumption: consumption,
+      consumptionStatus: consumptionStatus || 'UNKNOWN'
+    };
   }
 
   async function processWorldCountry(countryId, context, worldState, eventSummary) {
