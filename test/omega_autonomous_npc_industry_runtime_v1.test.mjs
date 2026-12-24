@@ -353,10 +353,49 @@ test('NPC industry shares one 64-row asset window across production selection, b
   assert.equal(result.production.assetRowsAvailable,100);
   assert.equal(result.production.assetScanComplete,false);
   assert.equal(result.factoryDecision.status,'WAITING');
-  assert.equal(result.factoryDecision.reason,'FACTORY_ASSET_SCAN_INCOMPLETE');
+  assert.equal(result.factoryDecision.reason,'FACTORY_ASSET_AUDIT_INCOMPLETE');
   assert.equal(result.factoryDecision.assetRowsInspected,64);
   assert.equal(h.metrics.investmentProposalCalls,0,
     'an incomplete country factory index cannot justify a new build proposal');
   assert.equal(h.state.economy.BBB.npcIndustryRuntimeV1.factoryRows.length,24,
     'the Industry snapshot reuses the bounded window and never scans the full productionAssets array');
+});
+
+
+test('NPC industry completes a multi-turn asset audit without rescanning more than 64 factories per turn', async () => {
+  const factories = Array.from({ length:65 }, (_, index) => ({
+    id:'FACTORY-' + String(index).padStart(3,'0'),
+    factoryType:'STEEL_AND_ALLOY_WORKS',
+    status:'OPERATIONAL',
+    capacityPerDay:100,
+    cycleDays:2,
+    inputCoefficients:{iron_concentrate:1},
+    outputProfile:{STEEL:0.72}
+  }));
+  const h = createHarness({
+    factories,
+    inventory:{iron_concentrate:1000}
+  });
+
+  let result = await h.context.Omega.AutonomousNpcIndustryRuntime.processCountry('BBB',{
+    turn:20,
+    playerCountryId:'AAA'
+  });
+  assert.equal(result.production.assetScanComplete,false);
+  assert.equal(result.factoryDecision.reason,'FACTORY_ASSET_AUDIT_INCOMPLETE');
+  assert.equal(h.state.economy.BBB.npcIndustryRuntimeV1.lastFactoryReviewTurn,null,
+    'an incomplete scan must not start the 90-turn factory-review cooldown');
+
+  result = await h.context.Omega.AutonomousNpcIndustryRuntime.processCountry('BBB',{
+    turn:21,
+    playerCountryId:'AAA'
+  });
+  assert.equal(result.production.assetRowsInspected,64);
+  assert.equal(result.production.assetRowsAvailable,65);
+  assert.equal(result.production.assetScanComplete,true);
+  assert.equal(result.production.assetAuditCoveredRows,65);
+  assert.equal(result.factoryDecision.reason,'NO_FACTORY_RECIPE_MATCHES_OBSERVED_DEMAND',
+    'the completed audit must include the existing factory outside the first 64-row slice');
+  assert.equal(h.metrics.investmentProposalCalls,0,
+    'existing factory capacity must prevent duplicate factory investment');
 });
