@@ -408,7 +408,7 @@
     var profileMap = record(catalog.factoryProfiles);
     var recipes = record(catalog.downstreamFactoryRecipes);
     var resourceRateProfiles = getRateResourceProfileMap(rules);
-    var stockUnitsByResource = record(rules.demand && rules.demand.stockUnitByRateUnit);
+    var stockUnitsByRateUnit = record(rules.demand && rules.demand.stockUnitByRateUnit);
     var production = {}, productionUnits = {}, productionRows = {}, inputNeed = {},
       inputUnits = {}, inputRows = {}, inputSources = {}, populationConsumption = {},
       populationConsumptionUnits = {}, populationRows = {}, balance = {};
