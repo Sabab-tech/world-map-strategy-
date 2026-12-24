@@ -894,22 +894,23 @@
     return unique;
   }
   function buildCandidates(countryId, checkpoint) {
-    if (activeRules.autonomousProposals !== true) return buildPublicIntentCandidates(countryId);
-    var demand = demandRows(countryId), marketApi = market(), tradeApi = globalTrade();
     var aggregateIndustry = npcAggregateIndustrySnapshot(countryId);
     if (aggregateIndustry) {
-      // Publish all evidenced aggregate factory-product surplus to the same shared
-      // market order book. Raw-resource offers remain sourced from the national
-      // demand snapshot; no NPC productionAssets or per-factory rows are inspected.
-      if (marketApi && typeof marketApi.publishStructuralSurplusOffers === 'function') {
-        var marketProfiles = demand.concat(npcAggregateMarketProfiles(countryId, marketApi));
-        try { marketApi.publishStructuralSurplusOffers(countryId, marketProfiles); } catch (_) {}
+      var aggregateDemand = demandRows(countryId), aggregateMarket = market();
+      // Market availability is independent of whether autonomous bilateral
+      // proposals are enabled. It uses only the saved aggregate and declared
+      // demand profiles; no NPC productionAssets or factory rows are inspected.
+      if (aggregateMarket && typeof aggregateMarket.publishStructuralSurplusOffers === 'function') {
+        var marketProfiles = aggregateDemand.concat(npcAggregateMarketProfiles(countryId, aggregateMarket));
+        try { aggregateMarket.publishStructuralSurplusOffers(countryId, marketProfiles); } catch (_) {}
       }
-      return buildStructuralResourceCandidates(countryId, checkpoint, demand, marketApi, activeRules.policy)
+      if (activeRules.autonomousProposals !== true) return [];
+      return buildStructuralResourceCandidates(countryId, checkpoint, aggregateDemand, aggregateMarket, activeRules.policy)
         .slice(0, activeRules.limits.maxCandidates);
     }
-    // Non-aggregate legacy NPC/player fixtures retain their existing bounded path.
-    // The live NPC aggregate path above never enters the individual factory path.
+    if (activeRules.autonomousProposals !== true) return buildPublicIntentCandidates(countryId);
+    var demand = demandRows(countryId), marketApi = market(), tradeApi = globalTrade();
+    // Non-aggregate legacy/player fixtures retain their existing bounded path.
     if (marketApi && typeof marketApi.describeProduct === 'function' && demand.some(function (row) {
       try { return id(marketApi.describeProduct(row.resourceId)?.productType) === 'RAW_RESOURCE'; } catch (_) { return false; }
     })) {
