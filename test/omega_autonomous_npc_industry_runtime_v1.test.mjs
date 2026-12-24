@@ -163,6 +163,11 @@ function createHarness(options = {}) {
   vm.runInNewContext(engineSource, context, {
     filename: 'omega_autonomous_npc_industry_runtime_v1.js'
   });
+  // Reassert authoritative test inputs after the VM bootstraps its namespace.
+  context.OmegaResourceIndustrialCatalogData = catalogData;
+  context.Omega.ResourceIndustrialCatalogData = catalogData;
+  context.OmegaResourceIndustrialNetwork = industrialNetwork;
+  context.Omega.ResourceIndustrialNetwork = industrialNetwork;
   return { context, state, callStats, countryIds, addCountry };
 }
 
@@ -171,6 +176,8 @@ test('NPC industry calculates every factory type as a single cached country aggr
     'the checked-in industrial catalog must expose all 21 aggregate factory types');
   const harness = createHarness({ playerCountryId: 'USA', country: 'BGD', population: 2000000 });
   const api = harness.context.OmegaAutonomousNpcIndustryRuntime;
+  const prepared = await api.prepare();
+  assert.equal(prepared.status, 'READY', 'aggregate source preparation must be ready: ' + JSON.stringify(prepared));
   const result = await api.processCountry('BGD', { turn: 1, playerCountryId: 'USA' });
   assert.equal(result.status, 'COMPLETED');
 
