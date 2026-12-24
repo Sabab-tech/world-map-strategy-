@@ -1461,7 +1461,7 @@
   function structuralSurplusOfferHandler(cmd,ctx){
     const p=cmd?.payload||{},cid=canonical(ctx.countryId),tradeState=countryValue(cid,'trade')||{};
     if(!cid||!countries().includes(cid))return{accepted:false,reason:'STRUCTURAL_SURPLUS_COUNTRY_NOT_IN_PLAYABLE_ROSTER'};
-    const profiles=Array.isArray(p.profiles)?p.profiles.slice(0,128):[];
+    const profiles=Array.isArray(p.profiles)?p.profiles.slice(0,192):[];
     const contracts=Array.isArray(tradeState.bilateralContracts)?tradeState.bilateralContracts:[];
     const outbox=Array.isArray(tradeState.bilateralProposalOutbox)?tradeState.bilateralProposalOutbox:[];
     const committedDaily=Object.create(null);
@@ -1534,7 +1534,7 @@
     if(!cid)return{accepted:false,reason:'STRUCTURAL_SURPLUS_COUNTRY_REQUIRED'};
     if(!mesh?.dispatchCommand)return{accepted:false,reason:'MINISTRY_INTEROPERABILITY_UNAVAILABLE'};
     install();
-    const selectedProfiles=Array.isArray(profiles)?profiles.slice(0,128).map(row=>clone(row)):[];
+    const selectedProfiles=Array.isArray(profiles)?profiles.slice(0,192).map(row=>clone(row)):[];
     const result=mesh.dispatchCommand('trade','OMEGA_MARKET_PUBLISH_STRUCTURAL_SURPLUS_OFFERS',cid,{profiles:selectedProfiles},
       {turn:turn(),commandType:'OMEGA_MARKET_PUBLISH_STRUCTURAL_SURPLUS_OFFERS',
        correlationId:'NPC-SURPLUS-'+cid+'-'+turn()});
