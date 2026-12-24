@@ -252,29 +252,44 @@
           String(baselineReport && baselineReport.reason || baselineReport && baselineReport.status || 'UNKNOWN'));
       }
       var network = industrialNetwork();
-      var injectedCatalog = object(sources.catalog) && object(sources.catalog.factoryProfiles)
-        ? sources.catalog : null;
-      var injectedRules = object(sources.rules) && object(sources.rules.demand) &&
-        object(sources.rules.demand.resourceProfiles) ? sources.rules : null;
-      var catalog = injectedCatalog || (network && object(network.catalog) ? network.catalog :
-        (g.OmegaResourceIndustrialCatalogData ||
-          g.Omega && g.Omega.ResourceIndustrialCatalogData || null));
-      var factoryProfileCount = Object.keys(object(catalog && catalog.factoryProfiles) || {}).length;
+      function profileMap(candidate) {
+        var profiles = candidate && typeof candidate === 'object' ? candidate.factoryProfiles : null;
+        return profiles && typeof profiles === 'object' && !Array.isArray(profiles) ? profiles : {};
+      }
+      function profileCount(candidate) { return Object.keys(profileMap(candidate)).length; }
+      // Source objects may be supplied by a different JavaScript realm (tests,
+      // WebView bridges, embedded runtimes). Validate their data shape directly
+      // rather than depending on realm-local object helpers.
+      var injectedCatalog = sources.catalog && typeof sources.catalog === 'object' &&
+        profileCount(sources.catalog) > 0 ? sources.catalog : null;
+      var injectedRules = sources.rules && typeof sources.rules === 'object' &&
+        sources.rules.demand && typeof sources.rules.demand === 'object' &&
+        sources.rules.demand.resourceProfiles && typeof sources.rules.demand.resourceProfiles === 'object'
+        ? sources.rules : null;
+      var rootCatalog = g.OmegaResourceIndustrialCatalogData || null;
+      var nestedCatalog = g.Omega && g.Omega.ResourceIndustrialCatalogData || null;
+      var networkCatalog = network && network.catalog || null;
+      var catalog = injectedCatalog ||
+        (profileCount(networkCatalog) > 0 ? networkCatalog :
+          (profileCount(rootCatalog) > 0 ? rootCatalog :
+            (profileCount(nestedCatalog) > 0 ? nestedCatalog : networkCatalog || rootCatalog || nestedCatalog)));
+      var factoryProfileCount = profileCount(catalog);
       var initialFactoryProfileCount = factoryProfileCount;
       var catalogReport = null;
       var returnedFactoryProfileCount = null;
       if (factoryProfileCount === 0 && network && typeof network.loadCatalog === 'function') {
         catalogReport = await network.loadCatalog();
-        var returnedCatalog = catalogReport && object(catalogReport.catalog) ? catalogReport.catalog :
-          (network && object(network.catalog) ? network.catalog : null);
-        returnedFactoryProfileCount = Object.keys(object(returnedCatalog && returnedCatalog.factoryProfiles) || {}).length;
-        var rootCatalog = g.OmegaResourceIndustrialCatalogData || null;
-        var nestedCatalog = g.Omega && g.Omega.ResourceIndustrialCatalogData || null;
-        var rootFactoryProfileCount = Object.keys(object(rootCatalog && rootCatalog.factoryProfiles) || {}).length;
-        var nestedFactoryProfileCount = Object.keys(object(nestedCatalog && nestedCatalog.factoryProfiles) || {}).length;
+        var returnedCatalog = catalogReport && catalogReport.catalog ||
+          (network && network.catalog ? network.catalog : null);
+        returnedFactoryProfileCount = profileCount(returnedCatalog);
+        rootCatalog = g.OmegaResourceIndustrialCatalogData || rootCatalog;
+        nestedCatalog = g.Omega && g.Omega.ResourceIndustrialCatalogData || nestedCatalog;
+        var rootFactoryProfileCount = profileCount(rootCatalog);
+        var nestedFactoryProfileCount = profileCount(nestedCatalog);
         catalog = returnedFactoryProfileCount > 0 ? returnedCatalog :
-          (rootFactoryProfileCount > 0 ? rootCatalog : (nestedFactoryProfileCount > 0 ? nestedCatalog : catalog));
-        factoryProfileCount = Object.keys(object(catalog && catalog.factoryProfiles) || {}).length;
+          (rootFactoryProfileCount > 0 ? rootCatalog :
+            (nestedFactoryProfileCount > 0 ? nestedCatalog : catalog));
+        factoryProfileCount = profileCount(catalog);
         if (!catalogReport || catalogReport.status !== 'READY') {
           throw new Error('INDUSTRIAL_CATALOG_BLOCKED:' +
             String(catalogReport && catalogReport.reason || catalogReport && catalogReport.status || 'UNKNOWN'));
@@ -287,7 +302,7 @@
         var fallbackResponse = await g.fetch('./resource_industrial_catalog_v1.json', { cache: 'force-cache' });
         if (fallbackResponse && fallbackResponse.ok) {
           var fallbackCatalog = await fallbackResponse.json();
-          var fallbackCount = Object.keys(object(fallbackCatalog && fallbackCatalog.factoryProfiles) || {}).length;
+          var fallbackCount = profileCount(fallbackCatalog);
           if (fallbackCount > 0) {
             catalog = fallbackCatalog;
             factoryProfileCount = fallbackCount;
@@ -305,8 +320,8 @@
           ';loader=' + typeof (network && network.loadCatalog) +
           ';loaderStatus=' + String(catalogReport && catalogReport.status || 'NOT_CALLED') +
           ';returned=' + String(returnedFactoryProfileCount) +
-          ';root=' + String(Object.keys(object((g.OmegaResourceIndustrialCatalogData || {}).factoryProfiles) || {}).length) +
-          ';nested=' + String(Object.keys(object((g.Omega && g.Omega.ResourceIndustrialCatalogData || {}).factoryProfiles) || {}).length) +
+          ';root=' + String(profileCount(g.OmegaResourceIndustrialCatalogData || null)) +
+          ';nested=' + String(profileCount(g.Omega && g.Omega.ResourceIndustrialCatalogData || null)) +
           ';catalogKeys=' + Object.keys(catalog).join(','));
       }
       activeCatalog = catalog;
