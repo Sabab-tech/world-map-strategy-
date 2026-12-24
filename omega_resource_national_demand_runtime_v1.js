@@ -1246,7 +1246,8 @@
       var consumerDemandThisTurn = (npcIndustrySnapshot
         ? demanded : (hasActiveFactoryInputSignal ? consumerDemanded : demanded)) * turnDays;
       var consumptionKey = outputConsumptionLookup.key(rid) || rid;
-      outputConsumption[consumptionKey] = hasActiveFactoryInputSignal ? consumerDemanded : demanded;
+      outputConsumption[consumptionKey] = npcIndustrySnapshot
+        ? demanded : (hasActiveFactoryInputSignal ? consumerDemanded : demanded);
       var stockValue = hasInventoryBook ? inventoryLookup.value(rid) : null;
       var stock = stockValue === null && hasInventoryBook ? 0 :
         (stockValue === null ? null : Math.max(0, stockValue));
