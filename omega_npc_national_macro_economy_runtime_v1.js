@@ -1790,12 +1790,24 @@
         reason: String(error?.message || error), industry: industryResult };
     }
     const consumptionStatus = String(consumption && consumption.status || '').toUpperCase();
-    if (!consumption || ['FAILED', 'DEFERRED', 'DISABLED', 'WAITING_FOR_NPC_AGGREGATE_INDUSTRY',
-      'WAITING_FOR_PLAYER_COUNTRY'].includes(consumptionStatus)) {
+    if (!consumption || !['ACTIVE', 'WAITING_FOR_INVENTORY'].includes(consumptionStatus) ||
+        (consumption.publishStatus && consumption.publishStatus !== 'APPLIED')) {
       return {
         status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
-        reason: 'NPC_NATIONAL_CONSUMPTION_BLOCKED:' + String(consumption && (consumption.reason || consumption.status) || 'NO_RESULT'),
+        reason: 'NPC_NATIONAL_CONSUMPTION_BLOCKED:' + String(consumption &&
+          (consumption.reason || consumption.publishStatus || consumption.status) || 'NO_RESULT'),
         industry: industryResult, consumption: consumption || null
+      };
+    }
+    const failedConsumptionRows = (Array.isArray(consumption.resources) ? consumption.resources : [])
+      .filter(row => row && row.consumeStatus &&
+        !['APPLIED', 'NO_DEBIT_REQUIRED', 'UNKNOWN_INVENTORY'].includes(String(row.consumeStatus).toUpperCase()));
+    if (failedConsumptionRows.length) {
+      return {
+        status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
+        reason: 'NPC_INVENTORY_CONSUMPTION_DEBIT_FAILED',
+        failedConsumptionRows: clone(failedConsumptionRows.slice(0, 16)),
+        industry: industryResult, consumption
       };
     }
     return {
