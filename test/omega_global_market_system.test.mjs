@@ -114,7 +114,7 @@ assert.ok(lanes.rawResources.some(row=>row.id==='crude_oil'));
 assert.ok(lanes.factoryProducts.some(row=>row.id==='STEEL'));
 assert.equal(lanes.summary.activeFactoryProductCount,lanes.factoryProducts.length);
 
-// NPC raw-resource surplus is published as a recurring, baseline-priced offer in the shared order book.
+// NPC raw-resource surplus is published as a recurring offer with the exact source price provenance.
 const npcSurplusPublication=market.publishStructuralSurplusOffers('SAU',[{
   resourceId:'crude_oil',productionPerDay:40,demandPerDay:10
 }]);
@@ -125,7 +125,8 @@ const npcOffer=globalThis.Game.state.trade.SAU.offerBook.find(row=>
 assert.ok(npcOffer,'NPC surplus must be stored in the same offer book used by the Global Market');
 assert.equal(npcOffer.quantity,900,'30 tons/barrels per day are published as a 30-day recurring supply lot');
 assert.equal(npcOffer.baselineUnitPriceUsd,95.3);
-assert.equal(npcOffer.priceProvenance,'BASELINE');
+assert.equal(npcOffer.priceProvenance,'OBSERVED_BENCHMARK');
+assert.equal(npcOffer.priceAuthority,'OBSERVED_MARKET_BENCHMARK');
 assert.equal(npcOffer.referenceOnly,false);
 const npcOfferBooks=market.rebuild();
 assert.ok(npcOfferBooks.crude_oil.orders.asks.some(row=>
