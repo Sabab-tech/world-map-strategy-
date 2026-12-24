@@ -275,6 +275,23 @@
             String(catalogReport && catalogReport.reason || catalogReport && catalogReport.status || 'UNKNOWN'));
         }
       }
+      // A loader may report READY while its global catalog namespace is still
+      // being reconciled. Read the canonical catalog once as a bounded fallback;
+      // normal boot uses the already-loaded in-memory reference and never refetches.
+      if (factoryProfileCount === 0 && typeof g.fetch === 'function') {
+        var fallbackResponse = await g.fetch('./resource_industrial_catalog_v1.json', { cache: 'force-cache' });
+        if (fallbackResponse && fallbackResponse.ok) {
+          var fallbackCatalog = await fallbackResponse.json();
+          var fallbackCount = Object.keys(object(fallbackCatalog && fallbackCatalog.factoryProfiles) || {}).length;
+          if (fallbackCount > 0) {
+            catalog = fallbackCatalog;
+            factoryProfileCount = fallbackCount;
+            g.OmegaResourceIndustrialCatalogData = fallbackCatalog;
+            g.Omega = g.Omega || {};
+            g.Omega.ResourceIndustrialCatalogData = fallbackCatalog;
+          }
+        }
+      }
       if (!catalog) throw new Error('INDUSTRIAL_CATALOG_NOT_AVAILABLE');
       var rules = await loadRules();
       if (factoryProfileCount === 0) {
