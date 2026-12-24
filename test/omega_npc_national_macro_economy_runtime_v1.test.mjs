@@ -362,6 +362,46 @@ test('197-country input bundle replaces the bounded lazy cache for all macro bas
   assert.equal(h.generalDataCalls, 0, 'the six-entry general-data cache must not be consulted for NPC macro baselines');
 });
 
+test('NPC aggregate factory output drives industrial growth when the finished-goods ledger is empty', async () => {
+  const h = createHarness();
+  h.state.resource.BBB = { finishedGoodsLedger: [], batches: [] };
+  h.state.economy.BBB.npcIndustryRuntimeV1 = {
+    schemaVersion: '2.0.0', modelMode: 'AGGREGATE', countryId: 'BBB',
+    productionRows: {
+      steel: { resourceId: 'steel', quantityPerDay: 100, unit: 'SIMULATION_RESOURCE_UNIT',
+        tradeComparable: true, status: 'CALCULATED_SIMULATION_OUTPUT' },
+      processed_food: { resourceId: 'processed_food', quantityPerDay: 300, unit: 'TONNES',
+        tradeComparable: true, status: 'CALCULATED_SIMULATION_OUTPUT' }
+    }
+  };
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const first = await h.context.Omega.NpcNationalMacroEconomy.processCountry('BBB', {
+    turn: 3, stepDurationMs: 86400000, state: h.state
+  });
+  assert.equal(first.status, 'CHECKPOINTED', JSON.stringify(first));
+  const firstCheckpoint = h.state.economy.BBB.npcMacroEconomy;
+  const firstEvidence = firstCheckpoint.liveActivity.industrialOutputByResourceUnit;
+  assert.equal(firstEvidence.availability, 'AVAILABLE');
+  assert.equal(firstEvidence.authority, 'NPC_AGGREGATE_FACTORY_CAPACITY_MODEL');
+  assert.equal(firstEvidence.evidenceType, 'SIMULATED_AGGREGATE_CAPACITY_NOT_REALIZED_STOCK_OR_SETTLED_SALES');
+  assert.equal(firstEvidence.value.rows['steel|SIMULATION_RESOURCE_UNIT'].quantity, 100);
+  assert.equal(firstEvidence.value.rows['processed_food|TONNES'].quantity, 300);
+  assert.equal(firstCheckpoint.progression.industrialOutputIndex, 100);
+
+  h.state.simulation.turn = 4;
+  h.state.economy.BBB.npcIndustryRuntimeV1.productionRows.steel.quantityPerDay = 200;
+  h.state.economy.BBB.npcIndustryRuntimeV1.productionRows.processed_food.quantityPerDay = 600;
+  const second = await h.context.Omega.NpcNationalMacroEconomy.processCountry('BBB', {
+    turn: 4, stepDurationMs: 86400000, state: h.state
+  });
+  assert.equal(second.status, 'CHECKPOINTED', JSON.stringify(second));
+  const progression = h.state.economy.BBB.npcMacroEconomy.progression;
+  assert.equal(progression.industrialOutputGrowthPct, 18,
+    'aggregate output growth is capped by the existing maximum annual industry growth rule');
+  assert.equal(progression.industryContributionPp, 2.5,
+    'aggregate industry growth contributes through the existing capped GDP-growth formula');
+});
+
 test('NPC macro checkpoint uses live country state and records only SETTLED trade ledger rows', async () => {
   const h = createHarness();
   await h.context.Omega.NpcNationalMacroEconomy.init();
