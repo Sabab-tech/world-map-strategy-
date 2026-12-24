@@ -388,6 +388,7 @@ test('NPC industry completes a 100-factory rolling audit across turns without re
     'an incomplete scan must not start the 90-turn factory-review cooldown');
 
   for (let turn = 21; turn <= 38; turn++) {
+    h.state.simulation.turn = turn;
     result = await api.processCountry('BBB',{turn:turn,playerCountryId:'AAA'});
     assert.equal(result.status,'COMPLETED',JSON.stringify(result));
     assert.equal(result.production.assetRowsInspected,64,
