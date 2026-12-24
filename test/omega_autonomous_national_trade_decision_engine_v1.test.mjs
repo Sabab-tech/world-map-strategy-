@@ -360,12 +360,17 @@ test('NPC aggregate factory products are published to the shared market without 
     countryId: 'AUS',
     productionRows: {
       steel: { resourceId: 'steel', quantityPerDay: 80, unit: 'metric_tonne',
+        tradeComparable: true, status: 'CALCULATED_SIMULATION_OUTPUT' },
+      alloy_steel: { resourceId: 'alloy_steel', quantityPerDay: 30, unit: 'SIMULATION_RESOURCE_UNIT',
         tradeComparable: true, status: 'CALCULATED_SIMULATION_OUTPUT' }
     },
     balanceByResource: {
       steel: { resourceId: 'steel', productionPerDay: 80, overlapSafeDemandPerDay: 20,
         balancePerDay: 60, unit: 'metric_tonne', status: 'SURPLUS',
-        demandOverlapPolicy: 'MAX_POPULATION_AND_FACTORY_INPUT_NOT_SUM' }
+        demandOverlapPolicy: 'MAX_POPULATION_AND_FACTORY_INPUT_NOT_SUM' },
+      alloy_steel: { resourceId: 'alloy_steel', productionPerDay: 30,
+        overlapSafeDemandPerDay: null, balancePerDay: null, unit: 'SIMULATION_RESOURCE_UNIT',
+        status: 'INCOMPLETE_EVIDENCE' }
     }
   };
   const demandRows = {
@@ -386,6 +391,11 @@ test('NPC aggregate factory products are published to the shared market without 
   assert.equal(steel.productionPerDay, 80);
   assert.equal(steel.demandPerDay, 20);
   assert.equal(steel.unit, 'metric_tonne');
+  const alloy = profiles.find(row => row.resourceId === 'alloy_steel');
+  assert.ok(alloy, 'factory products without a declared household or downstream use remain listed as available supply');
+  assert.equal(alloy.productionPerDay, 30);
+  assert.equal(alloy.demandPerDay, 0);
+  assert.equal(alloy.demandEvidence, 'NO_MODELED_DOMESTIC_DEMAND');
   assert.equal(harness.metrics.supplierCalls, 0,
     'aggregate finished goods do not require a separate per-country supplier scan');
 });
