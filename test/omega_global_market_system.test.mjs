@@ -145,6 +145,38 @@ assert.equal(globalThis.Game.state.trade.SAU.offerBook.some(row=>
 assert.equal(globalThis.Game.state.trade.SAU.offerBook.some(row=>row.offerId==='ASK-1'),true,
   'NPC offer refresh must preserve unrelated existing seller offers');
 
+// Finished factory goods use the same shared order book and an existing settled-price reference.
+globalThis.Game.state.simulation.session={playerCountryId:'BDG'};
+globalThis.Game.state.trade.BDG.settlementPriceIndex={
+  steel:{weightedAveragePriceUsd:125,sampleCount:12,lastSettlementId:'SETTLED-STEEL-12',
+    lastSettlementTurn:1,windowSize:20}
+};
+const npcFactoryPublication=market.publishStructuralSurplusOffers('SAU',[{
+  resourceId:'steel',productionPerDay:40,demandPerDay:10
+}]);
+assert.equal(npcFactoryPublication.accepted,true,JSON.stringify(npcFactoryPublication));
+assert.equal(npcFactoryPublication.publishedOfferCount,1);
+const npcFactoryOffer=globalThis.Game.state.trade.SAU.offerBook.find(row=>
+  row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.resourceId==='steel');
+assert.ok(npcFactoryOffer,'aggregate factory output must be published as a finished-good market offer');
+assert.equal(npcFactoryOffer.quantity,900);
+assert.equal(npcFactoryOffer.baselineUnitPriceUsd,125);
+assert.equal(npcFactoryOffer.productType,'FACTORY_PRODUCT');
+assert.equal(npcFactoryOffer.offerType,'RECURRING_FACTORY_PRODUCT_SUPPLY');
+assert.equal(npcFactoryOffer.referenceOnly,false);
+const npcFactoryBooks=market.rebuild();
+assert.ok(npcFactoryBooks.steel.orders.asks.some(row=>
+  row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.countryId==='SAU'&&row.quantity===900),
+  'the player's shared market view must include aggregate NPC factory-product surplus');
+const removedFactorySurplus=market.publishStructuralSurplusOffers('SAU',[{
+  resourceId:'steel',productionPerDay:10,demandPerDay:10
+}]);
+assert.equal(removedFactorySurplus.publishedOfferCount,0);
+assert.equal(globalThis.Game.state.trade.SAU.offerBook.some(row=>
+  row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.resourceId==='steel'),false,
+  'finished-good listings must be withdrawn when structural surplus disappears');
+globalThis.Game.state.simulation.session={playerCountryId:'BDG'};
+
 // Private company supply must be attributed to exact owner batches and available warehouse stock.
 globalThis.OmegaPrivateEnterpriseLifecycleV1={
   companyIds:['AURORA_INDUSTRIAL_GROUP','MERIDIAN_ENGINEERING_GROUP'],
