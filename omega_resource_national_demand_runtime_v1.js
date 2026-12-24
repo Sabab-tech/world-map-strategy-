@@ -86,12 +86,15 @@
   function demandSnapshotInputs(countryId) {
     var resource = bucket(countryId, 'resource'), trade = bucket(countryId, 'trade'),
       economy = bucket(countryId, 'economy');
+    var player = playerCountryId();
+    var playerAssets = player && canonical(countryId) === player && economy
+      ? economy.productionAssets : null;
     return [
       resource, resource && resource.inventory, resource && resource.consumption,
       resource && resource.production, resource && resource.demandRuntime,
       resource && resource.strategicReserve,
       trade, trade && trade.importRequests, trade && trade.marketPrice, trade && trade.marketPriceMeta,
-      economy, economy && economy.productionAssets,
+      economy, playerAssets,
       bucket(countryId, 'population'), bucket(countryId, 'military'), bucket(countryId, 'foreign'),
       rules(), g.OmegaEconomicTransmissionRuntime || (g.Omega && g.Omega.EconomicTransmission)
     ];
