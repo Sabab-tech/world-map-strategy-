@@ -515,13 +515,36 @@
 
   function buildIndustrialOutputEvidence(root, profile, countryId) {
     const resource = countryRecord(root, 'resource', profile, countryId);
+    const economy = countryRecord(root, 'economy', profile, countryId);
     const ledger = Array.isArray(resource?.finishedGoodsLedger) ? resource.finishedGoodsLedger : null;
     const batches = Array.isArray(resource?.batches) ? resource.batches.slice(-4096) : [];
-    if (!ledger) return {
-      value: null, availability: 'UNOBSERVED', unit: 'RESOURCE_ID_AND_DECLARED_UNIT',
-      authority: 'COUNTRY_FINISHED_GOODS_LEDGER', source: 'resource.finishedGoodsLedger',
-      note: 'No authoritative finished-goods ledger is registered for this country.'
-    };
+    const aggregate = economy?.npcIndustryRuntimeV1;
+    function aggregateCapacityEvidence() {
+      if (aggregate?.schemaVersion !== '2.0.0' || aggregate?.modelMode !== 'AGGREGATE' ||
+          String(aggregate.countryId || '').toUpperCase() !== String(countryId || '').toUpperCase()) return null;
+      const productionRows = isObject(aggregate.productionRows) ? aggregate.productionRows : {};
+      const rows = {};
+      for (const [key, row] of Object.entries(productionRows)) {
+        const resourceId = String(row?.resourceId || key).trim().toLowerCase();
+        const unit = String(row?.unit || '').trim();
+        const quantity = finite(row?.quantityPerDay);
+        if (!resourceId || !unit || quantity === null || quantity <= 0) continue;
+        const rowKey = resourceId + '|' + unit;
+        if (!rows[rowKey]) rows[rowKey] = { resourceId, unit, quantity: 0, batchCount: 0 };
+        rows[rowKey].quantity += quantity;
+        rows[rowKey].batchCount += 1;
+      }
+      if (!Object.keys(rows).length) return null;
+      return {
+        value: { rows, sourceRecordCount: Object.keys(productionRows).length,
+          sampledRecordCount: Object.keys(productionRows).length, sampledBatchCount: 0 },
+        availability: 'AVAILABLE', unit: 'RESOURCE_ID_AND_DECLARED_UNIT_PER_DAY',
+        authority: 'NPC_AGGREGATE_FACTORY_CAPACITY_MODEL',
+        source: 'economy.npcIndustryRuntimeV1.productionRows',
+        evidenceType: 'SIMULATED_AGGREGATE_CAPACITY_NOT_REALIZED_STOCK_OR_SETTLED_SALES',
+        note: 'Country-level recipe arithmetic provides per-day factory output for simulation growth. These quantities are not warehouse stock, observed real-world production or settled sales.'
+      };
+    }
     const byId = new Map();
     for (const row of batches.slice(-8192)) {
       const batchId = String(row?.batchId || '').trim();
@@ -549,11 +572,24 @@
         rows[key].batchCount += 1;
       }
     }
-    return {
+    if (Object.keys(rows).length) return {
       value: { rows, sourceRecordCount: ledger.length, sampledRecordCount: Math.min(ledger.length, 256), sampledBatchCount: batches.length },
       availability: 'AVAILABLE', unit: 'RESOURCE_ID_AND_DECLARED_UNIT',
       authority: 'COUNTRY_FINISHED_GOODS_LEDGER', source: 'resource.finishedGoodsLedger',
       note: 'Quantities remain separated by canonical resource identity and declared unit; no unlike commodities are summed.'
+    };
+    const aggregateEvidence = aggregateCapacityEvidence();
+    if (aggregateEvidence) return aggregateEvidence;
+    if (!ledger) return {
+      value: null, availability: 'UNOBSERVED', unit: 'RESOURCE_ID_AND_DECLARED_UNIT',
+      authority: 'COUNTRY_FINISHED_GOODS_LEDGER', source: 'resource.finishedGoodsLedger',
+      note: 'No authoritative finished-goods ledger or usable NPC aggregate factory output is registered for this country.'
+    };
+    return {
+      value: { rows: {}, sourceRecordCount: ledger.length, sampledRecordCount: Math.min(ledger.length, 256), sampledBatchCount: batches.length },
+      availability: 'UNOBSERVED', unit: 'RESOURCE_ID_AND_DECLARED_UNIT',
+      authority: 'COUNTRY_FINISHED_GOODS_LEDGER', source: 'resource.finishedGoodsLedger',
+      note: 'The finished-goods ledger has no available batches and no usable aggregate factory output is present.'
     };
   }
 
