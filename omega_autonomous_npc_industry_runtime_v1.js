@@ -438,13 +438,51 @@
     var recipes = record(catalog.downstreamFactoryRecipes);
     var resourceRateProfiles = getRateResourceProfileMap(rules);
     var stockUnitsByRateUnit = record(rules.demand && rules.demand.stockUnitByRateUnit);
+    var processingRules = record(catalog.processingRules);
+    var processingRulesByFactory = Object.create(null);
+    Object.keys(processingRules).sort().forEach(function (ruleId) {
+      var rule = processingRules[ruleId] || {};
+      var factoryType = id(rule.factoryType);
+      if (!factoryType) return;
+      var list = processingRulesByFactory[factoryType] || (processingRulesByFactory[factoryType] = []);
+      list.push({ ruleId: ruleId, rule: rule });
+    });
+    var rawProduction = record(resource.production || resource.dailyProduction);
+    var rawProductionUnits = record(resource.productionUnits);
+    var rawInventoryUnits = record(resource.inventoryUnits);
+    var rawProductionRows = {};
+    Object.keys(rawProduction).sort().forEach(function (resourceId) {
+      var quantity = finite(rawProduction[resourceId]);
+      if (quantity === null || quantity < 0) return;
+      var unitKey = findByToken(rawProductionUnits, resourceId);
+      var unit = unitKey === null ? null : String(rawProductionUnits[unitKey] || '').trim();
+      if (!unit) {
+        unitKey = findByToken(rawInventoryUnits, resourceId);
+        unit = unitKey === null ? null : String(rawInventoryUnits[unitKey] || '').trim();
+      }
+      if (!unit) {
+        var rateHit = resourceRateProfiles[token(resourceId)];
+        var mappedUnitKey = rateHit ? findByToken(stockUnitsByRateUnit, rateHit.profile && rateHit.profile.unit || '') : null;
+        unit = mappedUnitKey === null ? null : String(stockUnitsByRateUnit[mappedUnitKey] || '').trim();
+      }
+      rawProductionRows[token(resourceId)] = {
+        resourceId: resourceId, quantityPerDay: quantity, unit: unit || null,
+        tradeComparable: !!unit, status: unit ? 'OBSERVED_NATIONAL_RESOURCE_PRODUCTION' : 'RAW_PRODUCTION_UNIT_UNKNOWN'
+      };
+    });
     var production = {}, productionUnits = {}, productionRows = {}, inputNeed = {},
       inputUnits = {}, inputRows = {}, inputSources = {}, populationConsumption = {},
       populationConsumptionUnits = {}, populationRows = {}, balance = {};
     var factoryRows = [], unmappedFactoryTypes = [], totalFactoryUnits = 0;
     var utilityDemand = { electricityMWhPerDay: 0, waterM3PerDay: 0, factoryTypeCount: 0 };
     var mappedFactoryTypes = 0;
-    var typeIds = Object.keys(profileMap).sort();
+    var typeIds = Object.keys(profileMap).sort(function (left, right) {
+      var leftDynamic = !String(profileMap[left] && profileMap[left].defaultRecipeId || '').trim() &&
+        (processingRulesByFactory[left] || []).length > 0 ? 1 : 0;
+      var rightDynamic = !String(profileMap[right] && profileMap[right].defaultRecipeId || '').trim() &&
+        (processingRulesByFactory[right] || []).length > 0 ? 1 : 0;
+      return leftDynamic - rightDynamic || left.localeCompare(right);
+    });
 
     typeIds.forEach(function (factoryType) {
       var count = Math.max(0, Math.floor(finite(counts[factoryType]) || 0));
@@ -482,15 +520,126 @@
         factoryRows.push(row);
         return;
       }
-      if (capacity === null || capacity <= 0 || !object(recipe)) {
+      var dynamicRules = !object(recipe) ? (processingRulesByFactory[factoryType] || []) : [];
+      if (capacity === null || capacity <= 0 || (!object(recipe) && !dynamicRules.length)) {
         unmappedFactoryTypes.push({
           factoryType: factoryType, factoryCount: count,
-          status: !object(recipe) ? 'DEFAULT_RECIPE_UNAVAILABLE' : 'CAPACITY_UNAVAILABLE'
+          status: capacity === null || capacity <= 0 ? 'CAPACITY_UNAVAILABLE' : 'DEFAULT_RECIPE_AND_PROCESSING_RULES_UNAVAILABLE'
         });
         factoryRows.push(row);
         return;
       }
       mappedFactoryTypes++;
+      if (!object(recipe) && dynamicRules.length) {
+        // One shared capacity budget is spread across the resource-specific
+        // processing rules. The model reads only existing national raw-output
+        // rates; it never invents a mine, a factory asset or raw input supply.
+        var capacityBudget = count * capacity;
+        var routes = [];
+        dynamicRules.forEach(function (entry) {
+          var rule = entry.rule || {};
+          var ruleInputs = record(rule.inputs), ruleOutputs = record(rule.outputs);
+          var inputIds = Object.keys(ruleInputs).sort();
+          if (!inputIds.length || !Object.keys(ruleOutputs).length) return;
+          var routeDays = finite(rule.cycleDays);
+          if (routeDays === null || routeDays <= 0) routeDays = 1;
+          var inputEvidence = [], routeCapacity = Infinity, validRoute = true;
+          inputIds.forEach(function (resourceId) {
+            var coefficient = finite(ruleInputs[resourceId]);
+            if (coefficient === null || coefficient <= 0) { validRoute = false; return; }
+            var conversion = conversionFactor(resource, resourceId,
+              rule.inputUnit || profile.inputUnit || 'SIMULATION_RESOURCE_UNIT', rules, catalog);
+            if (conversion.factor === null || !conversion.stockUnit) { validRoute = false; return; }
+            var productionKey = findByToken(rawProduction, resourceId);
+            var supplied = productionKey === null ? null : finite(rawProduction[productionKey]);
+            if (supplied === null || supplied <= 0) { validRoute = false; return; }
+            var declaredProductionUnitKey = findByToken(rawProductionUnits, resourceId);
+            var declaredProductionUnit = declaredProductionUnitKey === null ? null :
+              String(rawProductionUnits[declaredProductionUnitKey] || '').trim();
+            if (!declaredProductionUnit) {
+              var declaredInventoryUnitKey = findByToken(rawInventoryUnits, resourceId);
+              declaredProductionUnit = declaredInventoryUnitKey === null ? conversion.stockUnit :
+                String(rawInventoryUnits[declaredInventoryUnitKey] || '').trim();
+            }
+            if (!declaredProductionUnit || token(declaredProductionUnit) !== token(conversion.stockUnit)) {
+              validRoute = false; return;
+            }
+            var alreadyRequired = resourceValue(inputNeed, resourceId);
+            var availableStockPerDay = Math.max(0, supplied - (alreadyRequired === null ? 0 : alreadyRequired));
+            var availableRecipeUnitsPerDay = availableStockPerDay * conversion.factor / coefficient;
+            if (!(availableRecipeUnitsPerDay > 1e-9)) { validRoute = false; return; }
+            routeCapacity = Math.min(routeCapacity, availableRecipeUnitsPerDay);
+            inputEvidence.push({
+              resourceId: resourceId, coefficient: coefficient, conversion: conversion
+            });
+          });
+          if (!validRoute || !Number.isFinite(routeCapacity) || routeCapacity <= 1e-9) return;
+          routes.push({
+            ruleId: entry.ruleId, rule: rule, inputs: inputEvidence, outputs: ruleOutputs,
+            cycleDays: routeDays, availableRecipeUnitsPerDay: routeCapacity,
+            capacityWeight: routeCapacity * routeDays
+          });
+        });
+        var totalCapacityWeight = routes.reduce(function (sum, route) {
+          return sum + route.capacityWeight;
+        }, 0);
+        routes.forEach(function (route) {
+          var share = totalCapacityWeight > 0 ? route.capacityWeight / totalCapacityWeight : 0;
+          var allocatedCapacity = capacityBudget * share / route.cycleDays;
+          var dailyUnits = Math.min(route.availableRecipeUnitsPerDay, allocatedCapacity);
+          if (!(dailyUnits > 1e-9)) return;
+          route.inputs.forEach(function (input) {
+            var quantity = dailyUnits * input.coefficient / input.conversion.factor;
+            if (!addRate(inputNeed, inputUnits, input.resourceId, quantity, input.conversion.stockUnit)) return;
+            var key = token(input.resourceId), sourceRows = inputSources[key] || (inputSources[key] = []);
+            sourceRows.push({ factoryType: factoryType, factoryCount: count, quantityPerDay: quantity,
+              unit: input.conversion.stockUnit, source: 'PROCESSING_RULE:' + route.ruleId });
+            row.inputs.push({ resourceId: input.resourceId, requiredPerDay: quantity,
+              unit: input.conversion.stockUnit, status: 'CALCULATED_FROM_OBSERVED_RAW_SUPPLY',
+              tradeComparable: true });
+          });
+          Object.keys(route.outputs).sort().forEach(function (resourceId) {
+            var coefficient = finite(route.outputs[resourceId]);
+            if (coefficient === null || coefficient <= 0) return;
+            var targetUnit = route.rule.outputUnit || profile.outputUnit || 'SIMULATION_RESOURCE_UNIT';
+            var conversion = conversionFactor(resource, resourceId, targetUnit, rules, catalog);
+            var recipeQuantity = dailyUnits * coefficient;
+            var quantity = conversion.factor === null ? recipeQuantity : recipeQuantity / conversion.factor;
+            var key = token(resourceId);
+            if (conversion.factor !== null) {
+              if (addRate(production, productionUnits, resourceId, quantity, conversion.stockUnit)) {
+                productionRows[key] = {
+                  resourceId: resourceId, quantityPerDay: production[key], unit: conversion.stockUnit,
+                  tradeComparable: true, status: 'CALCULATED_FROM_OBSERVED_RAW_INPUT'
+                };
+              } else {
+                productionRows[key] = {
+                  resourceId: resourceId, quantityPerDay: null, unit: null,
+                  tradeComparable: false, status: 'OUTPUT_UNIT_CONFLICT'
+                };
+              }
+            } else {
+              productionRows[key] = {
+                resourceId: resourceId, quantityPerDay: recipeQuantity, unit: targetUnit,
+                tradeComparable: false, status: conversion.status
+              };
+            }
+            row.outputs.push({
+              resourceId: resourceId, available: null, outputPerDay: quantity,
+              unit: conversion.factor === null ? targetUnit : conversion.stockUnit,
+              status: conversion.factor === null ? conversion.status : 'CALCULATED_FROM_OBSERVED_RAW_INPUT',
+              tradeComparable: conversion.factor !== null
+            });
+          });
+        });
+        row.recipeId = 'RESOURCE_PROCESSING_RULE_SET';
+        row.processingRouteCount = dynamicRules.length;
+        row.status = row.outputs.length ? 'AGGREGATED' : 'WAITING_FOR_RAW_INPUT_SUPPLY';
+        row.productionStatus = row.status;
+        row.cycleDays = null;
+        factoryRows.push(row);
+        return;
+      }
       var dailyUnits = count * capacity / cycleDays;
       var inputs = record(recipe.inputs);
       var outputs = record(recipe.outputs);
@@ -589,15 +738,18 @@
     });
 
     var allKeys = Object.create(null);
-    [productionRows, inputRows, populationRows].forEach(function (map) {
+    [productionRows, rawProductionRows, inputRows, populationRows].forEach(function (map) {
       Object.keys(map).forEach(function (key) { allKeys[key] = true; });
     });
     Object.keys(allKeys).sort().forEach(function (key) {
-      var p = productionRows[key], input = inputRows[key], people = populationRows[key];
-      var pValue = p && p.tradeComparable !== false ? finite(p.quantityPerDay) : null;
+      var p = productionRows[key], raw = rawProductionRows[key], input = inputRows[key], people = populationRows[key];
+      var pValue = p && p.tradeComparable !== false ? finite(p.quantityPerDay) :
+        (raw && raw.tradeComparable !== false ? finite(raw.quantityPerDay) : null);
+      var productionUnit = p && p.tradeComparable !== false ? p.unit :
+        (raw && raw.tradeComparable !== false ? raw.unit : null);
       var iValue = input && input.tradeComparable !== false ? finite(input.quantityPerDay) : null;
       var cValue = people && finite(people.quantityPerDay);
-      var knownUnits = [p && p.tradeComparable !== false ? p.unit : null,
+      var knownUnits = [productionUnit,
         input && input.tradeComparable !== false ? input.unit : null, people && people.unit].filter(Boolean);
       var unitConflict = knownUnits.some(function (unit, index) {
         return index > 0 && token(unit) !== token(knownUnits[0]);
@@ -606,10 +758,11 @@
         (iValue === null ? cValue : (cValue === null ? iValue : Math.max(iValue, cValue)));
       var net = pValue === null || totalDemand === null || unitConflict ? null : pValue - totalDemand;
       balance[key] = {
-        resourceId: (p && p.resourceId) || (input && input.resourceId) || (people && people.resourceId) || key,
-        productionPerDay: pValue, populationConsumptionPerDay: cValue,
+        resourceId: (p && p.resourceId) || (raw && raw.resourceId) || (input && input.resourceId) || (people && people.resourceId) || key,
+        productionPerDay: pValue, productionEvidenceStatus: p && p.status || raw && raw.status || 'UNKNOWN',
+        populationConsumptionPerDay: cValue,
         factoryInputNeedPerDay: iValue, overlapSafeDemandPerDay: totalDemand,
-        balancePerDay: net, unit: (p && p.unit) || (input && input.unit) || (people && people.unit) || null,
+        balancePerDay: net, unit: productionUnit || (input && input.unit) || (people && people.unit) || null,
         status: unitConflict ? 'UNIT_CONFLICT' : (net === null ? 'INCOMPLETE_EVIDENCE' :
           (net > 1e-9 ? 'SURPLUS' : (net < -1e-9 ? 'DEFICIT' : 'BALANCED'))),
         demandOverlapPolicy: 'MAX_POPULATION_AND_FACTORY_INPUT_NOT_SUM'
@@ -659,6 +812,7 @@
       },
       history: [], updatedTurn: turn,
       authority: 'OMEGA_NPC_AGGREGATE_INDUSTRY_RUNTIME_V2',
+      rawResourceProductionRows: rawProductionRows,
       simulationOnlyFactoryBaseline: true,
       realWorldFactoryCensus: false
     };
