@@ -188,6 +188,7 @@ function createHarness(options = {}) {
   const financeApplications = [];
   const financeLastTurn = new Map();
   const npcConsumptionCalls = [];
+  let npcConsumptionResultOverride = null;
   let commodityQuotePrice = 100;
   let generalDataCalls = 0;
   const countryGeneralDataApi = {
@@ -332,12 +333,21 @@ function createHarness(options = {}) {
       npcConsumptionCalls.push({ countryId, turn,
         completedFactoryRowCount: Array.isArray(completedFactoryRows) ? completedFactoryRows.length : null });
       const resource = state.resource[countryId] || (state.resource[countryId] = { inventory: {} });
+      const report = npcConsumptionResultOverride
+        ? JSON.parse(JSON.stringify(npcConsumptionResultOverride))
+        : { status: 'WAITING_FOR_INVENTORY',
+            consumedResourceCount: 0, reason: 'TEST_COUNTRY_HAS_NO_OPENING_INVENTORY' };
+      report.countryId = countryId;
+      report.turn = turn;
+      const byResource = {};
+      (Array.isArray(report.resources) ? report.resources : []).forEach(row => {
+        byResource[row.resourceId] = row;
+      });
       resource.demandRuntime = {
-        lastTurn: turn, status: 'WAITING_FOR_INVENTORY',
-        lastSummary: { consumedResourceCount: 0 }
+        lastTurn: turn, status: report.status, publishStatus: report.publishStatus,
+        byResource, lastSummary: { consumedResourceCount: report.consumedResourceCount || 0 }
       };
-      return { countryId, turn, status: 'WAITING_FOR_INVENTORY',
-        consumedResourceCount: 0, reason: 'TEST_COUNTRY_HAS_NO_OPENING_INVENTORY' };
+      return report;
     }
   };
   context.OmegaResourceNationalDemandRuntime = context.Omega.ResourceNationalDemandRuntime;
@@ -347,6 +357,7 @@ function createHarness(options = {}) {
   vm.runInNewContext(runtimeSource, context, { filename: 'omega_npc_national_macro_economy_runtime_v1.js' });
   return { context, state, profiles, countryHandlers, finalizers, commandHandlers, commands, events,
     financeApplications, npcConsumptionCalls,
+    setNpcConsumptionResult(value) { npcConsumptionResultOverride = value; },
     setCommodityQuotePrice(value) { commodityQuotePrice = value; },
     get generalDataCalls() { return generalDataCalls; } };
 }
@@ -704,6 +715,31 @@ test('NPC population consumption runs once per country turn through the existing
   assert.equal(h.npcConsumptionCalls.length, 6,
     'each NPC must receive one new national consumption pass on the next simulation turn');
   assert.equal(h.npcConsumptionCalls.filter(row => row.turn === 4).length, 3);
+});
+
+test('NPC inventory debit failures stop the world day and remain failures on a same-turn retry', async () => {
+  const h = createHarness();
+  h.setNpcConsumptionResult({
+    status: 'ACTIVE', publishStatus: 'APPLIED', consumedResourceCount: 0,
+    resources: [{ resourceId: 'steel', consumeStatus: 'INVENTORY_VERSION_CONFLICT' }]
+  });
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  const first = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(first.status, 'PARTIAL');
+  assert.equal(first.failedCountries, 3);
+  assert.equal(first.failures.every(row =>
+    row.reason === 'NPC_AGGREGATE_INDUSTRY_BLOCKED:NPC_INVENTORY_CONSUMPTION_DEBIT_FAILED'), true);
+  assert.equal(h.state.simulation.worldMacroEconomyV1.lastProcessedTurn, null,
+    'a failed NPC inventory debit must prevent the global simulation day from committing');
+
+  const callsBeforeRetry = h.npcConsumptionCalls.length;
+  const retry = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(retry.status, 'PARTIAL');
+  assert.equal(retry.failedCountries, 3);
+  assert.equal(h.npcConsumptionCalls.length, callsBeforeRetry,
+    'a persisted same-turn failed debit is reported, not executed again');
+  assert.equal(h.state.simulation.worldMacroEconomyV1.lastProcessedTurn, null);
 });
 
 test('world finalizer fails closed and does not commit a day when aggregate industry runtime is unavailable', async () => {
