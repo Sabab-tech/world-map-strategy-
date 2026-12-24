@@ -250,16 +250,18 @@
         throw new Error('COUNTRY_FACTORY_STARTING_BASELINE_BLOCKED:' +
           String(baselineReport && baselineReport.reason || baselineReport && baselineReport.status || 'UNKNOWN'));
       }
-      var catalog = g.OmegaResourceIndustrialCatalogData ||
-        g.Omega && g.Omega.ResourceIndustrialCatalogData || null;
       var network = industrialNetwork();
+      var catalog = network && object(network.catalog) ? network.catalog :
+        (g.OmegaResourceIndustrialCatalogData ||
+          g.Omega && g.Omega.ResourceIndustrialCatalogData || null);
       var factoryProfileCount = Object.keys(object(catalog && catalog.factoryProfiles) || {}).length;
       var initialFactoryProfileCount = factoryProfileCount;
       var catalogReport = null;
       var returnedFactoryProfileCount = null;
       if (factoryProfileCount === 0 && network && typeof network.loadCatalog === 'function') {
         catalogReport = await network.loadCatalog();
-        var returnedCatalog = catalogReport && object(catalogReport.catalog) ? catalogReport.catalog : null;
+        var returnedCatalog = catalogReport && object(catalogReport.catalog) ? catalogReport.catalog :
+          (network && object(network.catalog) ? network.catalog : null);
         returnedFactoryProfileCount = Object.keys(object(returnedCatalog && returnedCatalog.factoryProfiles) || {}).length;
         var rootCatalog = g.OmegaResourceIndustrialCatalogData || null;
         var nestedCatalog = g.Omega && g.Omega.ResourceIndustrialCatalogData || null;
