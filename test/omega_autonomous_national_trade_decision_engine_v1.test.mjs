@@ -245,6 +245,34 @@ function createRuntime(options = {}) {
             profiles: Object.keys(rows).map(key => structuredClone(rows[key])),
             mode: 'READ_ONLY', stateMutation: false };
         }
+      },
+      // The production planner now requires the authoritative aggregate runtime
+      // before evaluating NPC trade. Test fixtures supply a checkpoint contract,
+      // never individual factories or factory-production execution.
+      AutonomousNpcIndustryRuntime: {
+        async processCountry(countryId, options = {}) {
+          const economy = state.economy[countryId] || (state.economy[countryId] = {});
+          const prior = economy.npcIndustryRuntimeV1 || {};
+          economy.npcIndustryRuntimeV1 = Object.assign({}, prior, {
+            schemaVersion: '2.0.0',
+            modelMode: 'AGGREGATE',
+            countryId: countryId,
+            lastProcessedTurn: Number(options.turn || state.simulation.turn || 1),
+            inputFingerprint: prior.inputFingerprint || ('TEST-NPC-AGGREGATE-' + countryId),
+            productionRows: prior.productionRows || {},
+            balanceByResource: prior.balanceByResource || {},
+            factoryInputRows: prior.factoryInputRows || {}
+          });
+          if (!state.resource[countryId]) state.resource[countryId] = { inventory: {}, demandRuntime: { byResource: {} } };
+          if (!state.trade[countryId]) state.trade[countryId] = {
+            importRequests: [], bilateralProposalOutbox: [], bilateralProposalInbox: [], bilateralContracts: []
+          };
+          return {
+            status: 'COMPLETED', countryId,
+            turn: Number(options.turn || state.simulation.turn || 1),
+            modelMode: 'AGGREGATE'
+          };
+        }
       }
     },
     __OmegaGlobalCommercialBaselineIndex: options.commercialBaselineIndex,
@@ -282,6 +310,17 @@ function createRuntime(options = {}) {
   };
 }
 
+
+test('defers NPC trade until an authoritative aggregate industry checkpoint is available', async () => {
+  const runtime = createRuntime();
+  delete runtime.context.Omega.AutonomousNpcIndustryRuntime;
+  const result = await runtime.process('AUS', 1);
+  assert.equal(result.status, 'DEFERRED');
+  assert.equal(result.reason, 'NPC_AGGREGATE_INDUSTRY_RUNTIME_UNAVAILABLE');
+  assert.equal(runtime.metrics.marketOfferCalls, 0);
+  assert.equal(runtime.metrics.proposalCalls, 0);
+  assert.equal(runtime.metrics.supplierCalls, 0);
+});
 
 test('structural raw-resource imports and exports use net production, relationship and fixed baseline without market price discovery', async () => {
   const profiles = {
