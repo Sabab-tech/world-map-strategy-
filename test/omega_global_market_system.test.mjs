@@ -167,7 +167,7 @@ assert.equal(npcFactoryOffer.offerType,'RECURRING_FACTORY_PRODUCT_SUPPLY');
 assert.equal(npcFactoryOffer.referenceOnly,false);
 const npcFactoryBooks=market.rebuild();
 assert.ok(npcFactoryBooks.steel.orders.asks.some(row=>
-  row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.countryId==='SAU'&&row.quantity===900),
+  row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.countryId===npcFactoryOffer.countryId&&row.quantity===900),
   "the player's shared market view must include aggregate NPC factory-product surplus: "+JSON.stringify({
     npcFactoryOffer, asks:npcFactoryBooks.steel.orders.asks,
     stateOfferBook:globalThis.Game.state.trade.SAU.offerBook,
