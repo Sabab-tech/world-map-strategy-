@@ -40,6 +40,9 @@
   function object(value) {
     return !!value && typeof value === 'object' && !Array.isArray(value);
   }
+  function record(value) {
+    return object(value) ? value : {};
+  }
   function finite(value) {
     if (typeof value === 'number') return Number.isFinite(value) ? value : null;
     if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value);
@@ -194,8 +197,8 @@
   }
   function findProfile(resourceId, rules) {
     var demand = rules && rules.demand || {};
-    var raw = object(demand.resourceProfiles) || {};
-    var finalRows = object(rules && rules.finalProductProfiles) || {};
+    var raw = record(demand.resourceProfiles);
+    var finalRows = record(rules && rules.finalProductProfiles);
     var key = findByToken(raw, resourceId);
     if (key !== null) return { id: key, profile: raw[key], kind: 'RESOURCE_DEMAND' };
     key = findByToken(finalRows, resourceId);
@@ -203,7 +206,7 @@
   }
   function getRateResourceProfileMap(rules) {
     var all = {};
-    var raw = object(rules && rules.demand && rules.demand.resourceProfiles) || {};
+    var raw = record(rules && rules.demand && rules.demand.resourceProfiles);
     var finalRows = object(rules && rules.finalProductProfiles) || {};
     Object.keys(raw).forEach(function (key) { all[token(key)] = { id: key, profile: raw[key], kind: 'RESOURCE_DEMAND' }; });
     Object.keys(finalRows).forEach(function (key) {
@@ -350,11 +353,11 @@
     var profileHit = findProfile(resourceId, rules);
     var profile = profileHit && object(profileHit.profile) ? profileHit.profile : null;
     var demand = rules.demand || {};
-    var unitMap = object(demand.stockUnitByRateUnit) || {};
+    var unitMap = record(demand.stockUnitByRateUnit);
     var profileUnit = String(profile && profile.unit || '').trim();
     var mappedKey = profileUnit ? findByToken(unitMap, profileUnit) : null;
     var expectedStockUnit = mappedKey === null ? null : String(unitMap[mappedKey] || '').trim();
-    var liveUnits = object(resource && resource.inventoryUnits) || {};
+    var liveUnits = record(resource && resource.inventoryUnits);
     var liveKey = findByToken(liveUnits, resourceId);
     var liveStockUnit = liveKey === null ? null : String(liveUnits[liveKey] || '').trim();
     if (liveStockUnit && expectedStockUnit && token(liveStockUnit) !== token(expectedStockUnit)) {
@@ -366,9 +369,9 @@
     };
     if (!stockUnit) return { factor: null, stockUnit: null, status: 'STOCK_UNIT_NOT_DECLARED' };
     if (token(stockUnit) === token(targetUnit)) return { factor: 1, stockUnit: stockUnit, status: 'DECLARED_UNIT_MATCH' };
-    var policy = object(catalog.factoryCatalogPolicy) || {};
-    var normalization = object(policy.unitNormalization) || {};
-    var sourceUnits = object(normalization.sourceUnits) || {};
+    var policy = record(catalog.factoryCatalogPolicy);
+    var normalization = record(policy.unitNormalization);
+    var sourceUnits = record(normalization.sourceUnits);
     var bridgeKey = findByToken(sourceUnits, stockUnit);
     var bridge = bridgeKey === null ? null : sourceUnits[bridgeKey];
     if (!object(bridge) || token(bridge.targetUnit) !== token(targetUnit) ||
@@ -388,8 +391,8 @@
   }
   function buildCounts(countryId, baseline, economy) {
     var counts = clone(baseline && baseline.factoryCounts || {});
-    var overrides = object(economy && economy.npcFactoryCounts) ||
-      object(economy && economy.npcIndustryFactoryCounts) || null;
+    var overrides = object(economy && economy.npcFactoryCounts) ? economy.npcFactoryCounts :
+      (object(economy && economy.npcIndustryFactoryCounts) ? economy.npcIndustryFactoryCounts : null);
     if (overrides) Object.keys(overrides).forEach(function (type) {
       if (!Object.prototype.hasOwnProperty.call(counts, type)) return;
       var value = finite(overrides[type]);
@@ -402,10 +405,10 @@
     var resource = countryBucket('resource', countryId);
     var population = populationEvidence(countryId);
     var counts = buildCounts(countryId, baseline, economy);
-    var profileMap = object(catalog.factoryProfiles) || {};
-    var recipes = object(catalog.downstreamFactoryRecipes) || {};
+    var profileMap = record(catalog.factoryProfiles);
+    var recipes = record(catalog.downstreamFactoryRecipes);
     var resourceRateProfiles = getRateResourceProfileMap(rules);
-    var stockUnitsByResource = object(rules.demand && rules.demand.stockUnitByRateUnit) || {};
+    var stockUnitsByResource = record(rules.demand && rules.demand.stockUnitByRateUnit);
     var production = {}, productionUnits = {}, productionRows = {}, inputNeed = {},
       inputUnits = {}, inputRows = {}, inputSources = {}, populationConsumption = {},
       populationConsumptionUnits = {}, populationRows = {}, balance = {};
@@ -440,7 +443,7 @@
         ownerCompanyId: null,
         constructionProjectId: null
       };
-      var utilities = object(profile.utilities) || {};
+      var utilities = record(profile.utilities);
       if (count > 0) {
         utilityDemand.electricityMWhPerDay += count * Math.max(0, finite(utilities.electricityMWhPerDay) || 0);
         utilityDemand.waterM3PerDay += count * Math.max(0, finite(utilities.waterM3PerDay) || 0);
@@ -460,8 +463,8 @@
       }
       mappedFactoryTypes++;
       var dailyUnits = count * capacity / cycleDays;
-      var inputs = object(recipe.inputs) || {};
-      var outputs = object(recipe.outputs) || {};
+      var inputs = record(recipe.inputs);
+      var outputs = record(recipe.outputs);
       Object.keys(inputs).sort().forEach(function (resourceId) {
         var coefficient = finite(inputs[resourceId]);
         if (coefficient === null || coefficient <= 0) return;
@@ -584,9 +587,9 @@
       };
     });
 
-    var powerGeneration = object(resource.powerGeneration) || {};
+    var powerGeneration = record(resource.powerGeneration);
     var transport = countryBucket('transport', countryId);
-    var utilitySupply = object(transport.infrastructure && transport.infrastructure.utilitySupply) || {};
+    var utilitySupply = record(transport.infrastructure && transport.infrastructure.utilitySupply);
     return {
       schemaVersion: VERSION, modelMode: 'AGGREGATE', countryId: countryId,
       lastProcessedTurn: turn, lastCalculatedTurn: turn,
