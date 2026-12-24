@@ -2009,6 +2009,25 @@
       esc(row.buyerCountryId || row.sellerCountryId || row.countryId || '—') + '</td><td>' +
       qty(row.quantity, '') + '</td><td>' + esc(String(row.status || 'SETTLED').replace(/_/g,' ')) + '</td></tr>'
     ).join('');
+    const aggregateBalance = checkpoint.balanceByResource && typeof checkpoint.balanceByResource === 'object'
+      ? checkpoint.balanceByResource : {};
+    const aggregateBalanceRows = aggregateMode ? Object.values(aggregateBalance).slice(0, 28).map(row =>
+      '<tr><td>' + esc(productName(row.resourceId)) + '</td><td>' +
+      (row.productionPerDay == null ? '—' : qty(row.productionPerDay, row.unit || '')) + '</td><td>' +
+      (row.overlapSafeDemandPerDay == null ? '—' : qty(row.overlapSafeDemandPerDay, row.unit || '')) + '</td><td>' +
+      (row.balancePerDay == null ? '—' : qty(row.balancePerDay, row.unit || '')) + '</td><td>' +
+      esc(String(row.status || 'UNKNOWN').replace(/_/g,' ')) + '</td></tr>'
+    ).join('') : '';
+    const utilityDemand = checkpoint.factoryUtilityDemandPerDay || {};
+    const recordedUtilitySupply = checkpoint.recordedUtilitySupply || {};
+    const recordedPowerGeneration = checkpoint.recordedPowerGeneration || {};
+    const utilitySummary = aggregateMode
+      ? '<p class="omega-market-activity-note">Factory electricity requirement: ' +
+        qty(utilityDemand.electricityMWhPerDay, 'MWh/day') + ' · Recorded utility supply: ' +
+        qty(recordedUtilitySupply.electricityMWhPerDay, 'MWh/day') + ' · Recorded generation: ' +
+        qty(recordedPowerGeneration.generatedMwh, recordedPowerGeneration.unit || 'MWh') +
+        ' · Supply is shown only when recorded; no power-plant output is invented.</p>'
+      : '';
     const buildMaterials = decision && Array.isArray(decision.constructionMaterials) ? decision.constructionMaterials : [];
     const materialRows = buildMaterials.map(row =>
       '<div class="omega-industry-flow-row"><span>' + esc(productName(row.resourceId)) + '</span><span>' +
@@ -2048,6 +2067,12 @@
       '<section><h3>Factory operations</h3>' +
       (factoryCards || '<p class="omega-market-activity-note">No saved NPC factory-operation snapshot for this country yet.</p>') +
       '</section>' +
+      (aggregateMode
+        ? '<section><h3>National production and consumption balance</h3>' +
+          '<div class="omega-market-activity-table-wrap"><table><thead><tr><th>Product</th><th>Production / day</th><th>Demand / day</th><th>Balance / day</th><th>Status</th></tr></thead><tbody>' +
+          (aggregateBalanceRows || '<tr><td colspan="5">No unit-comparable national balance is available.</td></tr>') +
+          '</tbody></table></div>' + utilitySummary + '</section>'
+        : '') +
       '<section><h3>Factory construction and commissioning</h3>' +
       '<div class="omega-market-activity-table-wrap"><table><thead><tr><th>Factory / project</th><th>Status</th><th>Progress</th><th>Remaining</th></tr></thead><tbody>' +
       (projectRows || '<tr><td colspan="4">No factory construction project is recorded.</td></tr>') +
