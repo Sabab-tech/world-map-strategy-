@@ -64,7 +64,9 @@ function createHarness(options = {}) {
   const industrialNetwork = {
     async loadCatalog() {
       callStats.catalogLoads++;
-      return { status: 'READY', count: Object.keys(catalogData.resourceRules || {}).length };
+      context.OmegaResourceIndustrialCatalogData = catalogData;
+      context.Omega.ResourceIndustrialCatalogData = catalogData;
+      return { status: 'READY', count: Object.keys(catalogData.factoryProfiles || {}).length };
     },
     advanceProjects() {
       callStats.projectAdvanceCalls++;
