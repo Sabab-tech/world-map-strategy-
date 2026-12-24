@@ -715,7 +715,8 @@ test('NPC aggregate population and factory-input consumption debit inventory thr
   assert.equal(h.calls.filter(row => row.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH').length, 1,
     'daily NPC demand is committed through one bounded inventory batch');
   const debit = h.calls.find(row => row.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH');
-  assert.deepEqual(debit.payload.consumptions.map(row => row.resourceId).sort(), ['processed_food', 'steel']);
+  assert.deepEqual(Array.from(debit.payload.consumptions, row => row.resourceId).sort(),
+    ['processed_food', 'steel']);
 });
 
 test('evaluateDemand provides a read-only resource/stock snapshot for NPC trade planning', async () => {
