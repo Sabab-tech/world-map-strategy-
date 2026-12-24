@@ -1901,7 +1901,7 @@
       if (priority === null) priority = 1;
       if (!baseline || finite(baseline.rate) === null || finite(baseline.rate) < 0) {
         rows.push({
-          resourceId: resourceId, unit: profile.unit || aggregateUnit || null, status: stockValue === null ? 'WAITING_FOR_INVENTORY' : 'UNKNOWN',
+          resourceId: resourceId, unit: aggregateUnit || profile.unit || null, status: stockValue === null ? 'WAITING_FOR_INVENTORY' : 'UNKNOWN',
           demandPerDay: null, demandThisTurn: null, availableStock: stockValue, spendableStockAfter: spendable,
           pendingImportQuantity: inbound, unresolvedImportRequestCount: unresolved,
           stockCoverageTargetDays: coverageDays, procurementScore: null, priority: priority,
@@ -1962,7 +1962,7 @@
       var evidenceStatus = baseline.provenance === 'OBSERVED' || baseline.provenance === 'OBSERVED_FACTORY_INPUT_PROXY'
         ? 'OBSERVED' : (baseline.provenance ? 'MODELED' : 'UNKNOWN');
       rows.push({
-        resourceId: resourceId, unit: profile.unit || aggregateUnit || null, status: status,
+        resourceId: resourceId, unit: aggregateUnit || profile.unit || null, status: status,
         demandPerDay: dailyDemand, demandThisTurn: demandThisTurn, availableStock: stockValue,
         spendableStockAfter: spendable, protectedStock: protectedValue,
         pendingImportQuantity: inbound, unresolvedImportRequestCount: unresolved,
