@@ -690,6 +690,7 @@ test('NPC aggregate population and factory-input consumption debit inventory thr
     productionPerDay: { processed_food: 0, steel: 0 },
     productionRows: {}
   };
+  h.worldState.economy.USA = npcEconomy;
   h.context.Omega.AutonomousNpcIndustryRuntime = {
     async processCountry(countryId, options = {}) {
       assert.equal(countryId, 'USA');
