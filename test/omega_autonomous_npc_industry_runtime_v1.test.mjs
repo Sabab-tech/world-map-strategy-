@@ -18,6 +18,7 @@ const rules = {
   },
   policy:{
     factoryReviewCooldownTurns:1,
+    factoryRetryCooldownTurns:1,
     buildWhenTotalSupplyCoverageBelow:0.65,
     minimumProductStockCoverageDays:30,
     inputReadinessCoverageDays:3,
@@ -398,4 +399,45 @@ test('NPC industry completes a multi-turn asset audit without rescanning more th
     'the completed audit must include the existing factory outside the first 64-row slice');
   assert.equal(h.metrics.investmentProposalCalls,0,
     'existing factory capacity must prevent duplicate factory investment');
+});
+
+
+test('factory BOM shortages retry after a short supply cooldown instead of waiting the full review interval', async () => {
+  const constructionQuote = {
+    status:'BLOCKED',
+    reason:'INSUFFICIENT_FACTORY_CONSTRUCTION_MATERIALS',
+    materials:[{resourceId:'construction_aggregate',required:20,available:0,shortfall:20,sufficient:false}]
+  };
+  const h = createHarness({
+    rules:{
+      ...rules,
+      policy:{
+        ...rules.policy,
+        factoryReviewCooldownTurns:90,
+        factoryRetryCooldownTurns:1
+      }
+    },
+    inventory:{iron_concentrate:1000},
+    constructionQuote
+  });
+
+  const first = await h.context.Omega.AutonomousNpcIndustryRuntime.processCountry('BBB',{
+    turn:20,playerCountryId:'AAA'
+  });
+  assert.equal(first.factoryDecision.status,'WAITING_FOR_CONSTRUCTION_MATERIALS');
+  assert.equal(h.metrics.investmentProposalCalls,0);
+
+  constructionQuote.status='QUOTED';
+  constructionQuote.reason=null;
+  constructionQuote.materials=[{
+    resourceId:'construction_aggregate',required:20,available:20,shortfall:0,sufficient:true
+  }];
+
+  const second = await h.context.Omega.AutonomousNpcIndustryRuntime.processCountry('BBB',{
+    turn:21,playerCountryId:'AAA'
+  });
+  assert.equal(second.status,'COMPLETED',JSON.stringify(second));
+  assert.equal(second.factoryDecision.status,'PROJECT_SUBMITTED',
+    'verified construction materials should unblock the same evidence-backed project on the next configured retry turn');
+  assert.equal(h.metrics.investmentProposalCalls,1);
 });
