@@ -425,6 +425,21 @@
       var demand = finite(balance && balance.overlapSafeDemandPerDay);
       var unit = String(row.unit || balance && balance.unit || '').trim();
       var demandUnit = String(balance && balance.unit || '').trim();
+      var populationRows = industry.populationConsumptionRows || {};
+      var inputRows = industry.factoryInputRows || {};
+      var hasPopulationDemandRow = Object.keys(populationRows).some(function (candidate) {
+        return token(candidate) === token(resourceId);
+      });
+      var hasFactoryInputDemandRow = Object.keys(inputRows).some(function (candidate) {
+        return token(candidate) === token(resourceId);
+      });
+      if (demand === null && !hasPopulationDemandRow && !hasFactoryInputDemandRow) {
+        // No household or downstream-factory demand is declared for this
+        // manufactured good. It can still be listed as available supply; this
+        // is a simulation-model zero, not a claim about real-world consumption.
+        demand = 0;
+        demandUnit = unit;
+      }
       if (demand === null || demand < 0 || !unit || !demandUnit ||
           token(unit) !== token(demandUnit)) return;
       output.push({
@@ -434,7 +449,9 @@
         unit: unit,
         source: 'NPC_AGGREGATE_FACTORY_OUTPUT_AND_NATIONAL_DEMAND',
         productionEvidence: row.status || 'SIMULATED_AGGREGATE_FACTORY_CAPACITY',
-        demandEvidence: balance.demandOverlapPolicy || 'POPULATION_AND_FACTORY_INPUT_DEMAND'
+        demandEvidence: demand === 0 && !hasPopulationDemandRow && !hasFactoryInputDemandRow
+          ? 'NO_MODELED_DOMESTIC_DEMAND'
+          : (balance && balance.demandOverlapPolicy || 'POPULATION_AND_FACTORY_INPUT_DEMAND')
       });
     });
     return output;
