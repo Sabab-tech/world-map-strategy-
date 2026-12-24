@@ -1110,6 +1110,15 @@
       var rowStageStartedAt = demandPerfEnabled ? demandNow() : 0;
       var npcPopulationRate = npcIndustrySnapshot
         ? resourceValue(npcIndustrySnapshot.populationConsumptionPerDay, rid) : null;
+      if (npcIndustrySnapshot && npcPopulationRate === null && activeFactoryInputDailyRate <= 0) {
+        summaries.push({
+          resourceId: rid, status: 'UNKNOWN', source: 'NPC_AGGREGATE_POPULATION_RATE_UNAVAILABLE',
+          demand: null, consumption: null, demandPerDay: null, unmetDemand: null,
+          productionPerDay: productionLookup.value(rid), inventoryObserved: hasInventoryBook,
+          demandEvidenceStatus: 'UNKNOWN'
+        });
+        continue;
+      }
       var baseline = npcIndustrySnapshot
         ? {
           rate: npcPopulationRate,
@@ -1764,7 +1773,9 @@
     readOnlyDemandSnapshotMetrics.misses++;
     var priorRuntime = object(resource.demandRuntime) || {};
     var localRuntime = clone(priorRuntime);
-    var metrics = referenceContext(resource, cid, localRuntime);
+    var metrics = npcIndustrySnapshot
+      ? { reference: {}, current: {} }
+      : referenceContext(resource, cid, localRuntime);
     var inventory = object(resource.inventory);
     var inventoryObserved = !!inventory;
     var trade = bucket(cid, 'trade') || {};
@@ -1799,16 +1810,18 @@
     if (turnDays === null || turnDays <= 0) turnDays = 1;
     var transmission = g.OmegaEconomicTransmissionRuntime || (g.Omega && g.Omega.EconomicTransmission);
     var purchasingPowerMultiplier = 1, importCostMultiplier = 1;
-    try {
-      if (transmission && typeof transmission.getHouseholdPurchasingPowerMultiplier === 'function') {
-        var pp = finite(transmission.getHouseholdPurchasingPowerMultiplier(cid));
-        if (pp !== null && pp > 0) purchasingPowerMultiplier = clamp(pp, 0.2, 1.5);
-      }
-      if (transmission && typeof transmission.getImportCostMultiplier === 'function') {
-        var ic = finite(transmission.getImportCostMultiplier(cid));
-        if (ic !== null && ic > 0) importCostMultiplier = clamp(ic, 0.4, 5);
-      }
-    } catch (_) {}
+    if (!npcIndustrySnapshot) {
+      try {
+        if (transmission && typeof transmission.getHouseholdPurchasingPowerMultiplier === 'function') {
+          var pp = finite(transmission.getHouseholdPurchasingPowerMultiplier(cid));
+          if (pp !== null && pp > 0) purchasingPowerMultiplier = clamp(pp, 0.2, 1.5);
+        }
+        if (transmission && typeof transmission.getImportCostMultiplier === 'function') {
+          var ic = finite(transmission.getImportCostMultiplier(cid));
+          if (ic !== null && ic > 0) importCostMultiplier = clamp(ic, 0.4, 5);
+        }
+      } catch (_) {}
+    }
     var coverageDays = Math.max(1, finite(cfg.autonomousTradeCoverageDays) ||
       finite(cfg.stockCoverageDays) || finite(cfg.stockCoverageTurns) || 30);
     var rows = [];
@@ -1816,7 +1829,15 @@
       var profile = profileFor(resourceId) || {};
       var activeRate = resourceValue(activeRates, resourceId);
       if (activeRate === null || activeRate < 0) activeRate = 0;
-      var baseline = baselineFor(resourceId, resource, profile, localRuntime, metrics, activeRate, activeRate);
+      var npcPopulationRate = npcIndustrySnapshot
+        ? resourceValue(npcIndustrySnapshot.populationConsumptionPerDay, resourceId) : null;
+      var baseline = npcIndustrySnapshot
+        ? {
+          rate: npcPopulationRate === null ? activeRate : npcPopulationRate,
+          source: npcPopulationRate === null ? 'ACTIVE_FACTORY_INPUT_REQUIREMENT_PROXY' : 'NPC_AGGREGATE_POPULATION_CONSUMPTION',
+          provenance: 'SIMULATION_ONLY_PER_CAPITA_RATE'
+        }
+        : baselineFor(resourceId, resource, profile, localRuntime, metrics, activeRate, activeRate);
       var rawStockValue = inventoryObserved ? resourceValue(inventory, resourceId) : null;
       var stockValue = !inventoryObserved ? null : (rawStockValue === null ? 0 : Math.max(0, rawStockValue));
       var protectedValue = stockValue === null ? null : Math.min(stockValue, protectedStock(resource, resourceId));
@@ -1841,24 +1862,36 @@
         });
         return;
       }
-      var currentPriceRaw = marketPrice(cid, resourceId, trade);
-      var currentPrice = currentPriceRaw.value === null ? null : currentPriceRaw.value * importCostMultiplier;
-      var referencePrices = object(localRuntime.referencePriceByResource) || {};
-      var referencePrice = finite(referencePrices[resourceId]);
-      if (referencePrice === null && currentPrice !== null) referencePrice = currentPrice;
-      var factors = calculateDemand({
-        config: cfg, profile: profile, baselineRate: baseline.rate, reference: metrics.reference,
-        current: {
-          population: metrics.current.population.value,
-          gdpPerCapita: metrics.current.gdpPerCapita.value,
-          industry: metrics.current.industry.value,
-          militaryPersonnel: metrics.current.militaryPersonnel.value
-        },
-        currentPrice: currentPrice, referencePrice: referencePrice, priceSource: currentPriceRaw.source,
-        policyMultiplier: policyMultiplier(resource, resourceId), warActive: warActive(cid)
-      });
+      var currentPrice = null;
+      var factors;
+      if (npcIndustrySnapshot) {
+        factors = {
+          demand: npcPopulationRate,
+          unknownFactors: npcPopulationRate === null ? ['PER_CAPITA_CONSUMPTION_RATE_UNAVAILABLE'] : [],
+          factors: { model: 'DIRECT_POPULATION_MULTIPLIER', population: npcIndustrySnapshot.population.value }
+        };
+      } else {
+        var currentPriceRaw = marketPrice(cid, resourceId, trade);
+        currentPrice = currentPriceRaw.value === null ? null : currentPriceRaw.value * importCostMultiplier;
+        var referencePrices = object(localRuntime.referencePriceByResource) || {};
+        var referencePrice = finite(referencePrices[resourceId]);
+        if (referencePrice === null && currentPrice !== null) referencePrice = currentPrice;
+        factors = calculateDemand({
+          config: cfg, profile: profile, baselineRate: baseline.rate, reference: metrics.reference,
+          current: {
+            population: metrics.current.population.value,
+            gdpPerCapita: metrics.current.gdpPerCapita.value,
+            industry: metrics.current.industry.value,
+            militaryPersonnel: metrics.current.militaryPersonnel.value
+          },
+          currentPrice: currentPrice, referencePrice: referencePrice, priceSource: currentPriceRaw.source,
+          policyMultiplier: policyMultiplier(resource, resourceId), warActive: warActive(cid)
+        });
+      }
       var factoryOnlyBaseline = baseline.source === 'ACTIVE_FACTORY_INPUT_REQUIREMENT_PROXY';
-      var consumerDemanded = factoryOnlyBaseline ? 0 : Math.max(0, factors.demand) * purchasingPowerMultiplier;
+      var consumerDemanded = npcIndustrySnapshot
+        ? (factoryOnlyBaseline ? 0 : (npcPopulationRate === null ? 0 : npcPopulationRate))
+        : (factoryOnlyBaseline ? 0 : Math.max(0, factors.demand) * purchasingPowerMultiplier);
       var dailyDemand = activeRate > 0 ? Math.max(consumerDemanded, activeRate) :
         Math.max(0, factors.demand) * purchasingPowerMultiplier;
       if (!Number.isFinite(dailyDemand) || dailyDemand < 0) dailyDemand = null;
