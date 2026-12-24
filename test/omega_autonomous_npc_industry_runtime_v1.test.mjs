@@ -360,6 +360,8 @@ test('all 196 NPC countries complete their first aggregate calculation and reuse
           'all baseline factory units must contribute to the country aggregate: ' + countryId);
         assert.equal(aggregate.factoryTypeCount, 21,
           'all canonical factory types must remain represented: ' + countryId);
+        assert.equal((aggregate.unmappedFactoryTypes || []).length, 0,
+          'every baseline factory type must have a default or resource-specific processing rule: ' + countryId);
         assert.ok(Object.keys(aggregate.populationConsumptionPerDay || {}).length >= 41,
           'population consumption must be calculated from the resource profiles: ' + countryId);
         const hasMappedFactory = Object.keys(aggregate.factoryCountByType || {}).some(type => {
