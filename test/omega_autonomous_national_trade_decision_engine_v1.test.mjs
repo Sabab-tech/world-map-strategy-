@@ -435,8 +435,9 @@ test('factory construction BOM shortfalls feed the existing NPC import planner o
   assert.equal(plan.topCandidate.direction,'IMPORT');
   assert.equal(plan.topCandidate.resourceId,'iron_ore');
   assert.equal(plan.topCandidate.targetCountryId,'CAN');
-  assert.equal(plan.topCandidate.quantityPerDelivery,20,
-    'a one-off 20-unit BOM shortfall is spread across 30 sourcing days, then consolidated back into the 20-unit import gap');
+  assert.ok(Math.abs(plan.topCandidate.quantityPerDelivery - 20) < 1e-5,
+    'a one-off 20-unit BOM shortfall is spread across 30 sourcing days, then consolidated back into the 20-unit import gap; actual=' +
+      plan.topCandidate.quantityPerDelivery);
   assert.equal(runtime.metrics.supplierCalls,0);
   assert.equal(runtime.metrics.marketPriceCalls,0);
 });
