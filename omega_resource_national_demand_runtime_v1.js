@@ -943,8 +943,12 @@
       return { countryId: cid, turn: currentTurn(), status: 'WAITING_FOR_EVIDENCE', reason: 'RESOURCE_STATE_NOT_OBSERVED' };
     }
     var currentPlayerCountry = playerCountryId();
+    if (!currentPlayerCountry) {
+      return { countryId: cid, turn: currentTurn(), status: 'WAITING_FOR_PLAYER_COUNTRY',
+        stage: 'COUNTRY_ROLE_RESOLUTION', reason: 'PLAYER_COUNTRY_ID_UNAVAILABLE' };
+    }
     var npcIndustrySnapshot = null;
-    if (currentPlayerCountry && cid !== currentPlayerCountry) {
+    if (cid !== currentPlayerCountry) {
       var industryApi = g.Omega && g.Omega.AutonomousNpcIndustryRuntime || g.OmegaAutonomousNpcIndustryRuntime;
       if (!industryApi || typeof industryApi.processCountry !== 'function') {
         return { countryId: cid, turn: currentTurn(), status: 'WAITING_FOR_NPC_AGGREGATE_INDUSTRY',
@@ -1773,6 +1777,9 @@
     readOnlyDemandSnapshotMetrics.misses++;
     var priorRuntime = object(resource.demandRuntime) || {};
     var localRuntime = clone(priorRuntime);
+    var npcIndustrySnapshot = npcAggregateIndustrySnapshot(cid);
+    var currentPlayer = playerCountryId();
+    var isNpcCountry = !!currentPlayer && cid !== currentPlayer;
     var metrics = npcIndustrySnapshot
       ? { reference: {}, current: {} }
       : referenceContext(resource, cid, localRuntime);
@@ -1790,11 +1797,10 @@
       else unresolvedByResource[key] = (unresolvedByResource[key] || 0) + 1;
     });
     var economy = cacheEconomy;
-    var npcIndustrySnapshot = npcAggregateIndustrySnapshot(cid);
-    var isNpcCountry = !!playerCountryId() && cid !== playerCountryId();
     var activeFactoryDemand = npcIndustrySnapshot
       ? aggregateFactoryInputDemand(npcIndustrySnapshot)
-      : (isNpcCountry ? { rates: {}, sources: {} } : activeFactoryInputDailyRates(economy.productionAssets, resource));
+      : (isNpcCountry || !currentPlayer ? { rates: {}, sources: {} } :
+        activeFactoryInputDailyRates(economy.productionAssets, resource));
     var activeRates = activeFactoryDemand.rates || {};
     var activeSources = activeFactoryDemand.sources || {};
     var resourceIds = Object.keys(profiles());
