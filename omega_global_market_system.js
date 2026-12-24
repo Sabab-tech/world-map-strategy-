@@ -1492,13 +1492,18 @@
       if(!baseline||baseline.numeraire!=='USD'||n(baseline.price)===null||baseline.price<=0)continue;
       const localUnitPrice=localPriceFromUsd(cid,baseline.price);
       if(localUnitPrice===null||localUnitPrice<=0)continue;
+      const priceProvenance=baseline.priceProvenance||'BASELINE';
+      const priceAuthority=priceProvenance==='SIMULATION_ESTIMATE'?'SIMULATION_RECIPE_COST_ESTIMATE':
+        (priceProvenance==='OBSERVED_BENCHMARK'?'OBSERVED_MARKET_BENCHMARK':
+          (priceProvenance==='OBSERVED_SETTLEMENT_WMA'?'COMPLETED_TRADE_SETTLEMENT_WMA':
+            (priceProvenance==='MARKET_PROXY'?'MARKET_ESTIMATE':'FIXED_GLOBAL_BASELINE')));
       offers.push({
         offerId:'NPC-STRUCTURAL-SURPLUS-'+cid+'-'+token(resourceId),
         countryId:cid,resourceId,quantity,unitPrice:localUnitPrice,
         currency:currency(cid),unit:product.unit||baseline.unit||null,
         source:'OMEGA_STRUCTURAL_RESOURCE_SURPLUS',
-        priceAuthority:baseline.priceProvenance==='SIMULATION_ESTIMATE'?'SIMULATION_RECIPE_COST_ESTIMATE':'FIXED_GLOBAL_BASELINE',
-        priceProvenance:baseline.priceProvenance||'BASELINE',
+        priceAuthority:priceAuthority,
+        priceProvenance:priceProvenance,
         productType:product.productType,executableOffer:true,referenceOnly:false,deliveryIntervalDays:intervalDays,
         quantityPerDay:dailySurplus,baselineUnitPriceUsd:Number(baseline.price),
         baselinePriceSource:baseline.source||null,updatedTurn:turn(),
