@@ -498,6 +498,34 @@
     return { rates:rates, sources:sources };
   }
 
+  // NPCs consume the saved aggregate output/input rates. Player factories continue
+  // to use live productionAssets and the existing manual production pipeline.
+  function npcAggregateIndustrySnapshot(countryId) {
+    var player = playerCountryId();
+    if (!player || canonical(countryId) === player) return null;
+    var economy = bucket(countryId, 'economy') || {};
+    var saved = object(economy.npcIndustryRuntimeV1) ? economy.npcIndustryRuntimeV1 : null;
+    return saved && saved.schemaVersion === '2.0.0' && saved.modelMode === 'AGGREGATE' ? saved : null;
+  }
+  function aggregateFactoryInputDemand(snapshot) {
+    return {
+      rates: object(snapshot && snapshot.factoryInputNeedPerDay) || {},
+      sources: object(snapshot && snapshot.factoryInputSourcesByResource) || {}
+    };
+  }
+  function mergeAggregateProduction(base, snapshot) {
+    var merged = Object.assign({}, object(base) || {});
+    var aggregate = object(snapshot && snapshot.productionPerDay) || {};
+    Object.keys(aggregate).forEach(function (resourceId) {
+      var quantity = finite(aggregate[resourceId]);
+      if (quantity === null || quantity < 0) return;
+      var existingKey = resourceKey(merged, resourceId);
+      var key = existingKey === null ? resourceId : existingKey;
+      merged[key] = (finite(merged[key]) || 0) + quantity;
+    });
+    return merged;
+  }
+
   function protectedStockMap(resource) {
     var strategic = object(resource && resource.strategicReserve) || {};
     return strategic.availableByResource || strategic.protectedByResource || strategic.minimumByResource ||
@@ -914,8 +942,33 @@
     if (!resource || typeof resource !== 'object') {
       return { countryId: cid, turn: currentTurn(), status: 'WAITING_FOR_EVIDENCE', reason: 'RESOURCE_STATE_NOT_OBSERVED' };
     }
+    var currentPlayerCountry = playerCountryId();
+    var npcIndustrySnapshot = null;
+    if (currentPlayerCountry && cid !== currentPlayerCountry) {
+      var industryApi = g.Omega && g.Omega.AutonomousNpcIndustryRuntime || g.OmegaAutonomousNpcIndustryRuntime;
+      if (!industryApi || typeof industryApi.processCountry !== 'function') {
+        return { countryId: cid, turn: currentTurn(), status: 'WAITING_FOR_NPC_AGGREGATE_INDUSTRY',
+          stage: 'INDUSTRY_RUNTIME', reason: 'NPC_AGGREGATE_INDUSTRY_RUNTIME_UNAVAILABLE' };
+      }
+      var industryResult = await industryApi.processCountry(cid, {
+        turn: currentTurn(), playerCountryId: currentPlayerCountry
+      });
+      if (!industryResult || industryResult.status === 'FAILED' || industryResult.status === 'DEFERRED') {
+        return { countryId: cid, turn: currentTurn(), status: 'WAITING_FOR_NPC_AGGREGATE_INDUSTRY',
+          stage: industryResult && industryResult.stage || 'INDUSTRY_AGGREGATION',
+          reason: industryResult && industryResult.reason || 'NPC_AGGREGATE_INDUSTRY_NOT_READY',
+          industry: clone(industryResult || null) };
+      }
+      npcIndustrySnapshot = npcAggregateIndustrySnapshot(cid);
+      if (!npcIndustrySnapshot) {
+        return { countryId: cid, turn: currentTurn(), status: 'WAITING_FOR_NPC_AGGREGATE_INDUSTRY',
+          stage: 'INDUSTRY_CHECKPOINT', reason: 'NPC_AGGREGATE_INDUSTRY_CHECKPOINT_UNAVAILABLE' };
+      }
+    }
     var savedRuntime = object(resource.demandRuntime);
-    if (savedRuntime && finite(savedRuntime.lastTurn) === currentTurn() && object(savedRuntime.lastSummary) && object(savedRuntime.byResource)) {
+    if (savedRuntime && finite(savedRuntime.lastTurn) === currentTurn() && object(savedRuntime.lastSummary) &&
+        object(savedRuntime.byResource) &&
+        (!npcIndustrySnapshot || savedRuntime.npcIndustryInputFingerprint === npcIndustrySnapshot.inputFingerprint)) {
       var cachedRows = Object.keys(savedRuntime.byResource).map(function (key) { return clone(savedRuntime.byResource[key]); });
       return {
         countryId: cid, turn: currentTurn(), status: savedRuntime.status || 'ACTIVE',
@@ -952,10 +1005,14 @@
     var nationalEconomy = bucket(cid, 'economy') || {};
     var profileMap = profiles();
     var profileLookup = tokenIndex(profileMap);
-    var nationalProduction = object(resource.production) || {};
+    var nationalProduction = mergeAggregateProduction(object(resource.production) || {}, npcIndustrySnapshot);
     var allConsumption = object(resource.consumption) || {};
     var factoryInputsLookup = tokenIndex(factoryInputs);
-    var activeFactoryDemand = activeFactoryInputDailyRates(nationalEconomy.productionAssets, resource, profileLookup);
+    var activeFactoryDemand = npcIndustrySnapshot
+      ? aggregateFactoryInputDemand(npcIndustrySnapshot)
+      : (currentPlayerCountry && cid !== currentPlayerCountry
+        ? { rates: {}, sources: {} }
+        : activeFactoryInputDailyRates(nationalEconomy.productionAssets, resource, profileLookup));
     var activeFactoryInputDailyRatesByResource = activeFactoryDemand.rates;
     var activeFactoryInputSourcesByResource = activeFactoryDemand.sources;
     var activeFactoryInputRatesLookup = tokenIndex(activeFactoryInputDailyRatesByResource);
@@ -1003,6 +1060,7 @@
     addResourceIds(allConsumption);
     addResourceIds(factoryInputs);
     addResourceIds(activeFactoryInputDailyRatesByResource);
+    addResourceIds(nationalProduction);
     var outputConsumption = clone(allConsumption), outputConsumptionLookup = tokenIndex(outputConsumption);
     var summaries = [], pendingByResource = {}, pendingConsumeRows = [];
     var hasInventoryBook = !!inventory;
@@ -1358,6 +1416,7 @@
     var rowLimit = maxLedger;
     var maxHistoryTurns = Math.max(1, Math.floor(finite(cfg.maxHistoryTurns) || 128));
     runtime.lastTurn = currentTurn();
+    runtime.npcIndustryInputFingerprint = npcIndustrySnapshot && npcIndustrySnapshot.inputFingerprint || null;
     runtime.status = hasInventoryBook ? 'ACTIVE' : 'WAITING_FOR_INVENTORY';
     runtime.resourceCount = summaries.length;
     runtime.byResource = {};
@@ -1657,7 +1716,12 @@
       readOnlyDemandSnapshotCache.clear();
       readOnlyDemandSnapshotCacheTurn = cacheTurn;
     }
-    var cacheVersion = (readOnlyDemandSnapshotCountryVersions[cid] || 0) + ':' + readOnlyDemandSnapshotGlobalVersion;
+    var cacheEconomy = bucket(cid, 'economy') || {};
+    var cacheIndustry = object(cacheEconomy.npcIndustryRuntimeV1) ? cacheEconomy.npcIndustryRuntimeV1 : null;
+    var cacheIndustryFingerprint = cacheIndustry && cacheIndustry.schemaVersion === '2.0.0'
+      ? String(cacheIndustry.inputFingerprint || '') : '';
+    var cacheVersion = (readOnlyDemandSnapshotCountryVersions[cid] || 0) + ':' +
+      readOnlyDemandSnapshotGlobalVersion + ':' + cacheIndustryFingerprint;
     var cacheInputs = demandSnapshotInputs(cid);
     var cachedSnapshot = readOnlyDemandSnapshotCache.get(cid);
     if (cachedSnapshot && cachedSnapshot.turn === cacheTurn && cachedSnapshot.version === cacheVersion &&
@@ -1684,13 +1748,17 @@
       if (isConfirmedInboundImport(row)) inboundByResource[key] = (inboundByResource[key] || 0) + quantity;
       else unresolvedByResource[key] = (unresolvedByResource[key] || 0) + 1;
     });
-    var economy = bucket(cid, 'economy') || {};
-    var activeFactoryDemand = activeFactoryInputDailyRates(economy.productionAssets, resource);
+    var economy = cacheEconomy;
+    var npcIndustrySnapshot = npcAggregateIndustrySnapshot(cid);
+    var isNpcCountry = !!playerCountryId() && cid !== playerCountryId();
+    var activeFactoryDemand = npcIndustrySnapshot
+      ? aggregateFactoryInputDemand(npcIndustrySnapshot)
+      : (isNpcCountry ? { rates: {}, sources: {} } : activeFactoryInputDailyRates(economy.productionAssets, resource));
     var activeRates = activeFactoryDemand.rates || {};
     var activeSources = activeFactoryDemand.sources || {};
     var resourceIds = Object.keys(profiles());
     var consumption = object(resource.consumption) || {};
-    var production = object(resource.production) || {};
+    var production = mergeAggregateProduction(object(resource.production) || {}, npcIndustrySnapshot);
     [consumption, production, activeRates].forEach(function (map) {
       Object.keys(map).forEach(function (resourceId) {
         if (!resourceIds.some(function (existing) { return token(existing) === token(resourceId); })) resourceIds.push(resourceId);
@@ -1787,7 +1855,9 @@
         deficit: deficit, surplus: surplus, demandSource: baseline.source || null,
         demandProvenance: baseline.provenance || 'UNKNOWN', demandEvidenceStatus: evidenceStatus,
         productionPerDay: resourceValue(production, resourceId),
-        productionEvidenceStatus: resourceValue(production, resourceId) === null ? 'UNKNOWN' : 'OBSERVED',
+        productionEvidenceStatus: resourceValue(production, resourceId) === null ? 'UNKNOWN' :
+          (npcIndustrySnapshot && object(npcIndustrySnapshot.productionRows) &&
+            object(npcIndustrySnapshot.productionRows[token(resourceId)]) ? 'SIMULATED_AGGREGATE_FACTORY_CAPACITY' : 'OBSERVED'),
         domesticBalancePerDay: resourceValue(production, resourceId) === null ? null : resourceValue(production, resourceId) - dailyDemand,
         baselineRate: baseline.rate, currentPrice: currentPrice, inventoryObserved: stockValue !== null,
         activeFactoryInputDemandPerDay: activeRate,
@@ -1805,7 +1875,8 @@
       profiles: rows, resourceCount: rows.length,
       evidenceAuthority: 'RESOURCE_MINISTRY_READ_ONLY_NATIONAL_DEMAND_SNAPSHOT',
       mode: 'READ_ONLY', stateMutation: false, targetStockCoverageDays: coverageDays,
-      inventoryObserved: inventoryObserved
+      inventoryObserved: inventoryObserved,
+      npcIndustryInputFingerprint: npcIndustrySnapshot && npcIndustrySnapshot.inputFingerprint || null
     };
     readOnlyDemandSnapshotCache.set(cid, {
       turn: cacheTurn, version: cacheVersion, inputs: cacheInputs, result: clone(result)
