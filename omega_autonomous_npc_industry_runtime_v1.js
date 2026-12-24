@@ -286,7 +286,7 @@
       factor: null, stockUnit: null, status: 'DEMAND_UNIT_PROFILE_UNAVAILABLE'
     };
     var demand = rules.demand || {};
-    var unitMap = object(rules.stockUnitByRateUnit) || {};
+    var unitMap = object(demand.stockUnitByRateUnit) || {};
     var profileUnit = String(profileHit.profile.unit || '').trim();
     var mappedKey = findByToken(unitMap, profileUnit);
     var expectedStockUnit = mappedKey === null ? null : String(unitMap[mappedKey] || '').trim();
