@@ -566,7 +566,8 @@
             if (!declaredProductionUnit || token(declaredProductionUnit) !== token(conversion.stockUnit)) {
               validRoute = false; return;
             }
-            var alreadyRequired = resourceValue(inputNeed, resourceId);
+            var alreadyRequiredKey = findByToken(inputNeed, resourceId);
+            var alreadyRequired = alreadyRequiredKey === null ? null : finite(inputNeed[alreadyRequiredKey]);
             var availableStockPerDay = Math.max(0, supplied - (alreadyRequired === null ? 0 : alreadyRequired));
             var availableRecipeUnitsPerDay = availableStockPerDay * conversion.factor / coefficient;
             if (!(availableRecipeUnitsPerDay > 1e-9)) { validRoute = false; return; }
