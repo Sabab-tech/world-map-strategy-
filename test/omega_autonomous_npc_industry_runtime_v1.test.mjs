@@ -66,7 +66,10 @@ function createHarness(options = {}) {
       callStats.catalogLoads++;
       context.OmegaResourceIndustrialCatalogData = catalogData;
       context.Omega.ResourceIndustrialCatalogData = catalogData;
-      return { status: 'READY', count: Object.keys(catalogData.factoryProfiles || {}).length };
+      return {
+        status: 'READY', count: Object.keys(catalogData.factoryProfiles || {}).length,
+        catalog: clone(catalogData)
+      };
     },
     advanceProjects() {
       callStats.projectAdvanceCalls++;
@@ -164,6 +167,8 @@ function createHarness(options = {}) {
 }
 
 test('NPC industry calculates every factory type as a single cached country aggregate', async () => {
+  assert.equal(Object.keys(catalogData.factoryProfiles || {}).length, 21,
+    'the checked-in industrial catalog must expose all 21 aggregate factory types');
   const harness = createHarness({ playerCountryId: 'USA', country: 'BGD', population: 2000000 });
   const api = harness.context.OmegaAutonomousNpcIndustryRuntime;
   const result = await api.processCountry('BGD', { turn: 1, playerCountryId: 'USA' });
