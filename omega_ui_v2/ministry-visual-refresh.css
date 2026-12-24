@@ -1651,6 +1651,18 @@
   .omega-economy-v3-metric-note { font-size:8px; }
 }
 
+/* Keep Economy KPI labels above the browser-verified readability floor even
+   when legacy ministry styles or embedded presentation wrappers are present. */
+.omega-economy-v3 .omega-economy-v3-metric-head > .omega-economy-v3-metric-label {
+  font-size:12px !important;
+  line-height:1.35;
+}
+@media (max-width:380px) {
+  .omega-economy-v3 .omega-economy-v3-metric-head > .omega-economy-v3-metric-label {
+    font-size:10px !important;
+  }
+}
+
 
 /* Trade & Commerce permanent command deck — same position, sequence and dimensions on every section. */
 .omega-v2-trade-command-page { min-width:0; }
