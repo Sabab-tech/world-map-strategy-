@@ -813,7 +813,6 @@
       },
       history: [], updatedTurn: turn,
       authority: 'OMEGA_NPC_AGGREGATE_INDUSTRY_RUNTIME_V2',
-      rawResourceProductionRows: rawProductionRows,
       simulationOnlyFactoryBaseline: true,
       realWorldFactoryCensus: false
     };
