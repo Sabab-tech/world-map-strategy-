@@ -288,6 +288,32 @@
     return capacity !== null && capacity > 0 && object(inputs) && Object.keys(inputs).length > 0 &&
       object(outputs) && Object.keys(outputs).length > 0;
   }
+  function emptyFactoryAssetAudit(assetCount, cursor) {
+    return {
+      assetCount: assetCount,
+      lastCursor: cursor,
+      coveredSpan: 0,
+      outputRates: {},
+      factorySignatures: {}
+    };
+  }
+  function addFactoryAuditRows(countryId, audit, rows) {
+    rows.forEach(function (row) {
+      var asset = row && row.asset;
+      if (!activeFactory(asset)) return;
+      var factoryType = id(asset.factoryType || asset.type);
+      var recipeId = String(asset.recipeId || '').trim();
+      var signature = factoryType + '|' + recipeId;
+      audit.factorySignatures[signature] = (finite(audit.factorySignatures[signature]) || 0) + 1;
+      var outputMap = asset.outputProfile || asset.outputs || asset.recipe && asset.recipe.outputs || {};
+      Object.keys(outputMap).forEach(function (resourceId) {
+        var key = token(resourceId);
+        var rate = outputRateForAsset(countryId, asset, key);
+        if (rate > 0) audit.outputRates[key] = Number(((finite(audit.outputRates[key]) || 0) + rate).toFixed(8));
+      });
+    });
+    return audit;
+  }
   function createFactoryAssetWindow(countryId, saved) {
     var economy = countryBucket('economy', countryId) || {};
     var assets = Array.isArray(economy.productionAssets) ? economy.productionAssets : [];
@@ -301,13 +327,61 @@
       var position = (cursor + i) % assets.length;
       rows.push({ asset: assets[position], position: position });
     }
+
+    // Keep only compact aggregate evidence, not a second copy of every factory.
+    // The rolling window advances with the production cursor and accumulates the
+    // newly exposed tail rows until every asset has been inspected at least once.
+    var prior = object(saved.factoryAssetAudit) &&
+      Number(saved.factoryAssetAudit.assetCount) === assets.length
+      ? clone(saved.factoryAssetAudit) : null;
+    var completed = prior && object(prior.completed) &&
+      Number(prior.completed.assetCount) === assets.length ? prior.completed : null;
+    var pending = prior && object(prior.pending) &&
+      Number(prior.pending.assetCount) === assets.length ? prior.pending : null;
+
+    function startAudit() {
+      var audit = emptyFactoryAssetAudit(assets.length, cursor);
+      addFactoryAuditRows(countryId, audit, rows);
+      audit.coveredSpan = inspectedCount;
+      audit.lastCursor = cursor;
+      return audit;
+    }
+
+    if (!pending || pending.coveredSpan >= assets.length) {
+      pending = startAudit();
+    } else if (assets.length > 0) {
+      var previousCursor = Math.max(0, Math.floor(finite(pending.lastCursor) || 0)) % assets.length;
+      var delta = (cursor - previousCursor + assets.length) % assets.length;
+      if (delta > 0 && delta <= inspectedCount && pending.coveredSpan >= delta) {
+        var remaining = Math.max(0, assets.length - pending.coveredSpan);
+        var overlap = Math.max(0, pending.coveredSpan - delta);
+        var newCount = Math.min(delta, remaining, Math.max(0, inspectedCount - overlap));
+        if (newCount > 0) {
+          addFactoryAuditRows(countryId, pending, rows.slice(overlap, overlap + newCount));
+          pending.coveredSpan += newCount;
+        }
+        pending.lastCursor = cursor;
+      } else if (delta > 0) {
+        // A cursor jump or changed list layout invalidates incomplete coverage.
+        pending = startAudit();
+      }
+    }
+
+    if (pending.coveredSpan >= assets.length) {
+      completed = clone(pending);
+      pending = startAudit();
+    }
+    saved.factoryAssetAudit = { assetCount: assets.length, pending: pending, completed: completed };
     return {
       rows: rows,
       assetCount: assets.length,
       inspectedCount: inspectedCount,
       scanLimit: scanLimit,
       cursor: cursor,
-      complete: inspectedCount >= assets.length
+      auditCoveredRows: completed ? completed.coveredSpan : pending.coveredSpan,
+      auditPendingRows: pending.coveredSpan,
+      audit: completed,
+      complete: !!completed && Number(completed.assetCount) === assets.length
     };
   }
   function selectFactories(countryId, saved, assetWindow) {
@@ -367,16 +441,9 @@
     var cycle = Math.max(1, finite(asset.cycleDays) || 1);
     return coefficient === null || capacity === null || capacity <= 0 ? 0 : capacity * coefficient / cycle;
   }
-  function existingOutputRate(countryId, resourceId, inspectedAssets) {
-    var economy = countryBucket('economy', countryId) || {};
-    var assets = Array.isArray(inspectedAssets)
-      ? inspectedAssets
-      : (Array.isArray(economy.productionAssets) ? economy.productionAssets : []);
-    var result = 0;
-    assets.forEach(function (asset) {
-      if (activeFactory(asset)) result += outputRateForAsset(countryId, asset, resourceId);
-    });
-    return result;
+  function existingOutputRate(countryId, resourceId, audit) {
+    var rates = object(audit && audit.outputRates) ? audit.outputRates : {};
+    return Math.max(0, finite(mapValue(rates, resourceId)) || 0);
   }
   function inputSupplyEvidence(countryId, resource, demandMap, trade, requirements) {
     var rows = [], inputs = requirements.inputsPerProductionUnit || {}, capacity = finite(requirements.ratedCapacityPerDay) || 0;
@@ -459,14 +526,15 @@
   function chooseFactoryBuild(countryId, assetWindow) {
     var resource = countryBucket('resource', countryId) || {};
     var trade = countryBucket('trade', countryId) || {};
-    var inspectedRows = Array.isArray(assetWindow && assetWindow.rows) ? assetWindow.rows : [];
-    var assets = inspectedRows.map(function (row) { return row && row.asset; }).filter(Boolean);
-    if (!assetWindow || assetWindow.complete !== true) {
+    var audit = assetWindow && assetWindow.audit;
+    if (!assetWindow || assetWindow.complete !== true || !object(audit) ||
+        Number(audit.assetCount) !== Number(assetWindow.assetCount)) {
       return {
         status: 'WAITING',
-        reason: 'FACTORY_ASSET_SCAN_INCOMPLETE',
+        reason: 'FACTORY_ASSET_AUDIT_INCOMPLETE',
         assetRowsInspected: assetWindow && assetWindow.inspectedCount || 0,
         assetRowsAvailable: assetWindow && assetWindow.assetCount !== undefined ? assetWindow.assetCount : null,
+        assetAuditCoveredRows: assetWindow && assetWindow.auditCoveredRows || 0,
         assetScanLimit: assetWindow && assetWindow.scanLimit || null
       };
     }
@@ -492,7 +560,7 @@
       var stock = nonNegative(demand.stock) || 0;
       var stockDays = stock / demandPerDay;
       if (stockDays >= (finite(activeRules.policy.minimumProductStockCoverageDays) || 30)) continue;
-      var localDaily = existingOutputRate(countryId, resourceId, assets);
+      var localDaily = existingOutputRate(countryId, resourceId, audit);
       var importDaily = activeContractDailyCoverage(countryId, resourceId);
       var supplyCoverage = (localDaily + importDaily) / demandPerDay;
       if (supplyCoverage >= (finite(activeRules.policy.buildWhenTotalSupplyCoverageBelow) || 0.65)) continue;
@@ -504,11 +572,8 @@
         if (!factoryType || !object(profile)) continue;
         var allowedRecipeIds = Array.isArray(profile.recipeIds) ? profile.recipeIds : [];
         if (allowedRecipeIds.length && allowedRecipeIds.indexOf(recipeId) < 0) continue;
-        var duplicateAsset = assets.some(function (asset) {
-          return id(asset && (asset.factoryType || asset.type)) === factoryType &&
-            String(asset.recipeId || '') === recipeId &&
-            !['DECOMMISSIONED','DESTROYED'].includes(id(asset.status));
-        });
+        var signature = factoryType + '|' + recipeId;
+        var duplicateAsset = (finite(audit.factorySignatures && audit.factorySignatures[signature]) || 0) > 0;
         var duplicateProject = projects.some(function (project) {
           return id(project && project.projectType) === 'FACTORY_CONSTRUCTION' &&
             id(project.factoryType) === factoryType && String(project.recipeId || '') === recipeId &&
@@ -566,7 +631,9 @@
         turn - Number(next.lastFactoryReviewTurn) < cooldown) return { status: 'COOLDOWN' };
     stats.buildReviews++;
     var candidate = chooseFactoryBuild(countryId, assetWindow);
-    next.lastFactoryReviewTurn = turn;
+    // An incomplete bounded audit is not a completed policy review. Do not impose
+    // the 90-turn cooldown while the remaining asset slices are still being scanned.
+    if (candidate.reason !== 'FACTORY_ASSET_AUDIT_INCOMPLETE') next.lastFactoryReviewTurn = turn;
     if (candidate.status !== 'READY') {
       next.lastFactoryDecision = clone(candidate);
       if (candidate.status !== 'WAITING' && candidate.status !== 'READY') stats.buildBlocked++;
@@ -772,6 +839,8 @@
         assetRowsInspected: assetWindow.inspectedCount,
         assetRowsAvailable: assetWindow.assetCount,
         assetScanComplete: assetWindow.complete,
+        assetAuditCoveredRows: assetWindow.auditCoveredRows || 0,
+        assetAuditPendingRows: assetWindow.auditPendingRows || 0,
         factoryIds: selected.ids.slice(),
         completedOutputRows: productionResult.executed.map(function (row) {
           return { factoryId: row.facilityId, outputs: clone(row.outputQuantities || {}), transactionId: row.transactionId || null };
