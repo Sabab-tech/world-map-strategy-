@@ -302,6 +302,23 @@ test('all 196 NPC countries complete their first aggregate calculation and reuse
         ' reason ' + String(result && result.reason || result && result.status));
       assert.ok(['COMPLETED', 'CACHED'].includes(result.status),
         'unexpected status at turn ' + turn + ' country ' + countryId + ': ' + result.status);
+      if (turn === 1) {
+        const aggregate = harness.state.economy[countryId].npcIndustryRuntimeV1;
+        assert.ok(aggregate, 'NPC checkpoint must be persisted for ' + countryId);
+        assert.equal(aggregate.totalFactoryUnits, baselineData.countries[countryId].totalStartingFactoryUnits,
+          'all baseline factory units must contribute to the country aggregate: ' + countryId);
+        assert.equal(aggregate.factoryTypeCount, 21,
+          'all canonical factory types must remain represented: ' + countryId);
+        assert.ok(Object.keys(aggregate.populationConsumptionPerDay || {}).length >= 41,
+          'population consumption must be calculated from the resource profiles: ' + countryId);
+        const hasMappedFactory = Object.keys(aggregate.factoryCountByType || {}).some(type => {
+          const profile = catalogData.factoryProfiles[type];
+          return Number(aggregate.factoryCountByType[type] || 0) > 0 && profile &&
+            profile.defaultRecipeId && catalogData.downstreamFactoryRecipes[profile.defaultRecipeId];
+        });
+        assert.equal(Object.keys(aggregate.productionRows || {}).length > 0, hasMappedFactory,
+          'every country with a mapped factory must publish aggregate product output: ' + countryId);
+      }
     }
   }
   assert.equal(api.diagnostics().calculations, 196,
