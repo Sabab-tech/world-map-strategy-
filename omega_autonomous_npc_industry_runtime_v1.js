@@ -580,6 +580,14 @@
       factoryCounts: counts,
       economyRevision: finite(economy.npcIndustryInputRevision) || 0,
       resourceRevision: finite(resource.npcIndustryInputRevision) || 0,
+      inventoryUnits: object(resource.inventoryUnits) || {},
+      modelInputFingerprint: fingerprint({
+        demandProfiles: activeRules && activeRules.demand && activeRules.demand.resourceProfiles || {},
+        finalProductProfiles: activeRules && activeRules.finalProductProfiles || {},
+        stockUnitByRateUnit: activeRules && activeRules.demand && activeRules.demand.stockUnitByRateUnit || {},
+        factoryProfiles: activeCatalog && activeCatalog.factoryProfiles || {},
+        factoryRecipes: activeCatalog && activeCatalog.downstreamFactoryRecipes || {}
+      }),
       dirtyRevision: Number(dirtyByCountry[countryId] || 0),
       globalDirtyRevision: globalDirtyRevision
     });
