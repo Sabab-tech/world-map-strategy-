@@ -636,7 +636,7 @@ test('player 100-day supply lifeline needs explicit consent, targets 100 days, a
 });
 
 test('player lifeline approval is scoped to the active player country and scheduled after an already-processed turn', async () => {
-  const { context, worldState } = createRuntimeContext();
+  const { context, worldState } = createRuntimeContext({ playerCountryId: 'USA' });
   const runtime = context.OmegaResourceNationalDemandRuntime;
   context.__OmegaResourceEconomyRules.demand.resourceProfiles = {
     iron_ore: structuredClone(demandRules.resourceProfiles.iron_ore)
