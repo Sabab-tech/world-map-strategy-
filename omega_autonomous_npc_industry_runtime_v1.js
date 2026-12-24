@@ -235,8 +235,9 @@
   function industrialNetwork() {
     return g.OmegaResourceIndustrialNetwork || g.Omega && g.Omega.ResourceIndustrialNetwork || null;
   }
-  async function prepare() {
+  async function prepare(sources) {
     if (activeRules && activeCatalog) return { status: 'READY' };
+    sources = object(sources) ? sources : {};
     if (preparePromise) return preparePromise;
     prepareStatus = 'LOADING';
     preparePromise = Promise.resolve().then(async function () {
@@ -251,9 +252,13 @@
           String(baselineReport && baselineReport.reason || baselineReport && baselineReport.status || 'UNKNOWN'));
       }
       var network = industrialNetwork();
-      var catalog = network && object(network.catalog) ? network.catalog :
+      var injectedCatalog = object(sources.catalog) && object(sources.catalog.factoryProfiles)
+        ? sources.catalog : null;
+      var injectedRules = object(sources.rules) && object(sources.rules.demand) &&
+        object(sources.rules.demand.resourceProfiles) ? sources.rules : null;
+      var catalog = injectedCatalog || (network && object(network.catalog) ? network.catalog :
         (g.OmegaResourceIndustrialCatalogData ||
-          g.Omega && g.Omega.ResourceIndustrialCatalogData || null);
+          g.Omega && g.Omega.ResourceIndustrialCatalogData || null));
       var factoryProfileCount = Object.keys(object(catalog && catalog.factoryProfiles) || {}).length;
       var initialFactoryProfileCount = factoryProfileCount;
       var catalogReport = null;
@@ -293,7 +298,7 @@
         }
       }
       if (!catalog) throw new Error('INDUSTRIAL_CATALOG_NOT_AVAILABLE');
-      var rules = await loadRules();
+      var rules = injectedRules || await loadRules();
       if (factoryProfileCount === 0) {
         throw new Error('INDUSTRIAL_FACTORY_PROFILE_CATALOG_EMPTY:' +
           'initial=' + initialFactoryProfileCount +
