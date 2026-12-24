@@ -1069,6 +1069,7 @@
     addResourceIds(factoryInputs);
     addResourceIds(activeFactoryInputDailyRatesByResource);
     addResourceIds(nationalProduction);
+    if (npcIndustrySnapshot) addResourceIds(npcIndustrySnapshot.populationConsumptionPerDay);
     var outputConsumption = clone(allConsumption), outputConsumptionLookup = tokenIndex(outputConsumption);
     var summaries = [], pendingByResource = {}, pendingConsumeRows = [];
     var hasInventoryBook = !!inventory;
@@ -1098,11 +1099,21 @@
       demandPerf.resourceCount = resourceIds.length;
       demandPerf.setupMs = Number((demandNow() - demandStartedAt).toFixed(2));
     }
+    var finalProductProfiles = object(g.__OmegaResourceEconomyRules && g.__OmegaResourceEconomyRules.finalProductProfiles) || {};
     var resourceSliceStartedAt = demandNow();
     for (var resourceIndex = 0; resourceIndex < resourceIds.length; resourceIndex++) {
       var resourceRowStartedAt = demandPerfEnabled ? demandNow() : 0;
       var rid = resourceIds[resourceIndex];
-      var profile = profileFor(rid, profileLookup) || {};
+      var finalProductKey = resourceKey(finalProductProfiles, rid);
+      var profile = profileFor(rid, profileLookup) ||
+        (npcIndustrySnapshot && finalProductKey !== null ? finalProductProfiles[finalProductKey] : {}) || {};
+      var aggregateUnit = npcIndustrySnapshot
+        ? (npcIndustrySnapshot.populationConsumptionUnits && npcIndustrySnapshot.populationConsumptionUnits[token(rid)] ||
+          npcIndustrySnapshot.productionRows && npcIndustrySnapshot.productionRows[token(rid)] &&
+            npcIndustrySnapshot.productionRows[token(rid)].unit ||
+          npcIndustrySnapshot.factoryInputRows && npcIndustrySnapshot.factoryInputRows[token(rid)] &&
+            npcIndustrySnapshot.factoryInputRows[token(rid)].unit)
+        : null;
       var inputQty = factoryInputsLookup.value(rid);
       if (inputQty === null) inputQty = 0;
       var inputDailyRate = factoryInputDailyRatesLookup
@@ -1284,7 +1295,7 @@
       var coveragePressure = coverage !== null && coverageTarget > 0 ? clamp((coverageTarget - coverage) / coverageTarget, 0, 1) : 0;
       var score = Math.max(shortagePressure, lowStockCoverage ? coveragePressure : 0) * (finite(profile.priority) || 1);
       var summary = {
-        resourceId: rid, unit: profile.unit || null,
+        resourceId: rid, unit: profile.unit || aggregateUnit || null,
         status: stock === null ? 'WAITING_FOR_INVENTORY' : (unmet > 1e-9 ? 'SHORTAGE' : (lowStockCoverage ? 'LOW_COVERAGE' : 'BALANCED')),
         baselineRate: baseline.rate, baselineSource: baseline.source,
         baselineProvenance: baseline.provenance || 'LEGACY_PROVENANCE_UNSPECIFIED',
@@ -1797,6 +1808,7 @@
       else unresolvedByResource[key] = (unresolvedByResource[key] || 0) + 1;
     });
     var economy = cacheEconomy;
+    var finalProductProfiles = object(g.__OmegaResourceEconomyRules && g.__OmegaResourceEconomyRules.finalProductProfiles) || {};
     var activeFactoryDemand = npcIndustrySnapshot
       ? aggregateFactoryInputDemand(npcIndustrySnapshot)
       : (isNpcCountry || !currentPlayer ? { rates: {}, sources: {} } :
@@ -1806,6 +1818,11 @@
     var resourceIds = Object.keys(profiles());
     var consumption = object(resource.consumption) || {};
     var production = mergeAggregateProduction(object(resource.production) || {}, npcIndustrySnapshot);
+    if (npcIndustrySnapshot) {
+      Object.keys(object(npcIndustrySnapshot.populationConsumptionPerDay) || {}).forEach(function (resourceId) {
+        if (!resourceIds.some(function (existing) { return token(existing) === token(resourceId); })) resourceIds.push(resourceId);
+      });
+    }
     [consumption, production, activeRates].forEach(function (map) {
       Object.keys(map).forEach(function (resourceId) {
         if (!resourceIds.some(function (existing) { return token(existing) === token(resourceId); })) resourceIds.push(resourceId);
@@ -1832,14 +1849,23 @@
       finite(cfg.stockCoverageDays) || finite(cfg.stockCoverageTurns) || 30);
     var rows = [];
     resourceIds.forEach(function (resourceId) {
-      var profile = profileFor(resourceId) || {};
+      var finalProductKey = resourceKey(finalProductProfiles, resourceId);
+      var profile = profileFor(resourceId) ||
+        (npcIndustrySnapshot && finalProductKey !== null ? finalProductProfiles[finalProductKey] : {}) || {};
+      var aggregateUnit = npcIndustrySnapshot
+        ? (npcIndustrySnapshot.populationConsumptionUnits && npcIndustrySnapshot.populationConsumptionUnits[token(resourceId)] ||
+          npcIndustrySnapshot.productionRows && npcIndustrySnapshot.productionRows[token(resourceId)] &&
+            npcIndustrySnapshot.productionRows[token(resourceId)].unit ||
+          npcIndustrySnapshot.factoryInputRows && npcIndustrySnapshot.factoryInputRows[token(resourceId)] &&
+            npcIndustrySnapshot.factoryInputRows[token(resourceId)].unit)
+        : null;
       var activeRate = resourceValue(activeRates, resourceId);
       if (activeRate === null || activeRate < 0) activeRate = 0;
       var npcPopulationRate = npcIndustrySnapshot
         ? resourceValue(npcIndustrySnapshot.populationConsumptionPerDay, resourceId) : null;
       if (npcIndustrySnapshot && npcPopulationRate === null && activeRate <= 0) {
         rows.push({
-          resourceId: resourceId, unit: profile.unit || null, status: inventoryObserved ? 'UNKNOWN' : 'WAITING_FOR_INVENTORY',
+          resourceId: resourceId, unit: profile.unit || aggregateUnit || null, status: inventoryObserved ? 'UNKNOWN' : 'WAITING_FOR_INVENTORY',
           demandPerDay: null, demandThisTurn: null, availableStock: inventoryObserved
             ? (resourceValue(inventory, resourceId) || 0) : null,
           spendableStockAfter: null, pendingImportQuantity: inboundByResource[token(resourceId)] || 0,
@@ -1872,7 +1898,7 @@
       if (priority === null) priority = 1;
       if (!baseline || finite(baseline.rate) === null || finite(baseline.rate) < 0) {
         rows.push({
-          resourceId: resourceId, unit: profile.unit || null, status: stockValue === null ? 'WAITING_FOR_INVENTORY' : 'UNKNOWN',
+          resourceId: resourceId, unit: profile.unit || aggregateUnit || null, status: stockValue === null ? 'WAITING_FOR_INVENTORY' : 'UNKNOWN',
           demandPerDay: null, demandThisTurn: null, availableStock: stockValue, spendableStockAfter: spendable,
           pendingImportQuantity: inbound, unresolvedImportRequestCount: unresolved,
           stockCoverageTargetDays: coverageDays, procurementScore: null, priority: priority,
@@ -1933,7 +1959,7 @@
       var evidenceStatus = baseline.provenance === 'OBSERVED' || baseline.provenance === 'OBSERVED_FACTORY_INPUT_PROXY'
         ? 'OBSERVED' : (baseline.provenance ? 'MODELED' : 'UNKNOWN');
       rows.push({
-        resourceId: resourceId, unit: profile.unit || null, status: status,
+        resourceId: resourceId, unit: profile.unit || aggregateUnit || null, status: status,
         demandPerDay: dailyDemand, demandThisTurn: demandThisTurn, availableStock: stockValue,
         spendableStockAfter: spendable, protectedStock: protectedValue,
         pendingImportQuantity: inbound, unresolvedImportRequestCount: unresolved,
