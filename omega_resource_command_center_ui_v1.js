@@ -3816,6 +3816,14 @@
           const form=field.closest&&field.closest('form[data-market-negotiation-form]');
           if(form){
             const select=form.querySelector('[data-market-currency-choice]');
+            const previousMode=String(form.getAttribute('data-market-currency-mode')||'USD').toUpperCase();
+            const previousBuyerRate=Number(form.getAttribute('data-market-buyer-agreement-rate'));
+            const previousSellerRate=Number(form.getAttribute('data-market-seller-agreement-rate'));
+            const previousSellerLive=Number(form.getAttribute('data-market-seller-live-rate'));
+            const previousTotalOffer=Number(form.elements.totalOffer&&form.elements.totalOffer.value);
+            const previousSellerOffer=Number.isFinite(previousTotalOffer)&&previousTotalOffer>0
+              ?previousMode==='BUYER'?previousTotalOffer*previousSellerRate/previousBuyerRate:
+                previousMode==='USD'?previousTotalOffer*previousSellerLive:previousTotalOffer:null;
             const partner=form.elements&&form.elements.targetCountryId?normaliseCountry(form.elements.targetCountryId.value):'';
             const direction=form.elements&&form.elements.direction?String(form.elements.direction.value).toUpperCase():'IMPORT';
             const current=state()||{},simulation=current.simulation||{};
@@ -3864,16 +3872,11 @@
             if(usdButton)usdButton.disabled=!(sellerLive>0);
             if(form.getAttribute('data-market-currency-mode')!=='USD'){
               const sellerBase=Number(form.getAttribute('data-market-reference-seller-price'));
-              const currentTotalOffer=Number(form.elements.totalOffer&&form.elements.totalOffer.value);
-              const previousMode=String(form.getAttribute('data-market-currency-mode')||'USD').toUpperCase();
               const discount=Number(form.elements.priceReductionPct&&form.elements.priceReductionPct.value)||0;
               const hasReference=Number.isFinite(sellerBase)&&sellerBase>0;
-              const sellerOffer=Number.isFinite(currentTotalOffer)&&currentTotalOffer>0
-                ?(previousMode==='BUYER'?currentTotalOffer*sellerRate/buyerRate:
-                  previousMode==='USD'?currentTotalOffer*sellerLive:currentTotalOffer):null;
               if(sellerLive>0&&(!hasReference||Number.isFinite(sellerBase/sellerLive))){
                 const usdBase=hasReference?sellerBase/sellerLive:null;
-                const usdOffer=sellerOffer===null?null:sellerOffer/sellerLive;
+                const usdOffer=previousSellerOffer===null?null:previousSellerOffer/sellerLive;
                 form.setAttribute('data-market-currency-mode','USD');
                 form.setAttribute('data-market-currency-code','USD');
                 if(hasReference){
@@ -3894,6 +3897,7 @@
                 const setText=(selector,value)=>{const node=form.querySelector(selector);if(node)node.textContent=value;};
                 if(hasReference){
                   const total=usdBase,offer=total*(1-discount/100),quantity=Number(form.getAttribute('data-market-quantity'))||0;
+                  if(form.elements.totalOffer)form.elements.totalOffer.value=String(Number(offer.toFixed(8)));
                   const fmt=value=>(g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
                     ?g.OmegaNumberFormat.compact(value):Number(value).toLocaleString('en-US',{maximumFractionDigits:2}))+' USD';
                   setText('[data-market-price-reference-total]',fmt(total));
@@ -3906,7 +3910,9 @@
                   setText('[data-market-price-reference-total]','—');
                   setText('[data-market-price-savings]','—');
                   setText('[data-market-price-reduction-label]','No listed reference');
-                  setText('[data-market-price-offer-total]',usdOffer===null?'—':g.OmegaNumberFormat?.compact?.(usdOffer)+' USD');
+                  setText('[data-market-price-offer-total]',usdOffer===null?'—':
+                    (g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
+                      ?g.OmegaNumberFormat.compact(usdOffer):usdOffer.toLocaleString('en-US',{maximumFractionDigits:2}))+' USD');
                 }
               }
             }
