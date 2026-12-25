@@ -218,6 +218,9 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
     'opening an EOI must only prefill the negotiation form and must not send a proposal');
   assert.match(ui, /bilateral\.syncMarket\(player,target\)/,
     'the existing negotiation form remains the proposal submission authority');
+  assert.match(ui, /const canSubmit=!!\(playerCountry&&\s*bilateral&&/);
+  assert.doesNotMatch(ui, /This country view is read-only\. Return to your active player country to negotiate\./,
+    'the global EOI desk must negotiate as the active player session even when a different country profile is currently viewed');
 });
 
 
