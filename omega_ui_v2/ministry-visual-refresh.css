@@ -499,6 +499,16 @@
   line-height:1.35;
   overflow-wrap:anywhere;
 }
+/* Economy v3 KPI labels use a separate markup class from the legacy metric grid. */
+.omega-economy-v3 .omega-economy-v3-metric-head > .omega-economy-v3-metric-label {
+  color:#9fbcd4;
+  display:inline-block;
+  font-size:10px;
+  font-weight:700;
+  line-height:1.35;
+  overflow-wrap:anywhere;
+  min-width:0;
+}
 .omega-economy-value {
   color:#f4f9ff;
   font-size:clamp(13px,3.5vw,18px);

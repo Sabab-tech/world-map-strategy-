@@ -187,6 +187,8 @@ function createHarness(options = {}) {
   };
   const financeApplications = [];
   const financeLastTurn = new Map();
+  const npcConsumptionCalls = [];
+  let npcConsumptionResultOverride = null;
   let commodityQuotePrice = 100;
   let generalDataCalls = 0;
   const countryGeneralDataApi = {
@@ -317,12 +319,46 @@ function createHarness(options = {}) {
     __OMEGA_NPC_MACRO_FIXTURES__: { manifest, rules: fixtureRules, inputs: fixtureInputs, worldProfiles },
     addEventListener() {}
   };
+  // Production boot loads the aggregate industry runtime before the macro
+  // finalizer. Macro-only tests use this explicit completed aggregate fixture;
+  // tests for a missing runtime remove it and assert fail-closed behavior.
+  context.Omega.AutonomousNpcIndustryRuntime = {
+    processCountry: async (countryId, options = {}) => ({
+      status: 'COMPLETED', countryId, turn: options.turn, modelMode: 'AGGREGATE'
+    })
+  };
+  context.Omega.ResourceNationalDemandRuntime = {
+    processCountry: async (countryId, completedFactoryRows = []) => {
+      const turn = Number(state.simulation.turn || 0);
+      npcConsumptionCalls.push({ countryId, turn,
+        completedFactoryRowCount: Array.isArray(completedFactoryRows) ? completedFactoryRows.length : null });
+      const resource = state.resource[countryId] || (state.resource[countryId] = { inventory: {} });
+      const report = npcConsumptionResultOverride
+        ? JSON.parse(JSON.stringify(npcConsumptionResultOverride))
+        : { status: 'WAITING_FOR_INVENTORY',
+            consumedResourceCount: 0, reason: 'TEST_COUNTRY_HAS_NO_OPENING_INVENTORY' };
+      report.countryId = countryId;
+      report.turn = turn;
+      const byResource = {};
+      (Array.isArray(report.resources) ? report.resources : []).forEach(row => {
+        byResource[row.resourceId] = row;
+      });
+      resource.demandRuntime = {
+        lastTurn: turn, status: report.status, publishStatus: report.publishStatus,
+        byResource, lastSummary: { consumedResourceCount: report.consumedResourceCount || 0 }
+      };
+      return report;
+    }
+  };
+  context.OmegaResourceNationalDemandRuntime = context.Omega.ResourceNationalDemandRuntime;
   context.window = context;
   context.globalThis = context;
   vm.runInNewContext(transactionSource, context, { filename: 'omega_ministry_state_transaction.js' });
   vm.runInNewContext(runtimeSource, context, { filename: 'omega_npc_national_macro_economy_runtime_v1.js' });
   return { context, state, profiles, countryHandlers, finalizers, commandHandlers, commands, events,
-    financeApplications, setCommodityQuotePrice(value) { commodityQuotePrice = value; },
+    financeApplications, npcConsumptionCalls,
+    setNpcConsumptionResult(value) { npcConsumptionResultOverride = value; },
+    setCommodityQuotePrice(value) { commodityQuotePrice = value; },
     get generalDataCalls() { return generalDataCalls; } };
 }
 
@@ -352,6 +388,83 @@ test('197-country input bundle replaces the bounded lazy cache for all macro bas
   await h.context.Omega.NpcNationalMacroEconomy.processCountry('BBB', { turn: 3, state: h.state });
   assert.equal(h.state.economy.BBB.npcMacroEconomy.baseline.metrics.gdpCurrentUsd.year, 2024);
   assert.equal(h.generalDataCalls, 0, 'the six-entry general-data cache must not be consulted for NPC macro baselines');
+});
+
+test('NPC aggregate factory output drives industrial growth when the finished-goods ledger is empty', async () => {
+  const h = createHarness();
+  h.state.resource.BBB = { finishedGoodsLedger: [], batches: [] };
+  h.state.economy.BBB.npcIndustryRuntimeV1 = {
+    schemaVersion: '2.0.0', modelMode: 'AGGREGATE', countryId: 'BBB',
+    productionRows: {
+      steel: { resourceId: 'steel', quantityPerDay: 100, unit: 'SIMULATION_RESOURCE_UNIT',
+        tradeComparable: true, status: 'CALCULATED_SIMULATION_OUTPUT' },
+      processed_food: { resourceId: 'processed_food', quantityPerDay: 300, unit: 'TONNES',
+        tradeComparable: true, status: 'CALCULATED_SIMULATION_OUTPUT' }
+    }
+  };
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const first = await h.context.Omega.NpcNationalMacroEconomy.processCountry('BBB', {
+    turn: 3, stepDurationMs: 86400000, state: h.state
+  });
+  assert.equal(first.status, 'CHECKPOINTED', JSON.stringify(first));
+  const firstCheckpoint = h.state.economy.BBB.npcMacroEconomy;
+  const firstEvidence = firstCheckpoint.liveActivity.industrialOutputByResourceUnit;
+  assert.equal(firstEvidence.availability, 'AVAILABLE');
+  assert.equal(firstEvidence.authority, 'NPC_AGGREGATE_FACTORY_CAPACITY_MODEL');
+  assert.equal(firstEvidence.evidenceType, 'SIMULATED_AGGREGATE_CAPACITY_NOT_REALIZED_STOCK_OR_SETTLED_SALES');
+  assert.equal(firstEvidence.value.rows['steel|SIMULATION_RESOURCE_UNIT'].quantity, 100);
+  assert.equal(firstEvidence.value.rows['processed_food|TONNES'].quantity, 300);
+  assert.equal(firstCheckpoint.progression.industrialOutputIndex, 100);
+
+  h.state.simulation.turn = 4;
+  h.state.economy.BBB.npcIndustryRuntimeV1.productionRows.steel.quantityPerDay = 200;
+  h.state.economy.BBB.npcIndustryRuntimeV1.productionRows.processed_food.quantityPerDay = 600;
+  const second = await h.context.Omega.NpcNationalMacroEconomy.processCountry('BBB', {
+    turn: 4, stepDurationMs: 86400000, state: h.state
+  });
+  assert.equal(second.status, 'CHECKPOINTED', JSON.stringify(second));
+  const progression = h.state.economy.BBB.npcMacroEconomy.progression;
+  assert.equal(progression.industrialOutputGrowthPct, 18,
+    'aggregate output growth is capped by the existing maximum annual industry growth rule');
+  assert.equal(progression.industryContributionPp, 2.5,
+    'aggregate industry growth contributes through the existing capped GDP-growth formula');
+});
+
+test('NPC aggregate output fills missing products while matching finished-goods ledger rows remain authoritative', async () => {
+  const h = createHarness();
+  h.state.resource.BBB = {
+    finishedGoodsLedger: [{
+      ledgerId: 'FG-STEEL-REAL-1', status: 'AVAILABLE',
+      createdBatchIds: ['FG-STEEL-BATCH-1']
+    }],
+    batches: [{
+      batchId: 'FG-STEEL-BATCH-1', resourceId: 'steel',
+      quantity: 50, unit: 'TONNES', status: 'AVAILABLE'
+    }]
+  };
+  h.state.economy.BBB.npcIndustryRuntimeV1 = {
+    schemaVersion: '2.0.0', modelMode: 'AGGREGATE', countryId: 'BBB',
+    productionRows: {
+      steel: { resourceId: 'steel', quantityPerDay: 100, unit: 'TONNES',
+        tradeComparable: true, status: 'CALCULATED_SIMULATION_OUTPUT' },
+      processed_food: { resourceId: 'processed_food', quantityPerDay: 300, unit: 'TONNES',
+        tradeComparable: true, status: 'CALCULATED_SIMULATION_OUTPUT' }
+    }
+  };
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const result = await h.context.Omega.NpcNationalMacroEconomy.processCountry('BBB', {
+    turn: 3, stepDurationMs: 86400000, state: h.state
+  });
+  assert.equal(result.status, 'CHECKPOINTED', JSON.stringify(result));
+  const evidence = h.state.economy.BBB.npcMacroEconomy.liveActivity.industrialOutputByResourceUnit;
+  assert.equal(evidence.authority,
+    'COUNTRY_FINISHED_GOODS_LEDGER_PLUS_NPC_AGGREGATE_FACTORY_CAPACITY_MODEL');
+  assert.equal(evidence.evidenceType, 'OBSERVED_FINISHED_GOODS_PLUS_SIMULATED_AGGREGATE_CAPACITY');
+  assert.equal(evidence.value.rows['steel|TONNES'].quantity, 50,
+    'realized finished-goods quantity wins when the product/unit already exists');
+  assert.equal(evidence.value.rows['processed_food|TONNES'].quantity, 300,
+    'aggregate factory capacity fills a product/unit absent from the finished-goods ledger');
+  assert.equal(evidence.value.aggregateCapacityRowsAdded, 1);
 });
 
 test('NPC macro checkpoint uses live country state and records only SETTLED trade ledger rows', async () => {
@@ -576,6 +689,72 @@ test('one authoritative world pass evaluates every non-player country and Financ
     'NPC GDP progression must not accrue Treasury revenue or spend the Treasury balance');
   assert.equal(h.context.Omega.NpcNationalMacroEconomy.getSnapshot('BBB').lastProcessedTurn, 3);
   assert.equal(h.context.Omega.NpcNationalMacroEconomy.getWorldOverview().lastProcessedTurn, 3);
+});
+
+test('NPC population consumption runs once per country turn through the existing resource demand runtime', async () => {
+  const h = createHarness();
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  assert.ok(finalizer, 'one global macro finalizer must be registered');
+
+  const first = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(first.status, 'COMPLETED', JSON.stringify(first));
+  assert.equal(h.npcConsumptionCalls.length, 3);
+  assert.deepEqual(h.npcConsumptionCalls.map(row => row.countryId).sort(), ['BBB','CCC','DDD']);
+  assert.ok(h.npcConsumptionCalls.every(row => row.completedFactoryRowCount === 0),
+    'NPC demand consumes aggregate population and input rates, not player factory rows');
+
+  const sameTurnReplay = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(sameTurnReplay.status, 'DUPLICATE');
+  assert.equal(h.npcConsumptionCalls.length, 3,
+    'a same-turn world replay must not debit the same NPC population demand twice');
+
+  h.state.simulation.turn = 4;
+  const nextTurn = await finalizer.handler({ turn:4, stepDurationMs:86400000, state:h.state });
+  assert.equal(nextTurn.status, 'COMPLETED', JSON.stringify(nextTurn));
+  assert.equal(h.npcConsumptionCalls.length, 6,
+    'each NPC must receive one new national consumption pass on the next simulation turn');
+  assert.equal(h.npcConsumptionCalls.filter(row => row.turn === 4).length, 3);
+});
+
+test('NPC inventory debit failures stop the world day and remain failures on a same-turn retry', async () => {
+  const h = createHarness();
+  h.setNpcConsumptionResult({
+    status: 'ACTIVE', publishStatus: 'APPLIED', consumedResourceCount: 0,
+    resources: [{ resourceId: 'steel', consumeStatus: 'INVENTORY_VERSION_CONFLICT' }]
+  });
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  const first = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(first.status, 'PARTIAL');
+  assert.equal(first.failedCountries, 3);
+  assert.equal(first.failures.every(row =>
+    row.reason === 'NPC_AGGREGATE_INDUSTRY_BLOCKED:NPC_INVENTORY_CONSUMPTION_DEBIT_FAILED'), true);
+  assert.equal(h.state.simulation.worldMacroEconomyV1.lastProcessedTurn, null,
+    'a failed NPC inventory debit must prevent the global simulation day from committing');
+
+  const callsBeforeRetry = h.npcConsumptionCalls.length;
+  const retry = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(retry.status, 'PARTIAL');
+  assert.equal(retry.failedCountries, 3);
+  assert.equal(h.npcConsumptionCalls.length, callsBeforeRetry,
+    'a persisted same-turn failed debit is reported, not executed again');
+  assert.equal(h.state.simulation.worldMacroEconomyV1.lastProcessedTurn, null);
+});
+
+test('world finalizer fails closed and does not commit a day when aggregate industry runtime is unavailable', async () => {
+  const h = createHarness();
+  delete h.context.Omega.AutonomousNpcIndustryRuntime;
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  const result = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(result.status, 'PARTIAL');
+  assert.equal(result.failedCountries, 3);
+  assert.deepEqual(Array.from(result.failures, row => row.countryId).sort(), ['BBB','CCC','DDD']);
+  assert.ok(result.failures.every(row => row.reason ===
+    'NPC_AGGREGATE_INDUSTRY_BLOCKED:NPC_INDUSTRY_RUNTIME_NOT_READY'));
+  assert.equal(h.state.simulation.worldMacroEconomyV1.lastProcessedTurn, null,
+    'the global day must remain uncommitted until every NPC aggregate result is available');
 });
 
 test('global macro pass defers when the authoritative player country cannot be resolved', async () => {

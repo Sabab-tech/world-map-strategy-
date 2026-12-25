@@ -709,7 +709,7 @@
     var toneClass = tone === 'positive' ? ' is-positive' : tone === 'negative' ? ' is-negative' : '';
     return '<article class="omega-economy-v3-metric' + toneClass + '">' +
       '<div class="omega-economy-v3-metric-head"><span class="omega-economy-v3-icon">' + economySvgIcon(iconName) + '</span>' +
-        '<span class="omega-economy-v3-metric-label">' + esc(label) + '</span></div>' +
+        '<span class="omega-economy-v3-metric-label" style="color:#9fbcd4;font-size:10px;font-weight:700;line-height:1.35;overflow-wrap:anywhere;display:inline-block;min-width:0">' + esc(label) + '</span></div>' +
       '<strong class="omega-economy-v3-metric-value">' + esc(valueText) + '</strong>' +
       (trend ? trendMarkup(trend) : '') +
       (note ? '<small class="omega-economy-v3-metric-note">' + esc(note) + '</small>' : '') +

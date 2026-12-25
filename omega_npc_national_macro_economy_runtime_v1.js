@@ -515,13 +515,36 @@
 
   function buildIndustrialOutputEvidence(root, profile, countryId) {
     const resource = countryRecord(root, 'resource', profile, countryId);
+    const economy = countryRecord(root, 'economy', profile, countryId);
     const ledger = Array.isArray(resource?.finishedGoodsLedger) ? resource.finishedGoodsLedger : null;
     const batches = Array.isArray(resource?.batches) ? resource.batches.slice(-4096) : [];
-    if (!ledger) return {
-      value: null, availability: 'UNOBSERVED', unit: 'RESOURCE_ID_AND_DECLARED_UNIT',
-      authority: 'COUNTRY_FINISHED_GOODS_LEDGER', source: 'resource.finishedGoodsLedger',
-      note: 'No authoritative finished-goods ledger is registered for this country.'
-    };
+    const aggregate = economy?.npcIndustryRuntimeV1;
+    function aggregateCapacityEvidence() {
+      if (aggregate?.schemaVersion !== '2.0.0' || aggregate?.modelMode !== 'AGGREGATE' ||
+          String(aggregate.countryId || '').toUpperCase() !== String(countryId || '').toUpperCase()) return null;
+      const productionRows = isObject(aggregate.productionRows) ? aggregate.productionRows : {};
+      const rows = {};
+      for (const [key, row] of Object.entries(productionRows)) {
+        const resourceId = String(row?.resourceId || key).trim().toLowerCase();
+        const unit = String(row?.unit || '').trim();
+        const quantity = finite(row?.quantityPerDay);
+        if (!resourceId || !unit || quantity === null || quantity <= 0) continue;
+        const rowKey = resourceId + '|' + unit;
+        if (!rows[rowKey]) rows[rowKey] = { resourceId, unit, quantity: 0, batchCount: 0 };
+        rows[rowKey].quantity += quantity;
+        rows[rowKey].batchCount += 1;
+      }
+      if (!Object.keys(rows).length) return null;
+      return {
+        value: { rows, sourceRecordCount: Object.keys(productionRows).length,
+          sampledRecordCount: Object.keys(productionRows).length, sampledBatchCount: 0 },
+        availability: 'AVAILABLE', unit: 'RESOURCE_ID_AND_DECLARED_UNIT_PER_DAY',
+        authority: 'NPC_AGGREGATE_FACTORY_CAPACITY_MODEL',
+        source: 'economy.npcIndustryRuntimeV1.productionRows',
+        evidenceType: 'SIMULATED_AGGREGATE_CAPACITY_NOT_REALIZED_STOCK_OR_SETTLED_SALES',
+        note: 'Country-level recipe arithmetic provides per-day factory output for simulation growth. These quantities are not warehouse stock, observed real-world production or settled sales.'
+      };
+    }
     const byId = new Map();
     for (const row of batches.slice(-8192)) {
       const batchId = String(row?.batchId || '').trim();
@@ -529,7 +552,7 @@
     }
     const rows = {};
     const seen = new Set();
-    for (const record of ledger.slice(-256)) {
+    for (const record of (ledger || []).slice(-256)) {
       const status = String(record?.status || '').toUpperCase();
       if (!['AVAILABLE_TO_ECONOMY', 'AVAILABLE', 'COMPLETED'].includes(status)) continue;
       const batchIds = Array.isArray(record?.createdBatchIds) ? record.createdBatchIds : [];
@@ -549,11 +572,45 @@
         rows[key].batchCount += 1;
       }
     }
-    return {
+    const actualLedgerRowCount = Object.keys(rows).length;
+    const aggregateEvidence = aggregateCapacityEvidence();
+    if (aggregateEvidence) {
+      var aggregateRowsAdded = 0;
+      for (const [key, aggregateRow] of Object.entries(aggregateEvidence.value.rows || {})) {
+        // A realized finished-goods row wins for the same product and declared
+        // unit. Aggregate capacity fills only products absent from that ledger.
+        if (rows[key]) continue;
+        rows[key] = clone(aggregateRow);
+        aggregateRowsAdded++;
+      }
+      if (actualLedgerRowCount === 0) return aggregateEvidence;
+      if (aggregateRowsAdded > 0) return {
+        value: { rows, sourceRecordCount: ledger.length,
+          sampledRecordCount: Math.min(ledger.length, 256),
+          sampledBatchCount: batches.length, aggregateCapacityRowsAdded: aggregateRowsAdded },
+        availability: 'AVAILABLE', unit: 'RESOURCE_ID_AND_DECLARED_UNIT',
+        authority: 'COUNTRY_FINISHED_GOODS_LEDGER_PLUS_NPC_AGGREGATE_FACTORY_CAPACITY_MODEL',
+        source: 'resource.finishedGoodsLedger+economy.npcIndustryRuntimeV1.productionRows',
+        evidenceType: 'OBSERVED_FINISHED_GOODS_PLUS_SIMULATED_AGGREGATE_CAPACITY',
+        note: 'Realized finished-goods batches are retained for matching product/unit rows; the aggregate recipe model fills only missing product/unit rows. Aggregate quantities are capacity estimates, not stock or settled sales. Unlike commodities and units are never summed.'
+      };
+    }
+    if (actualLedgerRowCount > 0) return {
       value: { rows, sourceRecordCount: ledger.length, sampledRecordCount: Math.min(ledger.length, 256), sampledBatchCount: batches.length },
       availability: 'AVAILABLE', unit: 'RESOURCE_ID_AND_DECLARED_UNIT',
       authority: 'COUNTRY_FINISHED_GOODS_LEDGER', source: 'resource.finishedGoodsLedger',
       note: 'Quantities remain separated by canonical resource identity and declared unit; no unlike commodities are summed.'
+    };
+    if (!ledger) return {
+      value: null, availability: 'UNOBSERVED', unit: 'RESOURCE_ID_AND_DECLARED_UNIT',
+      authority: 'COUNTRY_FINISHED_GOODS_LEDGER', source: 'resource.finishedGoodsLedger',
+      note: 'No authoritative finished-goods ledger or usable NPC aggregate factory output is registered for this country.'
+    };
+    return {
+      value: { rows: {}, sourceRecordCount: ledger.length, sampledRecordCount: Math.min(ledger.length, 256), sampledBatchCount: batches.length },
+      availability: 'UNOBSERVED', unit: 'RESOURCE_ID_AND_DECLARED_UNIT',
+      authority: 'COUNTRY_FINISHED_GOODS_LEDGER', source: 'resource.finishedGoodsLedger',
+      note: 'The finished-goods ledger has no available batches and no usable aggregate factory output is present.'
     };
   }
 
@@ -850,6 +907,7 @@
       status, modelVersion: String(runtime.rules.modelVersion || VERSION),
       interval: { fromTurn: finite(previous?.lastProcessedTurn) ?? Math.max(0, turn - 1), toTurn: turn, elapsedTurns, elapsedYears: years },
       gdpBaselineUsd: baseGdp, gdpProjectionUsd, gdpGrowthBaselinePct: baseGrowth, gdpGrowthProjectionPct: projectedGrowth,
+      totalGrowthContributionPp, industryContributionPp,
       industrialOutputGrowthPct, industrialOutputIndex,
       tradeBalanceToGdpAnnualizedPct: tradeBalanceToGdpPct, tradeGrowthContributionPp: tradeContributionPp,
       investmentBaselineGrossCapitalFormationPctGdp: grossCapitalFormationPctGdp,
@@ -1688,14 +1746,87 @@
     if (!industry || typeof industry.processCountry !== 'function') {
       return { status: 'DEFERRED', reason: 'NPC_INDUSTRY_RUNTIME_NOT_READY' };
     }
+    let industryResult;
     try {
-      return await industry.processCountry(countryId, {
+      industryResult = await industry.processCountry(countryId, {
         turn,
         playerCountryId: context?.playerCountryId || null
       });
     } catch (error) {
-      return { status: 'FAILED', reason: String(error?.message || error) };
+      return { status: 'FAILED', reason: String(error?.message || error), stage: 'NPC_AGGREGATE_INDUSTRY' };
     }
+    if (!industryResult || ['FAILED', 'DEFERRED', 'SKIPPED'].includes(
+      String(industryResult.status || '').toUpperCase())) return industryResult || {
+        status: 'FAILED', reason: 'NPC_AGGREGATE_INDUSTRY_RESULT_MISSING'
+      };
+
+    const demand = g.OmegaResourceNationalDemandRuntime || g.Omega?.ResourceNationalDemandRuntime;
+    if (!demand || typeof demand.processCountry !== 'function') {
+      return { status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
+        reason: 'NPC_NATIONAL_CONSUMPTION_RUNTIME_NOT_READY', industry: industryResult };
+    }
+    const root = rootState(context);
+    const profile = findProfile(countryId);
+    const resource = profile ? countryRecord(root, 'resource', profile, countryId) : null;
+    const savedDemand = resource && isObject(resource.demandRuntime) ? resource.demandRuntime : null;
+    const savedDemandTurn = finite(savedDemand && savedDemand.lastTurn);
+    if (savedDemandTurn !== null && savedDemandTurn >= turn) {
+      // A same-turn replay must never debit national consumption twice. Preserve
+      // any previous failure instead of treating a failed debit as a successful
+      // idempotent checkpoint.
+      const priorRows = Object.values(isObject(savedDemand.byResource) ? savedDemand.byResource : {});
+      const priorFailures = priorRows.filter(row => row && row.consumeStatus &&
+        !['APPLIED', 'NO_DEBIT_REQUIRED', 'UNKNOWN_INVENTORY'].includes(String(row.consumeStatus).toUpperCase()));
+      if ((savedDemand.publishStatus && savedDemand.publishStatus !== 'APPLIED') || priorFailures.length) {
+        return {
+          status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
+          reason: priorFailures.length ? 'NPC_INVENTORY_CONSUMPTION_DEBIT_FAILED' : 'NPC_DEMAND_CHECKPOINT_PUBLISH_FAILED',
+          failedConsumptionRows: clone(priorFailures.slice(0, 16)),
+          industry: industryResult, consumption: clone(savedDemand)
+        };
+      }
+      return {
+        status: 'COMPLETED', countryId, turn, industry: industryResult,
+        consumption: { status: 'ALREADY_APPLIED_THIS_TURN', lastTurn: savedDemandTurn,
+          consumedResourceCount: finite(savedDemand.lastSummary && savedDemand.lastSummary.consumedResourceCount) || 0 }
+      };
+    }
+    let consumption;
+    try {
+      // This existing runtime calculates NPC per-capita + aggregate factory-input
+      // demand and commits consumption through the resource inventory authority.
+      // It is deliberately not the player's mine/factory production turn.
+      consumption = await demand.processCountry(countryId, []);
+    } catch (error) {
+      return { status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
+        reason: String(error?.message || error), industry: industryResult };
+    }
+    const consumptionStatus = String(consumption && consumption.status || '').toUpperCase();
+    if (!consumption || !['ACTIVE', 'WAITING_FOR_INVENTORY'].includes(consumptionStatus) ||
+        (consumption.publishStatus && consumption.publishStatus !== 'APPLIED')) {
+      return {
+        status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
+        reason: 'NPC_NATIONAL_CONSUMPTION_BLOCKED:' + String(consumption &&
+          (consumption.reason || consumption.publishStatus || consumption.status) || 'NO_RESULT'),
+        industry: industryResult, consumption: consumption || null
+      };
+    }
+    const failedConsumptionRows = (Array.isArray(consumption.resources) ? consumption.resources : [])
+      .filter(row => row && row.consumeStatus &&
+        !['APPLIED', 'NO_DEBIT_REQUIRED', 'UNKNOWN_INVENTORY'].includes(String(row.consumeStatus).toUpperCase()));
+    if (failedConsumptionRows.length) {
+      return {
+        status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
+        reason: 'NPC_INVENTORY_CONSUMPTION_DEBIT_FAILED',
+        failedConsumptionRows: clone(failedConsumptionRows.slice(0, 16)),
+        industry: industryResult, consumption
+      };
+    }
+    return {
+      status: 'COMPLETED', countryId, turn, industry: industryResult,
+      consumption: consumption,
+      consumptionStatus: consumptionStatus || 'UNKNOWN'
+    };
   }
 
   async function processWorldCountry(countryId, context, worldState, eventSummary) {
@@ -1713,6 +1844,14 @@
         playerCountryId: context.playerCountryId
       });
       const industry = await processNpcIndustryCountry(countryId, context, turn);
+      if (industry && ['FAILED', 'DEFERRED'].includes(String(industry.status || '').toUpperCase())) {
+        return {
+          status: 'FAILED', countryId, turn,
+          reason: 'NPC_AGGREGATE_INDUSTRY_BLOCKED:' + String(industry.reason || industry.status),
+          stage: industry.stage || 'NPC_AGGREGATE_INDUSTRY',
+          finance: replay || null, industry
+        };
+      }
       return { status: 'ALREADY_CHECKPOINTED', countryId, turn, finance: replay || null, industry };
     }
     const score = weightedEconomicScore(countryProfile);
@@ -1811,6 +1950,15 @@
       return { status: 'FAILED', countryId, turn, reason: financeResult.reason || 'FINANCE_MACRO_APPLICATION_REJECTED', commandId: committed.commandId, finance: financeResult };
     }
     const industry = await processNpcIndustryCountry(countryId, context, turn);
+    if (industry && ['FAILED', 'DEFERRED'].includes(String(industry.status || '').toUpperCase())) {
+      return {
+        status: 'FAILED', countryId, turn,
+        reason: 'NPC_AGGREGATE_INDUSTRY_BLOCKED:' + String(industry.reason || industry.status),
+        stage: industry.stage || 'NPC_AGGREGATE_INDUSTRY',
+        checkpointCommandId: committed.commandId,
+        finance: financeResult, industry
+      };
+    }
     return {
       status: 'COMPLETED',
       countryId,

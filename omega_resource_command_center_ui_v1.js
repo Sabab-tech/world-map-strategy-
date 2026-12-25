@@ -1897,6 +1897,7 @@
     const resource = world.resource && world.resource[cid] || {};
     const trade = world.trade && world.trade[cid] || {};
     const checkpoint = economy.npcIndustryRuntimeV1 || {};
+    const aggregateMode = checkpoint.modelMode === 'AGGREGATE';
     const industrial = economy.industrialRuntime || {};
     const network = resource.industrialNetwork || {};
     const assets = Array.isArray(economy.productionAssets) ? economy.productionAssets : [];
@@ -1967,16 +1968,20 @@
     const factoryCards = factoryRows.map(row => {
       const inputs = (Array.isArray(row.inputs) ? row.inputs : []).map(input =>
         '<div class="omega-industry-flow-row"><span>' + esc(productName(input.resourceId)) + '</span><span>' +
-        qty(input.available, '') + ' / ' + qty(input.requiredPerDay, '/day') +
-        (Number(input.shortagePerDay) > 1e-9 ? ' <b class="omega-industry-warning">Short ' + fmt(input.shortagePerDay) + '/day</b>' :
-          ' <b class="omega-industry-good">Ready</b>') + '</span></div>'
+        (row.aggregate ? 'No per-factory stock check · ' : qty(input.available, '') + ' / ') + qty(input.requiredPerDay, '/day') +
+        (row.aggregate ? ' <b class="omega-industry-status">aggregate requirement</b>' :
+          (Number(input.shortagePerDay) > 1e-9 ? ' <b class="omega-industry-warning">Short ' + fmt(input.shortagePerDay) + '/day</b>' :
+            ' <b class="omega-industry-good">Ready</b>')) + '</span></div>'
       ).join('');
       const outputs = (Array.isArray(row.outputs) ? row.outputs : []).map(output =>
         '<div class="omega-industry-flow-row"><span>' + esc(productName(output.resourceId)) + '</span><span>' +
-        qty(output.available, '') + ' stock · ' + qty(output.outputPerDay, '/day') + ' output</span></div>'
+        (row.aggregate ? 'stock not simulated · ' : qty(output.available, '') + ' stock · ') +
+        qty(output.outputPerDay, '/day') + ' output</span></div>'
       ).join('');
       return '<article class="omega-industry-factory-card"><header><div><strong>' +
-        esc(row.name || row.factoryType || 'Factory') + '</strong><small>' + esc(row.factoryId || '') + '</small></div>' +
+        esc(row.name || row.factoryType || 'Factory') + '</strong><small>' +
+        esc(row.aggregate ? 'Aggregate type · ' + fmt(row.factoryCount || 0) + ' units · no per-factory execution' : (row.factoryId || '')) +
+        '</small></div>' +
         '<span class="omega-industry-status">' + esc(String(row.productionStatus || row.status || 'UNKNOWN').replace(/_/g,' ')) + '</span></header>' +
         (inputs ? '<h4>Raw material inputs</h4>' + inputs : '') +
         (outputs ? '<h4>Factory output and stock</h4>' + outputs : '') +
@@ -2004,6 +2009,25 @@
       esc(row.buyerCountryId || row.sellerCountryId || row.countryId || '—') + '</td><td>' +
       qty(row.quantity, '') + '</td><td>' + esc(String(row.status || 'SETTLED').replace(/_/g,' ')) + '</td></tr>'
     ).join('');
+    const aggregateBalance = checkpoint.balanceByResource && typeof checkpoint.balanceByResource === 'object'
+      ? checkpoint.balanceByResource : {};
+    const aggregateBalanceRows = aggregateMode ? Object.values(aggregateBalance).slice(0, 28).map(row =>
+      '<tr><td>' + esc(productName(row.resourceId)) + '</td><td>' +
+      (row.productionPerDay == null ? '—' : qty(row.productionPerDay, row.unit || '')) + '</td><td>' +
+      (row.overlapSafeDemandPerDay == null ? '—' : qty(row.overlapSafeDemandPerDay, row.unit || '')) + '</td><td>' +
+      (row.balancePerDay == null ? '—' : qty(row.balancePerDay, row.unit || '')) + '</td><td>' +
+      esc(String(row.status || 'UNKNOWN').replace(/_/g,' ')) + '</td></tr>'
+    ).join('') : '';
+    const utilityDemand = checkpoint.factoryUtilityDemandPerDay || {};
+    const recordedUtilitySupply = checkpoint.recordedUtilitySupply || {};
+    const recordedPowerGeneration = checkpoint.recordedPowerGeneration || {};
+    const utilitySummary = aggregateMode
+      ? '<p class="omega-market-activity-note">Factory electricity requirement: ' +
+        qty(utilityDemand.electricityMWhPerDay, 'MWh/day') + ' · Recorded utility supply: ' +
+        qty(recordedUtilitySupply.electricityMWhPerDay, 'MWh/day') + ' · Recorded generation: ' +
+        qty(recordedPowerGeneration.generatedMwh, recordedPowerGeneration.unit || 'MWh') +
+        ' · Supply is shown only when recorded; no power-plant output is invented.</p>'
+      : '';
     const buildMaterials = decision && Array.isArray(decision.constructionMaterials) ? decision.constructionMaterials : [];
     const materialRows = buildMaterials.map(row =>
       '<div class="omega-industry-flow-row"><span>' + esc(productName(row.resourceId)) + '</span><span>' +
@@ -2015,27 +2039,40 @@
     const coverage = decision && decision.supplyCoverage !== undefined ? fmt(Number(decision.supplyCoverage) * 100) + '%' : '—';
     const auditCovered = production && (production.assetAuditCoveredRows ?? production.assetRowsInspected);
     const auditAvailable = production && production.assetRowsAvailable;
-    const auditSummary = auditAvailable !== null && auditAvailable !== undefined
-      ? 'Factory roster audit: ' + fmt(auditCovered || 0) + ' / ' + fmt(auditAvailable) + ' rows covered' +
-        (production.assetScanComplete ? ' · complete' : ' · incremental scan; construction review waits for full coverage')
-      : 'Factory roster audit: not yet recorded';
-    const constructionProcurementNote = decision && decision.status === 'WAITING_FOR_CONSTRUCTION_MATERIALS'
-      ? '<p class="omega-market-activity-note">Construction BOM shortfalls are added to the existing bounded NPC trade planner only when the national resource production profile is known. Unknown production remains on hold; no stock or import is fabricated.</p>'
-      : '';
+    const auditSummary = aggregateMode
+      ? 'Aggregate calculation: all configured factory types were calculated from country-level counts and recipes. No individual NPC factory is inspected, executed or autonomously constructed.'
+      : (auditAvailable !== null && auditAvailable !== undefined
+        ? 'Factory roster audit: ' + fmt(auditCovered || 0) + ' / ' + fmt(auditAvailable) + ' rows covered' +
+          (production.assetScanComplete ? ' · complete' : ' · incremental scan; construction review waits for full coverage')
+        : 'Factory roster audit: not yet recorded');
+    const constructionProcurementNote = aggregateMode
+      ? '<p class="omega-market-activity-note">NPC industry runs as a cached national calculation. Individual factory cycles, autonomous factory construction and per-factory procurement are disabled. Player-owned manual factory production is unchanged.</p>'
+      : (decision && decision.status === 'WAITING_FOR_CONSTRUCTION_MATERIALS'
+        ? '<p class="omega-market-activity-note">Construction BOM shortfalls are added to the existing bounded NPC trade planner only when the national resource production profile is known. Unknown production remains on hold; no stock or import is fabricated.</p>'
+        : '');
     const title = 'Industry and supply';
     return '<section class="omega-market-activity omega-market-industry" data-market-industry="true">' +
       '<header class="omega-market-activity-heading"><div><h2>' + title + '</h2><p>' +
       esc(cid) + ' · Turn ' + fmt(turn) + ' · Saved operational snapshot</p></div></header>' +
       '<div class="omega-market-activity-metrics">' +
-      '<article><small>Registered factories</small><strong>' + fmt(assets.length) + '</strong></article>' +
+      '<article><small>' + (aggregateMode ? 'Factory units modelled' : 'Registered factories') + '</small><strong>' +
+        fmt(aggregateMode ? checkpoint.totalFactoryUnits : assets.length) + '</strong></article>' +
       '<article><small>Active contracts</small><strong>' + fmt(activeContracts.length) + '</strong></article>' +
-      '<article><small>Factories visited this turn</small><strong>' + fmt(production && production.factoriesVisited) + '</strong></article>' +
-      '<article><small>Produced this turn</small><strong>' + fmt(production && production.factoriesExecuted) + '</strong></article>' +
+      '<article><small>' + (aggregateMode ? 'Factory types calculated' : 'Factories visited this turn') + '</small><strong>' +
+        fmt(aggregateMode ? checkpoint.factoryTypeCount : (production && production.factoriesVisited)) + '</strong></article>' +
+      '<article><small>' + (aggregateMode ? 'Individual NPC cycles' : 'Produced this turn') + '</small><strong>' +
+        (aggregateMode ? '0 · disabled' : fmt(production && production.factoriesExecuted)) + '</strong></article>' +
       '</div>' +
       '<p class="omega-market-activity-note">' + esc(auditSummary) + '</p>' +
       '<section><h3>Factory operations</h3>' +
       (factoryCards || '<p class="omega-market-activity-note">No saved NPC factory-operation snapshot for this country yet.</p>') +
       '</section>' +
+      (aggregateMode
+        ? '<section><h3>National production and consumption balance</h3>' +
+          '<div class="omega-market-activity-table-wrap"><table><thead><tr><th>Product</th><th>Production / day</th><th>Demand / day</th><th>Balance / day</th><th>Status</th></tr></thead><tbody>' +
+          (aggregateBalanceRows || '<tr><td colspan="5">No unit-comparable national balance is available.</td></tr>') +
+          '</tbody></table></div>' + utilitySummary + '</section>'
+        : '') +
       '<section><h3>Factory construction and commissioning</h3>' +
       '<div class="omega-market-activity-table-wrap"><table><thead><tr><th>Factory / project</th><th>Status</th><th>Progress</th><th>Remaining</th></tr></thead><tbody>' +
       (projectRows || '<tr><td colspan="4">No factory construction project is recorded.</td></tr>') +

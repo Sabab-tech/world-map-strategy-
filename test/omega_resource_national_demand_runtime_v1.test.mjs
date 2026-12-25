@@ -16,7 +16,7 @@ function createRuntimeContext(options = {}) {
     mines: []
   };
   const worldState = {
-    simulation: { turn: 1, session: { playerCountryId: 'USA' } },
+    simulation: { turn: 1, session: { playerCountryId: options.playerCountryId || 'BGD' } },
     resource: { BGD: resourceState },
     population: { BGD: { totalPopulation: 1000000 } },
     economy: { BGD: { gdp: 1000000000, productionAssets: [] } },
@@ -74,7 +74,7 @@ function createRuntimeContext(options = {}) {
       MinistryInteroperability: interoperability,
       Simulation: {
         clock: { turn: 1, stepDurationMs: 86400000 },
-        getPlayerCountryId() { return 'USA'; }
+        getPlayerCountryId() { return worldState.simulation.session.playerCountryId; }
       }
     },
     OmegaCanonicalIdentityRegistry: {
@@ -329,7 +329,32 @@ test('daily demand remains stable over 365 turns and keeps bounded history witho
 });
 
 test('opponent procurement is evidence-routed, rate-limited, and never auto-issued for the player country by default', async () => {
-  const { context, worldState } = createRuntimeContext({ inventory: {}, consumption: {} });
+  const { context, worldState } = createRuntimeContext({
+    playerCountryId: 'USA', inventory: {}, consumption: {}
+  });
+  const stockUnitByRateUnit = demandRules.stockUnitByRateUnit || {};
+  const populationConsumptionPerDay = {};
+  const populationConsumptionUnits = {};
+  Object.entries(demandRules.resourceProfiles || {}).forEach(([resourceId, profile]) => {
+    const key = resourceId.normalize('NFKC').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    const rate = Number(profile.basePerMillionPopulation);
+    populationConsumptionPerDay[key] = Number.isFinite(rate) && rate >= 0 ? rate : null;
+    populationConsumptionUnits[key] = stockUnitByRateUnit[profile.unit] || null;
+  });
+  worldState.economy.BGD.npcIndustryRuntimeV1 = {
+    schemaVersion: '2.0.0', modelMode: 'AGGREGATE', countryId: 'BGD',
+    inputFingerprint: 'NPC-PROCUREMENT-TEST-FIXTURE',
+    population: { value: 1000000, status: 'LIVE_RUNTIME', source: 'TEST_FIXTURE' },
+    productionPerDay: {}, productionRows: {},
+    factoryInputNeedPerDay: {}, factoryInputSourcesByResource: {}, factoryInputRows: {},
+    populationConsumptionPerDay, populationConsumptionUnits, populationConsumptionRows: {},
+    balanceByResource: {}
+  };
+  context.Omega.AutonomousNpcIndustryRuntime = {
+    async processCountry(countryId, options = {}) {
+      return { status: 'CACHED', countryId, turn: options.turn, modelMode: 'AGGREGATE' };
+    }
+  };
   const decisions = [];
   context.OmegaOpponentAutonomy = {
     routeDecision(decision, turn) {
@@ -611,7 +636,7 @@ test('player 100-day supply lifeline needs explicit consent, targets 100 days, a
 });
 
 test('player lifeline approval is scoped to the active player country and scheduled after an already-processed turn', async () => {
-  const { context, worldState } = createRuntimeContext();
+  const { context, worldState } = createRuntimeContext({ playerCountryId: 'USA' });
   const runtime = context.OmegaResourceNationalDemandRuntime;
   context.__OmegaResourceEconomyRules.demand.resourceProfiles = {
     iron_ore: structuredClone(demandRules.resourceProfiles.iron_ore)
@@ -627,6 +652,71 @@ test('player lifeline approval is scoped to the active player country and schedu
   worldState.simulation.turn = 2;
   await runtime.processCountry('BGD', []);
   assert.equal(runtime.getPlayerSupplyLifeline('BGD').status, 'ACTIVE');
+});
+
+test('NPC aggregate population and factory-input consumption debit inventory through the shared resource batch authority', async () => {
+  const h = createRuntimeContext({ playerCountryId: 'BGD' });
+  const npcResource = {
+    inventory: { processed_food: 1000, steel: 50 },
+    inventoryUnits: { processed_food: 'SIMULATION_RESOURCE_UNIT', steel: 'SIMULATION_RESOURCE_UNIT' },
+    consumption: {}, production: {}, strategicReserve: { availableByResource: {} },
+    demandRuntime: undefined
+  };
+  h.worldState.resource.USA = npcResource;
+  h.worldState.population.USA = { totalPopulation: 1000000 };
+  const npcEconomy = { gdp: 10000000000 };
+  Object.defineProperty(npcEconomy, 'productionAssets', {
+    enumerable: true, configurable: false,
+    get() { throw new Error('NPC_CONSUMPTION_MUST_NOT_INSPECT_INDIVIDUAL_FACTORY_ASSETS'); }
+  });
+  npcEconomy.npcIndustryRuntimeV1 = {
+    schemaVersion: '2.0.0', modelMode: 'AGGREGATE', countryId: 'USA',
+    inputFingerprint: 'NPC-INDUSTRY-INPUT-1',
+    population: { value: 1000000, status: 'LIVE_RUNTIME' },
+    populationConsumptionPerDay: { processed_food: 180 },
+    populationConsumptionUnits: { processed_food: 'SIMULATION_RESOURCE_UNIT' },
+    populationConsumptionRows: {
+      processed_food: { resourceId: 'processed_food', quantityPerDay: 180,
+        unit: 'SIMULATION_RESOURCE_UNIT', ratePerMillionPerDay: 180, status: 'CALCULATED' }
+    },
+    factoryInputNeedPerDay: { steel: 10 },
+    factoryInputUnits: { steel: 'SIMULATION_RESOURCE_UNIT' },
+    factoryInputRows: {
+      steel: { resourceId: 'steel', quantityPerDay: 10, unit: 'SIMULATION_RESOURCE_UNIT',
+        status: 'CALCULATED' }
+    },
+    factoryInputSourcesByResource: { steel: [{ factoryType: 'STEEL_AND_ALLOY_WORKS',
+      factoryCount: 1, quantityPerDay: 10, unit: 'SIMULATION_RESOURCE_UNIT', source: 'TEST-RECIPE' }] },
+    productionPerDay: { processed_food: 0, steel: 0 },
+    productionRows: {}
+  };
+  h.worldState.economy.USA = npcEconomy;
+  h.context.Omega.AutonomousNpcIndustryRuntime = {
+    async processCountry(countryId, options = {}) {
+      assert.equal(countryId, 'USA');
+      assert.equal(options.playerCountryId, 'BGD');
+      return { status: 'CACHED', countryId, turn: options.turn, modelMode: 'AGGREGATE' };
+    }
+  };
+
+  await h.context.OmegaResourceNationalDemandRuntime.prepare();
+  const report = await h.context.OmegaResourceNationalDemandRuntime.processCountry('USA', []);
+  assert.equal(report.status, 'ACTIVE', JSON.stringify(report));
+  assert.equal(report.consumedResourceCount, 2);
+  assert.equal(npcResource.inventory.processed_food, 820,
+    'one million people consume 180 processed-food units from the NPC inventory');
+  assert.equal(npcResource.inventory.steel, 40,
+    'the aggregate factory recipe consumes 10 steel units without visiting individual factories');
+  assert.equal(npcResource.consumption.processed_food, 180,
+    'the published national consumption ledger retains household demand');
+  assert.equal(npcResource.consumption.steel, 10,
+    'the NPC consumption ledger also records aggregate factory input demand');
+  assert.equal(npcResource.demandRuntime.npcIndustryInputFingerprint, 'NPC-INDUSTRY-INPUT-1');
+  assert.equal(h.calls.filter(row => row.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH').length, 1,
+    'daily NPC demand is committed through one bounded inventory batch');
+  const debit = h.calls.find(row => row.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH');
+  assert.deepEqual(Array.from(debit.payload.consumptions, row => row.resourceId).sort(),
+    ['processed_food', 'steel']);
 });
 
 test('evaluateDemand provides a read-only resource/stock snapshot for NPC trade planning', async () => {

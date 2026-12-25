@@ -66,6 +66,14 @@ function createRuntime(options = {}) {
   if (options.contracts) state.trade.AUS.bilateralContracts = structuredClone(options.contracts);
   if (options.outbox) state.trade.AUS.bilateralProposalOutbox = structuredClone(options.outbox);
   if (options.industryDecision) state.economy.AUS.npcIndustryRuntimeV1.lastFactoryDecision = structuredClone(options.industryDecision);
+  if (options.npcAggregate) state.economy.AUS.npcIndustryRuntimeV1 = structuredClone(options.npcAggregate);
+  if (options.noNpcFactoryAssets === true) {
+    Object.defineProperty(state.economy.AUS, 'productionAssets', {
+      configurable: true,
+      enumerable: true,
+      get() { throw new Error('NPC_AGGREGATE_TRADE_MUST_NOT_READ_PRODUCTION_ASSETS'); }
+    });
+  }
   if (options.structuralProfiles) Object.entries(options.structuralProfiles).forEach(([countryId, profiles]) => {
     state.resource[countryId] = state.resource[countryId] || { inventory: {} };
     state.resource[countryId].demandRuntime = { byResource: structuredClone(profiles) };
@@ -237,6 +245,34 @@ function createRuntime(options = {}) {
             profiles: Object.keys(rows).map(key => structuredClone(rows[key])),
             mode: 'READ_ONLY', stateMutation: false };
         }
+      },
+      // The production planner now requires the authoritative aggregate runtime
+      // before evaluating NPC trade. Test fixtures supply a checkpoint contract,
+      // never individual factories or factory-production execution.
+      AutonomousNpcIndustryRuntime: {
+        async processCountry(countryId, options = {}) {
+          const economy = state.economy[countryId] || (state.economy[countryId] = {});
+          const prior = economy.npcIndustryRuntimeV1 || {};
+          economy.npcIndustryRuntimeV1 = Object.assign({}, prior, {
+            schemaVersion: '2.0.0',
+            modelMode: 'AGGREGATE',
+            countryId: countryId,
+            lastProcessedTurn: Number(options.turn || state.simulation.turn || 1),
+            inputFingerprint: prior.inputFingerprint || ('TEST-NPC-AGGREGATE-' + countryId),
+            productionRows: prior.productionRows || {},
+            balanceByResource: prior.balanceByResource || {},
+            factoryInputRows: prior.factoryInputRows || {}
+          });
+          if (!state.resource[countryId]) state.resource[countryId] = { inventory: {}, demandRuntime: { byResource: {} } };
+          if (!state.trade[countryId]) state.trade[countryId] = {
+            importRequests: [], bilateralProposalOutbox: [], bilateralProposalInbox: [], bilateralContracts: []
+          };
+          return {
+            status: 'COMPLETED', countryId,
+            turn: Number(options.turn || state.simulation.turn || 1),
+            modelMode: 'AGGREGATE'
+          };
+        }
       }
     },
     __OmegaGlobalCommercialBaselineIndex: options.commercialBaselineIndex,
@@ -274,6 +310,17 @@ function createRuntime(options = {}) {
   };
 }
 
+
+test('defers NPC trade until an authoritative aggregate industry checkpoint is available', async () => {
+  const runtime = createRuntime();
+  delete runtime.context.Omega.AutonomousNpcIndustryRuntime;
+  const result = await runtime.process('AUS', 1);
+  assert.equal(result.status, 'DEFERRED');
+  assert.equal(result.reason, 'NPC_AGGREGATE_INDUSTRY_RUNTIME_UNAVAILABLE');
+  assert.equal(runtime.metrics.marketOfferCalls, 0);
+  assert.equal(runtime.metrics.proposalCalls, 0);
+  assert.equal(runtime.metrics.supplierCalls, 0);
+});
 
 test('structural raw-resource imports and exports use net production, relationship and fixed baseline without market price discovery', async () => {
   const profiles = {
@@ -344,6 +391,53 @@ test('structural raw-resource imports and exports use net production, relationsh
 
 
 
+
+test('NPC aggregate factory products are published to the shared market without reading per-factory assets', async () => {
+  const industry = {
+    schemaVersion: '2.0.0',
+    modelMode: 'AGGREGATE',
+    countryId: 'AUS',
+    productionRows: {
+      steel: { resourceId: 'steel', quantityPerDay: 80, unit: 'metric_tonne',
+        tradeComparable: true, status: 'CALCULATED_SIMULATION_OUTPUT' },
+      alloy_steel: { resourceId: 'alloy_steel', quantityPerDay: 30, unit: 'SIMULATION_RESOURCE_UNIT',
+        tradeComparable: true, status: 'CALCULATED_SIMULATION_OUTPUT' }
+    },
+    balanceByResource: {
+      steel: { resourceId: 'steel', productionPerDay: 80, overlapSafeDemandPerDay: 20,
+        balancePerDay: 60, unit: 'metric_tonne', status: 'SURPLUS',
+        demandOverlapPolicy: 'MAX_POPULATION_AND_FACTORY_INPUT_NOT_SUM' },
+      alloy_steel: { resourceId: 'alloy_steel', productionPerDay: 30,
+        overlapSafeDemandPerDay: null, balancePerDay: null, unit: 'SIMULATION_RESOURCE_UNIT',
+        status: 'INCOMPLETE_EVIDENCE' }
+    }
+  };
+  const demandRows = {
+    iron_ore: { resourceId: 'iron_ore', status: 'SHORTAGE', demandPerDay: 2,
+      productionPerDay: 1, spendableStockAfter: 5, pendingImportQuantity: 0,
+      unresolvedImportRequestCount: 0, stockCoverageTargetDays: 30, procurementScore: 0.9, priority: 5 }
+  };
+  const harness = createRuntime({
+    enablePhase2: true, structuralResources: true, npcAggregate: industry,
+    noNpcFactoryAssets: true, demandRows
+  });
+  await harness.process('AUS', 1);
+  assert.equal(harness.metrics.marketOfferCalls, 1,
+    'the NPC aggregate visit must publish one combined shared-market profile snapshot');
+  const profiles = harness.metrics.publishedOffers[0].profiles;
+  const steel = profiles.find(row => row.resourceId === 'steel');
+  assert.ok(steel, 'finished factory products must be included alongside raw-resource demand');
+  assert.equal(steel.productionPerDay, 80);
+  assert.equal(steel.demandPerDay, 20);
+  assert.equal(steel.unit, 'metric_tonne');
+  const alloy = profiles.find(row => row.resourceId === 'alloy_steel');
+  assert.ok(alloy, 'factory products without a declared household or downstream use remain listed as available supply');
+  assert.equal(alloy.productionPerDay, 30);
+  assert.equal(alloy.demandPerDay, 0);
+  assert.equal(alloy.demandEvidence, 'NO_MODELED_DOMESTIC_DEMAND');
+  assert.equal(harness.metrics.supplierCalls, 0,
+    'aggregate finished goods do not require a separate per-country supplier scan');
+});
 
 test('planned factory recipe inputs feed the existing bounded NPC import planner before a new factory is commissioned', async () => {
   const profiles = {

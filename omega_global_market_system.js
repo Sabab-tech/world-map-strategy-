@@ -1461,7 +1461,7 @@
   function structuralSurplusOfferHandler(cmd,ctx){
     const p=cmd?.payload||{},cid=canonical(ctx.countryId),tradeState=countryValue(cid,'trade')||{};
     if(!cid||!countries().includes(cid))return{accepted:false,reason:'STRUCTURAL_SURPLUS_COUNTRY_NOT_IN_PLAYABLE_ROSTER'};
-    const profiles=Array.isArray(p.profiles)?p.profiles.slice(0,41):[];
+    const profiles=Array.isArray(p.profiles)?p.profiles.slice(0,192):[];
     const contracts=Array.isArray(tradeState.bilateralContracts)?tradeState.bilateralContracts:[];
     const outbox=Array.isArray(tradeState.bilateralProposalOutbox)?tradeState.bilateralProposalOutbox:[];
     const committedDaily=Object.create(null);
@@ -1482,26 +1482,32 @@
     for(const row of profiles){
       if(!row||typeof row!=='object')continue;
       const resourceId=String(row.resourceId||'').trim(),product=describeProduct(resourceId);
-      if(!resourceId||product.productType!=='RAW_RESOURCE')continue;
+      if(!resourceId||!['RAW_RESOURCE','FACTORY_PRODUCT'].includes(product.productType))continue;
       const production=n(row.productionPerDay),demand=n(row.demandPerDay);
       if(production===null||demand===null||production<0||demand<0)continue;
       const dailySurplus=Math.max(0,production-demand-(committedDaily[token(resourceId)]||0));
       if(dailySurplus<=1e-8)continue;
       const intervalDays=30,quantity=Number((dailySurplus*intervalDays).toFixed(8));
-      const baseline=rawReferencePrice(resourceId);
+      const baseline=product.productType==='RAW_RESOURCE'?rawReferencePrice(resourceId):referencePrice(resourceId);
       if(!baseline||baseline.numeraire!=='USD'||n(baseline.price)===null||baseline.price<=0)continue;
       const localUnitPrice=localPriceFromUsd(cid,baseline.price);
       if(localUnitPrice===null||localUnitPrice<=0)continue;
+      const priceProvenance=baseline.priceProvenance||'BASELINE';
+      const priceAuthority=priceProvenance==='SIMULATION_ESTIMATE'?'SIMULATION_RECIPE_COST_ESTIMATE':
+        (priceProvenance==='OBSERVED_BENCHMARK'?'OBSERVED_MARKET_BENCHMARK':
+          (priceProvenance==='OBSERVED_SETTLEMENT_WMA'?'COMPLETED_TRADE_SETTLEMENT_WMA':
+            (priceProvenance==='MARKET_PROXY'?'MARKET_ESTIMATE':'FIXED_GLOBAL_BASELINE')));
       offers.push({
         offerId:'NPC-STRUCTURAL-SURPLUS-'+cid+'-'+token(resourceId),
         countryId:cid,resourceId,quantity,unitPrice:localUnitPrice,
         currency:currency(cid),unit:product.unit||baseline.unit||null,
         source:'OMEGA_STRUCTURAL_RESOURCE_SURPLUS',
-        priceAuthority:'FIXED_GLOBAL_BASELINE',priceProvenance:'BASELINE',
-        executableOffer:true,referenceOnly:false,deliveryIntervalDays:intervalDays,
+        priceAuthority:priceAuthority,
+        priceProvenance:priceProvenance,
+        productType:product.productType,executableOffer:true,referenceOnly:false,deliveryIntervalDays:intervalDays,
         quantityPerDay:dailySurplus,baselineUnitPriceUsd:Number(baseline.price),
         baselinePriceSource:baseline.source||null,updatedTurn:turn(),
-        offerType:'RECURRING_RAW_RESOURCE_SUPPLY'
+        offerType:product.productType==='RAW_RESOURCE'?'RECURRING_RAW_RESOURCE_SUPPLY':'RECURRING_FACTORY_PRODUCT_SUPPLY'
       });
     }
     offers.sort((a,b)=>a.resourceId.localeCompare(b.resourceId));
@@ -1533,7 +1539,7 @@
     if(!cid)return{accepted:false,reason:'STRUCTURAL_SURPLUS_COUNTRY_REQUIRED'};
     if(!mesh?.dispatchCommand)return{accepted:false,reason:'MINISTRY_INTEROPERABILITY_UNAVAILABLE'};
     install();
-    const selectedProfiles=Array.isArray(profiles)?profiles.slice(0,41).map(row=>clone(row)):[];
+    const selectedProfiles=Array.isArray(profiles)?profiles.slice(0,192).map(row=>clone(row)):[];
     const result=mesh.dispatchCommand('trade','OMEGA_MARKET_PUBLISH_STRUCTURAL_SURPLUS_OFFERS',cid,{profiles:selectedProfiles},
       {turn:turn(),commandType:'OMEGA_MARKET_PUBLISH_STRUCTURAL_SURPLUS_OFFERS',
        correlationId:'NPC-SURPLUS-'+cid+'-'+turn()});

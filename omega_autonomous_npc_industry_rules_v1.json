@@ -1,21 +1,32 @@
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "2.0.0",
   "enabled": true,
-  "limits": {
-    "maxFactoriesPerCountryTurn": 2,
-    "maxFactoryRowsForUi": 24,
-    "maxDemandRows": 32,
-    "maxRecipesToInspect": 64,
-    "maxHistory": 32,
-    "maxFactoryAssetScanPerCountryTurn": 64
+  "mode": "AGGREGATE",
+  "scheduler": {
+    "existingNpcMacroFinalizerOnly": true,
+    "independentScheduler": false
   },
-  "policy": {
-    "factoryReviewCooldownTurns": 90,
-    "buildWhenTotalSupplyCoverageBelow": 0.65,
-    "minimumProductStockCoverageDays": 30,
-    "inputReadinessCoverageDays": 3,
-    "capexShareOfAvailableInvestmentBudget": 0.05,
-    "minimumGovernmentContributionUsd": 1000,
-    "factoryRetryCooldownTurns": 5
+  "calculation": {
+    "factoryCountTimesDailyCapacityTimesRecipeOutputCoefficient": true,
+    "productionRateUsesRecipeCycleDays": true,
+    "populationConsumption": "totalPopulationTimesPerCapitaDailyRate",
+    "balance": "productionMinusOverlapSafeConsumption",
+    "unitPolicy": "REQUIRE_DECLARED_UNIT_OR_SIMULATION_BRIDGE",
+    "unknownEvidencePolicy": "PRESERVE_UNKNOWN_NO_ZERO_SUBSTITUTION"
+  },
+  "cache": {
+    "persistPerCountry": true,
+    "reuseAcrossTurns": true,
+    "recalculateOnInputRevisionOrEvidenceChange": true,
+    "factoryAssetScanningPerTurn": false
+  },
+  "npcExecution": {
+    "individualFactoryCycles": false,
+    "autonomousFactoryConstruction": false,
+    "perFactoryProcurement": false
+  },
+  "player": {
+    "manualFactoryProductionUnchanged": true,
+    "playerCountryExcludedFromNpcAutomation": true
   }
 }

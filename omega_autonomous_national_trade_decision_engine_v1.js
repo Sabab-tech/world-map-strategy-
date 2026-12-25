@@ -118,6 +118,20 @@
     for (var i = 0; i < keys.length; i++) if (canonical(keys[i]) === wanted) return root[keys[i]];
     return null;
   }
+  function npcAggregateIndustrySnapshot(countryId) {
+    var country = canonical(countryId);
+    if (!/^[A-Z]{3}$/.test(country)) return null;
+    var economy = bucket(country, 'economy');
+    var snapshot = economy && economy.npcIndustryRuntimeV1;
+    if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot) ||
+        snapshot.schemaVersion !== '2.0.0' ||
+        snapshot.modelMode !== 'AGGREGATE' ||
+        canonical(snapshot.countryId) !== country ||
+        typeof snapshot.inputFingerprint !== 'string' ||
+        !snapshot.inputFingerprint.trim()) return null;
+    return snapshot;
+  }
+
   function mapEntry(map, key) {
     if (!map || typeof map !== 'object' || Array.isArray(map)) return { found: false, value: null };
     if (Object.prototype.hasOwnProperty.call(map, key)) return { found: true, value: map[key] };
@@ -403,6 +417,60 @@
     if (!row || !Object.prototype.hasOwnProperty.call(row, key)) return null;
     return finite(row[key]);
   }
+  function npcAggregateMarketProfiles(countryId, marketApi) {
+    var industry = npcAggregateIndustrySnapshot(countryId);
+    if (!industry || !marketApi || typeof marketApi.describeProduct !== 'function') return [];
+    var productionRows = industry.productionRows || {};
+    var balances = industry.balanceByResource || {};
+    var output = [];
+    Object.keys(productionRows).forEach(function (key) {
+      var row = productionRows[key];
+      if (!row || row.tradeComparable === false) return;
+      var resourceId = String(row.resourceId || key).trim();
+      var production = finite(row.quantityPerDay);
+      if (!resourceId || production === null || production <= 0) return;
+      var product = null;
+      try { product = marketApi.describeProduct(resourceId); } catch (_) {}
+      if (!product || id(product.productType) !== 'FACTORY_PRODUCT') return;
+      var balanceKey = Object.keys(balances).find(function (candidate) {
+        return token(candidate) === token(resourceId);
+      });
+      var balance = balanceKey === undefined ? null : balances[balanceKey];
+      var demand = finite(balance && balance.overlapSafeDemandPerDay);
+      var unit = String(row.unit || balance && balance.unit || '').trim();
+      var demandUnit = String(balance && balance.unit || '').trim();
+      var populationRows = industry.populationConsumptionRows || {};
+      var inputRows = industry.factoryInputRows || {};
+      var hasPopulationDemandRow = Object.keys(populationRows).some(function (candidate) {
+        return token(candidate) === token(resourceId);
+      });
+      var hasFactoryInputDemandRow = Object.keys(inputRows).some(function (candidate) {
+        return token(candidate) === token(resourceId);
+      });
+      if (demand === null && !hasPopulationDemandRow && !hasFactoryInputDemandRow) {
+        // No household or downstream-factory demand is declared for this
+        // manufactured good. It can still be listed as available supply; this
+        // is a simulation-model zero, not a claim about real-world consumption.
+        demand = 0;
+        demandUnit = unit;
+      }
+      if (demand === null || demand < 0 || !unit || !demandUnit ||
+          token(unit) !== token(demandUnit)) return;
+      output.push({
+        resourceId: resourceId,
+        productionPerDay: production,
+        demandPerDay: demand,
+        unit: unit,
+        source: 'NPC_AGGREGATE_FACTORY_OUTPUT_AND_NATIONAL_DEMAND',
+        productionEvidence: row.status || 'SIMULATED_AGGREGATE_FACTORY_CAPACITY',
+        demandEvidence: demand === 0 && !hasPopulationDemandRow && !hasFactoryInputDemandRow
+          ? 'NO_MODELED_DOMESTIC_DEMAND'
+          : (balance && balance.demandOverlapPolicy || 'POPULATION_AND_FACTORY_INPUT_DEMAND')
+      });
+    });
+    return output;
+  }
+
   function demandRows(countryId) {
     var api = g.Omega && g.Omega.ResourceNationalDemandRuntime || g.OmegaResourceNationalDemandRuntime;
     if (!api || typeof api.evaluateDemand !== 'function') return [];
@@ -425,19 +493,24 @@
     var industry = economy.npcIndustryRuntimeV1 || {};
     var decision = industry.lastFactoryDecision || {};
     var decisionStatus = id(decision.status);
-    var assets = Array.isArray(economy.productionAssets) ? economy.productionAssets : [];
+    // The normal NPC aggregate path has no per-factory assets. Read the legacy
+    // asset list only for a real, evidenced construction decision that needs
+    // commissioning reconciliation.
+    var needsAssetReconciliation = decisionStatus === 'PROJECT_SUBMITTED' && !!decision.projectId;
+    var assets = needsAssetReconciliation && Array.isArray(economy.productionAssets)
+      ? economy.productionAssets : [];
     var resource = bucket(countryId, 'resource') || {};
-    var projects = Array.isArray(resource.industrialNetwork && resource.industrialNetwork.projects)
+    var projects = decisionStatus === 'PROJECT_SUBMITTED' &&
+      Array.isArray(resource.industrialNetwork && resource.industrialNetwork.projects)
       ? resource.industrialNetwork.projects : [];
-    var factoryAlreadyCommissioned = !!(decision.projectId && assets.some(function (asset) {
+    var factoryAlreadyCommissioned = !!(needsAssetReconciliation && assets.some(function (asset) {
       return String(asset && (asset.constructionProjectId || asset.buildProjectId) || '') === String(decision.projectId) &&
         !['DECOMMISSIONED','DESTROYED','TECHNOLOGY_LOCKED','BLOCKED'].includes(id(asset.status));
     }));
-    var factoryProjectPending = decisionStatus === 'PROJECT_SUBMITTED' &&
-      projects.some(function (project) {
-        return String(project && project.projectId || '') === String(decision.projectId || '') &&
-          id(project.projectType) === 'FACTORY_CONSTRUCTION' && id(project.status) === 'UNDER_CONSTRUCTION';
-      });
+    var factoryProjectPending = needsAssetReconciliation && projects.some(function (project) {
+      return String(project && project.projectId || '') === String(decision.projectId || '') &&
+        id(project.projectType) === 'FACTORY_CONSTRUCTION' && id(project.status) === 'UNDER_CONSTRUCTION';
+    });
 
     function addPlannedDemand(resourceId, dailyQuantity, field) {
       var key = token(resourceId), daily = nonNegative(dailyQuantity);
@@ -709,8 +782,6 @@
   }
   function buildStructuralResourceCandidates(countryId, checkpoint, demand, marketApi, policy) {
     var bilateralApi = bilateral();
-    try { if (typeof marketApi?.publishStructuralSurplusOffers === 'function')
-      marketApi.publishStructuralSurplusOffers(countryId, demand); } catch (_) {}
     if (!marketApi || typeof marketApi.describeProduct !== 'function' ||
         typeof marketApi.baselinePrice !== 'function' || !bilateralApi ||
         typeof bilateralApi.getContracts !== 'function') return [];
@@ -837,21 +908,57 @@
     return unique;
   }
   function buildCandidates(countryId, checkpoint) {
+    var aggregateIndustry = npcAggregateIndustrySnapshot(countryId);
+    if (aggregateIndustry) {
+      var aggregateDemand = demandRows(countryId), aggregateMarket = market();
+      // Market availability is independent of whether autonomous bilateral
+      // proposals are enabled. It uses only the saved aggregate and declared
+      // demand profiles; no NPC productionAssets or factory rows are inspected.
+      if (aggregateMarket && typeof aggregateMarket.publishStructuralSurplusOffers === 'function') {
+        // Raw-resource profiles already carry mining/production and population/
+        // factory-input demand. Finished factory goods are read once from the
+        // aggregate output snapshot. Together this stays within the market profile
+        // cap without duplicating the same commodity row.
+        var rawMarketProfiles = aggregateDemand.filter(function (row) {
+          try { return id(aggregateMarket.describeProduct(row.resourceId)?.productType) === 'RAW_RESOURCE'; }
+          catch (_) { return false; }
+        });
+        var marketProfiles = rawMarketProfiles.concat(npcAggregateMarketProfiles(countryId, aggregateMarket));
+        try { aggregateMarket.publishStructuralSurplusOffers(countryId, marketProfiles); } catch (_) {}
+      }
+      // Read-only national intents remain visible even when NPC automation is
+      // disabled. Publishing an evidenced seller offer is a separate market
+      // projection and does not authorize bilateral proposals or counteroffers.
+      if (activeRules.autonomousProposals !== true) return buildPublicIntentCandidates(countryId);
+      var hasStructuralRawDemand = !!(aggregateMarket &&
+        typeof aggregateMarket.describeProduct === 'function' && aggregateDemand.some(function (row) {
+          try { return id(aggregateMarket.describeProduct(row.resourceId)?.productType) === 'RAW_RESOURCE'; }
+          catch (_) { return false; }
+        }));
+      if (hasStructuralRawDemand) {
+        var structuralCandidates = buildStructuralResourceCandidates(
+          countryId, checkpoint, aggregateDemand, aggregateMarket, activeRules.policy);
+        // Preserve the bounded manufactured-goods planner alongside the
+        // source-backed raw-resource contract planner.
+        var manufacturedCandidates = buildPublicIntentCandidates(countryId).filter(function (candidate) {
+          try { return id(aggregateMarket.describeProduct(candidate.resourceId)?.productType) !== 'RAW_RESOURCE'; }
+          catch (_) { return false; }
+        });
+        return structuralCandidates.concat(manufacturedCandidates)
+          .slice(0, activeRules.limits.maxCandidates);
+      }
+      // When the shared market cannot classify raw-resource identities, retain
+      // the existing partner-ranked planner and its price/FX/diplomacy checks.
+      // Aggregate inventory accounting does not replace that validation path.
+    }
     if (activeRules.autonomousProposals !== true) return buildPublicIntentCandidates(countryId);
     var demand = demandRows(countryId), marketApi = market(), tradeApi = globalTrade();
-    // When registered raw-resource identities are present, structural planning is authoritative.
-    // Unknown production never becomes a guessed export, and partner selection never compares prices.
+    // Non-aggregate legacy/player fixtures retain their existing bounded path.
     if (marketApi && typeof marketApi.describeProduct === 'function' && demand.some(function (row) {
       try { return id(marketApi.describeProduct(row.resourceId)?.productType) === 'RAW_RESOURCE'; } catch (_) { return false; }
     })) {
-      var structuralCandidates = buildStructuralResourceCandidates(countryId, checkpoint, demand, marketApi, activeRules.policy);
-      // Preserve the pre-existing trade path for manufactured goods; only registered raw
-      // resources move to the structural supply-contract rules above.
-      var manufacturedCandidates = buildPublicIntentCandidates(countryId).filter(function (candidate) {
-        try { return id(marketApi.describeProduct(candidate.resourceId)?.productType) !== 'RAW_RESOURCE'; }
-        catch (_) { return false; }
-      });
-      return structuralCandidates.concat(manufacturedCandidates).slice(0, activeRules.limits.maxCandidates);
+      return buildStructuralResourceCandidates(countryId, checkpoint, demand, marketApi, activeRules.policy)
+        .slice(0, activeRules.limits.maxCandidates);
     }
     if (!marketApi || typeof marketApi.executableLocalPrice !== 'function' ||
         typeof marketApi.suppliers !== 'function' || !tradeApi || typeof tradeApi.settlementValues !== 'function') return [];
@@ -1207,6 +1314,28 @@
       if (!bucket(countryId, 'trade') || !bucket(countryId, 'resource')) {
         runtimeStats.skipped++;
         return { status: 'SKIPPED', reason: 'COUNTRY_ECONOMIC_STATE_NOT_READY', countryId: countryId };
+      }
+      // Structural trade consumes the persisted aggregate rates. Ensure the one-time
+      // aggregate exists before planning; never fall back to per-factory NPC execution.
+      var industryRuntime = g.Omega && g.Omega.AutonomousNpcIndustryRuntime || g.OmegaAutonomousNpcIndustryRuntime;
+      if (!industryRuntime || typeof industryRuntime.processCountry !== 'function') {
+        return { status: 'DEFERRED', countryId: countryId, turn: turnNumber,
+          stage: 'NPC_AGGREGATE_INDUSTRY', reason: 'NPC_AGGREGATE_INDUSTRY_RUNTIME_UNAVAILABLE' };
+      }
+      var industryResult = await industryRuntime.processCountry(countryId, {
+        turn: turnNumber, playerCountryId: player
+      });
+      if (!industryResult || ['FAILED', 'DEFERRED'].includes(String(industryResult.status || '').toUpperCase())) {
+        return { status: 'DEFERRED', countryId: countryId, turn: turnNumber,
+          stage: industryResult && industryResult.stage || 'NPC_AGGREGATE_INDUSTRY',
+          reason: industryResult && industryResult.reason || 'NPC_AGGREGATE_INDUSTRY_NOT_READY',
+          industry: industryResult || null };
+      }
+      var industryState = bucket(countryId, 'economy').npcIndustryRuntimeV1;
+      if (!industryState || industryState.schemaVersion !== '2.0.0' ||
+          industryState.modelMode !== 'AGGREGATE' || !industryState.inputFingerprint) {
+        return { status: 'DEFERRED', countryId: countryId, turn: turnNumber,
+          stage: 'NPC_AGGREGATE_INDUSTRY_CHECKPOINT', reason: 'NPC_AGGREGATE_INDUSTRY_CHECKPOINT_UNAVAILABLE' };
       }
       var checkpoint = currentCheckpoint(countryId);
       // Saves created while autonomous proposals were enabled may contain a pending

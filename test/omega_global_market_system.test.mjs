@@ -114,7 +114,7 @@ assert.ok(lanes.rawResources.some(row=>row.id==='crude_oil'));
 assert.ok(lanes.factoryProducts.some(row=>row.id==='STEEL'));
 assert.equal(lanes.summary.activeFactoryProductCount,lanes.factoryProducts.length);
 
-// NPC raw-resource surplus is published as a recurring, baseline-priced offer in the shared order book.
+// NPC raw-resource surplus is published as a recurring offer with the exact source price provenance.
 const npcSurplusPublication=market.publishStructuralSurplusOffers('SAU',[{
   resourceId:'crude_oil',productionPerDay:40,demandPerDay:10
 }]);
@@ -125,7 +125,8 @@ const npcOffer=globalThis.Game.state.trade.SAU.offerBook.find(row=>
 assert.ok(npcOffer,'NPC surplus must be stored in the same offer book used by the Global Market');
 assert.equal(npcOffer.quantity,900,'30 tons/barrels per day are published as a 30-day recurring supply lot');
 assert.equal(npcOffer.baselineUnitPriceUsd,95.3);
-assert.equal(npcOffer.priceProvenance,'BASELINE');
+assert.equal(npcOffer.priceProvenance,'OBSERVED_BENCHMARK');
+assert.equal(npcOffer.priceAuthority,'OBSERVED_MARKET_BENCHMARK');
 assert.equal(npcOffer.referenceOnly,false);
 const npcOfferBooks=market.rebuild();
 assert.ok(npcOfferBooks.crude_oil.orders.asks.some(row=>
@@ -144,6 +145,42 @@ assert.equal(globalThis.Game.state.trade.SAU.offerBook.some(row=>
   'a country must withdraw its own stale surplus listing when its structural surplus disappears');
 assert.equal(globalThis.Game.state.trade.SAU.offerBook.some(row=>row.offerId==='ASK-1'),true,
   'NPC offer refresh must preserve unrelated existing seller offers');
+
+// Finished factory goods use the same shared order book and an existing settled-price reference.
+globalThis.Game.state.simulation.session={playerCountryId:'BDG'};
+globalThis.Game.state.trade.BDG.settlementPriceIndex={
+  steel:{weightedAveragePriceUsd:125,sampleCount:12,lastSettlementId:'SETTLED-STEEL-12',
+    lastSettlementTurn:1,windowSize:20}
+};
+const npcFactoryPublication=market.publishStructuralSurplusOffers('SAU',[{
+  resourceId:'steel',productionPerDay:40,demandPerDay:10
+}]);
+assert.equal(npcFactoryPublication.accepted,true,JSON.stringify(npcFactoryPublication));
+assert.equal(npcFactoryPublication.publishedOfferCount,1);
+const npcFactoryOffer=globalThis.Game.state.trade.SAU.offerBook.find(row=>
+  row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.resourceId==='steel');
+assert.ok(npcFactoryOffer,'aggregate factory output must be published as a finished-good market offer');
+assert.equal(npcFactoryOffer.quantity,900);
+assert.equal(npcFactoryOffer.baselineUnitPriceUsd,125);
+assert.equal(npcFactoryOffer.productType,'FACTORY_PRODUCT');
+assert.equal(npcFactoryOffer.offerType,'RECURRING_FACTORY_PRODUCT_SUPPLY');
+assert.equal(npcFactoryOffer.referenceOnly,false);
+const npcFactoryBooks=market.rebuild();
+assert.ok(npcFactoryBooks.steel.orders.asks.some(row=>
+  row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.countryId===npcFactoryOffer.countryId&&row.quantity===900),
+  "the player's shared market view must include aggregate NPC factory-product surplus: "+JSON.stringify({
+    npcFactoryOffer, asks:npcFactoryBooks.steel.orders.asks,
+    stateOfferBook:globalThis.Game.state.trade.SAU.offerBook,
+    marketDiagnostics:market.diagnostics()
+  }));
+const removedFactorySurplus=market.publishStructuralSurplusOffers('SAU',[{
+  resourceId:'steel',productionPerDay:10,demandPerDay:10
+}]);
+assert.equal(removedFactorySurplus.publishedOfferCount,0);
+assert.equal(globalThis.Game.state.trade.SAU.offerBook.some(row=>
+  row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.resourceId==='steel'),false,
+  'finished-good listings must be withdrawn when structural surplus disappears');
+globalThis.Game.state.simulation.session={playerCountryId:'BDG'};
 
 // Private company supply must be attributed to exact owner batches and available warehouse stock.
 globalThis.OmegaPrivateEnterpriseLifecycleV1={
