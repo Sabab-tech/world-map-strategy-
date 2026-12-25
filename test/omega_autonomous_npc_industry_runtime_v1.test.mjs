@@ -6,6 +6,7 @@ import vm from 'node:vm';
 const baselineData = JSON.parse(readFileSync('country_factory_starting_baseline_v1.json', 'utf8'));
 const catalogData = JSON.parse(readFileSync('resource_industrial_catalog_v1.json', 'utf8'));
 const economyRules = JSON.parse(readFileSync('resource_economy_rules.json', 'utf8'));
+const industrialDevelopmentRules = JSON.parse(readFileSync('omega_autonomous_npc_industry_rules_v1.json', 'utf8'));
 const engineSource = readFileSync('omega_autonomous_npc_industry_runtime_v1.js', 'utf8');
 const countryIds = Object.keys(baselineData.countries || {}).sort();
 
@@ -16,11 +17,12 @@ function clone(value) {
 function createHarness(options = {}) {
   const playerCountryId = options.playerCountryId || 'USA';
   const state = {
-    simulation: { turn: 1, session: { playerCountryId } },
+    simulation: { turn: 1, date: options.date || '2026-01-01T00:00:00.000Z', session: { playerCountryId } },
     economy: {},
     resource: {},
     population: {},
-    transport: {}
+    transport: {},
+    finance: {}
   };
   const callStats = {
     productionCalls: 0,
@@ -121,12 +123,18 @@ function createHarness(options = {}) {
       const country = state.economy[countryId] || (state.economy[countryId] = {});
       const transaction = {
         get(path) {
-          assert.equal(path, 'economy.npcIndustryRuntimeV1');
-          return country.npcIndustryRuntimeV1;
+          if (path === 'economy.npcIndustryRuntimeV1') return country.npcIndustryRuntimeV1;
+          if (path === 'economy.npcIndustrialDevelopmentV1') return country.npcIndustrialDevelopmentV1;
+          if (path === 'economy.npcFactoryCounts') return country.npcFactoryCounts;
+          if (path === 'economy.npcIndustryInputRevision') return country.npcIndustryInputRevision;
+          throw new Error('UNEXPECTED_TEST_STATE_TRANSACTION_GET:' + path);
         },
         set(path, value) {
-          assert.equal(path, 'economy.npcIndustryRuntimeV1');
-          country.npcIndustryRuntimeV1 = clone(value);
+          if (path === 'economy.npcIndustryRuntimeV1') country.npcIndustryRuntimeV1 = clone(value);
+          else if (path === 'economy.npcIndustrialDevelopmentV1') country.npcIndustrialDevelopmentV1 = clone(value);
+          else if (path === 'economy.npcFactoryCounts') country.npcFactoryCounts = clone(value);
+          else if (path === 'economy.npcIndustryInputRevision') country.npcIndustryInputRevision = value;
+          else throw new Error('UNEXPECTED_TEST_STATE_TRANSACTION_SET:' + path);
         }
       };
       const result = handler({ countryId, payload }, { countryId, stateTransaction: transaction });
@@ -140,7 +148,11 @@ function createHarness(options = {}) {
   };
 
   countryIds.forEach(countryId => addCountry(countryId, 1000000));
-  if (options.country) addCountry(options.country, options.population || 2000000);
+  if (options.country) {
+    addCountry(options.country, options.population || 2000000);
+    if (options.financeAvailable !== undefined)
+      state.finance[options.country] = { available: options.financeAvailable };
+  }
 
   const context = {
     console,
@@ -156,6 +168,9 @@ function createHarness(options = {}) {
     async fetch(url) {
       if (String(url).includes('resource_industrial_catalog_v1.json')) {
         return { ok: true, async json() { return clone(catalogData); } };
+      }
+      if (String(url).includes('omega_autonomous_npc_industry_rules_v1.json')) {
+        return { ok: true, async json() { return clone(industrialDevelopmentRules); } };
       }
       throw new Error('UNEXPECTED_AGGREGATE_SOURCE_FETCH:' + url);
     },
@@ -179,9 +194,11 @@ function createHarness(options = {}) {
     ResourceIndustrialNetwork: industrialNetwork,
     ResourceEconomy: resourceEconomy,
     GovernmentInvestmentRuntimeV1: investment,
+    GlobalMarket: options.marketApi || null,
     Simulation: {
       world: { state },
-      clock: { turn: 1, stepDurationMs: 86400000 },
+      clock: { turn: 1, stepDurationMs: 86400000,
+        simulationDate() { return state.simulation.date; } },
       getPlayerCountryId() { return state.simulation.session.playerCountryId; }
     }
   };
