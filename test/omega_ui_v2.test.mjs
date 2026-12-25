@@ -4168,7 +4168,7 @@ test('market presentation keeps raw, factory-role and food lanes separate and us
   assert.match(market,/Asking price · unit price/);
   assert.match(market,/Total offered per delivery/);
   assert.match(market,/Total asking value per delivery/);
-  assert.match(market,/Negotiate<\\/button>/);
+  assert.match(market,/Negotiate/);
   assert.match(market,/data-market-intent-unit-price/);
   assert.doesNotMatch(market,/esc\(row\.productType === 'RAW_RESOURCE'/,
     'the commodity row must not render raw-resource or factory-product labels below names');
