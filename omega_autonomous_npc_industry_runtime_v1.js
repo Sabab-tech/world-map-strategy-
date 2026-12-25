@@ -1,6 +1,6 @@
 /* OMEGA NPC AGGREGATE INDUSTRY RUNTIME v2.0.0
- * One-time country-level arithmetic over the 197-country simulation factory baseline.
- * NPC factories are never individually inspected, scheduled, constructed or executed.
+ * Country-level production projection plus bounded monthly NPC factory development.
+ * No per-factory NPC assets, individual cycles, construction simulation or scheduler are added.
  * Player-owned manual factory production remains in the Resource Economy runtime.
  */
 (function (g) {
@@ -1024,6 +1024,7 @@
 
   var DEVELOPMENT_COMMAND_TYPE = 'OMEGA_NPC_INDUSTRIAL_DEVELOPMENT_CHECKPOINT';
   var DEVELOPMENT_SCHEMA_VERSION = '1.0.0';
+  var commandHandlersInstalled = false;
   var developmentStats = { decisions: 0, buildsQueued: 0, buildsCompleted: 0, blocked: 0, checkpointFailures: 0 };
   function developmentCheckpoint(countryId) {
     var saved = countryBucket('economy', countryId).npcIndustrialDevelopmentV1;
@@ -1072,7 +1073,9 @@
     if (update) {
       var type = String(update.factoryType || '').trim();
       var count = finite(update.count);
-      if (!type || count === null || count < 0 || count > 100000 || Math.floor(count) !== count) {
+      var profile = record(activeCatalog && activeCatalog.factoryProfiles)[type];
+      var recipe = profile && record(activeCatalog && activeCatalog.downstreamFactoryRecipes)[profile.defaultRecipeId];
+      if (!profile || !recipe || !type || count === null || count < 0 || count > 100000 || Math.floor(count) !== count) {
         return { accepted: false, reason: 'NPC_INDUSTRIAL_FACTORY_COUNT_UPDATE_INVALID' };
       }
       var oldCounts = context.stateTransaction.get('economy.npcFactoryCounts');
@@ -1516,11 +1519,13 @@
   } catch (_) {}
 
   function install() {
+    if (commandHandlersInstalled) return true;
     var mesh = g.Omega && g.Omega.MinistryInteroperability || g.OmegaMinistryInteroperability;
     if (!mesh || typeof mesh.registerCommandHandler !== 'function') return false;
     try {
       mesh.registerCommandHandler(COMMAND_TYPE, 'economy', checkpointHandler);
       mesh.registerCommandHandler(DEVELOPMENT_COMMAND_TYPE, 'economy', developmentHandler);
+      commandHandlersInstalled = true;
       return true;
     } catch (_) { return false; }
   }
