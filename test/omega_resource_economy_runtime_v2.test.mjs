@@ -217,6 +217,89 @@ function createContext(){
   return {context,worldState,handlers,events,commands,commandCollisions,stateTx};
 }
 
+test('NPC aggregate factory output becomes real bounded inventory and only accrues once per country-day',()=>{
+  const {context,worldState,handlers}=createContext();
+  vm.runInNewContext(readFileSync('omega_resource_economy_runtime_v2.js','utf8'),context,
+    {filename:'omega_resource_economy_runtime_v2.js'});
+  const type='OMEGA_RESOURCE_ECON_ACCRUE_NPC_AGGREGATE_OUTPUT';
+  assert.equal(handlers.has(type),true,'the resource authority must register the aggregate output command');
+
+  worldState.resource.NGA={
+    inventory:{iron_ore:40},inventoryUnits:{iron_ore:'TONNES'},
+    batches:[{
+      batchId:'NGA-IRON-INPUT-1',resourceId:'iron_ore',quantity:40,remainingQuantity:40,
+      unit:'TONNES',stage:'RAW',countryId:'NGA'
+    }],
+    warehouse:{warehouseId:'WH-NGA-RAW',countryId:'NGA',availableByResource:{iron_ore:40},
+      reservedByResource:{},storedBatchIds:['NGA-IRON-INPUT-1'],receipts:[]},
+    processedWarehouse:{warehouseId:'WH-NGA-PROCESSED',countryId:'NGA',
+      availableByResource:{},storedBatchIds:[],receipts:[]},
+    inventoryLedger:[]
+  };
+  const payload={
+    sourceAuthority:'OMEGA_AUTONOMOUS_NPC_INDUSTRY_RUNTIME_V2',schemaVersion:'1.0.0',
+    inputFingerprint:'NPC-INDUSTRY-FINGERPRINT-1',toTurn:1,
+    inputRequirements:{iron_ore:{quantityPerDay:100,unit:'TONNES',status:'DEFICIT'}},
+    groups:[{
+      factoryType:'FOOD_PROCESSING_COLD_CHAIN',factoryCount:5,status:'AGGREGATED',
+      inputs:[{resourceId:'iron_ore',requiredPerDay:100,unit:'TONNES',status:'CALCULATED',tradeComparable:true}],
+      outputs:[{resourceId:'processed_food',outputPerDay:50,unit:'TONNES',
+        status:'CALCULATED',tradeComparable:true}]
+    }]
+  };
+  const dispatch=(turn,payload,commandId,countryId='NGA')=>context.Omega.MinistryInteroperability.dispatchCommand(
+    'resource',type,countryId,payload,{turn,commandId,commandType:type}
+  );
+  const first=dispatch(1,payload,'NGA-AGG-OUT-T1');
+  assert.equal(first.status,'APPLIED',JSON.stringify(first));
+  assert.equal(first.result.accepted,true);
+  assert.equal(first.result.status,'ACCRUED');
+  assert.equal(first.result.totalOutputQuantity,20,
+    '40/100 input coverage must scale a 50/day factory group to 20/day rather than invent full output');
+  assert.equal(worldState.resource.NGA.inventory.processed_food,20);
+  assert.equal(worldState.resource.NGA.processedWarehouse.availableByResource.processed_food,20);
+  const outputBatchId='NPC-AGG-OUTPUT-NGA-processed_food';
+  assert.equal(worldState.resource.NGA.batches.filter(row=>row.batchId===outputBatchId).length,1);
+  assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).remainingQuantity,20);
+  assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).status,'AVAILABLE',
+    'new finished goods must enter the export-eligible stock pool');
+
+  const replay=dispatch(1,payload,'NGA-AGG-OUT-T1-REPLAY');
+  assert.equal(replay.status,'APPLIED');
+  assert.equal(replay.result.duplicate,true,
+    'a new command ID for the same country/day must still be rejected by the resource-owned checkpoint');
+  assert.equal(worldState.resource.NGA.inventory.processed_food,20,
+    'same-turn replay must not create duplicate physical goods');
+
+  worldState.simulation.turn=2;
+  worldState.resource.NGA.inventory.iron_ore=100;
+  worldState.resource.NGA.warehouse.availableByResource.iron_ore=100;
+  const nextPayload={...payload,toTurn:2,inputFingerprint:'NPC-INDUSTRY-FINGERPRINT-2'};
+  const second=dispatch(2,nextPayload,'NGA-AGG-OUT-T2');
+  assert.equal(second.status,'APPLIED',JSON.stringify(second));
+  assert.equal(second.result.totalOutputQuantity,50);
+  assert.equal(worldState.resource.NGA.inventory.processed_food,70);
+  assert.equal(worldState.resource.NGA.processedWarehouse.availableByResource.processed_food,70);
+  assert.equal(worldState.resource.NGA.batches.filter(row=>row.batchId===outputBatchId).length,1,
+    'daily production must update one stable aggregate batch instead of appending a batch for each day');
+  assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).quantity,70);
+  assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).remainingQuantity,70);
+  assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).status,'AVAILABLE',
+    'new daily goods must reopen the stable output batch for future export after prior inventory was sold or consumed');
+  assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).provenance.inputFingerprint,
+    'NPC-INDUSTRY-FINGERPRINT-2');
+  assert.equal(worldState.resource.NGA.npcAggregateOutputRuntime.lastAccruedTurn,2);
+  assert.equal(worldState.resource.NGA.inventoryLedger.filter(row=>
+    row.type==='NPC_AGGREGATE_FACTORY_OUTPUT_ACCRUAL').length,2);
+
+  const playerBefore=worldState.resource.BGD.inventory.iron_ore;
+  const playerAttempt=dispatch(2,{...nextPayload,toTurn:2},'PLAYER-AGG-OUT-MUST-BLOCK','BGD');
+  assert.equal(playerAttempt.status,'FAILED');
+  assert.equal(playerAttempt.result.reason,'PLAYER_COUNTRY_FACTORY_RUNTIME_PRESERVED');
+  assert.equal(worldState.resource.BGD.inventory.iron_ore,playerBefore,
+    'NPC aggregate stock accrual must never mutate the active player country');
+});
+
 test('resource extraction phase catches up one stable game-day at a time and reconciles before checkpoint commit',()=>{
   const simulationSource=readFileSync('omega_simulation_runtime.js','utf8');
   const endowmentSource=readFileSync('omega_resource_endowment_runtime.js','utf8');

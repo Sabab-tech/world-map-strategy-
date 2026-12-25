@@ -23,6 +23,8 @@
     calculations: 0, cacheHits: 0, skippedPlayer: 0, deferred: 0,
     checkpointFailures: 0, errors: 0, factoryAssetRowsInspected: 0,
     factoryProductionExecutions: 0, autonomousBuildProposals: 0,
+    aggregateOutputAccruals: 0, aggregateOutputAccrualFailures: 0,
+    aggregateOutputRowsAccrued: 0,
     lastCountryId: null, lastTurn: null, lastResult: null
   };
 
@@ -922,6 +924,77 @@
       }
     } catch (_) {}
   }
+  function accrueAggregateOutput(countryId, checkpoint, turn) {
+    var mesh=g.Omega&&g.Omega.MinistryInteroperability||g.OmegaMinistryInteroperability;
+    if(!mesh||typeof mesh.dispatchCommand!=='function'){
+      stats.aggregateOutputAccrualFailures++;
+      return{accepted:false,status:'UNAVAILABLE',reason:'MINISTRY_INTEROPERABILITY_UNAVAILABLE'};
+    }
+    var balance=record(checkpoint&&checkpoint.balanceByResource),requirements={};
+    Object.keys(balance).forEach(function(key){
+      var row=balance[key]||{},factoryNeed=finite(row.factoryInputNeedPerDay),
+        totalNeed=finite(row.overlapSafeDemandPerDay);
+      if(factoryNeed===null||factoryNeed<=0)return;
+      requirements[String(row.resourceId||key)]={
+        quantityPerDay:totalNeed!==null&&totalNeed>0?Math.max(factoryNeed,totalNeed):factoryNeed,
+        unit:row.unit||null,status:row.status||'INCOMPLETE_EVIDENCE'
+      };
+    });
+    var sourceRows=Array.isArray(checkpoint&&checkpoint.factoryRows)?checkpoint.factoryRows:[],
+      groups=[];
+    sourceRows.forEach(function(row){
+      if(!object(row)||String(row.status||row.productionStatus||'').toUpperCase()!=='AGGREGATED')return;
+      var factoryCount=Math.max(0,Math.floor(finite(row.factoryCount)||0));
+      var outputs=Array.isArray(row.outputs)?row.outputs:[],inputs=Array.isArray(row.inputs)?row.inputs:[];
+      if(factoryCount<=0||!outputs.length)return;
+      groups.push({
+        factoryType:String(row.factoryType||'UNKNOWN_FACTORY_TYPE'),
+        factoryCount:factoryCount,status:String(row.status||row.productionStatus||''),
+        processingRouteCount:Math.max(0,Math.floor(finite(row.processingRouteCount)||0)),
+        inputs:inputs.map(function(input){return{
+          resourceId:input.resourceId,requiredPerDay:input.requiredPerDay,
+          unit:input.unit,status:input.status,tradeComparable:input.tradeComparable
+        };}),
+        outputs:outputs.map(function(output){return{
+          resourceId:output.resourceId,outputPerDay:output.outputPerDay,
+          unit:output.unit,status:output.status,tradeComparable:output.tradeComparable
+        };})
+      });
+    });
+    var payload={
+      sourceAuthority:HANDLER_ID==='omega.autonomous-npc-industry.aggregate-country-runtime'
+        ?'OMEGA_AUTONOMOUS_NPC_INDUSTRY_RUNTIME_V2':HANDLER_ID,
+      schemaVersion:'1.0.0',inputFingerprint:String(checkpoint.inputFingerprint||''),
+      toTurn:turn,groups:groups,inputRequirements:requirements
+    };
+    var commandId='NPC-AGGREGATE-OUTPUT:'+countryId+':'+turn+':'+payload.inputFingerprint;
+    try{
+      var dispatched=mesh.dispatchCommand('resource','OMEGA_RESOURCE_ECON_ACCRUE_NPC_AGGREGATE_OUTPUT',
+        countryId,payload,{
+          turn:turn,commandType:'OMEGA_RESOURCE_ECON_ACCRUE_NPC_AGGREGATE_OUTPUT',
+          commandId:commandId,correlationId:commandId,
+          provenance:{source:HANDLER_ID,modelMode:'AGGREGATE'}
+        });
+      var body=dispatched&&dispatched.status==='APPLIED'&&dispatched.result
+        ?dispatched.result:dispatched&&dispatched.result?dispatched.result:dispatched;
+      if(!body||body.accepted!==true){
+        stats.aggregateOutputAccrualFailures++;
+        return{accepted:false,status:dispatched&&dispatched.status||'FAILED',
+          reason:body&&body.reason||dispatched&&dispatched.reason||'NPC_AGGREGATE_OUTPUT_ACCRUAL_FAILED'};
+      }
+      if(!body.duplicate){
+        stats.aggregateOutputAccruals++;
+        stats.aggregateOutputRowsAccrued+=Math.max(0,finite(body.outputResourceCount)||0);
+      }
+      return{accepted:true,status:body.status||'ACCRUED',
+        duplicate:!!body.duplicate,outputResourceCount:Math.max(0,finite(body.outputResourceCount)||0),
+        totalOutputQuantity:finite(body.totalOutputQuantity)||0,
+        transactionId:body.transactionId||null,reason:body.reason||null};
+    }catch(error){
+      stats.aggregateOutputAccrualFailures++;
+      return{accepted:false,status:'FAILED',reason:String(error&&error.message||error)};
+    }
+  }
   function processCountry(countryValue, context) {
     var countryId = canonicalCountry(countryValue);
     var turn = currentTurn(context);
@@ -958,13 +1031,15 @@
       var signature = buildInputSignature(countryId, baseline, turn);
       var saved = checkpoint(countryId);
       if (saved && saved.inputFingerprint === signature) {
+        var cachedOutput=accrueAggregateOutput(countryId,saved,turn);
         stats.cacheHits++;
         stats.lastCountryId = countryId;
         stats.lastTurn = turn;
         stats.lastResult = 'CACHED';
         return { status: 'CACHED', countryId: countryId, turn: turn,
           lastCalculatedTurn: saved.lastCalculatedTurn, inputFingerprint: signature,
-          totalFactoryUnits: saved.totalFactoryUnits, factoryTypesCalculated: saved.factoryTypeCount };
+          totalFactoryUnits: saved.totalFactoryUnits, factoryTypesCalculated: saved.factoryTypeCount,
+          outputAccrual:cachedOutput };
       }
       var next = computeAggregate(countryId, turn, baseline, activeRules, activeCatalog);
       next.inputFingerprint = signature;
@@ -982,6 +1057,7 @@
       stats.lastTurn = turn;
       stats.lastResult = 'COMPLETED';
       emitUpdated(countryId, next);
+      var outputAccrual=accrueAggregateOutput(countryId,next,turn);
       return {
         status: 'COMPLETED', countryId: countryId, turn: turn,
         lastCalculatedTurn: turn, inputFingerprint: signature,
@@ -989,6 +1065,7 @@
         factoryTypesCalculated: next.factoryTypeCount,
         productsCalculated: next.lastProduction.productRowsCalculated,
         unmappedFactoryTypes: clone(next.unmappedFactoryTypes),
+        outputAccrual:outputAccrual,
         checkpoint: committed
       };
     })().catch(function (error) {
@@ -1048,6 +1125,9 @@
       factoryAssetRowsInspected: stats.factoryAssetRowsInspected,
       factoryProductionExecutions: stats.factoryProductionExecutions,
       autonomousBuildProposals: stats.autonomousBuildProposals,
+      aggregateOutputAccruals:stats.aggregateOutputAccruals,
+      aggregateOutputAccrualFailures:stats.aggregateOutputAccrualFailures,
+      aggregateOutputRowsAccrued:stats.aggregateOutputRowsAccrued,
       checkpointFailures: stats.checkpointFailures, errors: stats.errors,
       lastCountryId: stats.lastCountryId, lastTurn: stats.lastTurn, lastResult: stats.lastResult,
       invalidationCountries: Object.keys(dirtyByCountry).length,

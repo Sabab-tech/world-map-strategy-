@@ -28,7 +28,9 @@ function createHarness(options = {}) {
     buildProposalCalls: 0,
     baselineLoads: 0,
     catalogLoads: 0,
-    commandCommits: 0
+    commandCommits: 0,
+    aggregateOutputAccrualCalls: 0,
+    aggregateOutputPayloads: []
   };
   const commandHandlers = new Map();
   const listeners = new Map();
@@ -95,7 +97,24 @@ function createHarness(options = {}) {
       commandHandlers.set(type, handler);
       return true;
     },
-    dispatchCommand(owner, type, countryId, payload) {
+    dispatchCommand(owner, type, countryId, payload, options = {}) {
+      if (owner === 'resource' && type === 'OMEGA_RESOURCE_ECON_ACCRUE_NPC_AGGREGATE_OUTPUT') {
+        callStats.aggregateOutputAccrualCalls++;
+        callStats.aggregateOutputPayloads.push(clone(payload));
+        const resource = state.resource[countryId] || (state.resource[countryId] = {});
+        const previous = resource.npcAggregateOutputRuntime || {};
+        if (Number(previous.lastAccruedTurn) >= Number(payload.toTurn)) {
+          return { status: 'APPLIED', result: { accepted: true, duplicate: true,
+            countryId, turn: payload.toTurn, outputResourceCount: 0, totalOutputQuantity: 0 } };
+        }
+        resource.npcAggregateOutputRuntime = {
+          lastAccruedTurn: payload.toTurn,
+          inputFingerprint: payload.inputFingerprint
+        };
+        return { status: 'APPLIED', result: { accepted: true, duplicate: false,
+          status: 'NO_REALIZED_OUTPUT', countryId, turn: payload.toTurn,
+          groupCount: payload.groups.length, outputResourceCount: 0, totalOutputQuantity: 0 } };
+      }
       assert.equal(owner, 'economy');
       const handler = commandHandlers.get(type);
       if (!handler) return { status: 'UNAVAILABLE', reason: 'TEST_COMMAND_HANDLER_MISSING' };
@@ -187,6 +206,11 @@ test('NPC industry calculates every factory type as a single cached country aggr
   assert.equal(prepared.status, 'READY', 'aggregate source preparation must be ready: ' + JSON.stringify(prepared));
   const result = await api.processCountry('BGD', { turn: 1, playerCountryId: 'USA' });
   assert.equal(result.status, 'COMPLETED');
+  assert.equal(result.outputAccrual.accepted, true);
+  assert.equal(harness.callStats.aggregateOutputAccrualCalls, 1,
+    'one country-level physical stock accrual command must run after the aggregate checkpoint');
+  assert.ok(harness.callStats.aggregateOutputPayloads[0].groups.length > 0,
+    'the stock accrual command must receive aggregated product groups rather than individual factory rows');
 
   const snapshot = harness.state.economy.BGD.npcIndustryRuntimeV1;
   assert.equal(snapshot.schemaVersion, '2.0.0');
@@ -397,6 +421,11 @@ test('all 196 NPC countries complete their first aggregate calculation and reuse
   assert.equal(api.diagnostics().factoryAssetRowsInspected, 0);
   assert.equal(api.diagnostics().factoryProductionExecutions, 0);
   assert.equal(api.diagnostics().autonomousBuildProposals, 0);
+  assert.equal(api.diagnostics().aggregateOutputAccruals, 196 * 100,
+    'each NPC country must accrue one aggregate output checkpoint per game day');
+  assert.equal(harness.callStats.aggregateOutputAccrualCalls, 196 * 100,
+    'stock realization must remain one country-level command, never one command per factory');
+  assert.equal(harness.callStats.aggregateOutputPayloads.length, 196 * 100);
   assert.equal(harness.callStats.productionCalls, 0);
   assert.equal(harness.callStats.projectAdvanceCalls, 0);
   assert.equal(harness.callStats.buildProposalCalls, 0);
