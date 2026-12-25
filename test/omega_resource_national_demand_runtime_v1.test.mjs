@@ -301,6 +301,48 @@ test('a finite inventory shortfall is recorded as unmet demand rather than negat
   assert.equal(report.shortages > 0, true);
 });
 
+test('settled import stock clears a prior shortage and restores target coverage on the next NPC day', async () => {
+  const { context, worldState } = createRuntimeContext({
+    inventory: { iron_ore: 5 }, consumption: { iron_ore: 10 }
+  });
+  worldState.resource.BGD.strategicReserve.availableByResource.iron_ore = 0;
+  const runtime = context.OmegaResourceNationalDemandRuntime;
+  await runtime.prepare();
+
+  const firstDay = await runtime.processCountry('BGD', []);
+  const shortage = worldState.resource.BGD.demandRuntime.byResource.iron_ore;
+  assert.equal(firstDay.status, 'ACTIVE');
+  assert.equal(shortage.unmetDemand, 5);
+  assert.equal(shortage.status, 'SHORTAGE');
+
+  // A successful international settlement credits physical buyer inventory
+  // before the settlement-completed event invalidates its read-only demand snapshot.
+  const cachedBeforeImport = runtime.evaluateDemand('BGD');
+  assert.equal(cachedBeforeImport.profiles.find(row => row.resourceId === 'iron_ore').availableStock, 0);
+  worldState.resource.BGD.inventory.iron_ore += 310;
+  context.dispatchEvent(new context.CustomEvent('OMEGA_TRADE_SETTLEMENT_COMPLETED', {
+    detail: { countryId: 'BGD', resourceId: 'iron_ore', quantity: 310, settlementId: 'IMPORT-IRON-310' }
+  }));
+
+  const afterImport = runtime.evaluateDemand('BGD');
+  const importedIron = afterImport.profiles.find(row => row.resourceId === 'iron_ore');
+  assert.equal(afterImport.cached, undefined,
+    'the settled-import event must invalidate the stale same-turn demand snapshot');
+  assert.equal(importedIron.availableStock, 310);
+
+  worldState.simulation.turn = 2;
+  context.Omega.Simulation.clock.turn = 2;
+  const secondDay = await runtime.processCountry('BGD', []);
+  const stable = worldState.resource.BGD.demandRuntime.byResource.iron_ore;
+  assert.equal(secondDay.status, 'ACTIVE');
+  assert.equal(stable.nationalConsumption, 10);
+  assert.equal(stable.unmetDemand, 0);
+  assert.equal(stable.inventoryAfter, 300);
+  assert.equal(stable.stockCoverageDays, 30);
+  assert.equal(stable.status, 'BALANCED',
+    'the import must remove the unmet-demand state and restore the full 30-day stock target');
+});
+
 
 test('daily demand remains stable over 365 turns and keeps bounded history without inventory underflow', async () => {
   const { context, worldState } = createRuntimeContext({ inventory: { iron_ore: 10000 }, consumption: { iron_ore: 10 } });
