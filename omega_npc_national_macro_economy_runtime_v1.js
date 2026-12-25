@@ -12,6 +12,7 @@
   const WORLD_PROFILES_URL = 'omega_world_macro_country_profiles_v1.json';
   const WORLD_FINALIZER_ID = 'omega.world-macro-economy.v1';
   const WORLD_STATE_KEY = 'worldMacroEconomyV1';
+  const countryRecordIndexCache = new WeakMap();
   const runtime = {
     initialized: false,
     initPromise: null,
@@ -25,7 +26,12 @@
     profilesByIso3: new Map(),
     coreCountryIds: new Set(),
     worldProfilesByIso3: new Map(),
+    worldProfileMetricsByIso3: new Map(),
+    worldProfileMetricCalculations: 0,
     worldProfileMetadata: null,
+    countryRecordIndexBuilds: 0,
+    countryRecordIndexHits: 0,
+    worldPassLastPerformance: null,
     unregisterCountryHandler: null,
     unregisterWorldFinalizer: null,
     commandHandlerRegistered: false,
@@ -51,6 +57,13 @@
   };
   const clamp = (value, minimum = 0, maximum = 100) =>
     Math.max(minimum, Math.min(maximum, value));
+  const nowMs = () => {
+    try {
+      const value = Number(g.performance?.now?.());
+      if (Number.isFinite(value)) return value;
+    } catch (_) {}
+    return Date.now();
+  };
   const clone = (value, seen = new WeakMap()) => {
     if (value === null || typeof value !== 'object') return value;
     if (seen.has(value)) return seen.get(value);
@@ -263,6 +276,14 @@
     };
     runtime.coreCountryIds = new Set(coreIds);
     runtime.worldProfilesByIso3 = worldProfilesByIso3;
+    runtime.worldProfileMetricsByIso3 = new Map();
+    for (const iso3 of coreIds) {
+      const profile = worldProfilesByIso3.get(iso3);
+      const score = weightedEconomicScore(profile);
+      const risk = economicRisk(profile, score);
+      runtime.worldProfileMetricsByIso3.set(iso3, { profile, score, risk });
+      runtime.worldProfileMetricCalculations += 1;
+    }
     runtime.worldProfileMetadata = {
       datasetId: worldProfiles.metadata.datasetId,
       modelVersion: worldProfiles.metadata.modelVersion || null,
@@ -296,8 +317,64 @@
     const section = root?.[domain];
     if (!isObject(section)) return null;
     const aliases = countryAliases(profile, countryId);
+    let domainIndexes = countryRecordIndexCache.get(root);
+    if (!domainIndexes) {
+      domainIndexes = new Map();
+      countryRecordIndexCache.set(root, domainIndexes);
+    }
+    let index = domainIndexes.get(domain);
+    if (!index || index.section !== section) {
+      const byNormalizedKey = new Map();
+      const keys = Object.keys(section);
+      keys.forEach((key, order) => {
+        const normalized = normalizedKey(key);
+        let rows = byNormalizedKey.get(normalized);
+        if (!rows) {
+          rows = [];
+          byNormalizedKey.set(normalized, rows);
+        }
+        rows.push({ key, order });
+      });
+      index = { section, byNormalizedKey, byCountryId: new Map(), nextOrder: keys.length };
+      domainIndexes.set(domain, index);
+      runtime.countryRecordIndexBuilds += 1;
+    }
+    const cacheKey = String(countryId || '').trim().toUpperCase();
+    const cachedKey = index.byCountryId.get(cacheKey);
+    if (cachedKey && isObject(section[cachedKey])) {
+      runtime.countryRecordIndexHits += 1;
+      return section[cachedKey];
+    }
+
+    let match = null;
+    let matchOrder = Number.POSITIVE_INFINITY;
+    for (const alias of aliases) {
+      const rows = index.byNormalizedKey.get(alias) || [];
+      for (const row of rows) {
+        if (row.order < matchOrder && isObject(section[row.key])) {
+          match = row;
+          matchOrder = row.order;
+        }
+      }
+    }
+    if (match) {
+      index.byCountryId.set(cacheKey, match.key);
+      runtime.countryRecordIndexHits += 1;
+      return section[match.key];
+    }
+
+    // A miss may mean a country bucket was added after the index was built.
+    // Preserve the legacy insertion-order lookup and add that new key for later turns.
     for (const [key, value] of Object.entries(section)) {
-      if (aliases.has(normalizedKey(key)) && isObject(value)) return value;
+      if (!aliases.has(normalizedKey(key)) || !isObject(value)) continue;
+      let rows = index.byNormalizedKey.get(normalizedKey(key));
+      if (!rows) {
+        rows = [];
+        index.byNormalizedKey.set(normalizedKey(key), rows);
+      }
+      rows.push({ key, order: index.nextOrder++ });
+      index.byCountryId.set(cacheKey, key);
+      return value;
     }
     return null;
   }
@@ -1325,6 +1402,17 @@
     };
   }
 
+  function getWorldProfileMetrics(countryId, countryProfile) {
+    const cached = runtime.worldProfileMetricsByIso3.get(countryId);
+    if (cached && cached.profile === countryProfile) return cached;
+    const score = weightedEconomicScore(countryProfile);
+    const risk = economicRisk(countryProfile, score);
+    const metrics = { profile: countryProfile, score, risk };
+    runtime.worldProfileMetricsByIso3.set(countryId, metrics);
+    runtime.worldProfileMetricCalculations += 1;
+    return metrics;
+  }
+
   function marketCommodityDefinitions() {
     return {
       crudeOil: ['crude_oil'],
@@ -1550,8 +1638,7 @@
     for (const countryId of runtime.coreCountryIds) {
       const countryProfile = profilesById.get(countryId);
       if (!countryProfile) continue;
-      const score = weightedEconomicScore(countryProfile);
-      const risk = economicRisk(countryProfile, score);
+      const { score, risk } = getWorldProfileMetrics(countryId, countryProfile);
       const political = finite(score.indicators?.politicalSecurityStability?.score);
       if (risk.score !== null && risk.score >= 80) {
         const eventKey = 'ECONOMIC_STRESS:' + countryId;
@@ -1746,6 +1833,44 @@
     if (!industry || typeof industry.processCountry !== 'function') {
       return { status: 'DEFERRED', reason: 'NPC_INDUSTRY_RUNTIME_NOT_READY' };
     }
+    const demand = g.OmegaResourceNationalDemandRuntime || g.Omega?.ResourceNationalDemandRuntime;
+    if (!demand || typeof demand.processCountry !== 'function') {
+      return { status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
+        reason: 'NPC_NATIONAL_CONSUMPTION_RUNTIME_NOT_READY' };
+    }
+
+    const root = rootState(context);
+    const profile = findProfile(countryId);
+    const resource = profile ? countryRecord(root, 'resource', profile, countryId) : null;
+    const savedDemand = resource && isObject(resource.demandRuntime) ? resource.demandRuntime : null;
+    const savedDemandTurn = finite(savedDemand && savedDemand.lastTurn);
+    if (savedDemandTurn !== null && savedDemandTurn >= turn) {
+      // Read the authoritative daily demand checkpoint before invoking industry.
+      // A same-turn retry must neither repeat development/output accrual nor debit demand twice.
+      const priorRows = Object.values(isObject(savedDemand.byResource) ? savedDemand.byResource : {});
+      const priorFailures = priorRows.filter(row => row && row.consumeStatus &&
+        !['APPLIED', 'NO_DEBIT_REQUIRED', 'UNKNOWN_INVENTORY'].includes(String(row.consumeStatus).toUpperCase()));
+      const industryReplay = {
+        status: 'ALREADY_PROCESSED',
+        countryId,
+        turn,
+        reason: 'NPC_INDUSTRY_ALREADY_PROCESSED_FOR_DEMAND_TURN'
+      };
+      if ((savedDemand.publishStatus && savedDemand.publishStatus !== 'APPLIED') || priorFailures.length) {
+        return {
+          status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
+          reason: priorFailures.length ? 'NPC_INVENTORY_CONSUMPTION_DEBIT_FAILED' : 'NPC_DEMAND_CHECKPOINT_PUBLISH_FAILED',
+          failedConsumptionRows: clone(priorFailures.slice(0, 16)),
+          industry: industryReplay, consumption: clone(savedDemand)
+        };
+      }
+      return {
+        status: 'COMPLETED', countryId, turn, industry: industryReplay,
+        consumption: { status: 'ALREADY_APPLIED_THIS_TURN', lastTurn: savedDemandTurn,
+          consumedResourceCount: finite(savedDemand.lastSummary && savedDemand.lastSummary.consumedResourceCount) || 0 }
+      };
+    }
+
     let industryResult;
     try {
       industryResult = await industry.processCountry(countryId, {
@@ -1757,46 +1882,16 @@
     }
     if (!industryResult || ['FAILED', 'DEFERRED', 'SKIPPED'].includes(
       String(industryResult.status || '').toUpperCase())) return industryResult || {
-        status: 'FAILED', reason: 'NPC_AGGREGATE_INDUSTRY_RESULT_MISSING'
-      };
+      status: 'FAILED', reason: 'NPC_AGGREGATE_INDUSTRY_RESULT_MISSING'
+    };
 
-    const demand = g.OmegaResourceNationalDemandRuntime || g.Omega?.ResourceNationalDemandRuntime;
-    if (!demand || typeof demand.processCountry !== 'function') {
-      return { status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
-        reason: 'NPC_NATIONAL_CONSUMPTION_RUNTIME_NOT_READY', industry: industryResult };
-    }
-    const root = rootState(context);
-    const profile = findProfile(countryId);
-    const resource = profile ? countryRecord(root, 'resource', profile, countryId) : null;
-    const savedDemand = resource && isObject(resource.demandRuntime) ? resource.demandRuntime : null;
-    const savedDemandTurn = finite(savedDemand && savedDemand.lastTurn);
-    if (savedDemandTurn !== null && savedDemandTurn >= turn) {
-      // A same-turn replay must never debit national consumption twice. Preserve
-      // any previous failure instead of treating a failed debit as a successful
-      // idempotent checkpoint.
-      const priorRows = Object.values(isObject(savedDemand.byResource) ? savedDemand.byResource : {});
-      const priorFailures = priorRows.filter(row => row && row.consumeStatus &&
-        !['APPLIED', 'NO_DEBIT_REQUIRED', 'UNKNOWN_INVENTORY'].includes(String(row.consumeStatus).toUpperCase()));
-      if ((savedDemand.publishStatus && savedDemand.publishStatus !== 'APPLIED') || priorFailures.length) {
-        return {
-          status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
-          reason: priorFailures.length ? 'NPC_INVENTORY_CONSUMPTION_DEBIT_FAILED' : 'NPC_DEMAND_CHECKPOINT_PUBLISH_FAILED',
-          failedConsumptionRows: clone(priorFailures.slice(0, 16)),
-          industry: industryResult, consumption: clone(savedDemand)
-        };
-      }
-      return {
-        status: 'COMPLETED', countryId, turn, industry: industryResult,
-        consumption: { status: 'ALREADY_APPLIED_THIS_TURN', lastTurn: savedDemandTurn,
-          consumedResourceCount: finite(savedDemand.lastSummary && savedDemand.lastSummary.consumedResourceCount) || 0 }
-      };
-    }
     let consumption;
     try {
-      // This existing runtime calculates NPC per-capita + aggregate factory-input
-      // demand and commits consumption through the resource inventory authority.
-      // It is deliberately not the player's mine/factory production turn.
-      consumption = await demand.processCountry(countryId, []);
+      // Pass the already calculated aggregate snapshot into National Demand. This
+      // keeps its public fallback path intact while avoiding a second industry pass.
+      consumption = await demand.processCountry(countryId, [], {
+        precomputedNpcIndustryResult: industryResult
+      });
     } catch (error) {
       return { status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
         reason: String(error?.message || error), industry: industryResult };
@@ -1854,8 +1949,7 @@
       }
       return { status: 'ALREADY_CHECKPOINTED', countryId, turn, finance: replay || null, industry };
     }
-    const score = weightedEconomicScore(countryProfile);
-    const risk = economicRisk(countryProfile, score);
+    const { score, risk } = getWorldProfileMetrics(countryId, countryProfile);
     const baseFromDataset = finite(countryProfile.baseAnnualGrowthPct);
     const priorBase = finite(previous?.baseAnnualGrowthPct);
     const economy = countryRecord(root, 'economy', financeProfile, countryId) || {};
@@ -2047,6 +2141,11 @@
         finite(runtime.rules.progression?.simulationTurnDurationMs) ?? 86400000),
       playerCountryId: playerId
     });
+    const worldPassStartedAt = nowMs();
+    let countryWorkMs = 0;
+    let maxCountryMs = 0;
+    let yieldCount = 0;
+    let sliceStartedAt = worldPassStartedAt;
     const commoditySummary = updateCommodityIndices(worldState, turn);
     const candidates = candidateEvents(root, turn, runtime.worldProfilesByIso3);
     const activeEvents = reconcileWorldEvents(worldState, candidates, turn)
@@ -2056,6 +2155,7 @@
     let iteration = 0;
     for (const countryId of runtime.coreCountryIds) {
       if (countryId === playerId) continue;
+      const countryStartedAt = nowMs();
       try {
         const result = await processWorldCountry(countryId, contextForTurn, worldState, { activeEvents });
         if (result.status === 'COMPLETED' || result.status === 'ALREADY_CHECKPOINTED') {
@@ -2072,12 +2172,34 @@
         runtime.worldPassFailedCountries += 1;
         failures.push({ countryId, status: 'FAILED', reason: String(error?.message || error) });
       }
+      const countryDurationMs = Math.max(0, nowMs() - countryStartedAt);
+      countryWorkMs += countryDurationMs;
+      maxCountryMs = Math.max(maxCountryMs, countryDurationMs);
       iteration += 1;
-      if (iteration % 24 === 0 && typeof g.setTimeout === 'function') {
+      // Smaller cooperative slices reduce long main-thread stalls without changing
+      // daily transaction order or splitting any country's authoritative ledger work.
+      if (typeof g.setTimeout === 'function' &&
+          (iteration % 4 === 0 || nowMs() - sliceStartedAt >= 8)) {
         await new Promise(resolve => g.setTimeout(resolve, 0));
+        yieldCount += 1;
+        sliceStartedAt = nowMs();
       }
     }
     const complete = results.failed === 0 && results.processed === runtime.coreCountryIds.size - results.skippedPlayer;
+    const worldPassDurationMs = Math.max(0, nowMs() - worldPassStartedAt);
+    const performanceMetrics = {
+      durationMs: Number(worldPassDurationMs.toFixed(2)),
+      countryWorkMs: Number(countryWorkMs.toFixed(2)),
+      maxCountryMs: Number(maxCountryMs.toFixed(2)),
+      countriesProcessed: iteration,
+      yields: yieldCount,
+      targetCountriesPerSlice: 4,
+      countryRecordIndexBuilds: runtime.countryRecordIndexBuilds,
+      countryRecordIndexHits: runtime.countryRecordIndexHits,
+      worldProfileMetricCalculations: runtime.worldProfileMetricCalculations,
+      worldProfileMetricCacheSize: runtime.worldProfileMetricsByIso3.size
+    };
+    runtime.worldPassLastPerformance = performanceMetrics;
     const summary = {
       status: complete ? 'COMPLETED' : 'PARTIAL',
       turn,
@@ -2090,6 +2212,7 @@
       weightedIndicatorCoverage: clone(runtime.worldProfileMetadata?.indicatorCoverage || {}),
       eventCount: activeEvents.length,
       commoditySummary,
+      performance: performanceMetrics,
       failures: failures.slice(0, 32)
     };
     // Country checkpoints are committed through the ministry transaction.
@@ -2145,8 +2268,7 @@
     if (!countryId || !runtime.coreCountryIds.has(countryId)) return null;
     const profile = runtime.worldProfilesByIso3.get(countryId);
     if (!profile) return null;
-    const score = weightedEconomicScore(profile);
-    const risk = economicRisk(profile, score);
+    const { score, risk } = getWorldProfileMetrics(countryId, profile);
     return {
       countryId,
       identity: clone(profile.identity || {}),
@@ -2193,6 +2315,11 @@
       worldFinalizerRegistered: typeof runtime.unregisterWorldFinalizer === 'function',
       worldPassLastTurn: runtime.worldPassLastTurn,
       worldPassLastResult: clone(runtime.worldPassLastResult),
+      worldPassLastPerformance: clone(runtime.worldPassLastPerformance),
+      worldProfileMetricCalculations: runtime.worldProfileMetricCalculations,
+      worldProfileMetricCacheSize: runtime.worldProfileMetricsByIso3.size,
+      countryRecordIndexBuilds: runtime.countryRecordIndexBuilds,
+      countryRecordIndexHits: runtime.countryRecordIndexHits,
       manifestSchemaVersion: runtime.manifest?.schemaVersion || null,
       modelVersion: runtime.rules?.modelVersion || null,
       profileBaselineYear: runtime.profileMetadata?.baselineYear ?? null,
