@@ -1051,7 +1051,7 @@
       }
       var oldCounts = context.stateTransaction.get('economy.npcFactoryCounts');
       var nextCounts = object(oldCounts) ? clone(oldCounts) : {};
-      if (!Object.prototype.hasOwnProperty.call(nextCounts, type) ||
+      if (Object.prototype.hasOwnProperty.call(nextCounts, type) &&
           count < Math.floor(finite(nextCounts[type]) || 0)) {
         return { accepted: false, reason: 'NPC_INDUSTRIAL_FACTORY_COUNT_UPDATE_STALE' };
       }
@@ -1386,10 +1386,14 @@
         return { status: 'DEFERRED', countryId: countryId, turn: turn,
           stage: 'COUNTRY_FACTORY_BASELINE', reason: 'COUNTRY_FACTORY_BASELINE_ROW_UNAVAILABLE' };
       }
+      install();
+      var date = simulationDate(context);
+      var constructionCompletion = completeDueConstruction(countryId, baseline, turn, date);
       var signature = buildInputSignature(countryId, baseline, turn);
       var saved = checkpoint(countryId);
       if (saved && saved.inputFingerprint === signature) {
         var cachedOutput=accrueAggregateOutput(countryId,saved,turn);
+        var cachedDevelopment=evaluateIndustrialDevelopment(countryId,saved,baseline,turn,date);
         stats.cacheHits++;
         stats.lastCountryId = countryId;
         stats.lastTurn = turn;
@@ -1397,7 +1401,8 @@
         return { status: 'CACHED', countryId: countryId, turn: turn,
           lastCalculatedTurn: saved.lastCalculatedTurn, inputFingerprint: signature,
           totalFactoryUnits: saved.totalFactoryUnits, factoryTypesCalculated: saved.factoryTypeCount,
-          outputAccrual:cachedOutput };
+          outputAccrual:cachedOutput, development:cachedDevelopment,
+          constructionCompletion:constructionCompletion };
       }
       var next = computeAggregate(countryId, turn, baseline, activeRules, activeCatalog);
       next.inputFingerprint = signature;
@@ -1416,6 +1421,7 @@
       stats.lastResult = 'COMPLETED';
       emitUpdated(countryId, next);
       var outputAccrual=accrueAggregateOutput(countryId,next,turn);
+      var development=evaluateIndustrialDevelopment(countryId,next,baseline,turn,date);
       return {
         status: 'COMPLETED', countryId: countryId, turn: turn,
         lastCalculatedTurn: turn, inputFingerprint: signature,
@@ -1423,7 +1429,8 @@
         factoryTypesCalculated: next.factoryTypeCount,
         productsCalculated: next.lastProduction.productRowsCalculated,
         unmappedFactoryTypes: clone(next.unmappedFactoryTypes),
-        outputAccrual:outputAccrual,
+        outputAccrual:outputAccrual, development:development,
+        constructionCompletion:constructionCompletion,
         checkpoint: committed
       };
     })().catch(function (error) {
@@ -1473,6 +1480,7 @@
     if (!mesh || typeof mesh.registerCommandHandler !== 'function') return false;
     try {
       mesh.registerCommandHandler(COMMAND_TYPE, 'economy', checkpointHandler);
+      mesh.registerCommandHandler(DEVELOPMENT_COMMAND_TYPE, 'economy', developmentHandler);
       return true;
     } catch (_) { return false; }
   }
@@ -1486,6 +1494,11 @@
       aggregateOutputAccruals:stats.aggregateOutputAccruals,
       aggregateOutputAccrualFailures:stats.aggregateOutputAccrualFailures,
       aggregateOutputRowsAccrued:stats.aggregateOutputRowsAccrued,
+      industrialDevelopment: {
+        decisions: developmentStats.decisions, buildsQueued: developmentStats.buildsQueued,
+        buildsCompleted: developmentStats.buildsCompleted, blocked: developmentStats.blocked,
+        checkpointFailures: developmentStats.checkpointFailures
+      },
       checkpointFailures: stats.checkpointFailures, errors: stats.errors,
       lastCountryId: stats.lastCountryId, lastTurn: stats.lastTurn, lastResult: stats.lastResult,
       invalidationCountries: Object.keys(dirtyByCountry).length,
