@@ -1181,10 +1181,14 @@
         unit: unit, source: 'DOMESTIC_DAILY_SURPLUS', status: 'AVAILABLE' };
     }
     var localStock = evidence && finite(evidence.domesticUncommittedAvailable);
-    if (localStock !== null && localStock + 1e-9 >= (requiredStockPerDay === null ? requiredPerDay : requiredStockPerDay)) {
+    var stockCoverageDays = Math.max(1, finite(record(activeDevelopmentRules &&
+      activeDevelopmentRules.npcIndustrialDevelopment).minimumInputSupplyCoverageDays) || 30);
+    var stockNeed = (requiredStockPerDay === null ? requiredPerDay : requiredStockPerDay) * stockCoverageDays;
+    if (localStock !== null && localStock + 1e-9 >= stockNeed) {
       return { resourceId: resourceId, requiredPerDay: Number((requiredStockPerDay || requiredPerDay).toFixed(6)),
         unit: unit || (conversion && conversion.stockUnit) || expectedUnit,
-        source: 'DOMESTIC_WAREHOUSE_STOCK', status: 'AVAILABLE' };
+        source: 'DOMESTIC_WAREHOUSE_STOCK', status: 'AVAILABLE',
+        evidencedCoverageDays: stockCoverageDays };
     }
     var supplierRows = Array.isArray(evidence && evidence.crossBorderSuppliers)
       ? evidence.crossBorderSuppliers : [];
