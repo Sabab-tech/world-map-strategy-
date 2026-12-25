@@ -28,17 +28,20 @@ The cache is invalidated by explicit country input revisions or the listed popul
 
 ## Monthly NPC industrial development
 
-The same aggregate runtime makes at most one factory-development decision per NPC country per in-game calendar month. It is invoked by the existing NPC macro finalizer; there is no new world scheduler or background timer.
+The same aggregate runtime independently evaluates every NPC country once per in-game calendar month. The existing NPC macro finalizer invokes it; there is no worldwide one-factory limit, new world scheduler or background timer. Each country makes its own decision from its own production balance, buyer demand, input supply, finances and recorded utilities.
 
-A candidate must pass all of these bounded gates:
+One monthly decision is a **country construction batch**, not one factory unit. The batch can contain multiple factory types (bounded by the 21 canonical types) and multiple units of each type. For a demanded output, the runtime calculates the per-factory daily output from catalog capacity, recipe cycle and output coefficient, then chooses the ceiling of observed daily demand divided by that output. It can therefore queue eleven textile mills for a demand gap that requires eleven units, rather than always adding one.
+
+Each candidate is checked against the following bounded gates:
 
 - A canonical fixed factory recipe and positive catalog construction cost/capacity must exist.
-- At least one primary output must have a measured domestic deficit, domestic buyer orders, or unmatched international buy orders in the existing Global Market. Reference prices alone are not demand.
-- Every recipe input must have an evidenced domestic daily surplus/warehouse stock or an observed cross-border supplier / executable world sell offer in the existing market with at least 30 days of input coverage.
-- Existing recorded Treasury cash must cover the catalog cost; when a Treasury value is not recorded, the runtime uses a deliberately light monthly-GDP capacity proxy. Unknown financial capacity blocks construction.
-- Recorded utility capacity is checked when available; missing utility evidence is left unknown rather than treated as zero.
+- At least one primary output must have a measured domestic deficit, domestic buyer orders, or unmatched international buy orders in the existing Global Market. Reference prices alone are not demand. Required factory quantity is derived from that observed gap.
+- Every recipe input for the complete proposed quantity must have an evidenced domestic daily surplus, warehouse stock or observed cross-border supplier / executable world sell offer with at least 30 days of input coverage.
+- The country's recorded Treasury / permitted monthly-GDP capacity must cover the combined construction cost of the selected batch. Costs are reserved across candidates so the same funds are not spent twice in one decision. Unknown financial capacity blocks construction.
+- Recorded utility capacity is checked against existing demand and all factories already selected for the batch. Missing utility evidence remains unknown rather than being replaced with invented capacity.
+- Input materials are reserved across the batch so two factory types cannot both rely on the same uncommitted quantity.
 
-Only one build can be pending for a country. A successful decision is saved under `economy.npcIndustrialDevelopmentV1` through the Economy Ministry transaction. The due date is one in-game calendar month after the decision date (month-end dates are clamped to the target month's last day). On the due date, the same authoritative transaction updates the existing `economy.npcFactoryCounts` override and increments `npcIndustryInputRevision`. The next aggregate pass therefore includes the new factory without creating a detailed NPC asset or per-factory cycle.
+A country can have one pending construction batch, with multiple factory-type entries inside it. A successful batch is saved under `economy.npcIndustrialDevelopmentV1` through the Economy Ministry transaction. Every entry shares a due date one in-game calendar month after the decision date (month-end dates are clamped to the target month's last day). When due, one authoritative transaction increments each existing `economy.npcFactoryCounts` entry by that entry's queued quantity and increments `npcIndustryInputRevision` once. The next aggregate pass therefore recalculates output using all newly commissioned units without creating detailed NPC assets or per-factory cycles.
 
 Input requirements are then exposed by the existing aggregate snapshot and fulfilled through the existing national demand / autonomous trade pipeline. Output continues through the existing aggregate Resource Economy realization into warehouse inventory, batches and inventory ledgers, then the existing market and trade settlement flow. Construction does not create a second market, stock ledger, procurement engine or Finance ledger. The catalog cost is an eligibility check; this development controller does not post a duplicate Treasury debit.
 
@@ -59,7 +62,7 @@ Factory utility requirements can be aggregated where the catalog provides a per-
 
 ## Validation contract
 
-The NPC aggregate test suite verifies that no NPC `productionAssets` access, individual factory execution, project advancement or autonomous build proposal occurs. It checks cache reuse over 100 turns across the 196 non-player countries and includes turn/country/stage/reason in failure messages. The existing National Demand, autonomous trade, macro, player factory and UI tests remain part of the integration validation.
+The NPC aggregate test suite verifies that no NPC `productionAssets` access, individual factory execution, project advancement or autonomous build proposal occurs. It checks cache reuse over 100 turns across the 196 non-player countries, different NPC countries independently building different quantities in the same month, demand-sized multi-unit commissioning after one calendar month, and fail-closed material/financial gates. Failure messages retain turn/country/stage/reason context. The existing National Demand, autonomous trade, macro, player factory and UI tests remain part of the integration validation.
 
 ## Lightweight economy completion
 
