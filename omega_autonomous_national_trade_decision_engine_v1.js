@@ -118,6 +118,20 @@
     for (var i = 0; i < keys.length; i++) if (canonical(keys[i]) === wanted) return root[keys[i]];
     return null;
   }
+  function npcAggregateIndustrySnapshot(countryId) {
+    var country = canonical(countryId);
+    if (!/^[A-Z]{3}$/.test(country)) return null;
+    var economy = bucket(country, 'economy');
+    var snapshot = economy && economy.npcIndustryRuntimeV1;
+    if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot) ||
+        snapshot.schemaVersion !== '2.0.0' ||
+        snapshot.modelMode !== 'AGGREGATE' ||
+        canonical(snapshot.countryId) !== country ||
+        typeof snapshot.inputFingerprint !== 'string' ||
+        !snapshot.inputFingerprint.trim()) return null;
+    return snapshot;
+  }
+
   function mapEntry(map, key) {
     if (!map || typeof map !== 'object' || Array.isArray(map)) return { found: false, value: null };
     if (Object.prototype.hasOwnProperty.call(map, key)) return { found: true, value: map[key] };
