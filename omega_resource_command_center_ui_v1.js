@@ -36,6 +36,7 @@
   let selectedMarketIntentCountryFilter = '';
   let selectedMarketIntentResourceFilter = '';
   let selectedMarketIntentDirectionFilter = '';
+  const marketCountryMetaCache = Object.create(null);
   let selectedMarketProductId = '';
   let selectedMarketProductRole = 'PRIMARY_OUTPUT';
   let selectedMarketSearch = '';
@@ -1772,11 +1773,10 @@
     const registry = g.OmegaCanonicalIdentityRegistry || g.OmegaCountrySemanticBridge;
     const banking = g.OmegaGovernmentBanking || g.Omega && g.Omega.GovernmentBanking;
     const currencyCache = Object.create(null);
-    const countryMetaCache = Object.create(null);
 
     function countryMeta(code) {
       const key = normaliseCountry(code);
-      if (Object.prototype.hasOwnProperty.call(countryMetaCache, key)) return countryMetaCache[key];
+      if (Object.prototype.hasOwnProperty.call(marketCountryMetaCache, key)) return marketCountryMetaCache[key];
       let row = null;
       try {
         const resolved = registry && typeof registry.resolveCountry === 'function'
@@ -1788,12 +1788,12 @@
       if (/^[A-Z]{2}$/.test(iso2)) {
         flag = String.fromCodePoint(127397 + iso2.charCodeAt(0), 127397 + iso2.charCodeAt(1));
       }
-      countryMetaCache[key] = {
+      marketCountryMetaCache[key] = {
         code:key,
         name:String(row && (row.name || row.countryName || row.officialName || row.displayName) || key || 'Unknown country'),
         flag:flag
       };
-      return countryMetaCache[key];
+      return marketCountryMetaCache[key];
     }
     function sellerCurrency(code) {
       const key = normaliseCountry(code);
@@ -1851,7 +1851,6 @@
     }
 
     const byIntent = new Map();
-    let trackedCountryCount = 0;
     Object.keys(tradeRoot).forEach(function (rawCountryId) {
       const countryId = normaliseCountry(rawCountryId);
       if (!/^[A-Z]{3}$/.test(countryId) || countryId === playerCountry) return;
@@ -1860,7 +1859,6 @@
       const checkpoint = bucket.autonomousNationalTradeDecision;
       if (!checkpoint || typeof checkpoint !== 'object' ||
           normaliseCountry(checkpoint.countryId || countryId) !== countryId) return;
-      trackedCountryCount++;
       const plan = checkpoint.plan;
       if (!plan || !Array.isArray(plan.candidates)) return;
       const checkedTurn = Number(plan.createdTurn ?? checkpoint.lastProcessedTurn ?? checkpoint.updatedTurn);
