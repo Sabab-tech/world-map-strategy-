@@ -1757,20 +1757,43 @@
     const annualizationMs=Math.max(1,finite(rules.annualizationMs)??YEAR_MS);
     const elapsedYears=(dt*elapsedTurns)/annualizationMs;
     if(elapsedYears<=0)return{ok:true,processed:0,countryCode:p.countryCode,elapsedTurns};
-    const growth=clamp(annualGrowth,-99,100);
-    const gdpAfter=Math.max(0,gdpBefore*Math.pow(1+growth/100,elapsedYears));
+    const baseGrowth=clamp(annualGrowth,-99,100);
+    // A freshly committed NPC macro checkpoint contains the bounded, evidence-backed
+    // industry + net-trade + investment contribution for this exact turn. Apply that
+    // contribution to actual NPC GDP once, while any missed earlier turns catch up at
+    // the base macro rate. This keeps a one-day export/import settlement from being
+    // replayed across a multi-day Finance catch-up interval.
+    const progression=isObject(macro.progression)?macro.progression:null;
+    const progressionTurn=finite(progression?.interval?.toTurn);
+    const observedContribution=progressionTurn===turnNumber
+      ?finite(progression.totalGrowthContributionPp):null;
+    const effectiveGrowth=clamp(baseGrowth+(observedContribution??0),-99,100);
+    const contributionPp=Number((effectiveGrowth-baseGrowth).toFixed(6));
+    const currentTurnYears=observedContribution===null?0:Math.min(elapsedYears,dt/annualizationMs);
+    const earlierYears=Math.max(0,elapsedYears-currentTurnYears);
+    const gdpAfter=Math.max(0,
+      gdpBefore*Math.pow(1+baseGrowth/100,earlierYears)*
+      Math.pow(1+effectiveGrowth/100,currentTurnYears));
     e.gdp=gdpAfter;
-    e.gdp_growth=Number(growth.toFixed(6));
+    e.gdp_growth=Number(effectiveGrowth.toFixed(6));
     macro.financeGdpAppliedTurn=turnNumber;
-    macro.financeGdpAppliedAnnualRatePct=Number(growth.toFixed(6));
+    macro.financeGdpAppliedBaseAnnualRatePct=Number(baseGrowth.toFixed(6));
+    macro.financeGdpAppliedContributionPp=contributionPp;
+    macro.financeGdpAppliedTradeGrowthContributionPp=finite(progression?.tradeGrowthContributionPp);
+    macro.financeGdpAppliedAnnualRatePct=Number(effectiveGrowth.toFixed(6));
     macro.financeGdpAppliedYears=Number(elapsedYears.toFixed(12));
     safeDispatch('OMEGA_FINANCE_STATE_UPDATED',{
       countryCode:p.countryCode,turn:turnNumber,action:'NPC_MACRO_GDP_ONLY',
-      gdpBefore,gdpAfter,annualGrowthRatePct:growth,elapsedTurns
+      gdpBefore,gdpAfter,annualGrowthRatePct:effectiveGrowth,
+      baseAnnualGrowthRatePct:baseGrowth,growthContributionPp:contributionPp,
+      tradeGrowthContributionPp:finite(progression?.tradeGrowthContributionPp),elapsedTurns
     });
     return{
       ok:true,processed:1,unavailable:false,duplicate:false,countryCode:p.countryCode,
-      turn:turnNumber,gdpBefore,gdpAfter,appliedGrowthRatePct:growth,
+      turn:turnNumber,gdpBefore,gdpAfter,baseAnnualGrowthRatePct:baseGrowth,
+      appliedGrowthContributionPp:contributionPp,
+      appliedTradeGrowthContributionPp:finite(progression?.tradeGrowthContributionPp),
+      appliedGrowthRatePct:effectiveGrowth,
       elapsedTurns,progressionYears:elapsedYears,authority:'OMEGA_FINANCE_MINISTRY_GDP_ONLY'
     };
   }
