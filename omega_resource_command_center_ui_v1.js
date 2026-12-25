@@ -2465,6 +2465,7 @@
       ' data-market-reference-seller-unit-price="'+esc(sellerReferenceUnitPrice===null?'':sellerReferenceUnitPrice)+'"'+
       ' data-market-reference-price="'+esc(referenceDisplayPrice===null?'':referenceDisplayPrice)+'"'+
       ' data-market-reference-unit-price="'+esc(initialReferenceUnit===null?'':initialReferenceUnit)+'"'+
+      ' data-market-offer-ratio="1"'+
       ' data-market-quantity="'+esc(intentDraft?intentDraft.quantityPerDelivery:0)+'"'+
       ' data-market-seller-live-rate="'+esc(Number.isFinite(Number(sellerLiveRate))?sellerLiveRate:'')+'"'+
       ' data-market-buyer-agreement-rate="'+esc(activeBuyerRate||'')+'" data-market-seller-agreement-rate="'+esc(activeSellerRate||'')+'"'+
@@ -3784,21 +3785,43 @@
         if (priceForm && (field.name === 'totalOffer' || field.name === 'priceReductionPct' || field.name === 'quantityPerDelivery')) {
           const quantity=Number(priceForm.elements&&priceForm.elements.quantityPerDelivery&&priceForm.elements.quantityPerDelivery.value);
           const referenceUnit=Number(priceForm.getAttribute('data-market-reference-unit-price'));
+          const previousReference=Number(priceForm.getAttribute('data-market-reference-price'));
           const reductionField=priceForm.elements&&priceForm.elements.priceReductionPct;
           const amountField=priceForm.elements&&priceForm.elements.totalOffer;
           if(Number.isFinite(referenceUnit)&&referenceUnit>0&&Number.isFinite(quantity)&&quantity>0&&amountField&&reductionField){
             const reference=referenceUnit*quantity;
+            const amountText=String(amountField.value||'').trim();
+            let offered=Number(amountField.value),ratio=Number(priceForm.getAttribute('data-market-offer-ratio'));
+            if(field.name==='priceReductionPct'){
+              const pct=Math.max(0,Math.min(100,Number(reductionField.value)||0));
+              ratio=1-pct/100;
+              offered=reference*ratio;
+              amountField.value=String(Number(offered.toFixed(8)));
+            }else if(field.name==='quantityPerDelivery'){
+              if(amountText!==''&&Number.isFinite(offered)&&offered>0&&Number.isFinite(previousReference)&&previousReference>0)
+                ratio=offered/previousReference;
+              else if(!Number.isFinite(ratio)||ratio<=0)ratio=1;
+              offered=reference*ratio;
+              amountField.value=String(Number(offered.toFixed(8)));
+            }else if(amountText!==''&&Number.isFinite(offered)&&offered>0){
+              ratio=offered/reference;
+              const impliedPct=(1-ratio)*100;
+              reductionField.value=String(Math.max(0,Math.min(100,impliedPct)));
+            }else{
+              const code=String(priceForm.getAttribute('data-market-currency-code')||'USD');
+              const setText=(selector,value)=>{const node=priceForm.querySelector(selector);if(node)node.textContent=value;};
+              setText('[data-market-price-offer-total]','—');
+              setText('[data-market-price-unit-offer]','—');
+              setText('[data-market-price-reduction-label]','Enter a valid offer');
+              return;
+            }
+            if(!Number.isFinite(ratio)||ratio<=0)return;
+            priceForm.setAttribute('data-market-offer-ratio',String(ratio));
             priceForm.setAttribute('data-market-reference-price',String(reference));
             priceForm.setAttribute('data-market-quantity',String(quantity));
-            let offered=Number(amountField.value),pct=Number(reductionField.value);
-            if(field.name==='quantityPerDelivery'||field.name==='priceReductionPct'){
-              pct=Math.max(0,Math.min(100,Number.isFinite(pct)?pct:0));
-              offered=reference*(1-pct/100);
-              amountField.value=String(Number(offered.toFixed(8)));
-            }else if(Number.isFinite(offered)&&offered>=0){
-              pct=(reference-offered)/reference*100;
-              reductionField.value=String(Math.max(0,Math.min(100,pct)));
-            }else return;
+            const sellerUnit=Number(priceForm.getAttribute('data-market-reference-seller-unit-price'));
+            if(Number.isFinite(sellerUnit)&&sellerUnit>0)
+              priceForm.setAttribute('data-market-reference-seller-price',String(sellerUnit*quantity));
             const actualPct=(reference-offered)/reference*100;
             const saved=reference-offered;
             const code=String(priceForm.getAttribute('data-market-currency-code')||'USD');
@@ -3808,23 +3831,29 @@
             const setText=(selector,value)=>{const node=priceForm.querySelector(selector);if(node)node.textContent=value;};
             setText('[data-market-price-reference-total]',fmt(reference));
             setText('[data-market-price-offer-total]',fmt(offered));
-            setText('[data-market-price-savings]',fmt(saved));
+            setText('[data-market-price-savings]',fmt(Math.abs(saved)));
             setText('[data-market-price-reduction-label]',(actualPct>=0?'Reduction ':'Above quote ')+Math.abs(actualPct).toFixed(2)+'%');
             setText('[data-market-price-unit-reference]',fmt(reference/quantity));
             setText('[data-market-price-unit-offer]',fmt(offered/quantity));
+            const savingsCard=priceForm.querySelector('.omega-market-negotiation-price-summary > div:last-child');
+            if(savingsCard){
+              savingsCard.classList.toggle('is-saving',saved>=0);
+              savingsCard.classList.toggle('is-over-quote',saved<0);
+              const label=savingsCard.querySelector('small');if(label)label.textContent=saved>=0?'You save':'Above quote by';
+            }
             const bar=priceForm.querySelector('[data-market-price-progress]');
             if(bar)bar.style.width=Math.max(0,Math.min(100,actualPct))+'%';
           }else if(field.name==='totalOffer'&&Number.isFinite(quantity)&&quantity>0&&amountField){
             const code=String(priceForm.getAttribute('data-market-currency-code')||'USD');
-            const offered=Number(amountField.value);
+            const amountText=String(amountField.value||'').trim();
+            const offered=Number(amountText);
             const fmt=value=>Number.isFinite(value)
               ?(g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
                 ?g.OmegaNumberFormat.compact(value):value.toLocaleString('en-US',{maximumFractionDigits:2}))+' '+code:'—';
-            const unit=offered/quantity;
             const node=priceForm.querySelector('[data-market-price-offer-total]');
-            if(node)node.textContent=fmt(offered);
+            if(node)node.textContent=amountText!==''&&Number.isFinite(offered)&&offered>0?fmt(offered):'—';
             const unitNode=priceForm.querySelector('[data-market-price-unit-offer]');
-            if(unitNode)unitNode.textContent=fmt(unit);
+            if(unitNode)unitNode.textContent=amountText!==''&&Number.isFinite(offered)&&offered>0?fmt(offered/quantity):'—';
             const referenceNode=priceForm.querySelector('[data-market-price-reference-total]');
             if(referenceNode)referenceNode.textContent='—';
             const savingsNode=priceForm.querySelector('[data-market-price-savings]');
@@ -3887,7 +3916,8 @@
             const relevant=(Array.isArray(rows)?rows:[]).filter(row=>row&&String(row.status||'').toUpperCase()==='ACTIVE'&&
               normaliseCountry(row.buyerCountryId)===buyer&&normaliseCountry(row.sellerCountryId)===seller);
             const previous=select&&select.value;
-            const activePair=relevant.find(row=>row&&row.agreementId)||null;
+            const activePair=relevant.find(row=>row&&row.agreementId&&String(row.agreementId)===String(previous||''))||
+              relevant.find(row=>row&&row.agreementId)||null;
             const bank=g.OmegaGovernmentBanking||g.Omega&&g.Omega.GovernmentBanking;
             const forex=g.OmegaForexMonetaryEngine||g.Omega&&g.Omega.ForexMonetaryEngine;
             const buyerInfo=bank&&typeof bank.getCentralBank==='function'?bank.getCentralBank(buyer):null;
@@ -3908,7 +3938,7 @@
               select.innerHTML='<option value="">USD · default international settlement</option>'+relevant.map(row=>
                 '<option value="'+esc(row.agreementId)+'">'+esc(row.buyerCurrencyCode+' buyer / '+row.sellerCurrencyCode+' seller · active agreement')+'</option>'
               ).join('');
-              if(previous&&relevant.some(row=>String(row.agreementId)===previous))select.value=previous;
+              select.value=activePair?String(activePair.agreementId||''):'';
             }
             form.setAttribute('data-market-buyer-currency',buyerCode);
             form.setAttribute('data-market-seller-currency',sellerCode);
