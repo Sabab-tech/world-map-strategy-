@@ -363,6 +363,8 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           const countryFilter = intentions.locator('[data-market-intent-filter="country"]');
           const resourceFilter = intentions.locator('[data-market-intent-filter="resource"]');
           const directionFilter = intentions.locator('[data-market-intent-filter="direction"]');
+          check('request-side filter remains locked until a resource is chosen',
+            await directionFilter.isDisabled());
           await countryFilter.selectOption(seededIntent.npcIds[0]);
           await page.waitForFunction(country => {
             const panel = document.querySelector('[data-market-intentions="true"]');
@@ -390,7 +392,8 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
               /Choose Buying requests or Selling offers/.test(panel.innerText);
           }, null, {timeout:10000});
           check('resource-only filter requires an explicit buy or sell direction',
-            (await intentions.innerText()).includes('Choose Buying or Selling'));
+            (await intentions.innerText()).includes('Choose Buying or Selling') &&
+            await directionFilter.isEnabled());
           await directionFilter.selectOption('SELL');
           await page.waitForFunction(() => document.querySelectorAll(
             '[data-market-intentions="true"] [data-market-intent-response]').length === 1, null, {timeout:10000});
@@ -404,7 +407,13 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             /WANTS TO IMPORT COAL/i.test(await intentions.innerText()) &&
             !/OFFERS TO EXPORT COAL/i.test(await intentions.innerText()));
           await resourceFilter.selectOption('');
-          await directionFilter.selectOption('');
+          await page.waitForFunction(() => {
+            const panel = document.querySelector('[data-market-intentions="true"]');
+            return panel && panel.querySelector('[data-market-intent-filter="direction"]')?.disabled === true &&
+              panel.querySelectorAll('[data-market-intent-response]').length === 4;
+          }, null, {timeout:10000});
+          check('clearing the resource resets the side filter and locks it again',
+            await directionFilter.isDisabled());
           await page.waitForFunction(() => document.querySelectorAll(
             '[data-market-intentions="true"] [data-market-intent-response]').length === 4, null, {timeout:10000});
           check('clearing filters restores the complete public EOI feed',
