@@ -989,7 +989,8 @@
     });
     var stepDurationMs=Math.max(1,finite(context&&context.stepDurationMs)||
       finite(g.Omega&&g.Omega.Simulation&&g.Omega.Simulation.clock&&g.Omega.Simulation.clock.stepDurationMs)||86400000);
-    var elapsedTurns=Math.max(1,Math.floor(finite(context&&context.elapsedTurns)||1));
+    var elapsedTurns=Math.max(1,Math.floor(
+      finite(context&&context.outputElapsedTurns)??finite(context&&context.elapsedTurns)??1));
     var elapsedDays=elapsedTurns*stepDurationMs/86400000;
     var payload={
       sourceAuthority:HANDLER_ID==='omega.autonomous-npc-industry.aggregate-country-runtime'
