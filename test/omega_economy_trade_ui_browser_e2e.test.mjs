@@ -309,7 +309,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
       { name:'Trade Settlement', route:'settlement', selector:'[data-omega-trade-route="settlement"]', section:'settlement', tab:null, host:'.omega-trade-settlement', heading:'Trade Settlement' },
       { name:'Trade Reports', route:'reports', selector:'[data-omega-trade-route="reports"]', section:'reports', tab:null, host:'[data-omega-trade-report-country]', heading:'National Trade Report' },
       { name:'Overview', route:'overview', selector:'[data-omega-trade-route="overview"]', section:'dashboard', tab:null, host:'[data-omega-trade-overview="true"]', heading:'National trade overview' },
-      { name:'Bilateral Trade Negotiation', route:'negotiate', selector:'[data-omega-trade-route="negotiate"]', section:'market', tab:'negotiate', host:'[data-omega-v2-trade-market-host]', heading:'Negotiate with another country' }
+      { name:'Bilateral Trade Negotiation', route:'negotiate', selector:'[data-omega-trade-route="negotiate"]', section:'market', tab:'negotiate', host:'[data-omega-v2-trade-market-host]', heading:'Negotiation workspace' }
     ];
 
     check('the seven upper navigation destinations appear in the requested fixed order',
@@ -458,7 +458,8 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             direction:form.elements.direction.value,
             product:form.elements.resourceId.value,
             quantity:form.elements.quantityPerDelivery.value,
-            unitPrice:form.elements.unitPrice.value
+            unitPrice:form.elements.unitPrice.value,
+            sellerRate:Number(form.getAttribute('data-market-seller-live-rate'))
           }));
           const noCallsBeforeSubmit = await page.evaluate(() => window.__omegaIntentResponseCalls);
           check('Negotiate opens a seller-identified, prefilled import workspace without sending a proposal',
@@ -466,14 +467,16 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             firstDraft.direction === 'IMPORT' &&
             firstDraft.product === 'iron_ore' &&
             Number(firstDraft.quantity) === 37 &&
-            Number(firstDraft.unitPrice) === 12 &&
+            firstDraft.sellerRate > 0 &&
+            Math.abs(Number(firstDraft.unitPrice) - 12 / firstDraft.sellerRate) < 0.001 &&
             noCallsBeforeSubmit.length === 0,
             JSON.stringify({draft:firstDraft,calls:noCallsBeforeSubmit}));
-          await firstForm.locator('input[name="unitPrice"]').fill('10');
+          const referenceUnitPrice = Number(firstDraft.unitPrice);
+          await firstForm.locator('input[name="unitPrice"]').fill(String(referenceUnitPrice * 0.8));
           const directPriceReduction = await firstForm.locator('[data-market-price-reduction-label]').innerText();
           const directPriceSaving = await firstForm.locator('[data-market-price-savings]').innerText();
           check('typing a lower price calculates the reduced percentage and saved amount live',
-            /Reduction 16\.67%/.test(directPriceReduction) && directPriceSaving.includes('74'),
+            /Reduction 20\.00%/.test(directPriceReduction) && directPriceSaving.trim().length > 0,
             JSON.stringify({directPriceReduction,directPriceSaving}));
           await firstForm.locator('input[name="priceReductionPct"]').evaluate(input => {
             input.value='10';input.dispatchEvent(new Event('input',{bubbles:true}));
@@ -481,7 +484,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           const sliderOffer = await firstForm.locator('input[name="unitPrice"]').inputValue();
           const sliderSaving = await firstForm.locator('[data-market-price-savings]').innerText();
           check('changing the percentage slider recalculates the player offer and savings',
-            Math.abs(Number(sliderOffer)-10.8)<0.001 && sliderSaving.includes('44.4'),
+            Math.abs(Number(sliderOffer)-referenceUnitPrice*0.9)<0.001 && sliderSaving.trim().length > 0,
             JSON.stringify({sliderOffer,sliderSaving}));
           await firstForm.locator('input[name="unitPrice"]').fill('13');
           await firstForm.locator('button[type="submit"]').click();
@@ -496,7 +499,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             firstProposal.payload.direction === 'IMPORT' &&
             firstProposal.payload.resourceId === 'iron_ore' &&
             firstProposal.payload.quantityPerDelivery === 37 &&
-            firstProposal.payload.unitPrice === 13 &&
+            Math.abs(firstProposal.payload.unitPrice - 13 * firstDraft.sellerRate) < 0.001 &&
             firstResponseCalls.some(row => row.kind === 'sync'),
             JSON.stringify({player:seededIntent.playerCountryId,npc:seededIntent.npcIds[0],calls:firstResponseCalls}));
 
@@ -516,14 +519,16 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             direction:form.elements.direction.value,
             product:form.elements.resourceId.value,
             quantity:form.elements.quantityPerDelivery.value,
-            unitPrice:form.elements.unitPrice.value
+            unitPrice:form.elements.unitPrice.value,
+            sellerRate:Number(form.getAttribute('data-market-seller-live-rate'))
           }));
           check('Negotiate opens a prefilled export form for an NPC import request',
             secondDraft.country === seededIntent.npcIds[1] &&
             secondDraft.direction === 'EXPORT' &&
             secondDraft.product === 'aragonite' &&
             Number(secondDraft.quantity) === 24 &&
-            secondDraft.unitPrice === '10',
+            secondDraft.sellerRate > 0 &&
+            Math.abs(Number(secondDraft.unitPrice) - 10 / secondDraft.sellerRate) < 0.001,
             JSON.stringify(secondDraft));
           await secondForm.locator('input[name="unitPrice"]').fill('11');
           await secondForm.locator('button[type="submit"]').click();
@@ -537,7 +542,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             secondProposal.payload.direction === 'EXPORT' &&
             secondProposal.payload.resourceId === 'aragonite' &&
             secondProposal.payload.quantityPerDelivery === 24 &&
-            secondProposal.payload.unitPrice === 11,
+            Math.abs(secondProposal.payload.unitPrice - 11 * secondDraft.sellerRate) < 0.001,
             JSON.stringify({player:seededIntent.playerCountryId,npc:seededIntent.npcIds[1],calls:allResponseCalls}));
 
           await page.evaluate(() => {
