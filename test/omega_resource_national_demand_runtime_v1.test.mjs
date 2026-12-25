@@ -260,6 +260,42 @@ test('country demand is updated once per turn, factory inputs are not double-cha
 });
 
 
+test('elapsed national-demand checkpoints debit all skipped Game Days once and do not replay on same-turn retry', async () => {
+  const { context, worldState, calls } = createRuntimeContext({
+    inventory: { iron_ore: 1000 },
+    consumption: { iron_ore: 10 }
+  });
+  const runtime = context.OmegaResourceNationalDemandRuntime;
+  await runtime.prepare();
+
+  const first = await runtime.processCountry('BGD', [], { elapsedTurns: 5 });
+  assert.equal(first.status, 'ACTIVE');
+  assert.equal(first.elapsedGameTurns, 5);
+  assert.equal(first.elapsedGameDays, 5);
+  const firstDemand = worldState.resource.BGD.demandRuntime.byResource.iron_ore;
+  assert.equal(firstDemand.demandPerDay, 10);
+  assert.equal(firstDemand.demandThisTurn, 50);
+  assert.equal(firstDemand.nationalConsumption, 50);
+  assert.equal(worldState.resource.BGD.inventory.iron_ore, 950);
+
+  const debitCalls = calls.filter(row => row.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH').length;
+  const replay = await runtime.processCountry('BGD', [], { elapsedTurns: 12 });
+  assert.equal(replay.cached, true, 'same-turn retry returns the durable demand checkpoint');
+  assert.equal(worldState.resource.BGD.inventory.iron_ore, 950);
+  assert.equal(calls.filter(row => row.type === 'OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH').length, debitCalls);
+
+  worldState.simulation.turn = first.turn + 12;
+  const catchup = await runtime.processCountry('BGD', []);
+  assert.equal(catchup.elapsedGameTurns, 12,
+    'the next pass derives elapsed days from the saved demand cursor rather than the macro scheduler');
+  assert.equal(catchup.elapsedGameDays, 12);
+  const secondDemand = worldState.resource.BGD.demandRuntime.byResource.iron_ore;
+  assert.equal(secondDemand.demandThisTurn, 120);
+  assert.equal(secondDemand.nationalConsumption, 120);
+  assert.equal(worldState.resource.BGD.inventory.iron_ore, 830);
+  assert.equal(worldState.resource.BGD.demandRuntime.history.length, 2);
+});
+
 test('hourly simulation steps debit only one twenty-fourth of a daily consumer demand rate', async () => {
   const { context, worldState } = createRuntimeContext({ inventory: { iron_ore: 100 }, consumption: { iron_ore: 10 } });
   context.Omega.Simulation.clock.stepDurationMs = 3600000;

@@ -191,7 +191,7 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
     'the listing row shows one total amount instead of duplicated price labels');
   assert.match(intentionsPanel, /omega-market-intent-seller/);
   assert.match(intentionsPanel, /omega-market-intent-product/);
-  assert.match(intentionsPanel, /wantsToBuy \? playerCountry : row\.countryId/);
+  assert.match(intentionsPanel, /wantsToBuy \? \(row\.targetCountryId \|\| playerCountry\) : row\.countryId/);
   assert.match(intentionsPanel, /data-market-intent-seller-flag/);
   assert.match(intentionsPanel, /data-market-intent-product-name/);
   assert.match(intentionsPanel, /formatIntentNumber\(row\.quantity\)/);
@@ -246,7 +246,7 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.match(ui, /enteredTotalOffer\*sellerAgreementRate\/buyerAgreementRate/);
   assert.match(ui, /sellerTotalOffer\/quantity/);
   assert.match(ui, /data-market-price-reduction-label/);
-  assert.match(ui, /if\(!hasReference&&Number\.isFinite\(currentOffer\)/);
+  assert.match(ui, /if\(!hasReference&&currentOfferText!==''&&Number\.isFinite\(currentOffer\)&&currentOffer>0\)/);
   assert.match(ui, /previousSellerOffer/);
   assert.match(ui, /Number\.isFinite\(enteredTotalOffer\)/);
   const intentClickHandler = ui.slice(ui.indexOf("if (target.hasAttribute('data-market-intent-response'))"),
@@ -256,7 +256,7 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
     'opening an EOI must only prefill the negotiation form and must not send a proposal');
   assert.match(ui, /bilateral\.syncMarket\(player,target\)/,
     'the existing negotiation form remains the proposal submission authority');
-  assert.match(ui, /const canSubmit=!!\(playerCountry&&\s*bilateral&&/);
+  assert.match(ui, /const canSubmit=!!\(playerCountry&&!invalidIntentDraft&&\s*bilateral&&typeof bilateral\.syncMarket==='function'&&/);
   assert.doesNotMatch(ui, /This country view is read-only\. Return to your active player country to negotiate\./,
     'the global EOI desk must negotiate as the active player session even when a different country profile is currently viewed');
 });
