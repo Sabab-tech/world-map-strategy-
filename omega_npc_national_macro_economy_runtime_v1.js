@@ -2201,14 +2201,21 @@
     }
 
     const playerProfile = findProfile(playerId);
-    const playerForeign = playerProfile ? countryRecord(root, 'foreign', playerProfile, playerId) : null;
-    const playerRelations = isObject(playerForeign?.relations) ? playerForeign.relations : {};
+    const playerForeign = playerProfile
+      ? (countryRecord(root, 'foreign', playerProfile, playerId) ||
+        countryRecord(root, 'relations', playerProfile, playerId))
+      : null;
+    const playerRelations = isObject(playerForeign?.relations)
+      ? playerForeign.relations
+      : (isObject(playerForeign) ? playerForeign : {});
     const applyRelation = (rawId, relation, source) => {
       if (!isObject(relation)) return;
       const status = String(relation.status || relation.relationshipStatus ||
         relation.relationship || relation.relation || '').trim().toUpperCase();
+      const relationType = String(relation.relationshipType || relation.friendshipStatus ||
+        relation.type || '').trim().toUpperCase();
       const score = finite(relation.overall ?? relation.relationScore ??
-        relation.relation_score ?? relation.score);
+        relation.relation_score ?? relation.score ?? relation.friendshipScore);
       if (relation.war_state === true || status === 'WAR' || status.includes('CONFLICT')) {
         add(rawId, 100, source + '_WAR');
       } else if (relation.sanctions === true || status.includes('SANCTION')) {
@@ -2218,8 +2225,10 @@
       } else if (relation.trade_agreement === true || relation.alliance === true ||
           relation.mutualDefense === true || status.includes('ALLIANCE') || status.includes('TREATY')) {
         add(rawId, 82, source + '_AGREEMENT');
-      } else if (relation.friend === true || relation.isFriend === true ||
-          status.includes('FRIEND') || status.includes('ALLY') || score !== null && score >= 70) {
+      } else if (relation.friend === true || relation.isFriend === true || relation.friendship === true ||
+          status.includes('FRIEND') || status.includes('ALLY') ||
+          relationType.includes('FRIEND') || relationType.includes('ALLY') ||
+          score !== null && score >= 70) {
         add(rawId, 65, source + '_FRIEND');
       }
     };
@@ -2271,10 +2280,15 @@
       if (!profile) continue;
       const foreign = countryRecord(root, 'foreign', profile, countryId);
       const relations = isObject(foreign?.relations) ? foreign.relations : {};
-      for (const [partnerId, relation] of Object.entries(relations)) {
-        if (relation?.war_state === true || String(relation?.status || '').toUpperCase() === 'WAR') {
+      for (const relation of Object.values(relations)) {
+        if (!isObject(relation)) continue;
+        const relationStatus = String(relation.status || '').toUpperCase();
+        if (relation.war_state === true || relationStatus === 'WAR' || relationStatus.includes('CONFLICT')) {
           add(countryId, 100, 'COUNTRY_ACTIVE_WAR');
           break;
+        }
+        if (relation.sanctions === true || relationStatus.includes('SANCTION')) {
+          add(countryId, 95, 'COUNTRY_ACTIVE_SANCTIONS');
         }
       }
 
@@ -2282,6 +2296,23 @@
       if (military.activeConflict === true || military.activeWar === true ||
           String(military.conflictStatus || military.warStatus || '').toUpperCase() === 'ACTIVE') {
         add(countryId, 96, 'COUNTRY_ACTIVE_CONFLICT');
+      }
+      const trainingQueue = Array.isArray(military.trainingQueue) ? military.trainingQueue : [];
+      if (trainingQueue.some(row => row && ['IN_TRAINING', 'ACTIVE', 'READY'].includes(
+        String(row.status || '').toUpperCase()))) {
+        add(countryId, 68, 'COUNTRY_ACTIVE_MILITARY_TRAINING');
+      }
+
+      const projects = countryRecord(root, 'projects', profile, countryId) || {};
+      const projectRows = Array.isArray(projects.registry) ? projects.registry : [];
+      const activeProjectRows = projectRows.filter(row => row && row.autonomy === true &&
+        ['REQUESTED', 'APPROVED', 'UNDER_CONSTRUCTION', 'COMMISSIONING', 'IN_PROGRESS'].includes(
+          String(row.status || '').toUpperCase()));
+      if (activeProjectRows.some(row => simulationDate && row.dueDate &&
+          String(row.dueDate).slice(0, 10) <= simulationDate)) {
+        add(countryId, 96, 'COUNTRY_AUTONOMOUS_PROJECT_DUE');
+      } else if (activeProjectRows.length) {
+        add(countryId, 68, 'COUNTRY_ACTIVE_AUTONOMOUS_PROJECT');
       }
 
       const economy = countryRecord(root, 'economy', profile, countryId) || {};
