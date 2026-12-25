@@ -56,6 +56,7 @@
       "warehouse": "EXISTING_RESOURCE_INVENTORY_AND_BATCH_LEDGER",
       "market": "EXISTING_GLOBAL_MARKET",
       "tradeAndSettlement": "EXISTING_AUTONOMOUS_NATIONAL_TRADE_AND_SETTLEMENT"
-    }
+    },
+    "minimumInputSupplyCoverageDays": 30
   }
 }
