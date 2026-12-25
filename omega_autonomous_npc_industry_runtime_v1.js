@@ -11,6 +11,7 @@
   var COMMAND_TYPE = 'OMEGA_AUTONOMOUS_NPC_INDUSTRY_CHECKPOINT';
   var activeRules = null;
   var activeCatalog = null;
+  var activeDevelopmentRules = null;
   var preparedModelFingerprint = null;
   var factoryOutputUnitIndex = Object.create(null);
   var factoryOutputIndexCatalog = null;
@@ -38,7 +39,8 @@
     'OMEGA_COUNTRY_FACTORY_BASELINE_UPDATED',
     'OMEGA_POPULATION_UPDATED',
     'OMEGA_POPULATION_CHANGED',
-    'OMEGA_NPC_INDUSTRY_INPUTS_CHANGED'
+    'OMEGA_NPC_INDUSTRY_INPUTS_CHANGED',
+    'OMEGA_AUTONOMOUS_NPC_INDUSTRY_RULES_UPDATED'
   ];
 
   function object(value) {
@@ -235,6 +237,26 @@
     g.__OmegaResourceEconomyRules = data;
     return data;
   }
+  async function loadDevelopmentRules() {
+    var cached = g.__OmegaAutonomousNpcIndustryRules || g.OmegaAutonomousNpcIndustryRules ||
+      (g.Omega && g.Omega.AutonomousNpcIndustryRules);
+    if (object(cached) && object(cached.npcIndustrialDevelopment)) return cached;
+    if (typeof g.fetch !== 'function') return { npcIndustrialDevelopment: { enabled: false } };
+    try {
+      var response = await g.fetch('./omega_autonomous_npc_industry_rules_v1.json', { cache: 'force-cache' });
+      if (!response || !response.ok) throw new Error('NPC_INDUSTRIAL_DEVELOPMENT_RULES_FETCH_FAILED');
+      var data = await response.json();
+      if (!object(data) || !object(data.npcIndustrialDevelopment)) {
+        throw new Error('NPC_INDUSTRIAL_DEVELOPMENT_RULES_SCHEMA_INVALID');
+      }
+      g.__OmegaAutonomousNpcIndustryRules = data;
+      g.Omega = g.Omega || {};
+      g.Omega.AutonomousNpcIndustryRules = data;
+      return data;
+    } catch (_) {
+      return { npcIndustrialDevelopment: { enabled: false } };
+    }
+  }
   function baselineApi() {
     return g.OmegaCountryFactoryStartingBaselineV1 ||
       g.Omega && g.Omega.CountryFactoryStartingBaselineV1 || null;
@@ -243,7 +265,7 @@
     return g.OmegaResourceIndustrialNetwork || g.Omega && g.Omega.ResourceIndustrialNetwork || null;
   }
   async function prepare(sources) {
-    if (activeRules && activeCatalog) return { status: 'READY' };
+    if (activeRules && activeCatalog && activeDevelopmentRules) return { status: 'READY' };
     sources = object(sources) ? sources : {};
     if (preparePromise) return preparePromise;
     prepareStatus = 'LOADING';
@@ -321,6 +343,7 @@
       }
       if (!catalog) throw new Error('INDUSTRIAL_CATALOG_NOT_AVAILABLE');
       var rules = injectedRules || await loadRules();
+      var developmentRules = await loadDevelopmentRules();
       if (factoryProfileCount === 0) {
         throw new Error('INDUSTRIAL_FACTORY_PROFILE_CATALOG_EMPTY:' +
           'initial=' + initialFactoryProfileCount +
@@ -333,6 +356,7 @@
       }
       activeCatalog = catalog;
       activeRules = rules;
+      activeDevelopmentRules = developmentRules;
       rebuildFactoryOutputUnitIndex(catalog);
       preparedModelFingerprint = fingerprint({
         demandProfiles: activeRules.demand && activeRules.demand.resourceProfiles || {},
@@ -340,7 +364,8 @@
         stockUnitByRateUnit: activeRules.demand && activeRules.demand.stockUnitByRateUnit || {},
         factoryProfiles: activeCatalog.factoryProfiles || {},
         factoryRecipes: activeCatalog.downstreamFactoryRecipes || {},
-        resourceProcessingRules: activeCatalog.processingRules || {}
+        resourceProcessingRules: activeCatalog.processingRules || {},
+        npcIndustrialDevelopment: activeDevelopmentRules && activeDevelopmentRules.npcIndustrialDevelopment || {}
       });
       prepareStatus = 'READY';
       return { status: 'READY', baseline: baselineReport, catalogVersion: catalog.version || catalog.schemaVersion || null };
@@ -348,6 +373,7 @@
       prepareStatus = 'BLOCKED';
       activeRules = null;
       activeCatalog = null;
+      activeDevelopmentRules = null;
       preparedModelFingerprint = null;
       return { status: 'BLOCKED', reason: String(error && error.message || error) };
     }).finally(function () {
@@ -1188,7 +1214,7 @@
       available: null, required: constructionCost };
   }
   function evaluateIndustrialDevelopment(countryId, aggregate, baseline, turn, date) {
-    var rules = record(activeRules && activeRules.npcIndustrialDevelopment);
+    var rules = record(activeDevelopmentRules && activeDevelopmentRules.npcIndustrialDevelopment);
     if (rules.enabled !== true) return { status: 'DISABLED' };
     var key = monthKey(date);
     if (!key) return { status: 'WAITING_FOR_GAME_DATE' };
@@ -1458,6 +1484,7 @@
       g.addEventListener('OMEGA_RESOURCE_INDUSTRIAL_CATALOG_UPDATED', function () {
         activeCatalog = null;
         activeRules = null;
+        activeDevelopmentRules = null;
         preparedModelFingerprint = null;
         void prepare();
       });
