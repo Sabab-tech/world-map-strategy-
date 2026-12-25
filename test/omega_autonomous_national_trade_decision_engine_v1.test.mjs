@@ -808,7 +808,9 @@ test('keeps raw-resource national import/export intents visible separately from 
   assert.equal(runtime.metrics.syncCalls,0, 'publishing an EOI must not trigger market-intelligence sync');
 
   const exposed = runtime.context.Omega.AutonomousNationalTradeDecisionV1.getDecisionPlan('AUS');
-  assert.deepEqual(exposed.publicIntents,publicIntents,
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(exposed.publicIntents)),
+    JSON.parse(JSON.stringify(publicIntents)),
     'the read-only diagnostic API must expose the exact persisted public intent list');
 });
 
