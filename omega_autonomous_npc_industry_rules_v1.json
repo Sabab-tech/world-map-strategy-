@@ -33,7 +33,7 @@
     "enabled": true,
     "decisionCadence": "ONCE_PER_IN_GAME_CALENDAR_MONTH",
     "maximumBuildDecisionsPerCountryPerMonth": 1,
-    "maximumPendingConstructionsPerCountry": 1,
+    "maximumPendingConstructionsPerCountry": 21,
     "completionDelay": "ONE_IN_GAME_CALENDAR_MONTH",
     "selection": {
       "domesticDemand": "OBSERVED_NATIONAL_BALANCE_DEFICIT_OR_MARKET_BUYER_ORDERS",
@@ -47,7 +47,11 @@
     "bounds": {
       "maximumFactoriesPerType": 1000,
       "historyLimit": 12,
-      "fixedRecipeFactoriesOnly": true
+      "fixedRecipeFactoriesOnly": true,
+      "maximumFactoryTypesPerConstructionBatch": 21,
+      "materialReservationsAcrossBatch": true,
+      "financeBudgetAcrossBatch": true,
+      "utilityCapacityAcrossBatch": true
     },
     "authority": {
       "developmentState": "ECONOMY_MINISTRY_STATE_TRANSACTION",
@@ -57,6 +61,9 @@
       "market": "EXISTING_GLOBAL_MARKET",
       "tradeAndSettlement": "EXISTING_AUTONOMOUS_NATIONAL_TRADE_AND_SETTLEMENT"
     },
-    "minimumInputSupplyCoverageDays": 30
+    "minimumInputSupplyCoverageDays": 30,
+    "maximumPendingConstructionBatchesPerCountry": 1,
+    "executionScope": "INDEPENDENT_PER_NON_PLAYER_COUNTRY_NO_WORLDWIDE_MONTHLY_FACTORY_LIMIT",
+    "quantityPolicy": "CEIL_MAX_OBSERVED_PRIMARY_OUTPUT_DAILY_DEMAND_DIVIDED_BY_PER_FACTORY_DAILY_OUTPUT"
   }
 }
