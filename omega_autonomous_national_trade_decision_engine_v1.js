@@ -743,11 +743,13 @@
       var spendable = nonNegative(row.spendableStockAfter);
       var inbound = nonNegative(row.pendingImportQuantity);
       var unresolved = nonNegative(row.unresolvedImportRequestCount);
-      if (!resourceId || daily === null || daily <= 0 || spendable === null ||
+      if (!resourceId || daily === null || spendable === null ||
           inbound === null || unresolved === null || unresolved > 0) return;
 
       var targetDays = Math.max(1, finite(row.stockCoverageTargetDays) || policy.targetCoverageDays);
-      var importGap = Math.max(0, daily * targetDays - spendable - inbound);
+      // A known zero-demand resource can still be exported when observed spendable
+      // stock exists. A null demand remains unknown and is never treated as zero.
+      var importGap = daily > 1e-8 ? Math.max(0, daily * targetDays - spendable - inbound) : 0;
       var exportable = Math.max(0, spendable - daily * policy.exportReserveDays);
       var direction = null, quantity = 0, urgency = 0;
       if (importGap > 1e-8) {
@@ -756,7 +758,9 @@
         urgency = importGap / Math.max(1, daily * targetDays);
       } else if (exportable > 1e-8) {
         direction = 'EXPORT';
-        quantity = Math.min(exportable, daily * policy.maxExportDeliveryDays);
+        quantity = daily > 1e-8
+          ? Math.min(exportable, daily * policy.maxExportDeliveryDays)
+          : exportable;
         urgency = exportable / Math.max(1, daily * policy.targetCoverageDays);
       }
       if (!direction || quantity <= 1e-8) return;
@@ -771,7 +775,7 @@
         source: 'NATIONAL_DEMAND_RUNTIME',
         priorityScore: clamp(urgency, 0, 1) * (finite(row.priority) || 1),
         evidence: {
-          demand: 'KNOWN',
+          demand: daily > 1e-8 ? 'KNOWN' : 'KNOWN_ZERO',
           spendableStock: 'KNOWN',
           pendingInbound: 'KNOWN',
           unresolvedRequests: 'NONE',
