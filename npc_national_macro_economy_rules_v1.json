@@ -291,6 +291,8 @@
   "worldMacro": {
     "enabled": true,
     "countryPassCount": 197,
+    "countryShiftDays": 12,
+    "maxPriorityCountriesPerTurn": 8,
     "playerCountryUsesExistingFullSimulation": true,
     "finalizerId": "omega.world-macro-economy.v1",
     "finalizerPriority": 60,
