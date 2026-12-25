@@ -185,11 +185,14 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.match(intentionsPanel, /data-market-intent-response/);
   assert.match(intentionsPanel, /data-market-intent-quantity/);
   assert.match(intentionsPanel, /plan\.createdTurn/);
-  assert.match(intentionsPanel, /Quantity per delivery/);
-  assert.match(intentionsPanel, /Willing to pay · unit price/);
-  assert.match(intentionsPanel, /Asking price · unit price/);
-  assert.match(intentionsPanel, /Total offered per delivery/);
-  assert.match(intentionsPanel, /Total asking value per delivery/);
+  assert.match(intentionsPanel, /<small>Quantity<\\/small>/);
+  assert.match(intentionsPanel, /<small>Total amount<\\/small>/);
+  assert.doesNotMatch(intentionsPanel, /Willing to pay · unit price|Asking price · unit price|Total offered per delivery|Total asking value per delivery/,
+    'the listing row shows one total amount instead of duplicated price labels');
+  assert.match(intentionsPanel, /omega-market-intent-seller/);
+  assert.match(intentionsPanel, /omega-market-intent-product/);
+  assert.match(intentionsPanel, /data-market-intent-seller-flag/);
+  assert.match(intentionsPanel, /data-market-intent-product-name/);
   assert.match(intentionsPanel, /formatIntentNumber\(row\.quantity\)/);
   assert.match(intentionsPanel, /data-market-intent-target/);
   assert.match(intentionsPanel, /data-market-intent-unit-price/);
