@@ -3940,9 +3940,14 @@
             const player=playerRaw?normaliseCountry(playerRaw):'';
             const api=g.OmegaBilateralTradeAgreementV1||g.Omega&&g.Omega.BilateralTradeAgreementV1;
             const rows=player&&api&&typeof api.getCurrencyAgreements==='function'?api.getCurrencyAgreements(player):[];
+            const currentTurnNow=Math.max(0,Number(simulation.turn||current.turn)||0);
             const buyer=direction==='EXPORT'?partner:player,seller=direction==='EXPORT'?player:partner;
-            const relevant=(Array.isArray(rows)?rows:[]).filter(row=>row&&String(row.status||'').toUpperCase()==='ACTIVE'&&
-              normaliseCountry(row.buyerCountryId)===buyer&&normaliseCountry(row.sellerCountryId)===seller);
+            const relevant=(Array.isArray(rows)?rows:[]).filter(row=>{
+              const effective=Number(row&&row.effectiveTurn),expires=Number(row&&row.expiresTurn);
+              return row&&String(row.status||'').toUpperCase()==='ACTIVE'&&
+                normaliseCountry(row.buyerCountryId)===buyer&&normaliseCountry(row.sellerCountryId)===seller&&
+                Number.isInteger(effective)&&Number.isInteger(expires)&&effective<=currentTurnNow&&expires>=currentTurnNow;
+            });
             const previous=select&&select.value;
             const activePair=relevant.find(row=>row&&row.agreementId&&String(row.agreementId)===String(previous||''))||
               relevant.find(row=>row&&row.agreementId)||null;
