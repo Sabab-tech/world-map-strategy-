@@ -947,7 +947,9 @@
         return structuralCandidates.concat(manufacturedCandidates)
           .slice(0, activeRules.limits.maxCandidates);
       }
-      return buildPublicIntentCandidates(countryId);
+      // When the shared market cannot classify raw-resource identities, retain
+      // the existing partner-ranked planner and its price/FX/diplomacy checks.
+      // Aggregate inventory accounting does not replace that validation path.
     }
     if (activeRules.autonomousProposals !== true) return buildPublicIntentCandidates(countryId);
     var demand = demandRows(countryId), marketApi = market(), tradeApi = globalTrade();
