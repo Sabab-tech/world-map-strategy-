@@ -191,7 +191,7 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
     'the listing row shows one total amount instead of duplicated price labels');
   assert.match(intentionsPanel, /omega-market-intent-seller/);
   assert.match(intentionsPanel, /omega-market-intent-product/);
-  assert.match(intentionsPanel, /wantsToBuy \? playerCountry : row\.countryId/);
+  assert.match(intentionsPanel, /wantsToBuy \? \(row\.targetCountryId \|\| playerCountry\) : row\.countryId/);
   assert.match(intentionsPanel, /data-market-intent-seller-flag/);
   assert.match(intentionsPanel, /data-market-intent-product-name/);
   assert.match(intentionsPanel, /formatIntentNumber\(row\.quantity\)/);
