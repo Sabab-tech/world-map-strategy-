@@ -1887,7 +1887,9 @@
       // An import request's saved price is usable only when its named seller is
       // this player. Export requests are priced in the exporting NPC's currency.
       const priceCanPrefill = unitPriceKnown && (!wantsToBuy || row.targetCountryId === playerCountry);
-      return '<article class="omega-market-intent-row" data-intent-country="' + esc(row.countryId) + '">' +
+      return '<article class="omega-market-intent-row" data-intent-country="' + esc(row.countryId) + '"' +
+        ' data-intent-resource="' + esc(row.resourceId) + '" data-intent-direction="' + esc(row.direction) + '"' +
+        ' data-intent-target="' + esc(row.targetCountryId || '') + '">' +
         '<div class="omega-market-intent-country">' +
           '<span class="omega-market-intent-flag" aria-label="' + esc(own.name) + '">' + esc(own.flag || '◉') + '</span>' +
           '<span><strong>' + esc(own.name) + '</strong><small>' + esc(row.countryId) + ' · reviewed turn ' + esc(row.checkedTurn) + '</small></span>' +
