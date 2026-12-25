@@ -188,6 +188,7 @@ function createHarness(options = {}) {
   const financeApplications = [];
   const financeLastTurn = new Map();
   const npcConsumptionCalls = [];
+  const npcIndustryCalls = [];
   let npcConsumptionResultOverride = null;
   let commodityQuotePrice = 100;
   let generalDataCalls = 0;
@@ -323,9 +324,10 @@ function createHarness(options = {}) {
   // finalizer. Macro-only tests use this explicit completed aggregate fixture;
   // tests for a missing runtime remove it and assert fail-closed behavior.
   context.Omega.AutonomousNpcIndustryRuntime = {
-    processCountry: async (countryId, options = {}) => ({
-      status: 'COMPLETED', countryId, turn: options.turn, modelMode: 'AGGREGATE'
-    })
+    processCountry: async (countryId, options = {}) => {
+      npcIndustryCalls.push({ countryId, turn: options.turn });
+      return { status: 'COMPLETED', countryId, turn: options.turn, modelMode: 'AGGREGATE' };
+    }
   };
   context.Omega.ResourceNationalDemandRuntime = {
     processCountry: async (countryId, completedFactoryRows = []) => {
@@ -356,7 +358,7 @@ function createHarness(options = {}) {
   vm.runInNewContext(transactionSource, context, { filename: 'omega_ministry_state_transaction.js' });
   vm.runInNewContext(runtimeSource, context, { filename: 'omega_npc_national_macro_economy_runtime_v1.js' });
   return { context, state, profiles, countryHandlers, finalizers, commandHandlers, commands, events,
-    financeApplications, npcConsumptionCalls,
+    financeApplications, npcConsumptionCalls, npcIndustryCalls,
     setNpcConsumptionResult(value) { npcConsumptionResultOverride = value; },
     setCommodityQuotePrice(value) { commodityQuotePrice = value; },
     get generalDataCalls() { return generalDataCalls; } };
@@ -710,6 +712,8 @@ test('NPC population consumption runs once per country turn through the existing
   assert.equal(first.status, 'COMPLETED', JSON.stringify(first));
   assert.equal(h.npcConsumptionCalls.length, 3);
   assert.deepEqual(h.npcConsumptionCalls.map(row => row.countryId).sort(), ['BBB','CCC','DDD']);
+  assert.equal(h.npcIndustryCalls.length, 3,
+    'macro must calculate aggregate industry exactly once per NPC country before national demand');
   assert.ok(h.npcConsumptionCalls.every(row => row.completedFactoryRowCount === 0),
     'NPC demand consumes aggregate population and input rates, not player factory rows');
 
@@ -717,6 +721,8 @@ test('NPC population consumption runs once per country turn through the existing
   assert.equal(sameTurnReplay.status, 'DUPLICATE');
   assert.equal(h.npcConsumptionCalls.length, 3,
     'a same-turn world replay must not debit the same NPC population demand twice');
+  assert.equal(h.npcIndustryCalls.length, 3,
+    'a same-turn replay must not repeat aggregate industry output accrual or development');
 
   h.state.simulation.turn = 4;
   const nextTurn = await finalizer.handler({ turn:4, stepDurationMs:86400000, state:h.state });
@@ -724,6 +730,15 @@ test('NPC population consumption runs once per country turn through the existing
   assert.equal(h.npcConsumptionCalls.length, 6,
     'each NPC must receive one new national consumption pass on the next simulation turn');
   assert.equal(h.npcConsumptionCalls.filter(row => row.turn === 4).length, 3);
+  assert.equal(h.npcIndustryCalls.length, 6,
+    'each NPC must calculate aggregate industry once on the next game day');
+  assert.equal(h.npcIndustryCalls.filter(row => row.turn === 4).length, 3);
+  const perf = h.context.Omega.NpcNationalMacroEconomy.diagnostics().worldPassLastPerformance;
+  assert.equal(perf.worldProfileMetricCacheSize, 4);
+  assert.equal(perf.worldProfileMetricCalculations, 4,
+    'static country indicators are calculated once at initialization, not once per turn');
+  assert.ok(perf.countryRecordIndexHits > 0,
+    'country state lookups should reuse their domain indexes');
 });
 
 test('NPC inventory debit failures stop the world day and remain failures on a same-turn retry', async () => {
@@ -743,11 +758,14 @@ test('NPC inventory debit failures stop the world day and remain failures on a s
     'a failed NPC inventory debit must prevent the global simulation day from committing');
 
   const callsBeforeRetry = h.npcConsumptionCalls.length;
+  const industryCallsBeforeRetry = h.npcIndustryCalls.length;
   const retry = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
   assert.equal(retry.status, 'PARTIAL');
   assert.equal(retry.failedCountries, 3);
   assert.equal(h.npcConsumptionCalls.length, callsBeforeRetry,
     'a persisted same-turn failed debit is reported, not executed again');
+  assert.equal(h.npcIndustryCalls.length, industryCallsBeforeRetry,
+    'retrying an existing failed demand checkpoint must not repeat industry processing');
   assert.equal(h.state.simulation.worldMacroEconomyV1.lastProcessedTurn, null);
 });
 
