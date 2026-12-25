@@ -3864,18 +3864,50 @@
             if(usdButton)usdButton.disabled=!(sellerLive>0);
             if(form.getAttribute('data-market-currency-mode')!=='USD'){
               const sellerBase=Number(form.getAttribute('data-market-reference-seller-price'));
+              const currentTotalOffer=Number(form.elements.totalOffer&&form.elements.totalOffer.value);
+              const previousMode=String(form.getAttribute('data-market-currency-mode')||'USD').toUpperCase();
               const discount=Number(form.elements.priceReductionPct&&form.elements.priceReductionPct.value)||0;
-              const usdBase=sellerBase/sellerLive;
-              if(Number.isFinite(usdBase)&&usdBase>0){
+              const hasReference=Number.isFinite(sellerBase)&&sellerBase>0;
+              const sellerOffer=Number.isFinite(currentTotalOffer)&&currentTotalOffer>0
+                ?(previousMode==='BUYER'?currentTotalOffer*sellerRate/buyerRate:
+                  previousMode==='USD'?currentTotalOffer*sellerLive:currentTotalOffer):null;
+              if(sellerLive>0&&(!hasReference||Number.isFinite(sellerBase/sellerLive))){
+                const usdBase=hasReference?sellerBase/sellerLive:null;
+                const usdOffer=sellerOffer===null?null:sellerOffer/sellerLive;
                 form.setAttribute('data-market-currency-mode','USD');
-                form.setAttribute('data-market-reference-price',String(usdBase));
                 form.setAttribute('data-market-currency-code','USD');
+                if(hasReference){
+                  form.setAttribute('data-market-reference-price',String(usdBase));
+                  const quantity=Number(form.getAttribute('data-market-quantity'))||0;
+                  form.setAttribute('data-market-reference-unit-price',String(quantity>0?usdBase/quantity:''));
+                }else{
+                  form.removeAttribute('data-market-reference-price');
+                  form.removeAttribute('data-market-reference-unit-price');
+                }
                 if(form.elements.currencyMode)form.elements.currencyMode.value='USD';
                 if(select)select.value='';
-                if(form.elements.unitPrice)form.elements.unitPrice.value=String(Number((usdBase*(1-discount/100)).toFixed(8)));
+                if(usdOffer!==null&&form.elements.totalOffer)
+                  form.elements.totalOffer.value=String(Number(usdOffer.toFixed(8)));
                 const suffix=form.querySelector('[data-market-price-currency]');if(suffix)suffix.textContent='USD';
                 Array.from(form.querySelectorAll('[data-market-currency-mode]')).forEach(button=>
                   button.setAttribute('aria-pressed',button===usdButton?'true':'false'));
+                const setText=(selector,value)=>{const node=form.querySelector(selector);if(node)node.textContent=value;};
+                if(hasReference){
+                  const total=usdBase,offer=total*(1-discount/100),quantity=Number(form.getAttribute('data-market-quantity'))||0;
+                  const fmt=value=>(g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
+                    ?g.OmegaNumberFormat.compact(value):Number(value).toLocaleString('en-US',{maximumFractionDigits:2}))+' USD';
+                  setText('[data-market-price-reference-total]',fmt(total));
+                  setText('[data-market-price-offer-total]',fmt(offer));
+                  setText('[data-market-price-savings]',fmt(total-offer));
+                  setText('[data-market-price-unit-reference]',fmt(quantity>0?total/quantity:NaN));
+                  setText('[data-market-price-unit-offer]',fmt(quantity>0?offer/quantity:NaN));
+                  setText('[data-market-price-reduction-label]','Reduction '+discount.toFixed(2)+'%');
+                }else{
+                  setText('[data-market-price-reference-total]','—');
+                  setText('[data-market-price-savings]','—');
+                  setText('[data-market-price-reduction-label]','No listed reference');
+                  setText('[data-market-price-offer-total]',usdOffer===null?'—':g.OmegaNumberFormat?.compact?.(usdOffer)+' USD');
+                }
               }
             }
           }
