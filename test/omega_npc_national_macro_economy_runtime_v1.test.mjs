@@ -71,7 +71,20 @@ function createHarness(options = {}) {
       DDD: { available: 900 }
     }
   };
-  const profiles = [
+  const profiles = options.rosterSize ? Array.from({ length: Math.max(2, Math.floor(options.rosterSize)) }, (_, index) => {
+    const iso3 = 'X' + String.fromCharCode(65 + Math.floor(index / 26)) +
+      String.fromCharCode(65 + (index % 26));
+    return {
+      iso3, countryCode: iso3.slice(1), name: 'Synthetic Country ' + (index + 1),
+      economyKey: 'SYNTHETIC_' + iso3, profileStatus: 'OBSERVED_LOCAL_BASELINE',
+      indicators: { gdpCurrentUsd: 1000000 + index * 1000, gdpGrowthPct: 2,
+        inflationRatePct: 3, unemploymentRatePct: 5, grossCapitalFormationPctGdp: 20,
+        exchangeRateLocalPerUsd: 1 },
+      metricAvailability: { gdpCurrentUsd: true, gdpGrowthPct: true, inflationRatePct: true,
+        unemploymentRatePct: true, grossCapitalFormationPctGdp: true, exchangeRateLocalPerUsd: true },
+      provenance: { economicSource: 'SYNTHETIC_PERFORMANCE_FIXTURE' }
+    };
+  }) : [
     { iso3: 'AAA', countryCode: 'AA', name: 'Alpha', economyKey: 'ALPHA', profileStatus: 'OBSERVED_LOCAL_BASELINE',
       indicators: { gdpCurrentUsd: 1000000, gdpGrowthPct: 2 }, metricAvailability: { gdpCurrentUsd: true, gdpGrowthPct: true },
       provenance: { economicSource: 'economy.json' } },
@@ -88,11 +101,27 @@ function createHarness(options = {}) {
       indicators: { gdpCurrentUsd: 900000, gdpGrowthPct: 2, inflationRatePct: 3, unemploymentRatePct: 5 },
       metricAvailability: { gdpCurrentUsd: true, gdpGrowthPct: true, inflationRatePct: true, unemploymentRatePct: true },
       provenance: { economicSource: 'economy.json' } }
-  ];
+  ];;
+  if (options.rosterSize) {
+    const playerIso3 = profiles[0].iso3;
+    state.simulation = { turn: 3, session: { playerCountryId: playerIso3 } };
+    state.economy = Object.fromEntries(profiles.map((profile, index) => [profile.iso3, {
+      gdp: profile.indicators.gdpCurrentUsd, gdp_growth: 2,
+      productionCapacity: 100 + index, productionAssets: []
+    }]));
+    state.resource = Object.fromEntries(profiles.map(profile => [profile.iso3, {
+      inventory: {}, batches: [], finishedGoodsLedger: []
+    }]));
+    state.projects = {};
+    state.foreign = {};
+    state.trade = {};
+    state.finance = {};
+  }
   const metadata = { baselineYear: 2015, economicBaselineSource: 'economy.json',
     provenance: { status: 'EXISTING_GAME_BASELINE_NOT_EXTERNALLY_REVALIDATED' } };
   const manifest = { schemaVersion: '1.0.0', scope: 'fixture roster resolved through canonical country identities',
-    counts: { countryEntities: profiles.length }, countries: { AAA: {}, BBB: {}, CCC: {}, DDD: {} } };
+    counts: { countryEntities: profiles.length },
+    countries: Object.fromEntries(profiles.map(profile => [profile.iso3, {}])) };
   const fixtureRules = structuredClone(rules);
   const fixtureInputs = {
     metadata: {
@@ -145,7 +174,9 @@ function createHarness(options = {}) {
       indicatorCoverage: {}
     },
     countries: Object.fromEntries(profiles.map(profile => {
-      const score = profile.iso3 === 'CCC' ? null : (profile.iso3 === 'AAA' ? 50 : 60);
+      const playerIso3 = profiles[0]?.iso3 || 'AAA';
+      const score = profile.iso3 === 'CCC' ? null :
+        (profile.iso3 === 'AAA' || (options.rosterSize && profile.iso3 === playerIso3) ? 50 : 60);
       const indicators = Object.fromEntries(Object.entries(worldWeights).map(([id, weight]) => [id, {
         score,
         availability: score === null ? 'UNOBSERVED' : 'AVAILABLE',
@@ -162,11 +193,11 @@ function createHarness(options = {}) {
           iso2:profile.countryCode,
           name:profile.name,
           region:'Test Region',
-          subregion:profile.iso3 === 'AAA' ? 'Player Region' : 'Conflict Region',
+          subregion:profile.iso3 === (profiles[0]?.iso3 || 'AAA') ? 'Player Region' : 'Conflict Region',
           borderingIso3:profile.iso3 === 'DDD' ? ['BBB'] : []
         },
-        baseAnnualGrowthPct: profile.iso3 === 'BBB' ? 3 :
-          (profile.iso3 === 'DDD' || profile.iso3 === 'AAA' ? 2 : null),
+        baseAnnualGrowthPct: options.rosterSize ? 2 : (profile.iso3 === 'BBB' ? 3 :
+          (profile.iso3 === 'DDD' || profile.iso3 === 'AAA' ? 2 : null)),
         baseAnnualGrowthAvailability: profile.iso3 === 'CCC' ? 'UNOBSERVED' : 'AVAILABLE',
         baseAnnualGrowthSource: profile.iso3 === 'CCC' ? null : {
           year:2025,status:'WORLD_BANK_API_OBSERVATION',sourceId:'WORLD_BANK_WDI',sourceUrl:null
@@ -202,6 +233,7 @@ function createHarness(options = {}) {
   const events = [];
   const context = {
     console, Math, Number, String, Object, Array, Map, Set, Promise, JSON, WeakMap, Date,
+    setTimeout(callback) { Promise.resolve().then(callback); return 0; },
     Game: { state },
     gameState: state,
     Omega: {
@@ -330,10 +362,11 @@ function createHarness(options = {}) {
     }
   };
   context.Omega.ResourceNationalDemandRuntime = {
-    processCountry: async (countryId, completedFactoryRows = []) => {
+    processCountry: async (countryId, completedFactoryRows = [], options = {}) => {
       const turn = Number(state.simulation.turn || 0);
       npcConsumptionCalls.push({ countryId, turn,
-        completedFactoryRowCount: Array.isArray(completedFactoryRows) ? completedFactoryRows.length : null });
+        completedFactoryRowCount: Array.isArray(completedFactoryRows) ? completedFactoryRows.length : null,
+        receivedPrecomputedIndustry: options?.precomputedNpcIndustryResult?.status === 'COMPLETED' });
       const resource = state.resource[countryId] || (state.resource[countryId] = { inventory: {} });
       const report = npcConsumptionResultOverride
         ? JSON.parse(JSON.stringify(npcConsumptionResultOverride))
@@ -716,6 +749,8 @@ test('NPC population consumption runs once per country turn through the existing
     'macro must calculate aggregate industry exactly once per NPC country before national demand');
   assert.ok(h.npcConsumptionCalls.every(row => row.completedFactoryRowCount === 0),
     'NPC demand consumes aggregate population and input rates, not player factory rows');
+  assert.ok(h.npcConsumptionCalls.every(row => row.receivedPrecomputedIndustry),
+    'National Demand must reuse the current macro pass industry result instead of processing industry again');
 
   const sameTurnReplay = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
   assert.equal(sameTurnReplay.status, 'DUPLICATE');
@@ -921,6 +956,33 @@ test('estimated peer values remain visible but never affect weighted GDP growth 
   assert.equal(estimatedResult.indicators.inflationCurrencyStability.availability, 'ESTIMATED');
   assert.equal(estimatedResult.indicators.inflationCurrencyStability.estimatedComponentCount, 1);
   assert.equal(estimatedResult.indicators.inflationCurrencyStability.estimation.peerCountryCount, 5);
+});
+
+test('197-country NPC macro pass is indexed, yields cooperatively, and keeps one industry calculation per NPC', async () => {
+  const h = createHarness({ rosterSize: 197 });
+  const init = await h.context.Omega.NpcNationalMacroEconomy.init();
+  assert.equal(init.coreCountryCount, 197);
+  assert.equal(init.worldProfileCountryCount, 197);
+  assert.equal(h.context.Omega.NpcNationalMacroEconomy.diagnostics().worldProfileMetricCalculations, 197,
+    'static country indicators are prepared once during initialization');
+
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  const result = await finalizer.handler({ turn: 3, stepDurationMs: 86400000, state: h.state });
+  assert.equal(result.status, 'COMPLETED', JSON.stringify(result.failures.slice(0, 3)));
+  assert.equal(result.countryCount, 197);
+  assert.equal(result.skippedPlayerCountry, 1);
+  assert.equal(result.processedCountries, 196);
+  assert.equal(h.npcIndustryCalls.length, 196);
+  assert.equal(h.npcConsumptionCalls.length, 196);
+  assert.ok(h.npcConsumptionCalls.every(row => row.receivedPrecomputedIndustry));
+  assert.equal(result.performance.countriesProcessed, 196);
+  assert.ok(result.performance.yields >= 49,
+    '196 countries are processed in cooperative slices of at most four countries');
+  assert.equal(result.performance.worldProfileMetricCalculations, 197,
+    'a new daily pass must reuse the 197 precomputed static profile scores and risks');
+  assert.ok(result.performance.countryRecordIndexHits > 0);
+  assert.ok(Number.isFinite(result.performance.durationMs));
+  assert.ok(Number.isFinite(result.performance.maxCountryMs));
 });
 
 test('static shell, server bootstrap and offline cache load the same runtime/config',()=>{
