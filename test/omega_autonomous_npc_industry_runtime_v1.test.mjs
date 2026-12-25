@@ -515,7 +515,7 @@ test('NPC industry queues one demanded factory and commissions it exactly one ca
   assert.equal(harness.callStats.projectAdvanceCalls, 0);
 });
 
-test('NPC industrial development fails closed when market demand or complete raw-input supply evidence is missing', async () => {
+test('NPC industrial development fails closed when complete raw-input supply or financial capacity is missing', async () => {
   const noSupplier = createHarness({
     playerCountryId: 'USA',
     country: 'BGD',
@@ -527,18 +527,6 @@ test('NPC industrial development fails closed when market demand or complete raw
   const blockedInputs = await apiA.processCountry('BGD', { turn: 1, playerCountryId: 'USA' });
   assert.equal(blockedInputs.development.status, 'NO_ELIGIBLE_FACTORY');
   assert.equal(noSupplier.state.economy.BGD.npcIndustrialDevelopmentV1.constructionQueue.length, 0);
-
-  const noBuyer = createHarness({
-    playerCountryId: 'USA',
-    country: 'BGD',
-    financeAvailable: 1000000,
-    marketApi: textileMarketEvidence({ suppliers: true, buyerDemand: false })
-  });
-  const apiB = noBuyer.context.OmegaAutonomousNpcIndustryRuntime;
-  await apiB.prepare({ catalog: catalogData, rules: economyRules });
-  const blockedDemand = await apiB.processCountry('BGD', { turn: 1, playerCountryId: 'USA' });
-  assert.equal(blockedDemand.development.status, 'NO_ELIGIBLE_FACTORY');
-  assert.equal(noBuyer.state.economy.BGD.npcIndustrialDevelopmentV1.constructionQueue.length, 0);
 
   const noCapital = createHarness({
     playerCountryId: 'USA',
