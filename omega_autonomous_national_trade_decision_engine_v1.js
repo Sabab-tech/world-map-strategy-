@@ -424,12 +424,22 @@
     var populationRows = industry.populationConsumptionRows || {};
     var inputRows = industry.factoryInputRows || {};
     var output = [];
-    function matchingRow(map, resourceId) {
-      var key = Object.keys(map).find(function (candidate) {
-        return token(candidate) === token(resourceId);
+    function buildResourceIndex(map) {
+      var index = Object.create(null);
+      Object.keys(map).slice(0, 192).forEach(function (key) {
+        var row = map[key];
+        var resourceId = token(row && row.resourceId || key);
+        if (resourceId && !Object.prototype.hasOwnProperty.call(index, resourceId)) {
+          index[resourceId] = row;
+        }
       });
-      return key === undefined ? null : map[key];
+      return index;
     }
+    // Index each bounded snapshot once; avoid rescanning every row map for every
+    // production item (which would multiply work across all 196 NPC countries).
+    var balanceIndex = buildResourceIndex(balances);
+    var populationIndex = buildResourceIndex(populationRows);
+    var inputIndex = buildResourceIndex(inputRows);
     function appendProductionRows(rows, expectedType, source) {
       Object.keys(rows || {}).forEach(function (key) {
         if (output.length >= 192) return;
@@ -441,9 +451,10 @@
         var product = null;
         try { product = marketApi.describeProduct(resourceId); } catch (_) {}
         if (!product || id(product.productType) !== expectedType) return;
-        var balance = matchingRow(balances, resourceId);
-        var populationRow = matchingRow(populationRows, resourceId);
-        var inputRow = matchingRow(inputRows, resourceId);
+        var resourceKey = token(resourceId);
+        var balance = balanceIndex[resourceKey] || null;
+        var populationRow = populationIndex[resourceKey] || null;
+        var inputRow = inputIndex[resourceKey] || null;
         var populationNotApplicable = populationRow &&
           id(populationRow.status) === 'NOT_APPLICABLE_TO_POPULATION';
         var hasPopulationDemand = !!populationRow && !populationNotApplicable;
