@@ -994,9 +994,18 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
 
   const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
   const dailyResults = [];
+  let firstScheduledFriendSlotVerified = false;
   for (let turn = 0; turn < 100; turn += 1) {
     h.state.simulation.turn = turn;
     const result = await finalizer.handler({ turn, stepDurationMs: 86400000, state: h.state });
+    if (turn === 11) {
+      const firstScheduledFriendRow = h.state.simulation.worldMacroEconomyV1.countrySchedule.countries[friendCountry];
+      assert.equal(firstScheduledFriendRow.lastScheduledTurn, 11,
+        'the original shift-11 slot must run even after earlier priority passes');
+      assert.equal(firstScheduledFriendRow.nextDueTurn, 23,
+        'the next regular pass remains twelve Game Days after the first scheduled day');
+      firstScheduledFriendSlotVerified = true;
+    }
     assert.equal(result.status, 'COMPLETED', JSON.stringify(result.failures.slice(0, 3)));
     assert.equal(result.countryCount, 197);
     assert.equal(result.totalNpcCountries, 196);
@@ -1039,10 +1048,11 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
     'each catch-up interval starts at the last successful country pass, including earlier priority passes');
 
   const schedule = h.state.simulation.worldMacroEconomyV1.countrySchedule;
-  assert.equal(schedule.countries[friendCountry].lastScheduledTurn, 11,
-    'early priority execution must not move the country’s original scheduled slot');
-  assert.equal(schedule.countries[friendCountry].nextDueTurn, 23,
-    'the next regular pass remains twelve Game Days after its first scheduled day');
+  assert.equal(firstScheduledFriendSlotVerified, true);
+  assert.equal(schedule.countries[friendCountry].lastScheduledTurn, 95,
+    'the shift-11 country completes each later 12-day slot through Day 96');
+  assert.equal(schedule.countries[friendCountry].nextDueTurn, 107,
+    'after the Day-96 slot, the next due day remains twelve days later');
   const npcRows = Object.values(schedule.countries).filter(row => row.countryId !== playerId);
   assert.equal(npcRows.length, 196);
   assert.ok(npcRows.every(row => row.lastScheduledTurn !== null && row.nextDueTurn > 99),
