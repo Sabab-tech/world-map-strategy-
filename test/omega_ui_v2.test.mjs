@@ -4161,13 +4161,18 @@ test('market presentation keeps raw, factory-role and food lanes separate and us
     'the market must not display permanently disabled pseudo-actions');
   assert.match(market,/Country Trade EOI Requests/);
   assert.match(market,/data-market-intent-response/);
-  assert.match(market,/WANTS TO IMPORT /);
-  assert.match(market,/OFFERS TO EXPORT /);
-  assert.match(market,/Quantity per delivery/);
-  assert.match(market,/Willing to pay · unit price/);
-  assert.match(market,/Asking price · unit price/);
-  assert.match(market,/Total offered per delivery/);
-  assert.match(market,/Total asking value per delivery/);
+  assert.match(market,/BUY REQUEST/);
+  assert.match(market,/SELL OFFER/);
+  assert.match(market,/omega-market-intent-seller/);
+  assert.match(market,/omega-market-intent-product/);
+  assert.match(market,/omega-market-intent-total/);
+  assert.doesNotMatch(market,/Willing to pay · unit price|Asking price · unit price|Total offered per delivery|Total asking value per delivery/,
+    'the EOI list shows one amount instead of duplicate price and total-value fields');
+  assert.match(market,/data-market-currency-mode="USD"/);
+  assert.match(market,/data-market-currency-mode="BUYER"/);
+  assert.match(market,/data-market-currency-mode="SELLER"/);
+  assert.match(market,/name="priceReductionPct"/);
+  assert.match(market,/data-market-price-savings/);
   assert.match(market,/Negotiate/);
   assert.match(market,/data-market-intent-unit-price/);
   assert.match(market,/data-market-intent-filter="country"/);
