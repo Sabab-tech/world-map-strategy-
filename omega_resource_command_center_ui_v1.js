@@ -2374,7 +2374,7 @@
       ?sellerReferencePrice/Number(sellerLiveRate):null;
     const referenceDisplayPrice=referenceUsdPrice;
     function formatNegotiationMoney(value,code){
-      if(!Number.isFinite(Number(value)))return '—';
+      if(value===null||value===undefined||value===''||!Number.isFinite(Number(value)))return '—';
       const fmt=g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
         ?g.OmegaNumberFormat.compact(Number(value)):Number(value).toLocaleString('en-US',{maximumFractionDigits:2});
       return fmt+' '+String(code||'');
@@ -2382,8 +2382,8 @@
     const currencyButtons=
       '<div class="omega-market-currency-picker" role="group" aria-label="Choose negotiation currency">'+
         '<button type="button" data-market-currency-mode="USD" aria-pressed="true" '+(Number.isFinite(Number(sellerLiveRate))&&Number(sellerLiveRate)>0?'':'disabled')+'>INTERNATIONAL · USD</button>'+
-        '<button type="button" data-market-currency-mode="BUYER" aria-pressed="false" '+(activePairCurrency&&Number(activeBuyerRate)>0&&Number(activeSellerRate)>0?'':'disabled')+'>BUYER · '+esc(activeBuyerCurrency||'—')+'</button>'+
-        '<button type="button" data-market-currency-mode="SELLER" aria-pressed="false" '+(activePairCurrency&&Number(activeBuyerRate)>0&&Number(activeSellerRate)>0?'':'disabled')+'>SELLER · '+esc(activeSellerCurrency||'—')+'</button>'+
+        '<button type="button" data-market-currency-mode="BUYER" aria-pressed="false" '+(sellerReferencePrice!==null&&activePairCurrency&&Number(activeBuyerRate)>0&&Number(activeSellerRate)>0?'':'disabled')+'>BUYER · '+esc(activeBuyerCurrency||'—')+'</button>'+
+        '<button type="button" data-market-currency-mode="SELLER" aria-pressed="false" '+(sellerReferencePrice!==null&&activePairCurrency&&Number(activeBuyerRate)>0&&Number(activeSellerRate)>0?'':'disabled')+'>SELLER · '+esc(activeSellerCurrency||'—')+'</button>'+
       '</div>'+
       (!activePairCurrency?'<p class="omega-market-negotiation-note">Buyer and seller currencies unlock after both countries approve an active bilateral currency agreement.</p>':'');
     const initialReference=referenceDisplayPrice;
@@ -2462,8 +2462,8 @@
         '<input type="hidden" name="currencyMode" value="USD">'+
       '</div>'+
       '<div class="omega-market-negotiation-price-summary">'+
-        '<div><small>Reference total</small><strong data-market-price-reference-total>'+esc(formatNegotiationMoney((referenceDisplayPrice||0)*(intentDraft?intentDraft.quantityPerDelivery:0),'USD'))+'</strong></div>'+
-        '<div><small>Your total offer</small><strong data-market-price-offer-total>'+esc(formatNegotiationMoney((referenceDisplayPrice||0)*(intentDraft?intentDraft.quantityPerDelivery:0),'USD'))+'</strong></div>'+
+        '<div><small>Reference total</small><strong data-market-price-reference-total>'+esc(formatNegotiationMoney(referenceDisplayPrice===null?null:referenceDisplayPrice*(intentDraft?intentDraft.quantityPerDelivery:0),'USD'))+'</strong></div>'+
+        '<div><small>Your total offer</small><strong data-market-price-offer-total>'+esc(formatNegotiationMoney(referenceDisplayPrice===null?null:referenceDisplayPrice*(intentDraft?intentDraft.quantityPerDelivery:0),'USD'))+'</strong></div>'+
         '<div class="is-saving"><small>You save</small><strong data-market-price-savings>'+esc(formatNegotiationMoney(0,'USD'))+'</strong></div>'+
       '</div>'+
       '<div class="omega-market-negotiation-price-units"><span>Reference / unit <strong data-market-price-unit-reference>'+esc(formatNegotiationMoney(referenceDisplayPrice,'USD'))+'</strong></span>'+
