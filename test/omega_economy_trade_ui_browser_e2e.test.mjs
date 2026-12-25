@@ -255,9 +255,19 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           schemaVersion:'1.0.0',countryId:npcIds[0],revision:1,lastProcessedTurn:turn,phase:'PLAN',
           plan:{createdTurn:turn,candidates:[
             {direction:'EXPORT',targetCountryId:null,resourceId:'iron_ore',
-              quantityPerDelivery:37,unitPrice:12,priorityScore:99,unit:'t'},
+              quantityPerDelivery:37,unitPrice:12,priorityScore:99,unit:'t',
+              source:'NATIONAL_DEMAND_RUNTIME',evidence:{publication:'READ_ONLY_NATIONAL_INTENT'}},
             {direction:'EXPORT',targetCountryId:null,resourceId:'coal',
-              quantityPerDelivery:19,unitPrice:8,priorityScore:98,unit:'t'}
+              quantityPerDelivery:19,unitPrice:8,priorityScore:98,unit:'t',
+              source:'NATIONAL_DEMAND_RUNTIME',evidence:{publication:'READ_ONLY_NATIONAL_INTENT'}},
+            {direction:'IMPORT',targetCountryId:playerCountryId,resourceId:'coal',
+              quantityPerDelivery:11,unitPrice:7,priorityScore:97,unit:'t',
+              source:'NATIONAL_DEMAND_RUNTIME',evidence:{publication:'READ_ONLY_NATIONAL_INTENT'}},
+            {direction:'EXPORT',targetCountryId:null,resourceId:'copper_ore',
+              quantityPerDelivery:90,unitPrice:99,priorityScore:100,unit:'t',
+              source:'SUSTAINABLE_NATURAL_RESOURCE_PRODUCTION',
+              contractPurpose:'STRUCTURAL_RESOURCE_SUPPLY',
+              evidence:{rawResourceIdentity:'REGISTERED',supplierSurplus:'OBSERVED'}}
           ]}
         }
       });
@@ -266,7 +276,8 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           schemaVersion:'1.0.0',countryId:npcIds[1],revision:1,lastProcessedTurn:turn,phase:'PLAN',
           plan:{createdTurn:turn,candidates:[{
             direction:'IMPORT',targetCountryId:playerCountryId,resourceId:'aragonite',
-            quantityPerDelivery:24,unitPrice:10,priorityScore:96,unit:'t'
+            quantityPerDelivery:24,unitPrice:10,priorityScore:96,unit:'t',
+            source:'NATIONAL_DEMAND_RUNTIME',evidence:{publication:'READ_ONLY_NATIONAL_INTENT'}
           }]}
         }
       });
@@ -323,13 +334,65 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           const intentText = await intentions.innerText();
           check('Commodity Market opens directly on saved country EOI requests',
             /Country Trade EOI Requests/i.test(intentText));
-          check('countries publish import and export EOI lines with country flags',
+          check('only published EOI candidates are displayed; structural contract sourcing is excluded',
             /OFFERS TO EXPORT /i.test(intentText) && /WANTS TO IMPORT /i.test(intentText) &&
-            await intentions.locator('.omega-market-intent-flag').count() === 3 &&
-            await intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"]').count() === 2);
-          check('each distinct candidate gets its own EOI row, with quantity and negotiable price values',
-            intentText.includes('37') && intentText.includes('19') && intentText.includes('24') &&
-            await intentions.locator('[data-market-intent-response]').count() === 3);
+            await intentions.locator('.omega-market-intent-flag').count() === 4 &&
+            await intentions.locator('[data-market-intent-response]').count() === 4 &&
+            await intentions.locator('[data-intent-resource="copper_ore"]').count() === 0);
+          check('three independent filters are present and resource choices come only from public EOI rows',
+            await intentions.locator('[data-market-intent-filter="country"]').count() === 1 &&
+            await intentions.locator('[data-market-intent-filter="resource"]').count() === 1 &&
+            await intentions.locator('[data-market-intent-filter="direction"]').count() === 1 &&
+            await intentions.locator('[data-market-intent-filter="resource"] option[value="copper_ore"]').count() === 0);
+          const countryFilter = intentions.locator('[data-market-intent-filter="country"]');
+          const resourceFilter = intentions.locator('[data-market-intent-filter="resource"]');
+          const directionFilter = intentions.locator('[data-market-intent-filter="direction"]');
+          await countryFilter.selectOption(seededIntent.npcIds[0]);
+          await page.waitForFunction(country => {
+            const panel = document.querySelector('[data-market-intentions="true"]');
+            return panel && panel.querySelectorAll('[data-market-intent-response]').length === 3 &&
+              panel.querySelector('[data-market-intent-filter="direction"]')?.disabled === true;
+          }, seededIntent.npcIds[0], {timeout:10000});
+          const countryOnlyText = await intentions.innerText();
+          check('country-only filter shows all the selected country requests, across products and both directions',
+            await intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"]').count() === 3 &&
+            countryOnlyText.includes('WANTS TO IMPORT COAL') &&
+            countryOnlyText.includes('OFFERS TO EXPORT IRON ORE') &&
+            countryOnlyText.includes('OFFERS TO EXPORT COAL'));
+          await resourceFilter.selectOption('coal');
+          await page.waitForFunction(() => document.querySelectorAll(
+            '[data-market-intentions="true"] [data-market-intent-response]').length === 2, null, {timeout:10000});
+          const countryResourceText = await intentions.innerText();
+          check('country plus resource filter retains both buy and sell requests for that resource',
+            countryResourceText.includes('WANTS TO IMPORT COAL') &&
+            countryResourceText.includes('OFFERS TO EXPORT COAL') &&
+            await intentions.locator('[data-market-intent-response]').count() === 2);
+          await countryFilter.selectOption('');
+          await page.waitForFunction(() => {
+            const panel = document.querySelector('[data-market-intentions="true"]');
+            return panel && panel.querySelectorAll('[data-market-intent-response]').length === 0 &&
+              /Choose Buying requests or Selling offers/.test(panel.innerText);
+          }, null, {timeout:10000});
+          check('resource-only filter requires an explicit buy or sell direction',
+            (await intentions.innerText()).includes('Choose Buying or Selling'));
+          await directionFilter.selectOption('SELL');
+          await page.waitForFunction(() => document.querySelectorAll(
+            '[data-market-intentions="true"] [data-market-intent-response]').length === 1, null, {timeout:10000});
+          check('resource-only plus Sell shows only offers for that selected resource',
+            (await intentions.innerText()).includes('OFFERS TO EXPORT COAL') &&
+            !(await intentions.innerText()).includes('WANTS TO IMPORT COAL'));
+          await directionFilter.selectOption('BUY');
+          await page.waitForFunction(() => document.querySelectorAll(
+            '[data-market-intentions="true"] [data-market-intent-response]').length === 1, null, {timeout:10000});
+          check('resource-only plus Buy shows only requests to import that selected resource',
+            (await intentions.innerText()).includes('WANTS TO IMPORT COAL') &&
+            !(await intentions.innerText()).includes('OFFERS TO EXPORT COAL'));
+          await resourceFilter.selectOption('');
+          await directionFilter.selectOption('');
+          await page.waitForFunction(() => document.querySelectorAll(
+            '[data-market-intentions="true"] [data-market-intent-response]').length === 4, null, {timeout:10000});
+          check('clearing filters restores the complete public EOI feed',
+            await intentions.locator('[data-market-intent-response]').count() === 4);
 
           await page.evaluate(() => {
             const original = window.OmegaBilateralTradeAgreementV1 || window.Omega && window.Omega.BilateralTradeAgreementV1;
