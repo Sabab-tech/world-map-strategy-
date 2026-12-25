@@ -440,9 +440,10 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           });
           const firstIntent = intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"][data-intent-resource="iron_ore"]');
           const firstIntentText = await firstIntent.innerText();
-          check('NPC export EOI shows the seller and one total amount (without a duplicate unit-price field)',
+          check('NPC export EOI shows the NPC seller and one total amount (without a duplicate unit-price field)',
             firstIntentText.includes('37') && firstIntentText.includes('444') &&
             await firstIntent.locator('.omega-market-intent-flag').count() === 1 &&
+            await firstIntent.locator('[data-market-intent-response]').getAttribute('data-market-intent-seller-country') === seededIntent.npcIds[0] &&
             await firstIntent.locator('.omega-market-intent-product strong').innerText() === 'Iron Ore');
           await firstIntent.locator('[data-market-intent-response]').click();
           const negotiation = main.locator('[data-market-negotiation="true"]');
@@ -535,9 +536,10 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           await refreshedIntentions.waitFor({state:'visible',timeout:15000});
           const secondIntent = refreshedIntentions.locator('[data-intent-country="' + seededIntent.npcIds[1] + '"][data-intent-resource="aragonite"]');
           const secondIntentText = await secondIntent.innerText();
-          check('NPC import EOI shows quantity and one total amount',
+          check('NPC import EOI shows the player as prospective seller, quantity and one total amount',
             secondIntentText.includes('24') && secondIntentText.includes('240') &&
-            await secondIntent.locator('.omega-market-intent-total').count() === 1);
+            await secondIntent.locator('.omega-market-intent-total').count() === 1 &&
+            await secondIntent.locator('[data-market-intent-response]').getAttribute('data-market-intent-seller-country') === seededIntent.playerCountryId);
           await secondIntent.locator('[data-market-intent-response]').click();
           const secondForm = main.locator('[data-market-negotiation="true"] form[data-market-negotiation-form]');
           await secondForm.waitFor({state:'visible',timeout:15000});
