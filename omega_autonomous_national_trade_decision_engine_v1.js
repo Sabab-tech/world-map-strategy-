@@ -933,7 +933,19 @@
           try { return id(aggregateMarket.describeProduct(row.resourceId)?.productType) === 'RAW_RESOURCE'; }
           catch (_) { return false; }
         });
-        var marketProfiles = rawMarketProfiles.concat(npcAggregateMarketProfiles(countryId, aggregateMarket));
+        var marketProfiles = [];
+        var publishedResourceIds = Object.create(null);
+        function appendUniqueMarketProfiles(rows) {
+          (Array.isArray(rows) ? rows : []).forEach(function (row) {
+            if (!row || marketProfiles.length >= 192) return;
+            var key = token(row.resourceId);
+            if (!key || publishedResourceIds[key]) return;
+            publishedResourceIds[key] = true;
+            marketProfiles.push(row);
+          });
+        }
+        appendUniqueMarketProfiles(rawMarketProfiles);
+        appendUniqueMarketProfiles(npcAggregateMarketProfiles(countryId, aggregateMarket));
         try { aggregateMarket.publishStructuralSurplusOffers(countryId, marketProfiles); } catch (_) {}
       }
       // Read-only national intents remain visible even when NPC automation is
