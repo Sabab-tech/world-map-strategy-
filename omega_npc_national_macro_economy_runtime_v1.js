@@ -1860,11 +1860,42 @@
     const priorBase = finite(previous?.baseAnnualGrowthPct);
     const economy = countryRecord(root, 'economy', financeProfile, countryId) || {};
     const liveGrowth = finite(economy.gdp_growth);
-    const baseGrowth = priorBase ?? baseFromDataset ?? liveGrowth;
+    const observedBaseGrowth = priorBase ?? baseFromDataset ?? liveGrowth;
+    const growthFallbackUsed = observedBaseGrowth === null;
+    // Gameplay-only fallback: stale or missing real-world growth observations must
+    // not freeze an NPC economy. Keep it explicitly labelled and separate from
+    // source-backed country profiles and factual baseline metrics.
+    const fallbackBaseGrowth = growthFallbackUsed
+      ? Number(clamp(1 + (score.score === null ? 0 : (score.score - 50) * 0.02), 0.25, 2).toFixed(6))
+      : null;
+    const baseGrowth = observedBaseGrowth ?? fallbackBaseGrowth;
     const indexAdjustment = score.score === null ? 0 : 2.5 * ((score.score - 50) / 50);
     const eventAdjustment = countryEventAdjustment(countryId, countryProfile, worldState, turn, root);
     const annualGrowth = baseGrowth === null ? null :
       Number(clamp(baseGrowth + indexAdjustment + eventAdjustment, -25, 25).toFixed(6));
+    const worldGdp = finite(countryProfile.referenceMetrics?.gdpCurrentUsd?.value);
+    const financeGdp = finite(financeProfile.indicators?.gdpCurrentUsd);
+    const economyGdp = finite(economy.gdp);
+    const baselineGdpMetric = runtime.baselineInputsByIso3.get(countryId)?.metrics?.gdpCurrentUsd || null;
+    const inputGdp = finite(baselineGdpMetric?.value);
+    const simulationGdpBaselineUsd = [
+      economyGdp, worldGdp, financeGdp, inputGdp
+    ].find(value => value !== null && value > 0) ?? null;
+    const simulationGdpBaselineSource = economyGdp !== null && economyGdp > 0
+      ? { status: 'LIVE_COUNTRY_ECONOMY' }
+      : (worldGdp !== null && worldGdp > 0
+        ? { status: 'WORLD_MACRO_REFERENCE_PROFILE' }
+        : (financeGdp !== null && financeGdp > 0
+          ? { status: 'FINANCE_COUNTRY_PROFILE' }
+          : (inputGdp !== null && inputGdp > 0
+            ? {
+              status: 'SIMULATION_ONLY_HISTORICAL_SOURCE_SEED',
+              sourceId: baselineGdpMetric?.sourceId || baselineGdpMetric?.sourceName || null,
+              observationYear: finite(baselineGdpMetric?.year),
+              confidence: finite(baselineGdpMetric?.confidence),
+              dataGap: baselineGdpMetric?.dataGap || null
+            }
+            : null)));
     const growthRates = growthRatePeriods(annualGrowth);
     const previousHistory = Array.isArray(previous?.history) ? previous.history.slice() : [];
     const checkpoint = {
@@ -1873,9 +1904,23 @@
       countryId,
       lastProcessedTurn: turn,
       baseAnnualGrowthPct: baseGrowth === null ? null : Number(baseGrowth.toFixed(6)),
+      baseAnnualGrowthAvailability: priorBase !== null
+        ? (previous?.baseAnnualGrowthAvailability || 'AVAILABLE')
+        : (baseFromDataset !== null || liveGrowth !== null ? 'AVAILABLE' : 'SIMULATION_ESTIMATE'),
       baseAnnualGrowthSource: priorBase !== null ? previous?.baseAnnualGrowthSource :
-        (baseFromDataset !== null ? countryProfile.baseAnnualGrowthSource : (liveGrowth !== null
-          ? { status: 'EXISTING_FINANCE_RUNTIME_VALUE', sourceId: 'OMEGA_FINANCE_MINISTRY' } : null)),
+        (baseFromDataset !== null ? countryProfile.baseAnnualGrowthSource :
+          (liveGrowth !== null
+            ? { status: 'EXISTING_FINANCE_RUNTIME_VALUE', sourceId: 'OMEGA_FINANCE_MINISTRY' }
+            : (growthFallbackUsed
+              ? {
+                status: 'SIMULATION_ONLY_NEUTRAL_FALLBACK',
+                sourceId: 'OMEGA_NPC_GROWTH_FALLBACK_V1',
+                method: 'BOUNDED_WEIGHTED_SCORE_BASELINE_0_25_TO_2_PCT',
+                confidence: 0.2
+              }
+              : null))),
+      simulationGdpBaselineUsd,
+      simulationGdpBaselineSource,
       weightedEconomicScore: score.score,
       indicatorWeightAvailable: score.availableWeight,
       indicatorCoveragePct: score.coveragePct,
