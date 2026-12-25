@@ -768,6 +768,49 @@ test('explicit read-only mode saves a ranked plan without syncing market data or
 });
 
 
+test('keeps raw-resource national import/export intents visible separately from structural trade actions', async () => {
+  const exportReserve = Math.max(rules.policy.targetCoverageDays, rules.policy.exportReserveDays) + 100;
+  const runtime = createRuntime({
+    enablePhase2:true,
+    structuralResources:true,
+    noRelations:true,
+    demandRows:{
+      iron_ore:{
+        resourceId:'iron_ore', demandPerDay:10, productionPerDay:0,
+        spendableStockAfter:5, pendingImportQuantity:0, unresolvedImportRequestCount:0,
+        stockCoverageTargetDays:30, unit:'metric_tonne', priority:10
+      },
+      limestone:{
+        resourceId:'limestone', demandPerDay:2, productionPerDay:10,
+        spendableStockAfter:2 * exportReserve, pendingImportQuantity:0, unresolvedImportRequestCount:0,
+        stockCoverageTargetDays:30, unit:'metric_tonne', priority:8
+      }
+    }
+  });
+
+  const result = await runtime.process('AUS',1);
+  assert.notEqual(result.status,'FAILED');
+  const checkpoint = runtime.state.trade.AUS.autonomousNationalTradeDecision;
+  assert.ok(checkpoint && checkpoint.plan, 'the NPC trade review must persist its plan');
+  const publicIntents = checkpoint.plan.publicIntents;
+  assert.ok(Array.isArray(publicIntents), 'the checkpoint must persist a separate public-intent projection');
+  assert.deepEqual(publicIntents.map(row=>row.direction).sort(),['EXPORT','IMPORT']);
+  assert.ok(publicIntents.every(row =>
+    row.source === 'NATIONAL_DEMAND_RUNTIME' &&
+    row.evidence?.publication === 'READ_ONLY_NATIONAL_INTENT' &&
+    row.targetCountryId === null &&
+    !row.contractPurpose && !row.contractId && !row.proposalId
+  ), 'public intents must remain read-only, destination-open statements rather than structural contracts');
+  assert.equal(publicIntents.find(row=>row.resourceId==='iron_ore')?.direction,'IMPORT');
+  assert.equal(publicIntents.find(row=>row.resourceId==='limestone')?.direction,'EXPORT');
+  assert.equal(runtime.metrics.proposalCalls,0, 'publishing an EOI must not send a bilateral proposal');
+  assert.equal(runtime.metrics.syncCalls,0, 'publishing an EOI must not trigger market-intelligence sync');
+
+  const exposed = runtime.context.Omega.AutonomousNationalTradeDecisionV1.getDecisionPlan('AUS');
+  assert.deepEqual(exposed.publicIntents,publicIntents,
+    'the read-only diagnostic API must expose the exact persisted public intent list');
+});
+
 test('migrates pending autonomous checkpoints to preserved player-facing national intents', async () => {
   const runtime = createRuntime();
   const savedCandidates = [{
