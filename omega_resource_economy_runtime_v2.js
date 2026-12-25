@@ -846,7 +846,7 @@
           })
         }):{
           batchId:batchId,resourceId:resourceId,materialIdentity:resourceId,
-          quantity:delta,remainingQuantity:delta,unit:row.unit,stage:'FINISHED',
+          quantity:delta,remainingQuantity:delta,unit:row.unit,stage:'FINISHED',status:'AVAILABLE',
           countryId:c,sourceCountryId:c,originCountryId:c,ownerCountryCode:c,
           destinationCountryId:c,ownerCompanyId:'NATIONAL_AGGREGATE_PRODUCTION',
           operatorCompanyId:'NATIONAL_AGGREGATE_PRODUCTION',
