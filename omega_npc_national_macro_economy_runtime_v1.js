@@ -1878,11 +1878,11 @@
       };
     }
 
-    const previousMacroTurn = finite(previousMacroCheckpoint?.lastProcessedTurn);
+    // National demand owns its own catch-up cursor. A newer macro checkpoint
+    // must never move this cursor forward when a demand debit did not commit.
     const demandAnchorTurn = savedDemandTurn !== null
       ? savedDemandTurn
-      : (previousMacroTurn !== null ? previousMacroTurn :
-        (finite(context?.countryInitialAnchorTurn) ?? (turn - 1)));
+      : (finite(context?.countryInitialAnchorTurn) ?? (turn - 1));
     const elapsedTurns = Math.max(1, Math.floor(turn - demandAnchorTurn));
 
     let industryResult;
@@ -2140,6 +2140,7 @@
     const prior = isObject(worldState.countrySchedule) ? worldState.countrySchedule : {};
     const priorCountries = isObject(prior.countries) ? prior.countries : {};
     const cycleChanged = finite(prior.cycleDays) !== cycleDays;
+    const scheduleInitialTurn = finite(prior.initialTurn) ?? turn;
     const nextCountries = {};
 
     coreIds.forEach((countryId, index) => {
@@ -2156,8 +2157,7 @@
         countryId,
         shift,
         nextDueTurn: Math.floor(nextDueTurn),
-        initialAnchorTurn: finite(saved.initialAnchorTurn) ??
-          (finite(prior.initialTurn) !== null ? finite(prior.initialTurn) - 1 : turn - 1),
+        initialAnchorTurn: finite(saved.initialAnchorTurn) ?? (scheduleInitialTurn - 1),
         lastProcessedTurn: finite(saved.lastProcessedTurn),
         lastScheduledTurn: finite(saved.lastScheduledTurn),
         lastPriorityTurn: finite(saved.lastPriorityTurn),
@@ -2171,7 +2171,7 @@
       schemaVersion: 1,
       cycleDays,
       rosterSignature,
-      initialTurn: finite(prior.initialTurn) ?? turn,
+      initialTurn: scheduleInitialTurn,
       lastRunTurn: finite(prior.lastRunTurn),
       countries: nextCountries
     };
