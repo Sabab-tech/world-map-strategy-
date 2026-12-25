@@ -4161,6 +4161,8 @@ test('market presentation keeps raw, factory-role and food lanes separate and us
     'the market must not display permanently disabled pseudo-actions');
   assert.match(market,/Country Trade EOI Requests/);
   assert.match(market,/data-market-intent-response/);
+  assert.match(index,/omega_market_eoi_negotiation_v2\.css/);
+  assert.match(sw,/\.\/omega_market_eoi_negotiation_v2\.css/);
   assert.match(market,/BUY REQUEST/);
   assert.match(market,/SELL OFFER/);
   assert.match(market,/omega-market-intent-seller/);
