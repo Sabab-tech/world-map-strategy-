@@ -710,7 +710,7 @@
         requiredPerDay=num(requirement&&requirement.quantityPerDay),
         status=String(requirement&&requirement.status||'').toUpperCase();
       if(!requiredUnit||requiredPerDay===null||requiredPerDay<=0||
-         ['UNIT_CONFLICT','INCOMPLETE_EVIDENCE','UNKNOWN'].includes(status))
+         status==='UNIT_CONFLICT')
         return{ratio:0,reason:'INPUT_REQUIREMENT_EVIDENCE_UNAVAILABLE',available:physical,requiredPerDay:requiredPerDay};
       if(observedUnit&&tok(observedUnit)!==tok(requiredUnit))
         return{ratio:0,reason:'INPUT_UNIT_MISMATCH',available:physical,requiredPerDay:requiredPerDay};
@@ -746,6 +746,9 @@
         var requirement=requirementKey===null?null:inputRequirements[requirementKey];
         if(!requirement){
           utilization=0;groupReason='NATIONAL_INPUT_REQUIREMENT_UNAVAILABLE';break;
+        }
+        if(tok(requirement.unit||'')!==tok(inputUnit)){
+          utilization=0;groupReason='NATIONAL_INPUT_UNIT_CONFLICT';break;
         }
         if(!Object.prototype.hasOwnProperty.call(stockRatios,rid))
           stockRatios[rid]=inputStockRatio(rid,requirement);
