@@ -1176,6 +1176,7 @@
     var conversion = conversionFactor(resource, resourceId, expectedUnit, rules, catalog);
     var requiredStockPerDay = conversion && finite(conversion.factor) > 0
       ? requiredPerDay / conversion.factor : null;
+    if (requiredStockPerDay === null) return null;
     var unitMatches = !!(unit && conversion && conversion.stockUnit &&
       token(unit) === token(conversion.stockUnit));
     if (requiredStockPerDay !== null && unitMatches &&
