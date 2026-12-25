@@ -253,18 +253,20 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
       state.trade[npcIds[0]] = Object.assign({}, state.trade[npcIds[0]] || {}, {
         autonomousNationalTradeDecision:{
           schemaVersion:'1.0.0',countryId:npcIds[0],revision:1,lastProcessedTurn:turn,phase:'PLAN',
-          plan:{createdTurn:turn,candidates:[{
-            direction:'EXPORT',targetCountryId:null,resourceId:'iron_ore',
-            quantityPerDelivery:37,unitPrice:null,priorityScore:99,unit:'t'
-          }]}
+          plan:{createdTurn:turn,candidates:[
+            {direction:'EXPORT',targetCountryId:null,resourceId:'iron_ore',
+              quantityPerDelivery:37,unitPrice:12,priorityScore:99,unit:'t'},
+            {direction:'EXPORT',targetCountryId:null,resourceId:'coal',
+              quantityPerDelivery:19,unitPrice:8,priorityScore:98,unit:'t'}
+          ]}
         }
       });
       state.trade[npcIds[1]] = Object.assign({}, state.trade[npcIds[1]] || {}, {
         autonomousNationalTradeDecision:{
           schemaVersion:'1.0.0',countryId:npcIds[1],revision:1,lastProcessedTurn:turn,phase:'PLAN',
           plan:{createdTurn:turn,candidates:[{
-            direction:'IMPORT',targetCountryId:null,resourceId:'copper_ore',
-            quantityPerDelivery:24,unitPrice:null,priorityScore:96,unit:'t'
+            direction:'IMPORT',targetCountryId:playerCountryId,resourceId:'copper_ore',
+            quantityPerDelivery:24,unitPrice:10,priorityScore:96,unit:'t'
           }]}
         }
       });
@@ -323,10 +325,11 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             /Country Trade EOI Requests/i.test(intentText));
           check('countries publish import and export EOI lines with country flags',
             /OFFERS TO EXPORT /i.test(intentText) && /WANTS TO IMPORT /i.test(intentText) &&
-            await intentions.locator('.omega-market-intent-flag').count() === 2);
-          check('EOI lines display requested quantities and keep negotiation as a separate action',
-            intentText.includes('37') && intentText.includes('24') &&
-            await intentions.locator('[data-market-intent-response]').count() === 2);
+            await intentions.locator('.omega-market-intent-flag').count() === 3 &&
+            await intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"]').count() === 2);
+          check('each distinct candidate gets its own EOI row, with quantity and negotiable price values',
+            intentText.includes('37') && intentText.includes('19') && intentText.includes('24') &&
+            await intentions.locator('[data-market-intent-response]').count() === 3);
 
           await page.evaluate(() => {
             const original = window.OmegaBilateralTradeAgreementV1 || window.Omega && window.Omega.BilateralTradeAgreementV1;
@@ -346,7 +349,10 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             window.OmegaBilateralTradeAgreementV1 = stub;
             if (window.Omega) window.Omega.BilateralTradeAgreementV1 = stub;
           });
-          const firstIntent = intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"]');
+          const firstIntent = intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"][data-intent-resource="iron_ore"]');
+          const firstIntentText = await firstIntent.innerText();
+          check('NPC export EOI shows the asking unit price and total delivery value',
+            firstIntentText.includes('12') && firstIntentText.includes('444'));
           await firstIntent.locator('[data-market-intent-response]').click();
           const negotiation = main.locator('[data-market-negotiation="true"]');
           await negotiation.waitFor({state:'visible',timeout:15000});
@@ -364,10 +370,10 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             firstDraft.direction === 'IMPORT' &&
             firstDraft.product === 'iron_ore' &&
             Number(firstDraft.quantity) === 37 &&
-            firstDraft.unitPrice === '' &&
+            firstDraft.unitPrice === '12' &&
             noCallsBeforeSubmit.length === 0,
             JSON.stringify({draft:firstDraft,calls:noCallsBeforeSubmit}));
-          await firstForm.locator('input[name="unitPrice"]').fill('12');
+          await firstForm.locator('input[name="unitPrice"]').fill('13');
           await firstForm.locator('button[type="submit"]').click();
           await page.waitForFunction(() => /E2E-NATIONAL-INTENT-PROPOSAL-1/.test(
             document.querySelector('[data-market-negotiation="true"]')?.innerText || ''
@@ -380,14 +386,17 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             firstProposal.payload.direction === 'IMPORT' &&
             firstProposal.payload.resourceId === 'iron_ore' &&
             firstProposal.payload.quantityPerDelivery === 37 &&
-            firstProposal.payload.unitPrice === 12 &&
+            firstProposal.payload.unitPrice === 13 &&
             firstResponseCalls.some(row => row.kind === 'sync'),
             JSON.stringify({player:seededIntent.playerCountryId,npc:seededIntent.npcIds[0],calls:firstResponseCalls}));
 
           await main.locator('[data-market-view="intentions"]').click();
           const refreshedIntentions = main.locator('[data-market-intentions="true"]');
           await refreshedIntentions.waitFor({state:'visible',timeout:15000});
-          const secondIntent = refreshedIntentions.locator('[data-intent-country="' + seededIntent.npcIds[1] + '"]');
+          const secondIntent = refreshedIntentions.locator('[data-intent-country="' + seededIntent.npcIds[1] + '"][data-intent-resource="copper_ore"]');
+          const secondIntentText = await secondIntent.innerText();
+          check('NPC import EOI shows its willingness-to-pay unit price and total',
+            secondIntentText.includes('10') && secondIntentText.includes('240'));
           await secondIntent.locator('[data-market-intent-response]').click();
           const secondForm = main.locator('[data-market-negotiation="true"] form[data-market-negotiation-form]');
           await secondForm.waitFor({state:'visible',timeout:15000});
@@ -403,9 +412,9 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             secondDraft.direction === 'EXPORT' &&
             secondDraft.product === 'copper_ore' &&
             Number(secondDraft.quantity) === 24 &&
-            secondDraft.unitPrice === '',
+            secondDraft.unitPrice === '10',
             JSON.stringify(secondDraft));
-          await secondForm.locator('input[name="unitPrice"]').fill('10');
+          await secondForm.locator('input[name="unitPrice"]').fill('11');
           await secondForm.locator('button[type="submit"]').click();
           await page.waitForFunction(() => /E2E-NATIONAL-INTENT-PROPOSAL-2/.test(
             document.querySelector('[data-market-negotiation="true"]')?.innerText || ''
@@ -417,7 +426,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             secondProposal.payload.direction === 'EXPORT' &&
             secondProposal.payload.resourceId === 'copper_ore' &&
             secondProposal.payload.quantityPerDelivery === 24 &&
-            secondProposal.payload.unitPrice === 10,
+            secondProposal.payload.unitPrice === 11,
             JSON.stringify({player:seededIntent.playerCountryId,npc:seededIntent.npcIds[1],calls:allResponseCalls}));
 
           await page.evaluate(() => {
