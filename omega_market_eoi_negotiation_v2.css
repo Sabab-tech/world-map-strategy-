@@ -137,6 +137,12 @@
 .omega-rescc-market-embedded .omega-market-negotiation-price-summary strong{font-size:13px!important;color:#dff2ff!important;overflow-wrap:anywhere!important;font-variant-numeric:tabular-nums!important}
 .omega-rescc-market-embedded .omega-market-negotiation-price-summary .is-saving{border-color:rgba(58,191,143,.45)!important;background:rgba(8,54,44,.65)!important}
 .omega-rescc-market-embedded .omega-market-negotiation-price-summary .is-saving strong{color:#7de3b4!important}
+.omega-rescc-market-embedded .omega-market-negotiation-price-summary .is-over-quote{
+  border-color:rgba(221,145,105,.48)!important;background:rgba(73,35,31,.56)!important;
+}
+.omega-rescc-market-embedded .omega-market-negotiation-price-summary .is-over-quote strong{
+  color:#ffb69a!important;
+}
 .omega-rescc-market-embedded .omega-market-negotiation-price-units{
   display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px 10px!important;
   color:#86a6bb!important;font-size:9px!important;
