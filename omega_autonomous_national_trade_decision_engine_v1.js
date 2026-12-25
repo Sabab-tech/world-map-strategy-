@@ -733,8 +733,9 @@
       return result ? finite(result.buyerValue) : null;
     } catch (_) { return null; }
   }
-  function buildPublicIntentCandidates(countryId) {
-    var demand = demandRows(countryId), policy = activeRules.policy;
+  function buildPublicIntentCandidates(countryId, demandSnapshot) {
+    var demand = Array.isArray(demandSnapshot) ? demandSnapshot : demandRows(countryId);
+    var policy = activeRules.policy;
     var candidates = [];
     demand.forEach(function (row) {
       var resourceId = String(row.resourceId || '').trim();
@@ -928,10 +929,16 @@
     });
     return unique;
   }
-  function buildCandidates(countryId, checkpoint) {
+  function buildCandidates(countryId, checkpoint, publication) {
     var aggregateIndustry = npcAggregateIndustrySnapshot(countryId);
     if (aggregateIndustry) {
       var aggregateDemand = demandRows(countryId), aggregateMarket = market();
+      // Public import/export statements are a separate, read-only projection.
+      // Structural resource supply candidates remain on the contract-authority path.
+      var publicIntentCandidates = buildPublicIntentCandidates(countryId, aggregateDemand);
+      if (publication && typeof publication === 'object') {
+        publication.publicIntents = clone(publicIntentCandidates);
+      }
       // Market availability is independent of whether autonomous bilateral
       // proposals are enabled. It uses only the saved aggregate and declared
       // demand profiles; no NPC productionAssets or factory rows are inspected.
@@ -962,7 +969,7 @@
       // Read-only national intents remain visible even when NPC automation is
       // disabled. Publishing an evidenced seller offer is a separate market
       // projection and does not authorize bilateral proposals or counteroffers.
-      if (activeRules.autonomousProposals !== true) return buildPublicIntentCandidates(countryId);
+      if (activeRules.autonomousProposals !== true) return publicIntentCandidates;
       var hasStructuralRawDemand = !!(aggregateMarket &&
         typeof aggregateMarket.describeProduct === 'function' && aggregateDemand.some(function (row) {
           try { return id(aggregateMarket.describeProduct(row.resourceId)?.productType) === 'RAW_RESOURCE'; }
@@ -973,7 +980,7 @@
           countryId, checkpoint, aggregateDemand, aggregateMarket, activeRules.policy);
         // Preserve the bounded manufactured-goods planner alongside the
         // source-backed raw-resource contract planner.
-        var manufacturedCandidates = buildPublicIntentCandidates(countryId).filter(function (candidate) {
+        var manufacturedCandidates = publicIntentCandidates.filter(function (candidate) {
           try { return id(aggregateMarket.describeProduct(candidate.resourceId)?.productType) !== 'RAW_RESOURCE'; }
           catch (_) { return false; }
         });
@@ -984,8 +991,13 @@
       // the existing partner-ranked planner and its price/FX/diplomacy checks.
       // Aggregate inventory accounting does not replace that validation path.
     }
-    if (activeRules.autonomousProposals !== true) return buildPublicIntentCandidates(countryId);
-    var demand = demandRows(countryId), marketApi = market(), tradeApi = globalTrade();
+    var demand = demandRows(countryId);
+    var publicIntentCandidates = buildPublicIntentCandidates(countryId, demand);
+    if (publication && typeof publication === 'object') {
+      publication.publicIntents = clone(publicIntentCandidates);
+    }
+    if (activeRules.autonomousProposals !== true) return publicIntentCandidates;
+    var marketApi = market(), tradeApi = globalTrade();
     // Non-aggregate legacy/player fixtures retain their existing bounded path.
     if (marketApi && typeof marketApi.describeProduct === 'function' && demand.some(function (row) {
       try { return id(marketApi.describeProduct(row.resourceId)?.productType) === 'RAW_RESOURCE'; } catch (_) { return false; }
@@ -1414,8 +1426,13 @@
           });
           phaseResult = { status: 'HOLD', phase: 'PLAN', reason: 'DECISION_COOLDOWN_ACTIVE' };
         } else {
-          var candidates = buildCandidates(countryId, checkpoint);
-          checkpoint.plan = { createdTurn: turnNumber, candidates: candidates };
+          var publication = {};
+          var candidates = buildCandidates(countryId, checkpoint, publication);
+          checkpoint.plan = {
+            createdTurn: turnNumber,
+            candidates: candidates,
+            publicIntents: Array.isArray(publication.publicIntents) ? publication.publicIntents : []
+          };
           checkpoint.candidateIndex = 0;
           checkpoint.phase = candidates.length && activeRules.autonomousProposals === true
             ? (candidates[0].contractPurpose === 'STRUCTURAL_RESOURCE_SUPPLY' ? 'VALIDATE' : 'MARKET_INTELLIGENCE') : 'PLAN';
@@ -1619,6 +1636,7 @@
       var checkpoint = currentCheckpoint(canonical(countryId));
       return { countryId: checkpoint.countryId, phase: checkpoint.phase,
         candidates: clone(checkpoint.plan && checkpoint.plan.candidates || []),
+        publicIntents: clone(checkpoint.plan && checkpoint.plan.publicIntents || []),
         candidateIndex: checkpoint.candidateIndex, lastDecision: clone(checkpoint.lastDecision) };
     },
     getCommercialPartners: function (countryId) {
