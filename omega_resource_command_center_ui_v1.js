@@ -3772,11 +3772,56 @@
             const relevant=(Array.isArray(rows)?rows:[]).filter(row=>row&&String(row.status||'').toUpperCase()==='ACTIVE'&&
               normaliseCountry(row.buyerCountryId)===buyer&&normaliseCountry(row.sellerCountryId)===seller);
             const previous=select&&select.value;
+            const activePair=relevant.find(row=>row&&row.agreementId)||null;
+            const bank=g.OmegaGovernmentBanking||g.Omega&&g.Omega.GovernmentBanking;
+            const forex=g.OmegaForexMonetaryEngine||g.Omega&&g.Omega.ForexMonetaryEngine;
+            const buyerInfo=bank&&typeof bank.getCentralBank==='function'?bank.getCentralBank(buyer):null;
+            const sellerInfo=bank&&typeof bank.getCentralBank==='function'?bank.getCentralBank(seller):null;
+            const buyerCode=String(activePair&&activePair.buyerCurrencyCode||buyerInfo&&buyerInfo.currencyCode||'').toUpperCase();
+            const sellerCode=String(activePair&&activePair.sellerCurrencyCode||sellerInfo&&sellerInfo.currencyCode||'').toUpperCase();
+            const readRate=(code,info)=>{
+              const observed=Number(info&&info.exchangeRateLocalPerUsd);
+              if(Number.isFinite(observed)&&observed>0)return observed;
+              if(code==='USD')return 1;
+              const rate=forex&&typeof forex.getRate==='function'?Number(forex.getRate(code,'SIMULATION')):NaN;
+              return Number.isFinite(rate)&&rate>0?rate:null;
+            };
+            const buyerLive=readRate(buyerCode,buyerInfo),sellerLive=readRate(sellerCode,sellerInfo);
+            const buyerAgreementRate=activePair?Number(activePair.buyerRateLocalPerUsd):buyerLive;
+            const sellerAgreementRate=activePair?Number(activePair.sellerRateLocalPerUsd):sellerLive;
             if(select){
               select.innerHTML='<option value="">USD · default international settlement</option>'+relevant.map(row=>
                 '<option value="'+esc(row.agreementId)+'">'+esc(row.buyerCurrencyCode+' buyer / '+row.sellerCurrencyCode+' seller · active agreement')+'</option>'
               ).join('');
               if(previous&&relevant.some(row=>String(row.agreementId)===previous))select.value=previous;
+            }
+            form.setAttribute('data-market-buyer-currency',buyerCode);
+            form.setAttribute('data-market-seller-currency',sellerCode);
+            form.setAttribute('data-market-buyer-agreement-rate',buyerAgreementRate||'');
+            form.setAttribute('data-market-seller-agreement-rate',sellerAgreementRate||'');
+            form.setAttribute('data-market-seller-live-rate',sellerLive||'');
+            form.setAttribute('data-market-agreement-id',activePair&&activePair.agreementId||'');
+            const buyerButton=form.querySelector('[data-market-currency-mode="BUYER"]');
+            const sellerButton=form.querySelector('[data-market-currency-mode="SELLER"]');
+            const usdButton=form.querySelector('[data-market-currency-mode="USD"]');
+            if(buyerButton){buyerButton.textContent='BUYER · '+(buyerCode||'—');buyerButton.disabled=!(activePair&&buyerAgreementRate>0&&sellerAgreementRate>0);}
+            if(sellerButton){sellerButton.textContent='SELLER · '+(sellerCode||'—');sellerButton.disabled=!(activePair&&buyerAgreementRate>0&&sellerAgreementRate>0);}
+            if(usdButton)usdButton.disabled=!(sellerLive>0);
+            if(form.getAttribute('data-market-currency-mode')!=='USD'){
+              const sellerBase=Number(form.getAttribute('data-market-reference-seller-price'));
+              const discount=Number(form.elements.priceReductionPct&&form.elements.priceReductionPct.value)||0;
+              const usdBase=sellerBase/sellerLive;
+              if(Number.isFinite(usdBase)&&usdBase>0){
+                form.setAttribute('data-market-currency-mode','USD');
+                form.setAttribute('data-market-reference-price',String(usdBase));
+                form.setAttribute('data-market-currency-code','USD');
+                if(form.elements.currencyMode)form.elements.currencyMode.value='USD';
+                if(select)select.value='';
+                if(form.elements.unitPrice)form.elements.unitPrice.value=String(Number((usdBase*(1-discount/100)).toFixed(8)));
+                const suffix=form.querySelector('[data-market-price-currency]');if(suffix)suffix.textContent='USD';
+                Array.from(form.querySelectorAll('[data-market-currency-mode]')).forEach(button=>
+                  button.setAttribute('aria-pressed',button===usdButton?'true':'false'));
+              }
             }
           }
         }
