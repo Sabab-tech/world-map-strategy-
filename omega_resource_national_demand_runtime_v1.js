@@ -993,7 +993,13 @@
     }
     var inventory = object(resource.inventory);
     var runtime = clone(savedRuntime || {});
-    var turnDays = simulationTurnDays();
+    var savedDemandTurn = finite(savedRuntime && savedRuntime.lastTurn);
+    var elapsedTurns = savedDemandTurn !== null
+      ? Math.max(1, currentTurn() > savedDemandTurn ? currentTurn() - savedDemandTurn : 1)
+      : Math.max(1, Math.floor(finite(options && options.elapsedTurns) || 1));
+    var turnDays = simulationTurnDays() * elapsedTurns;
+    runtime.elapsedGameTurns = elapsedTurns;
+    runtime.elapsedGameDays = turnDays;
     if (!object(runtime.baselineByResource)) runtime.baselineByResource = {};
     if (!Array.isArray(runtime.history)) runtime.history = [];
     if (!Array.isArray(runtime.procurementDecisions)) runtime.procurementDecisions = [];
@@ -1500,6 +1506,7 @@
     summaries.forEach(function (row) { runtime.byResource[row.resourceId] = clone(row); });
     runtime.lastSummary = {
       turn: currentTurn(), status: runtime.status,
+      elapsedGameTurns: elapsedTurns, elapsedGameDays: turnDays,
       modeled: summaries.filter(function (x) { return x.demand !== null; }).length,
       unknown: summaries.filter(function (x) { return x.status === 'UNKNOWN'; }).length,
       shortages: summaries.filter(function (x) { return x.unmetDemand !== null && x.unmetDemand > 1e-9; }).length,
@@ -1641,6 +1648,7 @@
     return {
       countryId: cid, turn: currentTurn(),
       status: runtime.status, publishStatus: runtime.publishStatus || publishStatus,
+      elapsedGameTurns: elapsedTurns, elapsedGameDays: turnDays,
       resourceCount: summaries.length,
       modeled: runtime.lastSummary.modeled, unknown: runtime.lastSummary.unknown,
       shortages: runtime.lastSummary.shortages,
