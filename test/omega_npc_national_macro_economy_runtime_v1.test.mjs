@@ -969,11 +969,14 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
   assert.equal(h.context.Omega.NpcNationalMacroEconomy.diagnostics().worldProfileMetricCalculations, 197,
     'static country indicators are prepared once during initialization');
 
-  const playerId = h.profiles[0].iso3;
-  const friendCountry = h.profiles[11].iso3; // Shift 11: must be brought forward, but keep its scheduled day.
-  const tradeCountry = h.profiles[22].iso3;
-  const warCountry = h.profiles[33].iso3;
-  const activeCountry = h.profiles[44].iso3;
+  const playerId = h.state.simulation.session?.playerCountryId || h.profiles[0].iso3;
+  const coreOrder = h.profiles.map(profile => profile.iso3).sort();
+  const countryForShift = shift => coreOrder.find((countryId, index) =>
+    countryId !== playerId && index % 12 === shift);
+  const friendCountry = countryForShift(11); // Shift 11: early priority must not move its scheduled day.
+  const tradeCountry = countryForShift(10);
+  const warCountry = countryForShift(9);
+  const activeCountry = countryForShift(8);
   h.state.foreign[playerId] = { relations: {
     [friendCountry]: { overall: 82, friend: true, status: 'FRIEND' }
   } };
@@ -1135,9 +1138,9 @@ test('settled foreign investment contributes host-country investment, GDP progre
 test('NPC macro country finalizer delegates industry once per NPC country on fresh and replayed macro turns', () => {
   const source = readFileSync('omega_npc_national_macro_economy_runtime_v1.js', 'utf8');
   for (const requiredText of [
-    'async function processNpcIndustryCountry(countryId, context, turn)',
+    'async function processNpcIndustryCountry(countryId, context, turn, previousMacroCheckpoint)',
     'industry.processCountry(countryId, {',
-    'const industry = await processNpcIndustryCountry(countryId, context, turn);',
+    'const industry = await processNpcIndustryCountry(countryId, context, turn, previous);',
     'finance: replay || null, industry',
     'finance: financeResult,',
     'industry'
