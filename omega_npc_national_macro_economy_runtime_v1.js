@@ -1851,6 +1851,9 @@
     const resource = profile ? countryRecord(root, 'resource', profile, countryId) : null;
     const savedDemand = resource && isObject(resource.demandRuntime) ? resource.demandRuntime : null;
     const savedDemandTurn = finite(savedDemand && savedDemand.lastTurn);
+    const savedOutput = resource && isObject(resource.npcAggregateOutputRuntime)
+      ? resource.npcAggregateOutputRuntime : null;
+    const savedOutputTurn = finite(savedOutput && savedOutput.lastAccruedTurn);
     if (savedDemandTurn !== null && savedDemandTurn >= turn) {
       // Read the authoritative daily demand checkpoint before invoking industry.
       // A same-turn retry must neither repeat development/output accrual nor debit demand twice.
@@ -1884,6 +1887,12 @@
       ? savedDemandTurn
       : (finite(context?.countryInitialAnchorTurn) ?? (turn - 1));
     const elapsedTurns = Math.max(1, Math.floor(turn - demandAnchorTurn));
+    // Factory output and national demand own separate authoritative cursors.
+    // A successful demand pass must not advance a failed/missing output cursor.
+    const outputAnchorTurn = savedOutputTurn !== null
+      ? savedOutputTurn
+      : (finite(context?.countryInitialAnchorTurn) ?? (turn - 1));
+    const outputElapsedTurns = Math.max(1, Math.floor(turn - outputAnchorTurn));
 
     let industryResult;
     try {
@@ -1891,6 +1900,7 @@
         turn,
         playerCountryId: context?.playerCountryId || null,
         elapsedTurns,
+        outputElapsedTurns,
         stepDurationMs: context?.stepDurationMs
       });
     } catch (error) {
