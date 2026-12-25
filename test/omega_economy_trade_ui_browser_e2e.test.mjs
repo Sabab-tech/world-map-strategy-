@@ -439,12 +439,20 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           });
           const firstIntent = intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"][data-intent-resource="iron_ore"]');
           const firstIntentText = await firstIntent.innerText();
-          check('NPC export EOI shows the asking unit price and total delivery value',
-            firstIntentText.includes('12') && firstIntentText.includes('444'));
+          check('NPC export EOI shows the seller and one total amount (without a duplicate unit-price field)',
+            firstIntentText.includes('37') && firstIntentText.includes('444') &&
+            await firstIntent.locator('.omega-market-intent-flag').count() === 1 &&
+            await firstIntent.locator('.omega-market-intent-product strong').innerText() === 'Iron Ore');
           await firstIntent.locator('[data-market-intent-response]').click();
           const negotiation = main.locator('[data-market-negotiation="true"]');
           await negotiation.waitFor({state:'visible',timeout:15000});
           const firstForm = negotiation.locator('form[data-market-negotiation-form]');
+          const currencyChoices = firstForm.locator('[data-market-currency-mode]');
+          check('Negotiation exposes International, Buyer and Seller currency choices',
+            await currencyChoices.count() === 3 &&
+            await currencyChoices.nth(0).innerText().then(text => /USD/.test(text)) &&
+            await currencyChoices.nth(1).innerText().then(text => /BUYER/.test(text)) &&
+            await currencyChoices.nth(2).innerText().then(text => /SELLER/.test(text)));
           const firstDraft = await firstForm.evaluate(form => ({
             country:form.elements.targetCountryId.value,
             direction:form.elements.direction.value,
@@ -453,14 +461,28 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             unitPrice:form.elements.unitPrice.value
           }));
           const noCallsBeforeSubmit = await page.evaluate(() => window.__omegaIntentResponseCalls);
-          check('Negotiate opens a prefilled import form for the NPC export request without sending a proposal',
+          check('Negotiate opens a seller-identified, prefilled import workspace without sending a proposal',
             firstDraft.country === seededIntent.npcIds[0] &&
             firstDraft.direction === 'IMPORT' &&
             firstDraft.product === 'iron_ore' &&
             Number(firstDraft.quantity) === 37 &&
-            firstDraft.unitPrice === '12' &&
+            Number(firstDraft.unitPrice) === 12 &&
             noCallsBeforeSubmit.length === 0,
             JSON.stringify({draft:firstDraft,calls:noCallsBeforeSubmit}));
+          await firstForm.locator('input[name="unitPrice"]').fill('10');
+          const directPriceReduction = await firstForm.locator('[data-market-price-reduction-label]').innerText();
+          const directPriceSaving = await firstForm.locator('[data-market-price-savings]').innerText();
+          check('typing a lower price calculates the reduced percentage and saved amount live',
+            /Reduction 16\.67%/.test(directPriceReduction) && directPriceSaving.includes('74'),
+            JSON.stringify({directPriceReduction,directPriceSaving}));
+          await firstForm.locator('input[name="priceReductionPct"]').evaluate(input => {
+            input.value='10';input.dispatchEvent(new Event('input',{bubbles:true}));
+          });
+          const sliderOffer = await firstForm.locator('input[name="unitPrice"]').inputValue();
+          const sliderSaving = await firstForm.locator('[data-market-price-savings]').innerText();
+          check('changing the percentage slider recalculates the player offer and savings',
+            Math.abs(Number(sliderOffer)-10.8)<0.001 && sliderSaving.includes('44.4'),
+            JSON.stringify({sliderOffer,sliderSaving}));
           await firstForm.locator('input[name="unitPrice"]').fill('13');
           await firstForm.locator('button[type="submit"]').click();
           await page.waitForFunction(() => /E2E-NATIONAL-INTENT-PROPOSAL-1/.test(
@@ -483,8 +505,9 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           await refreshedIntentions.waitFor({state:'visible',timeout:15000});
           const secondIntent = refreshedIntentions.locator('[data-intent-country="' + seededIntent.npcIds[1] + '"][data-intent-resource="aragonite"]');
           const secondIntentText = await secondIntent.innerText();
-          check('NPC import EOI shows its willingness-to-pay unit price and total',
-            secondIntentText.includes('10') && secondIntentText.includes('240'));
+          check('NPC import EOI shows quantity and one total amount',
+            secondIntentText.includes('24') && secondIntentText.includes('240') &&
+            await secondIntent.locator('.omega-market-intent-total').count() === 1);
           await secondIntent.locator('[data-market-intent-response]').click();
           const secondForm = main.locator('[data-market-negotiation="true"] form[data-market-negotiation-form]');
           await secondForm.waitFor({state:'visible',timeout:15000});
