@@ -494,6 +494,8 @@ test('NPC industry queues one demanded factory and commissions it exactly one ca
   const baselineCount = baselineData.countries.BGD.factoryCounts.TEXTILE_GARMENT_MILL;
   const first = await api.processCountry('BGD', { turn: 1, playerCountryId: 'USA' });
   assert.equal(first.status, 'COMPLETED');
+  const baselineGarmentRate = harness.state.economy.BGD.npcIndustryRuntimeV1
+    .productionRows.readymade_garments?.quantityPerDay || 0;
   assert.equal(first.development.status, 'BUILD_QUEUED', JSON.stringify(first.development));
   assert.equal(first.development.selectedFactoryType, 'TEXTILE_GARMENT_MILL');
   assert.equal(first.development.dueDate, '2026-02-28',
@@ -518,6 +520,18 @@ test('NPC industry queues one demanded factory and commissions it exactly one ca
     'factory completion must invalidate the saved aggregate factory-count snapshot');
   assert.equal(harness.state.economy.BGD.npcIndustrialDevelopmentV1.lastCompletedConstruction.completedDate,
     '2026-02-28');
+  const completedAggregate = harness.state.economy.BGD.npcIndustryRuntimeV1;
+  const completedTextile = completedAggregate.factoryRows.find(row =>
+    row.factoryType === 'TEXTILE_GARMENT_MILL');
+  assert.equal(completedTextile.factoryCount, baselineCount + 1,
+    'the next aggregate pass must include the newly commissioned factory');
+  assert.ok((completedAggregate.productionRows.readymade_garments?.quantityPerDay || 0) >
+    baselineGarmentRate, 'the commissioned factory must increase its normal aggregate output');
+  const lastOutputPayload = harness.callStats.aggregateOutputPayloads.at(-1);
+  const realizedTextile = lastOutputPayload.groups.find(row =>
+    row.factoryType === 'TEXTILE_GARMENT_MILL');
+  assert.equal(realizedTextile.factoryCount, baselineCount + 1,
+    'new products must enter the same existing aggregate warehouse realization path');
   assert.equal(harness.callStats.buildProposalCalls, 0);
   assert.equal(harness.callStats.productionCalls, 0);
   assert.equal(harness.callStats.projectAdvanceCalls, 0);
