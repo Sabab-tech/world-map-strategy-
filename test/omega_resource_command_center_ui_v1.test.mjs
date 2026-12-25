@@ -193,6 +193,7 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.match(intentionsPanel, /formatIntentNumber\(row\.quantity\)/);
   assert.match(intentionsPanel, /data-market-intent-target/);
   assert.match(intentionsPanel, /data-market-intent-unit-price/);
+  assert.match(intentionsPanel, /data-intent-resource/);
   assert.match(intentionsPanel, /Negotiate<\/button>/);
   assert.match(intentionsPanel, /sellerCurrency\(sellerCountry\)/);
   assert.match(intentionsPanel, /EXPRESSION OF INTEREST/);
