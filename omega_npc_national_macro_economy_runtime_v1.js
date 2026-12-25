@@ -836,11 +836,13 @@
     return row?.availability === 'AVAILABLE' ? row.value : null;
   }
 
-  function deriveProgression(baseline, live, previous, turn, stepDurationMs) {
+  function deriveProgression(baseline, live, previous, turn, stepDurationMs, fallbackLastProcessedTurn) {
     const rules = runtime.rules.progression || {};
     const priorLive = previous?.liveActivity || {};
     const priorProgression = previous?.progression || null;
-    const elapsedTurns = Math.max(1, turn - (finite(previous?.lastProcessedTurn) ?? (turn - 1)));
+    const elapsedAnchorTurn = finite(previous?.lastProcessedTurn) ??
+      finite(fallbackLastProcessedTurn) ?? (turn - 1);
+    const elapsedTurns = Math.max(1, turn - elapsedAnchorTurn);
     const durationMs = Math.max(0, finite(stepDurationMs) ?? finite(rules.simulationTurnDurationMs) ?? 86400000) * elapsedTurns;
     const years = durationMs / (finite(rules.annualizationMs) ?? 31536000000);
     const maxAnnualGrowth = Math.max(0.1, finite(rules.maxAnnualIndustryGrowthPct) ?? 18);
@@ -1308,6 +1310,7 @@
         commodityPriceBaselines: {},
         commodityIndices: {},
         commodityEvents: [],
+        countrySchedule: { schemaVersion: 1, cycleDays: 12, rosterSignature: null, initialTurn: null, countries: {} },
         lastResult: null
       };
       root.simulation[WORLD_STATE_KEY] = state;
@@ -1318,6 +1321,10 @@
     if (!isObject(state.commodityPriceBaselines)) state.commodityPriceBaselines = {};
     if (!isObject(state.commodityIndices)) state.commodityIndices = {};
     if (!Array.isArray(state.commodityEvents)) state.commodityEvents = [];
+    if (!isObject(state.countrySchedule)) state.countrySchedule = {
+      schemaVersion: 1, cycleDays: 12, rosterSignature: null, initialTurn: null, countries: {}
+    };
+    if (!isObject(state.countrySchedule.countries)) state.countrySchedule.countries = {};
     return state;
   }
 
@@ -1828,7 +1835,7 @@
     return { result, commandId };
   }
 
-  async function processNpcIndustryCountry(countryId, context, turn) {
+  async function processNpcIndustryCountry(countryId, context, turn, previousMacroCheckpoint) {
     const industry = g.Omega?.AutonomousNpcIndustryRuntime || g.OmegaAutonomousNpcIndustryRuntime;
     if (!industry || typeof industry.processCountry !== 'function') {
       return { status: 'DEFERRED', reason: 'NPC_INDUSTRY_RUNTIME_NOT_READY' };
@@ -1871,11 +1878,20 @@
       };
     }
 
+    const previousMacroTurn = finite(previousMacroCheckpoint?.lastProcessedTurn);
+    const demandAnchorTurn = savedDemandTurn !== null
+      ? savedDemandTurn
+      : (previousMacroTurn !== null ? previousMacroTurn :
+        (finite(context?.countryInitialAnchorTurn) ?? (turn - 1)));
+    const elapsedTurns = Math.max(1, Math.floor(turn - demandAnchorTurn));
+
     let industryResult;
     try {
       industryResult = await industry.processCountry(countryId, {
         turn,
-        playerCountryId: context?.playerCountryId || null
+        playerCountryId: context?.playerCountryId || null,
+        elapsedTurns,
+        stepDurationMs: context?.stepDurationMs
       });
     } catch (error) {
       return { status: 'FAILED', reason: String(error?.message || error), stage: 'NPC_AGGREGATE_INDUSTRY' };
@@ -1890,7 +1906,8 @@
       // Pass the already calculated aggregate snapshot into National Demand. This
       // keeps its public fallback path intact while avoiding a second industry pass.
       consumption = await demand.processCountry(countryId, [], {
-        precomputedNpcIndustryResult: industryResult
+        precomputedNpcIndustryResult: industryResult,
+        elapsedTurns
       });
     } catch (error) {
       return { status: 'FAILED', countryId, turn, stage: 'NPC_POPULATION_CONSUMPTION',
@@ -1938,7 +1955,7 @@
         stepDurationMs: context.stepDurationMs,
         playerCountryId: context.playerCountryId
       });
-      const industry = await processNpcIndustryCountry(countryId, context, turn);
+      const industry = await processNpcIndustryCountry(countryId, context, turn, previous);
       if (industry && ['FAILED', 'DEFERRED'].includes(String(industry.status || '').toUpperCase())) {
         return {
           status: 'FAILED', countryId, turn,
@@ -2039,7 +2056,8 @@
         countryGroupExposure: {}
       },
       financeGdpAppliedTurn: finite(previous?.financeGdpAppliedTurn) ??
-        finite(previous?.lastProcessedTurn) ?? Math.max(0, turn - 1),
+        finite(previous?.lastProcessedTurn) ??
+        (finite(context.countryInitialAnchorTurn) ?? Math.max(0, turn - 1)),
       appliedTurn: turn,
       lastCheckpointAuthority: 'OMEGA_NPC_NATIONAL_MACRO_ECONOMY_WORLD_FINALIZER',
       authority: 'MACRO_RESULT_ONLY_FINANCE_MINISTRY_OWNS_ACTUAL_GDP',
@@ -2088,7 +2106,7 @@
     if (financeResult?.ok === false) {
       return { status: 'FAILED', countryId, turn, reason: financeResult.reason || 'FINANCE_MACRO_APPLICATION_REJECTED', commandId: committed.commandId, finance: financeResult };
     }
-    const industry = await processNpcIndustryCountry(countryId, context, turn);
+    const industry = await processNpcIndustryCountry(countryId, context, turn, previous);
     if (industry && ['FAILED', 'DEFERRED'].includes(String(industry.status || '').toUpperCase())) {
       return {
         status: 'FAILED', countryId, turn,
@@ -2108,6 +2126,243 @@
       finance: financeResult,
       industry
     };
+  }
+
+  function worldMacroShiftDays() {
+    return Math.max(1, Math.min(12,
+      Math.floor(finite(runtime.rules?.worldMacro?.countryShiftDays) ?? 12)));
+  }
+
+  function ensureWorldCountrySchedule(worldState, turn, playerId) {
+    const coreIds = Array.from(runtime.coreCountryIds);
+    const cycleDays = worldMacroShiftDays();
+    const rosterSignature = coreIds.join('|');
+    const prior = isObject(worldState.countrySchedule) ? worldState.countrySchedule : {};
+    const priorCountries = isObject(prior.countries) ? prior.countries : {};
+    const cycleChanged = finite(prior.cycleDays) !== cycleDays;
+    const nextCountries = {};
+
+    coreIds.forEach((countryId, index) => {
+      const saved = isObject(priorCountries[countryId]) ? priorCountries[countryId] : {};
+      const savedShift = finite(saved.shift);
+      const shift = !cycleChanged && savedShift !== null && savedShift >= 0 && savedShift < cycleDays
+        ? Math.floor(savedShift) : index % cycleDays;
+      let nextDueTurn = finite(saved.nextDueTurn);
+      if (cycleChanged || nextDueTurn === null) {
+        const phase = ((shift - (turn % cycleDays)) + cycleDays) % cycleDays;
+        nextDueTurn = turn + phase;
+      }
+      nextCountries[countryId] = {
+        countryId,
+        shift,
+        nextDueTurn: Math.floor(nextDueTurn),
+        initialAnchorTurn: finite(saved.initialAnchorTurn) ??
+          (finite(prior.initialTurn) !== null ? finite(prior.initialTurn) - 1 : turn - 1),
+        lastProcessedTurn: finite(saved.lastProcessedTurn),
+        lastScheduledTurn: finite(saved.lastScheduledTurn),
+        lastPriorityTurn: finite(saved.lastPriorityTurn),
+        retryAtTurn: finite(saved.retryAtTurn),
+        lastStatus: saved.lastStatus || null,
+        lastFailure: saved.lastFailure ? String(saved.lastFailure).slice(0, 180) : null
+      };
+    });
+
+    const schedule = {
+      schemaVersion: 1,
+      cycleDays,
+      rosterSignature,
+      initialTurn: finite(prior.initialTurn) ?? turn,
+      lastRunTurn: finite(prior.lastRunTurn),
+      countries: nextCountries
+    };
+    worldState.countrySchedule = schedule;
+    const npcIds = coreIds.filter(countryId => countryId !== playerId);
+    return { schedule, npcIds, cycleDays, shiftIndex: turn % cycleDays };
+  }
+
+  function worldMacroPriorityMap(root, playerId, turn, activeEvents, npcIds) {
+    const priorities = new Map();
+    const add = (value, priority, reason) => {
+      const countryId = canonicalIso3(value);
+      if (!countryId || countryId === playerId || !runtime.coreCountryIds.has(countryId)) return;
+      const score = Math.max(0, Math.min(100, finite(priority) ?? 0));
+      const current = priorities.get(countryId);
+      if (!current || score > current.priority) {
+        priorities.set(countryId, { countryId, priority: score, reason: String(reason || 'WORLD_ACTIVITY') });
+      }
+    };
+
+    const schedulerActive = root?.simulation?.worldSimulationScheduler?.activeCountries;
+    if (isObject(schedulerActive)) {
+      for (const [rawId, row] of Object.entries(schedulerActive)) {
+        if (!isObject(row) || finite(row.expiresAtTurn) !== null && finite(row.expiresAtTurn) < turn) continue;
+        add(rawId, finite(row.priority) ?? 20, row.reason || 'WORLD_SCHEDULER_ACTIVE_COUNTRY');
+      }
+    }
+
+    const playerProfile = findProfile(playerId);
+    const playerForeign = playerProfile ? countryRecord(root, 'foreign', playerProfile, playerId) : null;
+    const playerRelations = isObject(playerForeign?.relations) ? playerForeign.relations : {};
+    const applyRelation = (rawId, relation, source) => {
+      if (!isObject(relation)) return;
+      const status = String(relation.status || relation.relationshipStatus ||
+        relation.relationship || relation.relation || '').trim().toUpperCase();
+      const score = finite(relation.overall ?? relation.relationScore ??
+        relation.relation_score ?? relation.score);
+      if (relation.war_state === true || status === 'WAR' || status.includes('CONFLICT')) {
+        add(rawId, 100, source + '_WAR');
+      } else if (relation.sanctions === true || status.includes('SANCTION')) {
+        add(rawId, 95, source + '_SANCTIONS');
+      } else if (relation.activeCrisis === true || status.includes('CRISIS')) {
+        add(rawId, 90, source + '_CRISIS');
+      } else if (relation.trade_agreement === true || relation.alliance === true ||
+          relation.mutualDefense === true || status.includes('ALLIANCE') || status.includes('TREATY')) {
+        add(rawId, 82, source + '_AGREEMENT');
+      } else if (relation.friend === true || relation.isFriend === true ||
+          status.includes('FRIEND') || status.includes('ALLY') || score !== null && score >= 70) {
+        add(rawId, 65, source + '_FRIEND');
+      }
+    };
+    for (const [rawId, relation] of Object.entries(playerRelations)) {
+      applyRelation(rawId, relation, 'PLAYER_RELATION');
+    }
+
+    const playerTrade = playerProfile ? countryRecord(root, 'trade', playerProfile, playerId) : null;
+    const terminalTradeStatuses = new Set(['CANCELLED', 'REJECTED', 'EXPIRED', 'SETTLED', 'COMPLETED', 'CLOSED']);
+    for (const sectionName of ['importRequests', 'exportRequests', 'bilateralContracts',
+      'bilateralProposalOutbox', 'bilateralProposalInbox']) {
+      const rows = Array.isArray(playerTrade?.[sectionName]) ? playerTrade[sectionName] : [];
+      for (const row of rows) {
+        if (!isObject(row) || terminalTradeStatuses.has(
+          String(row.status || row.inboxStatus || '').trim().toUpperCase())) continue;
+        for (const field of ['partnerCountryId', 'targetCountryId', 'counterpartyCountryId',
+          'buyerCountryId', 'sellerCountryId', 'sourceCountryId', 'destinationCountryId']) {
+          if (row[field]) add(row[field], 78, 'PLAYER_ACTIVE_TRADE');
+        }
+      }
+    }
+
+    const eventPriority = event => {
+      const type = String(event?.eventType || '').toUpperCase();
+      if (type.includes('WAR')) return 100;
+      if (type.includes('CONFLICT') || type.includes('BORDER')) return 96;
+      if (type.includes('SANCTION')) return 95;
+      if (type.includes('CRISIS') || type.includes('DISASTER')) return 90;
+      if (type.includes('TREATY') || type.includes('SETTLEMENT')) return 82;
+      return 75;
+    };
+    for (const event of Array.isArray(activeEvents) ? activeEvents : []) {
+      const priority = eventPriority(event);
+      for (const rawId of [
+        event?.countryId, event?.sourceCountryId, event?.targetCountryId,
+        event?.actorCountryId, event?.counterpartyCountryId,
+        ...(Array.isArray(event?.sourceCountryIds) ? event.sourceCountryIds : []),
+        ...(Array.isArray(event?.affectedCountryIds) ? event.affectedCountryIds : [])
+      ]) if (rawId) add(rawId, priority, 'ACTIVE_' + String(event.eventType || 'WORLD_EVENT'));
+    }
+
+    let simulationDate = root?.simulation?.date || root?.simulation?.simulationDate || null;
+    try {
+      if (simulationDate) simulationDate = new Date(simulationDate).toISOString().slice(0, 10);
+    } catch (_) { simulationDate = null; }
+    const currentMonth = simulationDate ? simulationDate.slice(0, 7) : null;
+    for (const countryId of npcIds) {
+      const profile = findProfile(countryId);
+      if (!profile) continue;
+      const foreign = countryRecord(root, 'foreign', profile, countryId);
+      const relations = isObject(foreign?.relations) ? foreign.relations : {};
+      for (const [partnerId, relation] of Object.entries(relations)) {
+        if (relation?.war_state === true || String(relation?.status || '').toUpperCase() === 'WAR') {
+          add(countryId, 100, 'COUNTRY_ACTIVE_WAR');
+          break;
+        }
+      }
+
+      const military = countryRecord(root, 'military', profile, countryId) || {};
+      if (military.activeConflict === true || military.activeWar === true ||
+          String(military.conflictStatus || military.warStatus || '').toUpperCase() === 'ACTIVE') {
+        add(countryId, 96, 'COUNTRY_ACTIVE_CONFLICT');
+      }
+
+      const economy = countryRecord(root, 'economy', profile, countryId) || {};
+      if (economy.activeCrisis === true || economy.economicCrisis === true ||
+          String(economy.crisisStatus || '').toUpperCase() === 'ACTIVE') {
+        add(countryId, 90, 'COUNTRY_ECONOMIC_CRISIS');
+      }
+
+      const development = isObject(economy.npcIndustrialDevelopmentV1)
+        ? economy.npcIndustrialDevelopmentV1 : null;
+      if (development) {
+        const queue = Array.isArray(development.constructionQueue) ? development.constructionQueue : [];
+        if (simulationDate && queue.some(row => row && row.dueDate &&
+            String(row.dueDate).slice(0, 10) <= simulationDate)) {
+          add(countryId, 100, 'NPC_FACTORY_CONSTRUCTION_DUE');
+        } else if (currentMonth && !queue.length &&
+            String(development.lastEvaluationMonth || '') !== currentMonth) {
+          add(countryId, 62, 'NPC_INDUSTRIAL_MONTHLY_REVIEW');
+        }
+      }
+    }
+    return priorities;
+  }
+
+  function selectWorldMacroBatch(root, worldState, turn, playerId, activeEvents) {
+    const state = ensureWorldCountrySchedule(worldState, turn, playerId);
+    const priorities = worldMacroPriorityMap(root, playerId, turn, activeEvents, state.npcIds);
+    const dueIds = state.npcIds.filter(countryId => {
+      const row = state.schedule.countries[countryId];
+      return row && (row.retryAtTurn !== null && row.retryAtTurn <= turn ||
+        row.shift === state.shiftIndex && row.nextDueTurn <= turn);
+    });
+    const prioritySpacing = priority => priority >= 90 ? 1 : (priority >= 75 ? 2 : 4);
+    const priorityCandidates = Array.from(priorities.values()).filter(item => {
+      const row = state.schedule.countries[item.countryId];
+      if (!row) return false;
+      const lastPriorityTurn = row.lastPriorityTurn;
+      return lastPriorityTurn === null || turn - lastPriorityTurn >= prioritySpacing(item.priority);
+    });
+    priorityCandidates.sort((a, b) =>
+      b.priority - a.priority ||
+      (state.schedule.countries[a.countryId].lastPriorityTurn ?? -1) -
+        (state.schedule.countries[b.countryId].lastPriorityTurn ?? -1) ||
+      (state.schedule.countries[a.countryId].nextDueTurn ?? turn) -
+        (state.schedule.countries[b.countryId].nextDueTurn ?? turn) ||
+      a.countryId.localeCompare(b.countryId));
+    const maxPriority = Math.max(0, Math.min(32,
+      Math.floor(finite(runtime.rules?.worldMacro?.maxPriorityCountriesPerTurn) ?? 8)));
+    const priorityIds = priorityCandidates.slice(0, maxPriority).map(row => row.countryId);
+    const prioritySet = new Set(priorityIds);
+    const selectedIds = priorityIds.concat(dueIds.filter(countryId => !prioritySet.has(countryId)));
+    return {
+      ...state, priorities, dueIds, priorityIds, prioritySet, selectedIds,
+      scheduledIds: dueIds.filter(countryId => {
+        const row = state.schedule.countries[countryId];
+        return row && row.shift === state.shiftIndex && row.nextDueTurn <= turn;
+      }),
+      retryIds: dueIds.filter(countryId => {
+        const row = state.schedule.countries[countryId];
+        return row && row.retryAtTurn !== null && row.retryAtTurn <= turn;
+      })
+    };
+  }
+
+  function recordWorldMacroCountryResult(scheduleRow, turn, cycleDays, succeeded, result, prioritySelected) {
+    if (!scheduleRow) return;
+    if (succeeded) {
+      scheduleRow.lastProcessedTurn = turn;
+      scheduleRow.lastStatus = String(result?.status || 'COMPLETED');
+      scheduleRow.lastFailure = null;
+      scheduleRow.retryAtTurn = null;
+      if (scheduleRow.nextDueTurn <= turn) {
+        do { scheduleRow.nextDueTurn += cycleDays; } while (scheduleRow.nextDueTurn <= turn);
+        scheduleRow.lastScheduledTurn = turn;
+      }
+      if (prioritySelected) scheduleRow.lastPriorityTurn = turn;
+    } else {
+      scheduleRow.lastStatus = String(result?.status || 'FAILED');
+      scheduleRow.lastFailure = String(result?.reason || 'NPC_MACRO_COUNTRY_PROCESSING_FAILED').slice(0, 180);
+      scheduleRow.retryAtTurn = turn + 1;
+    }
   }
 
   async function processWorldTurn(context = {}) {
@@ -2136,7 +2391,7 @@
     }
     const contextForTurn = Object.assign({}, context, {
       turn,
-      stepDurationMs: Math.max(0, finite(context.stepDurationMs) ??
+      stepDurationMs: Math.max(1, finite(context.stepDurationMs) ??
         finite(g.Omega?.Simulation?.clock?.stepDurationMs) ??
         finite(runtime.rules.progression?.simulationTurnDurationMs) ?? 86400000),
       playerCountryId: playerId
@@ -2150,34 +2405,52 @@
     const candidates = candidateEvents(root, turn, runtime.worldProfilesByIso3);
     const activeEvents = reconcileWorldEvents(worldState, candidates, turn)
       .concat(worldState.commodityEvents.filter(event => event.status === 'ACTIVE'));
-    const results = { processed: 0, failed: 0, unavailable: 0, skippedPlayer: playerId ? 1 : 0 };
+    const batch = selectWorldMacroBatch(root, worldState, turn, playerId, activeEvents);
+    const contextForCountry = Object.assign({}, contextForTurn, {
+      countryInitialAnchorTurn: null
+    });
+    const results = {
+      processed: 0, failed: 0, unavailable: 0,
+      skippedPlayer: playerId ? 1 : 0
+    };
     const failures = [];
     let iteration = 0;
-    for (const countryId of runtime.coreCountryIds) {
-      if (countryId === playerId) continue;
+    for (const countryId of batch.selectedIds) {
+      const scheduleRow = batch.schedule.countries[countryId];
+      const countryContext = Object.assign({}, contextForCountry, {
+        countryInitialAnchorTurn: scheduleRow?.initialAnchorTurn ?? (turn - 1),
+        elapsedTurns: Math.max(1, turn - (finite(scheduleRow?.lastProcessedTurn) ??
+          finite(scheduleRow?.initialAnchorTurn) ?? (turn - 1)))
+      });
       const countryStartedAt = nowMs();
+      let countryResult = null;
       try {
-        const result = await processWorldCountry(countryId, contextForTurn, worldState, { activeEvents });
-        if (result.status === 'COMPLETED' || result.status === 'ALREADY_CHECKPOINTED') {
+        countryResult = await processWorldCountry(countryId, countryContext, worldState, { activeEvents });
+        if (countryResult.status === 'COMPLETED' || countryResult.status === 'ALREADY_CHECKPOINTED') {
           results.processed += 1;
-          if (result.finance?.unavailable) results.unavailable += 1;
-          runtime.worldPassProcessedCountries += result.status === 'COMPLETED' ? 1 : 0;
+          if (countryResult.finance?.unavailable) results.unavailable += 1;
+          runtime.worldPassProcessedCountries += countryResult.status === 'COMPLETED' ? 1 : 0;
+          recordWorldMacroCountryResult(scheduleRow, turn, batch.cycleDays, true,
+            countryResult, batch.prioritySet.has(countryId));
         } else {
           results.failed += 1;
           runtime.worldPassFailedCountries += 1;
-          failures.push({ countryId, status: result.status, reason: result.reason || null });
+          failures.push({ countryId, status: countryResult.status, reason: countryResult.reason || null });
+          recordWorldMacroCountryResult(scheduleRow, turn, batch.cycleDays, false, countryResult,
+            batch.prioritySet.has(countryId));
         }
       } catch (error) {
         results.failed += 1;
         runtime.worldPassFailedCountries += 1;
-        failures.push({ countryId, status: 'FAILED', reason: String(error?.message || error) });
+        const failure = { status: 'FAILED', countryId, reason: String(error?.message || error) };
+        failures.push(failure);
+        recordWorldMacroCountryResult(scheduleRow, turn, batch.cycleDays, false, failure,
+          batch.prioritySet.has(countryId));
       }
       const countryDurationMs = Math.max(0, nowMs() - countryStartedAt);
       countryWorkMs += countryDurationMs;
       maxCountryMs = Math.max(maxCountryMs, countryDurationMs);
       iteration += 1;
-      // Smaller cooperative slices reduce long main-thread stalls without changing
-      // daily transaction order or splitting any country's authoritative ledger work.
       if (typeof g.setTimeout === 'function' &&
           (iteration % 4 === 0 || nowMs() - sliceStartedAt >= 8)) {
         await new Promise(resolve => g.setTimeout(resolve, 0));
@@ -2185,8 +2458,13 @@
         sliceStartedAt = nowMs();
       }
     }
-    const complete = results.failed === 0 && results.processed === runtime.coreCountryIds.size - results.skippedPlayer;
+    const complete = results.failed === 0 && results.processed === batch.selectedIds.length;
     const worldPassDurationMs = Math.max(0, nowMs() - worldPassStartedAt);
+    const remainingDueCountries = batch.npcIds.filter(countryId => {
+      const row = batch.schedule.countries[countryId];
+      return row && (row.retryAtTurn !== null && row.retryAtTurn <= turn ||
+        row.shift === batch.shiftIndex && row.nextDueTurn <= turn);
+    }).length;
     const performanceMetrics = {
       durationMs: Number(worldPassDurationMs.toFixed(2)),
       countryWorkMs: Number(countryWorkMs.toFixed(2)),
@@ -2194,6 +2472,13 @@
       countriesProcessed: iteration,
       yields: yieldCount,
       targetCountriesPerSlice: 4,
+      countryShiftDays: batch.cycleDays,
+      currentShiftIndex: batch.shiftIndex,
+      scheduledCountries: batch.scheduledIds.length,
+      priorityCountries: batch.priorityIds.length,
+      priorityOnlyCountries: batch.priorityIds.filter(countryId => !batch.dueIds.includes(countryId)).length,
+      retryCountries: batch.retryIds.length,
+      remainingDueCountries,
       countryRecordIndexBuilds: runtime.countryRecordIndexBuilds,
       countryRecordIndexHits: runtime.countryRecordIndexHits,
       worldProfileMetricCalculations: runtime.worldProfileMetricCalculations,
@@ -2204,26 +2489,34 @@
       status: complete ? 'COMPLETED' : 'PARTIAL',
       turn,
       countryCount: runtime.coreCountryIds.size,
+      totalNpcCountries: batch.npcIds.length,
       processedCountries: results.processed,
       failedCountries: results.failed,
       unavailableGdpCountries: results.unavailable,
       playerCountryId: playerId,
       skippedPlayerCountry: results.skippedPlayer,
+      countryShiftDays: batch.cycleDays,
+      currentShiftIndex: batch.shiftIndex,
+      scheduledCountries: batch.scheduledIds.length,
+      priorityCountries: batch.priorityIds.length,
+      priorityOnlyCountries: performanceMetrics.priorityOnlyCountries,
+      retriedCountries: batch.retryIds.length,
+      remainingDueCountries,
       weightedIndicatorCoverage: clone(runtime.worldProfileMetadata?.indicatorCoverage || {}),
       eventCount: activeEvents.length,
       commoditySummary,
       performance: performanceMetrics,
       failures: failures.slice(0, 32)
     };
-    // Country checkpoints are committed through the ministry transaction.
-    // Re-resolve the simulation container after those commits so a replaced
-    // simulation object cannot leave the global turn marker on a detached object.
     const persistedWorldState = getWorldMacroState(root, true);
     if (persistedWorldState !== worldState) Object.assign(persistedWorldState, clone(worldState));
     if (complete) {
       persistedWorldState.lastProcessedTurn = turn;
       runtime.worldPassLastTurn = turn;
       runtime.lastProcessedTurn = turn;
+    }
+    if (isObject(persistedWorldState.countrySchedule)) {
+      persistedWorldState.countrySchedule.lastRunTurn = turn;
     }
     persistedWorldState.lastResult = clone(summary);
     runtime.worldPassLastResult = clone(summary);
@@ -2341,7 +2634,8 @@
       lastProgressionTurn: runtime.lastProgressionTurn,
       lastProgressionStatus: runtime.lastProgressionStatus,
       progressionModelVersion: runtime.rules?.modelVersion || null,
-      progressionMode: 'FULL_197_COUNTRY_GLOBAL_MACRO_PASS'
+      progressionMode: 'TWELVE_DAY_STAGGERED_COUNTRY_MACRO_SHIFTS',
+      countryShiftDays: worldMacroShiftDays()
     };
   }
 
