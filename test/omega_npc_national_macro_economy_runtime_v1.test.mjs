@@ -360,7 +360,8 @@ function createHarness(options = {}) {
   // tests for a missing runtime remove it and assert fail-closed behavior.
   context.Omega.AutonomousNpcIndustryRuntime = {
     processCountry: async (countryId, options = {}) => {
-      npcIndustryCalls.push({ countryId, turn: options.turn, elapsedTurns: options.elapsedTurns });
+      npcIndustryCalls.push({ countryId, turn: options.turn, elapsedTurns: options.elapsedTurns,
+        outputElapsedTurns: options.outputElapsedTurns });
       return { status: 'COMPLETED', countryId, turn: options.turn, modelMode: 'AGGREGATE' };
     }
   };
@@ -980,6 +981,11 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
   h.state.foreign[playerId] = { relations: {
     [friendCountry]: { overall: 82, friend: true, status: 'FRIEND' }
   } };
+  h.state.resource = h.state.resource || {};
+  h.state.resource[friendCountry] = {
+    demandRuntime: { lastTurn: -1, status: 'ACTIVE', publishStatus: 'APPLIED', byResource: {} },
+    npcAggregateOutputRuntime: { lastAccruedTurn: -5, status: 'ACCRUED' }
+  };
   h.state.trade[playerId] = {
     importRequests: [{ partnerCountryId: tradeCountry, status: 'PENDING', resourceId: 'iron_ore' }]
   };
@@ -1030,6 +1036,9 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
     'each country must complete all eight or nine scheduled passes in the 100-day window');
   assert.equal(h.npcIndustryCalls.length, h.npcConsumptionCalls.length,
     'each demand pass receives exactly one matching aggregate-industry pass');
+  assert.ok(h.npcIndustryCalls.some(row => row.countryId === friendCountry && row.turn === 0 &&
+    row.elapsedTurns === 1 && row.outputElapsedTurns === 5),
+    'factory-output catch-up uses its own resource checkpoint even when the demand cursor is newer');
   assert.ok(h.npcConsumptionCalls.every(row => row.receivedPrecomputedIndustry));
   assert.ok(h.npcConsumptionCalls.every(row => Number.isInteger(row.elapsedTurns) && row.elapsedTurns >= 1));
 
