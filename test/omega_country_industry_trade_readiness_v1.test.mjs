@@ -51,3 +51,17 @@ test('automatic proposals are restricted to the active player country',async()=>
  const result=await api.createAutomaticContracts('CHN',{maxOffers:8});assert.equal(result.status,'PLAYER_COUNTRY_ONLY');assert.equal(result.createdCount,0);assert.equal(created,0);
  delete globalThis.Game;delete globalThis.OmegaBilateralTradeAgreementV1;
 });
+
+test('Android asset sync packages the readiness shards and verifies them before APK build',()=>{
+ const gradle=fs.readFileSync(path.join(root,'android/app/build.gradle'),'utf8');
+ assert.match(gradle,/include ['"]data\/country-industry-trade-readiness\/\*\*['"]/);
+ assert.match(gradle,/tasks\.register\(['"]verifyOmegaCountryIndustryTradeReadinessAssets['"]/);
+ assert.match(gradle,/dependsOn\(tasks\.named\(['"]verifyOmegaCountryIndustryTradeReadinessAssets['"]\)\)/);
+ const index=read('country_industry_trade_readiness_index_v1.json');
+ const shardPaths=new Set(Object.values(index.countries).map(row=>row.profilePath));
+ assert.equal(shardPaths.size,8,'the current 197-country dataset should remain split across eight shards');
+ for(const shardPath of shardPaths){
+  assert.match(shardPath,/^data\/country-industry-trade-readiness\/part-\d{2}\.json$/);
+  assert.ok(fs.statSync(path.join(root,shardPath)).isFile(),shardPath);
+ }
+});

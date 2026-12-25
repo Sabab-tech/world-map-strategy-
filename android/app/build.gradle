@@ -55,6 +55,9 @@ tasks.register('syncOmegaWebAssets', Sync) {
         include 'assets/**'
         // UI v2 lives in a directory, so root-only globs do not package its modules.
         include 'omega_ui_v2/**'
+        // The country industry readiness runtime fetches these JSON shards at runtime.
+        // Keep this allowlist narrow instead of packaging every repository data directory.
+        include 'data/country-industry-trade-readiness/**'
         exclude 'android/**'
         exclude 'test/**'
         exclude 'reports/**'
@@ -79,8 +82,58 @@ tasks.register('transpileOmegaAndroidWebAssets', Exec) {
             new File(buildDir, 'generated/omegaWebAssets').absolutePath
 }
 
-tasks.named('preBuild').configure {
+// Verify the exact runtime data layout after asset sync/transpilation and before APK packaging.
+// A missing shard must fail the Android build instead of producing an APK with broken offline gameplay.
+tasks.register('verifyOmegaCountryIndustryTradeReadinessAssets') {
     dependsOn(tasks.named('transpileOmegaAndroidWebAssets'))
+    doLast {
+        def assetRoot = file("$buildDir/generated/omegaWebAssets")
+        def indexFile = new File(assetRoot, 'country_industry_trade_readiness_index_v1.json')
+        if (!indexFile.isFile()) {
+            throw new GradleException('Android assets are missing country_industry_trade_readiness_index_v1.json')
+        }
+
+        def index = new groovy.json.JsonSlurper().parse(indexFile)
+        def countryRows = index.countries
+        if (index.countryCount != 197 || !(countryRows instanceof Map) || countryRows.size() != 197) {
+            throw new GradleException('Android readiness index must contain exactly 197 country profiles')
+        }
+
+        def loadedShards = [:]
+        countryRows.each { countryId, row ->
+            def shardPath = row?.profilePath?.toString()
+            if (!shardPath || !(shardPath ==~ /data\/country-industry-trade-readiness\/part-\d{2}\.json/)) {
+                throw new GradleException("Invalid Android readiness shard path for ${countryId}: ${shardPath}")
+            }
+
+            if (!loadedShards.containsKey(shardPath)) {
+                def shardFile = new File(assetRoot, shardPath)
+                if (!shardFile.isFile()) {
+                    throw new GradleException("Android assets are missing required readiness shard: ${shardPath}")
+                }
+                def shard = new groovy.json.JsonSlurper().parse(shardFile)
+                if (!(shard.countries instanceof Map) || !(shard.countryIds instanceof List)) {
+                    throw new GradleException("Invalid readiness shard structure in Android assets: ${shardPath}")
+                }
+                loadedShards[shardPath] = shard
+            }
+
+            def profileKey = row.profileKey?.toString() ?: countryId.toString()
+            def profile = loadedShards[shardPath].countries[profileKey]
+            if (!profile ||
+                    profile.countryId?.toString() != countryId.toString() ||
+                    !(profile.inputRequirements instanceof List) ||
+                    !(profile.factoryNetwork?.factories instanceof List)) {
+                throw new GradleException("Android readiness profile is missing or invalid for ${countryId} in ${shardPath}")
+            }
+        }
+
+        logger.lifecycle("Verified Android offline readiness assets: 197 countries across ${loadedShards.size()} JSON shards.")
+    }
+}
+
+tasks.named('preBuild').configure {
+    dependsOn(tasks.named('verifyOmegaCountryIndustryTradeReadinessAssets'))
 }
 
 dependencies {
