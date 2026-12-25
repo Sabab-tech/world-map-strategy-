@@ -814,6 +814,41 @@ test('keeps raw-resource national import/export intents visible separately from 
     'the read-only diagnostic API must expose the exact persisted public intent list');
 });
 
+test('refreshes public national import/export intents on every country visit without resetting the proposal cooldown', async () => {
+  const runtime = createRuntime({
+    demandRows:{
+      iron_ore:{
+        resourceId:'iron_ore', demandPerDay:10, productionPerDay:0,
+        spendableStockAfter:5, pendingImportQuantity:0, unresolvedImportRequestCount:0,
+        stockCoverageTargetDays:30, unit:'metric_tonne', priority:10
+      }
+    }
+  });
+
+  await runtime.process('AUS',1);
+  const first = runtime.state.trade.AUS.autonomousNationalTradeDecision;
+  assert.equal(first.plan.publicIntentsUpdatedTurn,1);
+  assert.equal(first.plan.publicIntents[0]?.direction,'IMPORT');
+  const originalPlanTurn = first.plan.createdTurn;
+  const originalCooldown = first.nextDecisionTurn;
+
+  runtime.state.resource.AUS.demandRuntime.byResource.iron_ore.spendableStockAfter = 1000;
+  const result = await runtime.process('AUS',2);
+  const refreshed = runtime.state.trade.AUS.autonomousNationalTradeDecision;
+
+  assert.equal(result.status,'HOLD',
+    'the existing national contract decision remains on cooldown');
+  assert.equal(refreshed.plan.createdTurn,originalPlanTurn,
+    'refreshing the public EOI must not rebuild or restart the authoritative contract plan');
+  assert.equal(refreshed.nextDecisionTurn,originalCooldown,
+    'public EOI refresh must not reset the 25-turn proposal/contract cooldown');
+  assert.equal(refreshed.plan.publicIntentsUpdatedTurn,2);
+  assert.equal(refreshed.plan.publicIntents[0]?.direction,'EXPORT',
+    'the Market EOI must reflect the newly observed domestic stock surplus on Day 2');
+  assert.equal(runtime.metrics.proposalCalls,0);
+  assert.equal(runtime.metrics.syncCalls,0);
+});
+
 test('backfills public import/export intents into an existing Day 5 checkpoint without rebuilding its contract queue', async () => {
   const runtime = createRuntime({ structuralResources:true });
   const savedStructuralCandidate = {
