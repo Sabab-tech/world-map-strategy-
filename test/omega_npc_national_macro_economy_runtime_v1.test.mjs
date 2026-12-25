@@ -123,6 +123,9 @@ function createHarness(options = {}) {
     counts: { countryEntities: profiles.length },
     countries: Object.fromEntries(profiles.map(profile => [profile.iso3, {}])) };
   const fixtureRules = structuredClone(rules);
+  fixtureRules.worldMacro.countryShiftDays = Math.max(1, Math.min(12, Math.floor(options.shiftDays ?? 1)));
+  fixtureRules.worldMacro.maxPriorityCountriesPerTurn = Math.max(0, Math.min(32,
+    Math.floor(options.maxPriorityCountriesPerTurn ?? 8)));
   const fixtureInputs = {
     metadata: {
       datasetId: 'OMEGA_NPC_NATIONAL_MACRO_ECONOMY_INPUTS_V1',
@@ -357,14 +360,14 @@ function createHarness(options = {}) {
   // tests for a missing runtime remove it and assert fail-closed behavior.
   context.Omega.AutonomousNpcIndustryRuntime = {
     processCountry: async (countryId, options = {}) => {
-      npcIndustryCalls.push({ countryId, turn: options.turn });
+      npcIndustryCalls.push({ countryId, turn: options.turn, elapsedTurns: options.elapsedTurns });
       return { status: 'COMPLETED', countryId, turn: options.turn, modelMode: 'AGGREGATE' };
     }
   };
   context.Omega.ResourceNationalDemandRuntime = {
     processCountry: async (countryId, completedFactoryRows = [], options = {}) => {
       const turn = Number(state.simulation.turn || 0);
-      npcConsumptionCalls.push({ countryId, turn,
+      npcConsumptionCalls.push({ countryId, turn, elapsedTurns: options.elapsedTurns,
         completedFactoryRowCount: Array.isArray(completedFactoryRows) ? completedFactoryRows.length : null,
         receivedPrecomputedIndustry: options?.precomputedNpcIndustryResult?.status === 'COMPLETED' });
       const resource = state.resource[countryId] || (state.resource[countryId] = { inventory: {} });
@@ -958,31 +961,85 @@ test('estimated peer values remain visible but never affect weighted GDP growth 
   assert.equal(estimatedResult.indicators.inflationCurrencyStability.estimation.peerCountryCount, 5);
 });
 
-test('197-country NPC macro pass is indexed, yields cooperatively, and keeps one industry calculation per NPC', async () => {
-  const h = createHarness({ rosterSize: 197 });
+test('197-country NPC macro runs a 12-day stagger, preserves priority overrides, and catches up elapsed days over 100 game days', async () => {
+  const h = createHarness({ rosterSize: 197, shiftDays: 12, maxPriorityCountriesPerTurn: 8 });
   const init = await h.context.Omega.NpcNationalMacroEconomy.init();
   assert.equal(init.coreCountryCount, 197);
   assert.equal(init.worldProfileCountryCount, 197);
   assert.equal(h.context.Omega.NpcNationalMacroEconomy.diagnostics().worldProfileMetricCalculations, 197,
     'static country indicators are prepared once during initialization');
 
+  const playerId = h.profiles[0].iso3;
+  const friendCountry = h.profiles[11].iso3; // Shift 11: must be brought forward, but keep its scheduled day.
+  const tradeCountry = h.profiles[22].iso3;
+  const warCountry = h.profiles[33].iso3;
+  const activeCountry = h.profiles[44].iso3;
+  h.state.foreign[playerId] = { relations: {
+    [friendCountry]: { overall: 82, friend: true, status: 'FRIEND' }
+  } };
+  h.state.trade[playerId] = {
+    importRequests: [{ partnerCountryId: tradeCountry, status: 'PENDING', resourceId: 'iron_ore' }]
+  };
+  h.state.foreign[warCountry] = { relations: {
+    [h.profiles[34].iso3]: { status: 'WAR', war_state: true }
+  } };
+  h.state.simulation.worldSimulationScheduler = {
+    activeCountries: {
+      [activeCountry]: { priority: 88, reason: 'PLAYER_RELATION_EVENT', expiresAtTurn: 0, lastActivatedTurn: 0 }
+    }
+  };
+
   const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
-  const result = await finalizer.handler({ turn: 3, stepDurationMs: 86400000, state: h.state });
-  assert.equal(result.status, 'COMPLETED', JSON.stringify(result.failures.slice(0, 3)));
-  assert.equal(result.countryCount, 197);
-  assert.equal(result.skippedPlayerCountry, 1);
-  assert.equal(result.processedCountries, 196);
-  assert.equal(h.npcIndustryCalls.length, 196);
-  assert.equal(h.npcConsumptionCalls.length, 196);
+  const dailyResults = [];
+  for (let turn = 0; turn < 100; turn += 1) {
+    h.state.simulation.turn = turn;
+    const result = await finalizer.handler({ turn, stepDurationMs: 86400000, state: h.state });
+    assert.equal(result.status, 'COMPLETED', JSON.stringify(result.failures.slice(0, 3)));
+    assert.equal(result.countryCount, 197);
+    assert.equal(result.totalNpcCountries, 196);
+    assert.equal(result.skippedPlayerCountry, 1);
+    assert.equal(result.countryShiftDays, 12);
+    assert.ok(result.performance.scheduledCountries === 16 || result.performance.scheduledCountries === 17,
+      'the normal day processes only its assigned 16–17 NPC countries');
+    assert.ok(result.processedCountries >= result.performance.scheduledCountries);
+    assert.ok(result.processedCountries <= result.performance.scheduledCountries + 8,
+      'priority work is bounded to at most eight extra countries per day');
+    assert.ok(result.performance.yields >= Math.floor(result.processedCountries / 4),
+      'large batches cooperatively yield at least every four country checkpoints');
+    assert.equal(result.performance.worldProfileMetricCalculations, 197,
+      'daily shifts reuse the 197 precomputed static profile scores and risks');
+    dailyResults.push(result);
+  }
+
+  const callCounts = new Map();
+  for (const row of h.npcConsumptionCalls) callCounts.set(row.countryId, (callCounts.get(row.countryId) || 0) + 1);
+  assert.equal(callCounts.size, 196, 'all 196 NPC countries must receive their scheduled passes');
+  assert.ok(Array.from(callCounts.values()).every(count => count >= 8),
+    'each country must complete all eight or nine scheduled passes in the 100-day window');
+  assert.equal(h.npcIndustryCalls.length, h.npcConsumptionCalls.length,
+    'each demand pass receives exactly one matching aggregate-industry pass');
   assert.ok(h.npcConsumptionCalls.every(row => row.receivedPrecomputedIndustry));
-  assert.equal(result.performance.countriesProcessed, 196);
-  assert.ok(result.performance.yields >= 49,
-    '196 countries are processed in cooperative slices of at most four countries');
-  assert.equal(result.performance.worldProfileMetricCalculations, 197,
-    'a new daily pass must reuse the 197 precomputed static profile scores and risks');
-  assert.ok(result.performance.countryRecordIndexHits > 0);
-  assert.ok(Number.isFinite(result.performance.durationMs));
-  assert.ok(Number.isFinite(result.performance.maxCountryMs));
+  assert.ok(h.npcConsumptionCalls.every(row => Number.isInteger(row.elapsedTurns) && row.elapsedTurns >= 1));
+
+  for (const countryId of [friendCountry, tradeCountry, warCountry, activeCountry]) {
+    assert.ok(h.npcConsumptionCalls.some(row => row.countryId === countryId && row.turn === 0),
+      'player relations, active trade, war and scheduler-active countries are promoted ahead of their shift: ' + countryId);
+  }
+  assert.ok(h.npcConsumptionCalls.some(row => row.countryId === friendCountry && row.turn === 11 &&
+    row.elapsedTurns === 11),
+    'an early priority pass must not move the next scheduled shift; the next pass catches up the eleven elapsed days');
+
+  const schedule = h.state.simulation.worldMacroEconomyV1.countrySchedule;
+  const npcRows = Object.values(schedule.countries).filter(row => row.countryId !== playerId);
+  assert.equal(npcRows.length, 196);
+  assert.ok(npcRows.every(row => row.lastScheduledTurn !== null && row.nextDueTurn > 99),
+    'each country keeps its stable 12-day shift cursor after completing its scheduled pass');
+  assert.equal(h.state.simulation.worldMacroEconomyV1.lastProcessedTurn, 99);
+  const diagnostics = h.context.Omega.NpcNationalMacroEconomy.diagnostics();
+  assert.equal(diagnostics.worldProfileMetricCalculations, 197);
+  assert.ok(diagnostics.countryRecordIndexHits > 0);
+  assert.ok(Number.isFinite(diagnostics.worldPassLastPerformance.durationMs));
+  assert.ok(Number.isFinite(diagnostics.worldPassLastPerformance.maxCountryMs));
 });
 
 test('static shell, server bootstrap and offline cache load the same runtime/config',()=>{
