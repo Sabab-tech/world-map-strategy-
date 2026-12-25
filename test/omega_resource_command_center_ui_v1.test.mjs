@@ -237,11 +237,13 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.match(ui, /data-market-currency-mode="USD"/);
   assert.match(ui, /data-market-currency-mode="BUYER"/);
   assert.match(ui, /data-market-currency-mode="SELLER"/);
+  assert.match(ui, /name="totalOffer"/);
   assert.match(ui, /name="priceReductionPct"/);
   assert.match(ui, /data-market-price-reference-total/);
   assert.match(ui, /data-market-price-savings/);
-  assert.match(ui, /enteredUnitPrice\*sellerLiveRate/);
-  assert.match(ui, /enteredUnitPrice\*sellerAgreementRate\/buyerAgreementRate/);
+  assert.match(ui, /enteredTotalOffer\*sellerLiveRate/);
+  assert.match(ui, /enteredTotalOffer\*sellerAgreementRate\/buyerAgreementRate/);
+  assert.match(ui, /sellerTotalOffer\/quantity/);
   assert.match(ui, /data-market-price-reduction-label/);
   const intentClickHandler = ui.slice(ui.indexOf("if (target.hasAttribute('data-market-intent-response'))"),
     ui.indexOf("if (target.hasAttribute('data-market-lane'))", ui.indexOf("if (target.hasAttribute('data-market-intent-response'))")));
