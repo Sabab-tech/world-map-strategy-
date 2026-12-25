@@ -2431,6 +2431,8 @@
     let countryWorkMs = 0;
     let maxCountryMs = 0;
     let yieldCount = 0;
+    const countriesPerYield = Math.max(1, Math.floor(
+      finite(runtime.rules?.worldMacro?.cooperativeYieldEveryCountries) ?? 4));
     let sliceStartedAt = worldPassStartedAt;
     const commoditySummary = updateCommodityIndices(worldState, turn);
     const candidates = candidateEvents(root, turn, runtime.worldProfilesByIso3);
@@ -2483,7 +2485,7 @@
       maxCountryMs = Math.max(maxCountryMs, countryDurationMs);
       iteration += 1;
       if (typeof g.setTimeout === 'function' &&
-          (iteration % 4 === 0 || nowMs() - sliceStartedAt >= 8)) {
+          (iteration % countriesPerYield === 0 || nowMs() - sliceStartedAt >= 8)) {
         await new Promise(resolve => g.setTimeout(resolve, 0));
         yieldCount += 1;
         sliceStartedAt = nowMs();
@@ -2502,7 +2504,7 @@
       maxCountryMs: Number(maxCountryMs.toFixed(2)),
       countriesProcessed: iteration,
       yields: yieldCount,
-      targetCountriesPerSlice: 4,
+      targetCountriesPerSlice: countriesPerYield,
       countryShiftDays: batch.cycleDays,
       currentShiftIndex: batch.shiftIndex,
       scheduledCountries: batch.scheduledIds.length,
