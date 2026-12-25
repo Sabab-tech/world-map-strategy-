@@ -183,8 +183,19 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.match(intentionsPanel, /data-market-intent-response/);
   assert.match(intentionsPanel, /data-market-intent-quantity/);
   assert.match(intentionsPanel, /plan\.createdTurn/);
-  assert.doesNotMatch(intentionsPanel, /Quantity wanted|Quantity available to sell|quantityText\(row\.quantity/,
-    'national statements must not expose the numeric amount on the player-facing card');
+  assert.match(intentionsPanel, /Quantity per delivery/);
+  assert.match(intentionsPanel, /Willing to pay · unit price/);
+  assert.match(intentionsPanel, /Asking price · unit price/);
+  assert.match(intentionsPanel, /Total offered per delivery/);
+  assert.match(intentionsPanel, /Total asking value per delivery/);
+  assert.match(intentionsPanel, /formatIntentNumber\(row\.quantity\)/);
+  assert.match(intentionsPanel, /data-market-intent-target/);
+  assert.match(intentionsPanel, /data-market-intent-unit-price/);
+  assert.match(intentionsPanel, /Negotiate<\/button>/);
+  assert.match(intentionsPanel, /sellerCurrency\(sellerCountry\)/);
+  assert.match(intentionsPanel, /Expression of Interest/);
+  assert.doesNotMatch(intentionsPanel, /market\.rebuild|evaluateDemand|suppliers\(/,
+    'opening the EOI feed must read saved plans only');
   assert.doesNotMatch(intentionsPanel, /evaluateDemand|market\.rebuild|suppliers\(/,
     'opening the intent feed must read saved plans only and avoid expensive market/demand scans');
   const offerMarkup = ui.slice(ui.indexOf('function offerRows(rows, unit)'),
@@ -194,7 +205,16 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.match(ui, /data-market-view="intentions"/);
   assert.match(ui, /selectedMarketView = options\.initialView === 'transactions' \? 'transactions'/);
   assert.match(ui, /createProposal\(player, \{/);
-  assert.match(ui, /bilateral\.syncMarket\(player, npcCountry\)/);
+  assert.match(ui, /selectedMarketIntentDraft/);
+  assert.match(ui, /intentDraft\?intentDraft\.quantityPerDelivery/);
+  assert.match(ui, /intentDraft\?Number\.isFinite\(Number\(intentDraft\.unitPrice\)\)/);
+  const intentClickHandler = ui.slice(ui.indexOf("if (target.hasAttribute('data-market-intent-response'))"),
+    ui.indexOf("if (target.hasAttribute('data-market-lane'))", ui.indexOf("if (target.hasAttribute('data-market-intent-response'))")));
+  assert.match(intentClickHandler, /selectedMarketIntentDraft =/);
+  assert.doesNotMatch(intentClickHandler, /syncMarket|createProposal|executableLocalPrice/,
+    'opening an EOI must only prefill the negotiation form and must not send a proposal');
+  assert.match(ui, /bilateral\.syncMarket\(player,target\)/,
+    'the existing negotiation form remains the proposal submission authority');
 });
 
 
