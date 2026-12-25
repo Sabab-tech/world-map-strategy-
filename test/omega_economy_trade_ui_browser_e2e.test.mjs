@@ -265,7 +265,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
         autonomousNationalTradeDecision:{
           schemaVersion:'1.0.0',countryId:npcIds[1],revision:1,lastProcessedTurn:turn,phase:'PLAN',
           plan:{createdTurn:turn,candidates:[{
-            direction:'IMPORT',targetCountryId:playerCountryId,resourceId:'copper_ore',
+            direction:'IMPORT',targetCountryId:playerCountryId,resourceId:'aragonite',
             quantityPerDelivery:24,unitPrice:10,priorityScore:96,unit:'t'
           }]}
         }
@@ -393,7 +393,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           await main.locator('[data-market-view="intentions"]').click();
           const refreshedIntentions = main.locator('[data-market-intentions="true"]');
           await refreshedIntentions.waitFor({state:'visible',timeout:15000});
-          const secondIntent = refreshedIntentions.locator('[data-intent-country="' + seededIntent.npcIds[1] + '"][data-intent-resource="copper_ore"]');
+          const secondIntent = refreshedIntentions.locator('[data-intent-country="' + seededIntent.npcIds[1] + '"][data-intent-resource="aragonite"]');
           const secondIntentText = await secondIntent.innerText();
           check('NPC import EOI shows its willingness-to-pay unit price and total',
             secondIntentText.includes('10') && secondIntentText.includes('240'));
@@ -410,7 +410,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           check('Negotiate opens a prefilled export form for an NPC import request',
             secondDraft.country === seededIntent.npcIds[1] &&
             secondDraft.direction === 'EXPORT' &&
-            secondDraft.product === 'copper_ore' &&
+            secondDraft.product === 'aragonite' &&
             Number(secondDraft.quantity) === 24 &&
             secondDraft.unitPrice === '10',
             JSON.stringify(secondDraft));
@@ -424,7 +424,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           check('the export proposal keeps the NPC buyer and the player-entered unit price',
             !!secondProposal && secondProposal.payload.targetCountryId === seededIntent.npcIds[1] &&
             secondProposal.payload.direction === 'EXPORT' &&
-            secondProposal.payload.resourceId === 'copper_ore' &&
+            secondProposal.payload.resourceId === 'aragonite' &&
             secondProposal.payload.quantityPerDelivery === 24 &&
             secondProposal.payload.unitPrice === 11,
             JSON.stringify({player:seededIntent.playerCountryId,npc:seededIntent.npcIds[1],calls:allResponseCalls}));
