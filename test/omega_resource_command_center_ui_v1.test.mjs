@@ -209,6 +209,8 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.match(intentionsPanel, /data-market-intent-filter="resource"/);
   assert.match(intentionsPanel, /data-market-intent-filter="direction"/);
   assert.match(intentionsPanel, /requiresDirection/);
+  assert.match(intentionsPanel, /\(countryFilter \|\| !resourceFilter\) \? ' disabled' : ''/);
+  assert.match(intentionsPanel, /Select a resource first/);
   assert.match(intentionsPanel, /selectedMarketIntentCountryFilter/);
   assert.match(intentionsPanel, /selectedMarketIntentResourceFilter/);
   assert.match(intentionsPanel, /selectedMarketIntentDirectionFilter/);
