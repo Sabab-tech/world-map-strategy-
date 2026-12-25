@@ -208,8 +208,8 @@ function createRuntime(options = {}) {
       metrics.marketOfferCalls++; metrics.publishedOffers.push({ countryId, profiles: structuredClone(profiles) });
       return { accepted: true, publishedOfferCount: profiles.length };
     };
-    market.describeProduct = resourceId => resourceId === 'iron_ore'
-      ? { id: 'iron_ore', productType: 'RAW_RESOURCE', unit: 'metric_tonne' }
+    market.describeProduct = resourceId => ['iron_ore', 'gypsum', 'niobium'].includes(resourceId)
+      ? { id: resourceId, productType: 'RAW_RESOURCE', unit: 'metric_tonne' }
       : { id: resourceId, productType: 'FACTORY_PRODUCT' };
     market.baselinePrice = resourceId => ({ status: 'KNOWN', resourceId, price: 100,
       numeraire: 'USD', source: 'TEST_GLOBAL_BASELINE' });
@@ -403,13 +403,31 @@ test('NPC aggregate factory products are published to the shared market without 
       alloy_steel: { resourceId: 'alloy_steel', quantityPerDay: 30, unit: 'SIMULATION_RESOURCE_UNIT',
         tradeComparable: true, status: 'CALCULATED_SIMULATION_OUTPUT' }
     },
+    rawProductionRows: {
+      gypsum: { resourceId: 'gypsum', quantityPerDay: 40, unit: 'metric_tonne',
+        tradeComparable: true, status: 'OBSERVED_NATIONAL_RESOURCE_PRODUCTION' },
+      niobium: { resourceId: 'niobium', quantityPerDay: 30, unit: 'metric_tonne',
+        tradeComparable: true, status: 'OBSERVED_NATIONAL_RESOURCE_PRODUCTION' }
+    },
+    populationConsumptionRows: {
+      gypsum: { resourceId: 'gypsum', quantityPerDay: null, status: 'NOT_APPLICABLE_TO_POPULATION' },
+      niobium: { resourceId: 'niobium', quantityPerDay: null, status: 'NOT_APPLICABLE_TO_POPULATION' }
+    },
+    factoryInputRows: {
+      niobium: { resourceId: 'niobium', quantityPerDay: 10, unit: 'metric_tonne', status: 'CALCULATED' }
+    },
     balanceByResource: {
       steel: { resourceId: 'steel', productionPerDay: 80, overlapSafeDemandPerDay: 20,
         balancePerDay: 60, unit: 'metric_tonne', status: 'SURPLUS',
         demandOverlapPolicy: 'MAX_POPULATION_AND_FACTORY_INPUT_NOT_SUM' },
       alloy_steel: { resourceId: 'alloy_steel', productionPerDay: 30,
         overlapSafeDemandPerDay: null, balancePerDay: null, unit: 'SIMULATION_RESOURCE_UNIT',
-        status: 'INCOMPLETE_EVIDENCE' }
+        status: 'INCOMPLETE_EVIDENCE' },
+      gypsum: { resourceId: 'gypsum', productionPerDay: 40, overlapSafeDemandPerDay: null,
+        balancePerDay: null, unit: 'metric_tonne', status: 'INCOMPLETE_EVIDENCE' },
+      niobium: { resourceId: 'niobium', productionPerDay: 30, overlapSafeDemandPerDay: 10,
+        balancePerDay: 20, unit: 'metric_tonne', status: 'SURPLUS',
+        demandOverlapPolicy: 'MAX_POPULATION_AND_FACTORY_INPUT_NOT_SUM' }
     }
   };
   const demandRows = {
@@ -435,6 +453,16 @@ test('NPC aggregate factory products are published to the shared market without 
   assert.equal(alloy.productionPerDay, 30);
   assert.equal(alloy.demandPerDay, 0);
   assert.equal(alloy.demandEvidence, 'NO_MODELED_DOMESTIC_DEMAND');
+  const gypsum = profiles.find(row => row.resourceId === 'gypsum');
+  assert.ok(gypsum, 'observed raw-resource output must be published even without a household-demand coefficient');
+  assert.equal(gypsum.productionPerDay, 40);
+  assert.equal(gypsum.demandPerDay, 0);
+  assert.equal(gypsum.demandEvidence, 'NO_MODELED_DOMESTIC_DEMAND');
+  const niobium = profiles.find(row => row.resourceId === 'niobium');
+  assert.ok(niobium, 'factory-input-only minerals must remain available to the shared market');
+  assert.equal(niobium.productionPerDay, 30);
+  assert.equal(niobium.demandPerDay, 10,
+    'known downstream factory input demand must be retained even when household demand does not apply');
   assert.equal(harness.metrics.supplierCalls, 0,
     'aggregate finished goods do not require a separate per-country supplier scan');
 });
