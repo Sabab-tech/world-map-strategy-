@@ -44,3 +44,13 @@ Factory utility requirements can be aggregated where the catalog provides a per-
 ## Validation contract
 
 The NPC aggregate test suite verifies that no NPC `productionAssets` access, individual factory execution, project advancement or autonomous build proposal occurs. It checks cache reuse over 100 turns across the 196 non-player countries and includes turn/country/stage/reason in failure messages. The existing National Demand, autonomous trade, macro, player factory and UI tests remain part of the integration validation.
+
+## Lightweight economy completion
+
+Observed national raw-resource production is retained in the same country aggregate snapshot (maximum 192 source rows) and published through the existing shared market. The market output list is also capped at 192 rows; no second market, seller scan or per-factory execution is added.
+
+The four commodities with no comparable country-wide household-consumption coefficient (gypsum, niobium, ruby and limestone) are marked `FACTORY_INPUTS_ONLY`. Their population demand remains null / not applicable rather than guessed. Where a recipe declares a factory input, that demand is still counted and debited through the existing batched National Demand path. With no applicable domestic demand, observed raw output may be listed as available supply with `NO_MODELED_DOMESTIC_DEMAND`.
+
+The world macro pass uses source-backed growth whenever available. If a country has no usable baseline, it creates a bounded 0.25–2% gameplay-only baseline from its weighted macro score (1% when the score itself is unavailable). This value is explicitly marked `SIMULATION_ONLY_NEUTRAL_FALLBACK`; it does not change or fabricate factual country-data observations. When GDP is missing from live and current profile state, Finance may seed the game economy from the separately labelled historical GDP input, retaining its observation year and provenance.
+
+All of these operations are bounded CPU arithmetic over country/resource aggregates. They introduce no GPU work, render-loop processing, background scheduler, individual NPC factory cycles, factory asset scans or per-factory project/build processing. Player-country production and Finance remain on their existing full systems.
