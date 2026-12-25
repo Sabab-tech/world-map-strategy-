@@ -221,8 +221,13 @@ test('NPC industry calculates every factory type as a single cached country aggr
   const api = harness.context.OmegaAutonomousNpcIndustryRuntime;
   const prepared = await api.prepare({ catalog: catalogData, rules: economyRules });
   assert.equal(prepared.status, 'READY', 'aggregate source preparation must be ready: ' + JSON.stringify(prepared));
-  const result = await api.processCountry('BGD', { turn: 1, playerCountryId: 'USA' });
+  const result = await api.processCountry('BGD', {
+    turn: 1, playerCountryId: 'USA', elapsedTurns: 3, stepDurationMs: 86400000
+  });
   assert.equal(result.status, 'COMPLETED');
+  assert.equal(harness.callStats.aggregateOutputPayloads[0].elapsedTurns, 3);
+  assert.equal(harness.callStats.aggregateOutputPayloads[0].elapsedDays, 3,
+    'the industry runtime must forward the scheduler catch-up interval to the resource ledger');
   assert.equal(result.outputAccrual.accepted, true);
   assert.equal(harness.callStats.aggregateOutputAccrualCalls, 1,
     'one country-level physical stock accrual command must run after the aggregate checkpoint');
