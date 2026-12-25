@@ -2182,7 +2182,7 @@
       const name=String(row.name||row.title||resourceName(id)||id);
       return '<option value="'+esc(id)+'"'+(intentDraft&&id===intentDraft.resourceId?' selected':'')+'>'+esc(name)+' · '+esc(type.replace(/_/g,' ').toLowerCase())+'</option>';
     }).join('');
-    const canSubmit=!!(playerCountry&&playerCountry===normaliseCountry(country)&&
+    const canSubmit=!!(playerCountry&&
       bilateral&&typeof bilateral.syncMarket==='function'&&typeof bilateral.createProposal==='function'&&
       others.length&&usableProducts.length);
     const stateRows=playerCountry&&bilateral&&typeof bilateral.getProposals==='function'
@@ -2285,8 +2285,6 @@
     }).join(''):'<p class="omega-market-negotiation-empty">No active bilateral agreement is recorded.</p>';
     const blockedReason=!playerCountry
       ?'Select a player country and start a game session before negotiating.'
-      :playerCountry!==normaliseCountry(country)
-        ?'This country view is read-only. Return to your active player country to negotiate.'
       :!bilateral?'The bilateral agreement runtime is unavailable.'
       :!others.length?'No other country is currently available in the country registry.'
       :!usableProducts.length?'No tradeable commodity is registered in the current product catalog.'
