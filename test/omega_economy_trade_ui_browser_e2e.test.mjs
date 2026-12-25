@@ -487,6 +487,33 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           check('changing the percentage slider recalculates the player offer and savings',
             Math.abs(Number(sliderOffer)-referenceTotalOffer*0.9)<0.001 && sliderSaving.trim().length > 0,
             JSON.stringify({sliderOffer,sliderSaving}));
+          const beforeExample = await firstForm.evaluate(form => ({
+            quantity:form.elements.quantityPerDelivery.value,
+            referenceUnit:form.getAttribute('data-market-reference-unit-price'),
+            totalOffer:form.elements.totalOffer.value,
+            reduction:form.elements.priceReductionPct.value
+          }));
+          await firstForm.evaluate(form => {
+            form.elements.quantityPerDelivery.value='1';
+            form.setAttribute('data-market-quantity','1');
+            form.setAttribute('data-market-reference-unit-price','5800000');
+            form.elements.totalOffer.value='5400000';
+            form.elements.totalOffer.dispatchEvent(new Event('input',{bubbles:true}));
+          });
+          const exampleReduction = await firstForm.locator('[data-market-price-reduction-label]').innerText();
+          const exampleSaving = await firstForm.locator('[data-market-price-savings]').innerText();
+          check('5.8 million reduced to 5.4 million shows a 6.90% reduction and 400,000 saved',
+            /Reduction 6\.90%/.test(exampleReduction) && /400/.test(exampleSaving),
+            JSON.stringify({exampleReduction,exampleSaving}));
+          await firstForm.evaluate((before) => {
+            const form=document.querySelector('form[data-market-negotiation-form]');
+            form.elements.quantityPerDelivery.value=before.quantity;
+            form.elements.priceReductionPct.value=before.reduction;
+            form.setAttribute('data-market-quantity',before.quantity);
+            form.setAttribute('data-market-reference-unit-price',before.referenceUnit);
+            form.elements.totalOffer.value=before.totalOffer;
+            form.elements.totalOffer.dispatchEvent(new Event('input',{bubbles:true}));
+          }, beforeExample);
           await firstForm.locator('input[name="totalOffer"]').fill('13');
           await firstForm.locator('button[type="submit"]').click();
           await page.waitForFunction(() => /E2E-NATIONAL-INTENT-PROPOSAL-1/.test(
