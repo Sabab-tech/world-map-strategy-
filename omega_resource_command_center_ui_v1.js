@@ -2446,9 +2446,9 @@
       '<p>Compare the seller quote with your counter-offer. The discount and total amount update while you edit.</p></header>'+
       sellerSummary+
       '<div class="omega-market-negotiation-grid">'+
-      '<label>Partner country<select name="targetCountryId" required>'+targetOptions+'</select></label>'+
-      '<label>Trade direction<select name="direction" required><option value="IMPORT"'+(draftDirection==='IMPORT'?' selected':'')+'>Import from partner</option><option value="EXPORT"'+(draftDirection==='EXPORT'?' selected':'')+'>Export to partner</option></select></label>'+
-      '<label>Product<select name="resourceId" required>'+productOptions+'</select></label>'+
+      '<label>Partner country<select name="targetCountryId" required '+(intentDraft?'disabled':'')+'>'+targetOptions+'</select></label>'+
+      '<label>Trade direction<select name="direction" required '+(intentDraft?'disabled':'')+'><option value="IMPORT"'+(draftDirection==='IMPORT'?' selected':'')+'>Import from partner</option><option value="EXPORT"'+(draftDirection==='EXPORT'?' selected':'')+'>Export to partner</option></select></label>'+
+      '<label>Product<select name="resourceId" required '+(intentDraft?'disabled':'')+'>'+productOptions+'</select></label>'+
       '<label>Quantity per delivery<input name="quantityPerDelivery" type="number" min="0.000001" step="any" inputmode="decimal" required value="'+esc(intentDraft?intentDraft.quantityPerDelivery:'')+'" placeholder="Enter quantity"></label>'+
       '<div class="omega-market-negotiation-price-block"><label>Your offer · unit price<input name="unitPrice" data-market-price-input type="number" min="0.000001" step="any" inputmode="decimal" required value="'+esc(initialOffer)+'" placeholder="Enter your offer"></label>'+
         '<span class="omega-market-negotiation-price-currency" data-market-price-currency>'+currencyLabel+'</span>'+
