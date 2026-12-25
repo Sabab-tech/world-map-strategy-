@@ -923,7 +923,7 @@
     return { accepted: true, status: policy.status, policy: clone(policy) };
   }
 
-  async function processCountry(countryId, completedFactoryRows) {
+  async function processCountry(countryId, completedFactoryRows, options = {}) {
     var demandPerfEnabled = g.__OMEGA_RESOURCE_ECON_PERF__ === true;
     function demandNow() {
       return typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -952,14 +952,17 @@
     }
     var npcIndustrySnapshot = null;
     if (cid !== currentPlayerCountry) {
-      var industryApi = g.Omega && g.Omega.AutonomousNpcIndustryRuntime || g.OmegaAutonomousNpcIndustryRuntime;
-      if (!industryApi || typeof industryApi.processCountry !== 'function') {
-        return { countryId: cid, turn: currentTurn(), status: 'WAITING_FOR_NPC_AGGREGATE_INDUSTRY',
-          stage: 'INDUSTRY_RUNTIME', reason: 'NPC_AGGREGATE_INDUSTRY_RUNTIME_UNAVAILABLE' };
+      var industryResult = options && options.precomputedNpcIndustryResult || null;
+      if (!industryResult) {
+        var industryApi = g.Omega && g.Omega.AutonomousNpcIndustryRuntime || g.OmegaAutonomousNpcIndustryRuntime;
+        if (!industryApi || typeof industryApi.processCountry !== 'function') {
+          return { countryId: cid, turn: currentTurn(), status: 'WAITING_FOR_NPC_AGGREGATE_INDUSTRY',
+            stage: 'INDUSTRY_RUNTIME', reason: 'NPC_AGGREGATE_INDUSTRY_RUNTIME_UNAVAILABLE' };
+        }
+        industryResult = await industryApi.processCountry(cid, {
+          turn: currentTurn(), playerCountryId: currentPlayerCountry
+        });
       }
-      var industryResult = await industryApi.processCountry(cid, {
-        turn: currentTurn(), playerCountryId: currentPlayerCountry
-      });
       if (!industryResult || industryResult.status === 'FAILED' || industryResult.status === 'DEFERRED') {
         return { countryId: cid, turn: currentTurn(), status: 'WAITING_FOR_NPC_AGGREGATE_INDUSTRY',
           stage: industryResult && industryResult.stage || 'INDUSTRY_AGGREGATION',
