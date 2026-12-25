@@ -769,7 +769,6 @@ test('explicit read-only mode saves a ranked plan without syncing market data or
 
 
 test('keeps raw-resource national import/export intents visible separately from structural trade actions', async () => {
-  const exportReserve = Math.max(rules.policy.targetCoverageDays, rules.policy.exportReserveDays) + 100;
   const runtime = createRuntime({
     enablePhase2:true,
     structuralResources:true,
@@ -780,9 +779,9 @@ test('keeps raw-resource national import/export intents visible separately from 
         spendableStockAfter:5, pendingImportQuantity:0, unresolvedImportRequestCount:0,
         stockCoverageTargetDays:30, unit:'metric_tonne', priority:10
       },
-      limestone:{
-        resourceId:'limestone', demandPerDay:2, productionPerDay:10,
-        spendableStockAfter:2 * exportReserve, pendingImportQuantity:0, unresolvedImportRequestCount:0,
+      gypsum:{
+        resourceId:'gypsum', demandPerDay:0, productionPerDay:10,
+        spendableStockAfter:150, pendingImportQuantity:0, unresolvedImportRequestCount:0,
         stockCoverageTargetDays:30, unit:'metric_tonne', priority:8
       }
     }
@@ -802,7 +801,9 @@ test('keeps raw-resource national import/export intents visible separately from 
     !row.contractPurpose && !row.contractId && !row.proposalId
   ), 'public intents must remain read-only, destination-open statements rather than structural contracts');
   assert.equal(publicIntents.find(row=>row.resourceId==='iron_ore')?.direction,'IMPORT');
-  assert.equal(publicIntents.find(row=>row.resourceId==='limestone')?.direction,'EXPORT');
+  assert.equal(publicIntents.find(row=>row.resourceId==='gypsum')?.direction,'EXPORT');
+  assert.equal(publicIntents.find(row=>row.resourceId==='gypsum')?.evidence?.demand,'KNOWN_ZERO',
+    'a known zero-demand resource with observed spendable stock must publish an export offer');
   assert.equal(runtime.metrics.proposalCalls,0, 'publishing an EOI must not send a bilateral proposal');
   assert.equal(runtime.metrics.syncCalls,0, 'publishing an EOI must not trigger market-intelligence sync');
 
