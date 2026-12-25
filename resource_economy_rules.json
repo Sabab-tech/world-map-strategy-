@@ -608,6 +608,7 @@
         "stockCoverageDays": 3
       },
       "gypsum": {
+        "populationDemandMode": "FACTORY_INPUTS_ONLY",
         "unit": "METRIC_TONS_PER_DAY",
         "stockCoverageDays": 3,
         "coefficientStatus": "UNAVAILABLE",
@@ -616,6 +617,7 @@
         "productionStatisticsUsedAsConsumption": false
       },
       "niobium": {
+        "populationDemandMode": "FACTORY_INPUTS_ONLY",
         "unit": "METRIC_TONS_PER_DAY",
         "stockCoverageDays": 3,
         "coefficientStatus": "UNAVAILABLE",
@@ -624,6 +626,7 @@
         "productionStatisticsUsedAsConsumption": false
       },
       "ruby": {
+        "populationDemandMode": "FACTORY_INPUTS_ONLY",
         "unit": "CARATS_PER_DAY",
         "stockCoverageDays": 2,
         "coefficientStatus": "UNAVAILABLE",
@@ -632,6 +635,7 @@
         "productionStatisticsUsedAsConsumption": false
       },
       "limestone": {
+        "populationDemandMode": "FACTORY_INPUTS_ONLY",
         "unit": "METRIC_TONS_PER_DAY",
         "stockCoverageDays": 3,
         "coefficientStatus": "UNAVAILABLE",
