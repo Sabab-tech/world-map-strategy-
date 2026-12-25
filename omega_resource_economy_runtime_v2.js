@@ -665,6 +665,237 @@
     return{accepted:true,countryId:c,status:after.length?'DEGRADED':'HEALTHY',gaps:after.slice(-64)};
   }
 
+  function npcAggregateOutputHandler(cmd,ctx){
+    var p=cmd&&cmd.payload||{},c=canonical(ctx&&ctx.countryId||p.countryId),currentTurn=turn(),
+      player=playerSimulationCountryId();
+    if(!/^[A-Z]{3}$/.test(c))return{accepted:false,reason:'NPC_AGGREGATE_OUTPUT_COUNTRY_INVALID'};
+    if(player&&c===player)return{accepted:false,reason:'PLAYER_COUNTRY_FACTORY_RUNTIME_PRESERVED'};
+    if(String(p.sourceAuthority||'')!=='OMEGA_AUTONOMOUS_NPC_INDUSTRY_RUNTIME_V2'||
+       String(p.schemaVersion||'')!=='1.0.0'||
+       typeof p.inputFingerprint!=='string'||!p.inputFingerprint)
+      return{accepted:false,reason:'NPC_AGGREGATE_OUTPUT_PROVENANCE_INVALID'};
+    var toTurn=num(p.toTurn),groups=Array.isArray(p.groups)?p.groups:[],
+      inputRequirements=p.inputRequirements&&typeof p.inputRequirements==='object'?p.inputRequirements:{};
+    if(toTurn===null||Math.floor(toTurn)!==currentTurn||toTurn<0||!Array.isArray(groups)||groups.length>32)
+      return{accepted:false,reason:'NPC_AGGREGATE_OUTPUT_TURN_OR_GROUPS_INVALID'};
+    var prior=ctx.stateTransaction.get('resource.npcAggregateOutputRuntime');
+    prior=prior&&typeof prior==='object'?prior:{};
+    var lastTurn=num(prior.lastAccruedTurn);
+    if(lastTurn!==null&&lastTurn>=toTurn)
+      return{accepted:true,duplicate:true,countryId:c,turn:toTurn,
+        totalOutputQuantity:0,outputResourceCount:0,reason:'NPC_AGGREGATE_OUTPUT_ALREADY_ACCRUED'};
+    if(lastTurn!==null&&lastTurn>toTurn)
+      return{accepted:false,reason:'NPC_AGGREGATE_OUTPUT_STALE_TURN'};
+    var inventoryBefore=ctx.stateTransaction.peek('resource.inventory');
+    if(!inventoryBefore||typeof inventoryBefore!=='object'||Array.isArray(inventoryBefore))
+      return{accepted:false,reason:'NPC_AGGREGATE_OUTPUT_INVENTORY_UNAVAILABLE'};
+    var unitsBefore=ctx.stateTransaction.peek('resource.inventoryUnits')||{},
+      rawWarehouseBefore=ctx.stateTransaction.peek('resource.warehouse')||null,
+      processedBefore=ctx.stateTransaction.peek('resource.processedWarehouse')||null,
+      stockRatios=Object.create(null),stockReasons=Object.create(null);
+    function keyed(source,rid){
+      var keys=Object.keys(source||{}),exact=keys.indexOf(rid);
+      if(exact>=0)return keys[exact];
+      var normalized=tok(rid);
+      for(var i=0;i<keys.length;i++)if(tok(keys[i])===normalized)return keys[i];
+      return null;
+    }
+    function inputStockRatio(rid,requirement){
+      var key=keyed(inventoryBefore,rid),available=key===null?0:Math.max(0,num(inventoryBefore[key])||0),
+        raw=warehouseFreeQuantity(rawWarehouseBefore,rid),
+        processed=warehouseFreeQuantity(processedBefore,rid),
+        physical=Math.min(available,raw+processed),
+        unitKey=keyed(unitsBefore,rid),observedUnit=unitKey===null?null:String(unitsBefore[unitKey]||'').trim(),
+        requiredUnit=String(requirement&&requirement.unit||'').trim(),
+        requiredPerDay=num(requirement&&requirement.quantityPerDay),
+        status=String(requirement&&requirement.status||'').toUpperCase();
+      if(!requiredUnit||requiredPerDay===null||requiredPerDay<=0||
+         ['UNIT_CONFLICT','INCOMPLETE_EVIDENCE','UNKNOWN'].includes(status))
+        return{ratio:0,reason:'INPUT_REQUIREMENT_EVIDENCE_UNAVAILABLE',available:physical,requiredPerDay:requiredPerDay};
+      if(observedUnit&&tok(observedUnit)!==tok(requiredUnit))
+        return{ratio:0,reason:'INPUT_UNIT_MISMATCH',available:physical,requiredPerDay:requiredPerDay};
+      // One NPC aggregate accrual represents one game day. Missing/skipped prior
+      // turns are never multiplied into a speculative production catch-up.
+      var ratio=Math.max(0,Math.min(1,physical/requiredPerDay));
+      return{ratio:ratio,reason:ratio<1?'INPUT_STOCK_LIMITED':null,
+        available:physical,requiredPerDay:requiredPerDay,unit:requiredUnit};
+    }
+    var outputTotals=Object.create(null),outputUnits=Object.create(null),
+      groupResults=[],totalFactoryUnits=0;
+    for(var gi=0;gi<groups.length;gi++){
+      var group=groups[gi]||{},factoryType=String(group.factoryType||'').trim(),
+        factoryCount=num(group.factoryCount),inputs=Array.isArray(group.inputs)?group.inputs:[],
+        outputs=Array.isArray(group.outputs)?group.outputs:[];
+      if(!factoryType||factoryCount===null||factoryCount<=0||outputs.length>32||inputs.length>32)
+        return{accepted:false,reason:'NPC_AGGREGATE_OUTPUT_GROUP_INVALID',index:gi};
+      if(String(group.status||group.productionStatus||'').toUpperCase()!=='AGGREGATED')
+        continue;
+      // Dynamic 42-route plants are not realized here until their exact per-route
+      // input provenance has been represented in the aggregate checkpoint.
+      if(group.processingRouteCount>0&&!inputs.length)continue;
+      var utilization=1,groupReason=null,groupInputRows=[];
+      for(var ii=0;ii<inputs.length;ii++){
+        var input=inputs[ii]||{},rid=String(input.resourceId||'').trim(),
+          inputUnit=String(input.unit||'').trim(),inputStatus=String(input.status||'').toUpperCase(),
+          inputQuantity=num(input.requiredPerDay);
+        if(!rid||!inputUnit||inputQuantity===null||inputQuantity<=0||input.tradeComparable===false||
+           !['CALCULATED','OBSERVED_NATIONAL_RESOURCE_PRODUCTION'].includes(inputStatus)){
+          utilization=0;groupReason='INPUT_EVIDENCE_UNAVAILABLE';break;
+        }
+        var requirementKey=keyed(inputRequirements,rid);
+        var requirement=requirementKey===null?null:inputRequirements[requirementKey];
+        if(!requirement){
+          utilization=0;groupReason='NATIONAL_INPUT_REQUIREMENT_UNAVAILABLE';break;
+        }
+        if(!Object.prototype.hasOwnProperty.call(stockRatios,rid))
+          stockRatios[rid]=inputStockRatio(rid,requirement);
+        var ratio=stockRatios[rid];
+        utilization=Math.min(utilization,ratio.ratio);
+        if(ratio.ratio<1)groupReason=ratio.reason||'INPUT_STOCK_LIMITED';
+        groupInputRows.push({resourceId:rid,available:ratio.available,requiredPerDay:ratio.requiredPerDay,
+          utilization:ratio.ratio,unit:ratio.unit||inputUnit});
+      }
+      var groupOutputCount=0;
+      if(utilization>0){
+        for(var oi=0;oi<outputs.length;oi++){
+          var output=outputs[oi]||{},outId=String(output.resourceId||'').trim(),
+            outUnit=String(output.unit||'').trim(),daily=num(output.outputPerDay);
+          if(!outId||!outUnit||daily===null||daily<=0||output.tradeComparable!==true)
+            continue;
+          var outKey=keyed(outputUnits,outId);
+          if(outKey!==null&&tok(outputUnits[outKey])!==tok(outUnit))
+            return{accepted:false,reason:'NPC_AGGREGATE_OUTPUT_UNIT_CONFLICT',resourceId:outId};
+          var stockUnitKey=keyed(unitsBefore,outId),
+            stockUnit=stockUnitKey===null?null:String(unitsBefore[stockUnitKey]||'').trim();
+          if(stockUnit&&tok(stockUnit)!==tok(outUnit))
+            return{accepted:false,reason:'NPC_AGGREGATE_OUTPUT_EXISTING_UNIT_MISMATCH',resourceId:outId,
+              expectedUnit:outUnit,observedUnit:stockUnit};
+          outputUnits[outId]=outUnit;
+          outputTotals[outId]=(outputTotals[outId]||0)+(daily*utilization);
+          groupOutputCount++;
+        }
+      }
+      totalFactoryUnits+=Math.floor(factoryCount);
+      groupResults.push({factoryType:factoryType,factoryCount:Math.floor(factoryCount),
+        utilizationFactor:Number(utilization.toFixed(6)),reason:groupReason,
+        inputRows:groupInputRows,outputResourceCount:groupOutputCount});
+    }
+    var outputRows=Object.keys(outputTotals).sort().map(function(resourceId){
+      return{resourceId:resourceId,quantity:Number(outputTotals[resourceId].toFixed(9)),
+        unit:outputUnits[resourceId],utilizationFactor:1};
+    }).filter(function(row){return Number.isFinite(row.quantity)&&row.quantity>1e-9;});
+    var inventoryNext=cloneInventoryQuantities(inventoryBefore),unitsNext=cloneInventoryQuantities(unitsBefore),
+      batchesBefore=ctx.stateTransaction.peek('resource.batches'),
+      batchesNext=Array.isArray(batchesBefore)?batchesBefore.slice():[],
+      lotsBefore=ctx.stateTransaction.peek('resource.inventoryLots')||{},
+      lotsNext=copyMapShallow(lotsBefore),
+      processedNext=cloneWarehouseForMutation(processedBefore,{
+        warehouseId:'WH-'+c+'-PROCESSED',countryId:c,type:'SOVEREIGN_FINISHED_GOODS_WAREHOUSE',
+        locationNodeKey:'WAREHOUSE:'+c+':PROCESSED',status:'OPERATIONAL',
+        availableByResource:{},storedBatchIds:[],receipts:[]
+      }),
+      ledgerBefore=ctx.stateTransaction.peek('resource.inventoryLedger'),
+      ledgerNext=Array.isArray(ledgerBefore)?ledgerBefore.slice():[],
+      batchIndex=Object.create(null),lotIndex=Object.create(null),maxBatches=Math.max(1,num(rules().runtime.maxBatches)||8192);
+    batchesNext.forEach(function(row,index){if(row&&row.batchId)batchIndex[String(row.batchId)]=index;});
+    Object.keys(lotsNext).forEach(function(key){lotIndex[String(key)]=true;});
+    processedNext.availableByResource=processedNext.availableByResource||{};
+    processedNext.storedBatchIds=Array.isArray(processedNext.storedBatchIds)?processedNext.storedBatchIds:[];
+    processedNext.receipts=Array.isArray(processedNext.receipts)?processedNext.receipts:[];
+    var committedRows=[],totalOutput=0;
+    for(var oi=0;oi<outputRows.length;oi++){
+      var row=outputRows[oi],resourceId=row.resourceId,batchId='NPC-AGG-OUTPUT-'+c+'-'+tok(resourceId),
+        inventoryKey=keyed(inventoryNext,resourceId)||resourceId,priorInventory=Math.max(0,num(inventoryNext[inventoryKey])||0),
+        delta=row.quantity,warehouseKey=keyed(processedNext.availableByResource,resourceId)||resourceId,
+        priorWarehouse=Math.max(0,num(processedNext.availableByResource[warehouseKey])||0),
+        existingIndex=Object.prototype.hasOwnProperty.call(batchIndex,batchId)?batchIndex[batchId]:-1,
+        existing=existingIndex>=0?batchesNext[existingIndex]:null;
+      if(existing&&String(existing.provenance&&existing.provenance.source||'')!=='OMEGA_AUTONOMOUS_NPC_INDUSTRY_RUNTIME_V2')
+        return{accepted:false,reason:'NPC_AGGREGATE_OUTPUT_BATCH_ID_COLLISION',batchId:batchId};
+      if(!existing&&batchesNext.length>=maxBatches)
+        return{accepted:false,reason:'NPC_AGGREGATE_OUTPUT_BATCH_CAP_REACHED',maxBatches:maxBatches};
+      var cumulative=(Math.max(0,num(existing&&existing.quantity)||0)+delta),
+        remaining=(Math.max(0,num(existing&&existing.remainingQuantity)||0)+delta),
+        batch=existing?Object.assign({},existing,{
+          quantity:cumulative,remainingQuantity:remaining,lastProducedTurn:toTurn,
+          lastMovementTurn:toTurn,lastMovementType:'NPC_AGGREGATE_PRODUCTION'
+        }):{
+          batchId:batchId,resourceId:resourceId,materialIdentity:resourceId,
+          quantity:delta,remainingQuantity:delta,unit:row.unit,stage:'FINISHED',
+          countryId:c,sourceCountryId:c,originCountryId:c,ownerCountryCode:c,
+          destinationCountryId:c,ownerCompanyId:'NATIONAL_AGGREGATE_PRODUCTION',
+          operatorCompanyId:'NATIONAL_AGGREGATE_PRODUCTION',
+          ownerAttributionStatus:'SOVEREIGN_AGGREGATE_SIMULATION',sourceBatchIds:[],
+          warehouseId:'WH-'+c+'-PROCESSED',
+          locationNodeKey:'WAREHOUSE:'+c+':PROCESSED',
+          timestampTurn:toTurn,createdTurn:toTurn,lastProducedTurn:toTurn,
+          lastMovementTurn:toTurn,lastMovementType:'NPC_AGGREGATE_PRODUCTION',
+          transferType:'NPC_AGGREGATE_PRODUCTION',
+          provenance:{source:'OMEGA_AUTONOMOUS_NPC_INDUSTRY_RUNTIME_V2',
+            inputFingerprint:p.inputFingerprint,simulationOnly:true,authority:'COUNTRY_AGGREGATE_RATE'}
+        };
+      if(existing) batchesNext[existingIndex]=batch;
+      else{batchIndex[batchId]=batchesNext.length;batchesNext.push(batch);}
+      inventoryNext[inventoryKey]=priorInventory+delta;
+      unitsNext[resourceId]=row.unit;
+      processedNext.availableByResource[warehouseKey]=priorWarehouse+delta;
+      if(processedNext.storedBatchIds.indexOf(batchId)<0)processedNext.storedBatchIds.push(batchId);
+      var receiptIndex=processedNext.receipts.findIndex(function(receipt){return String(receipt&&receipt.batchId||'')===batchId;});
+      var receipt={receiptId:'WH-REC-'+batchId,warehouseId:batch.warehouseId,countryId:c,batchId:batchId,
+        resourceId:resourceId,quantity:cumulative,remainingQuantity:remaining,unit:row.unit,
+        simulationTurn:toTurn,status:'RECEIVED',source:'NPC_AGGREGATE_PRODUCTION'};
+      if(receiptIndex>=0)processedNext.receipts[receiptIndex]=receipt;
+      else processedNext.receipts.push(receipt);
+      var priorLot=lotsNext[batchId]||{};
+      lotsNext[batchId]=Object.assign({},priorLot,{
+        batchId:batchId,resourceId:resourceId,quantity:cumulative,remainingQuantity:remaining,
+        unit:row.unit,stage:'FINISHED',countryId:c,warehouseId:batch.warehouseId,
+        locationNodeKey:batch.locationNodeKey,ownerCompanyId:batch.ownerCompanyId,
+        operatorCompanyId:batch.operatorCompanyId,ownerAttributionStatus:batch.ownerAttributionStatus,
+        sourceBatchIds:[],status:'AVAILABLE',provenance:clone(batch.provenance),
+        createdTurn:num(priorLot.createdTurn)??toTurn,lastMovementTurn:toTurn,
+        lastMovementType:'NPC_AGGREGATE_PRODUCTION'
+      });
+      totalOutput+=delta;
+      committedRows.push({resourceId:resourceId,quantity:delta,cumulativeQuantity:cumulative,
+        remainingQuantity:remaining,unit:row.unit,batchId:batchId});
+    }
+    var transactionId='NPC-AGGREGATE-OUTPUT-'+c+'-'+toTurn;
+    var ledgerRow={type:'NPC_AGGREGATE_FACTORY_OUTPUT_ACCRUAL',transactionId:transactionId,
+      countryId:c,fromTurn:lastTurn===null?Math.max(0,toTurn-1):lastTurn,toTurn:toTurn,
+      inputFingerprint:p.inputFingerprint,groupCount:groupResults.length,
+      factoryUnits:totalFactoryUnits,outputs:committedRows,turn:toTurn,
+      authority:'OMEGA_AUTONOMOUS_NPC_INDUSTRY_RUNTIME_V2'};
+    if(committedRows.length)ledgerNext.push(ledgerRow);
+    while(ledgerNext.length>(num(rules().runtime.maxLedgerEntries)||2048))ledgerNext.shift();
+    var runtimeNext={
+      schemaVersion:'1.0.0',lastAccruedTurn:toTurn,lastTransactionId:transactionId,
+      inputFingerprint:p.inputFingerprint,lastOutputResourceCount:committedRows.length,
+      lastOutputQuantity:Number(totalOutput.toFixed(9)),
+      lastUtilizationFactor:groupResults.length?Math.min.apply(null,groupResults.map(function(x){return x.utilizationFactor;})):0,
+      groupResults:groupResults.slice(0,32),status:committedRows.length?'ACCRUED':'NO_REALIZED_OUTPUT',
+      updatedTurn:toTurn,authority:'OMEGA_RESOURCE_ECONOMY_RUNTIME_V2'
+    };
+    ctx.stateTransaction.set('resource.inventory',inventoryNext);
+    ctx.stateTransaction.set('resource.inventoryUnits',unitsNext);
+    ctx.stateTransaction.set('resource.batches',batchesNext);
+    ctx.stateTransaction.set('resource.inventoryLots',lotsNext);
+    ctx.stateTransaction.set('resource.processedWarehouse',processedNext);
+    ctx.stateTransaction.set('resource.inventoryLedger',ledgerNext);
+    ctx.stateTransaction.set('resource.npcAggregateOutputRuntime',runtimeNext);
+    committedRows.forEach(function(row){
+      emit('OMEGA_RESOURCE_INVENTORY_CHANGED',c,{
+        resourceId:row.resourceId,delta:row.quantity,newQuantity:inventoryNext[keyed(inventoryNext,row.resourceId)||row.resourceId],
+        warehouseQuantity:processedNext.availableByResource[keyed(processedNext.availableByResource,row.resourceId)||row.resourceId],
+        transactionId:transactionId,source:'NPC_AGGREGATE_FACTORY_OUTPUT'
+      },'resource-economy');
+    });
+    return{accepted:true,countryId:c,turn:toTurn,status:committedRows.length?'ACCRUED':'NO_REALIZED_OUTPUT',
+      duplicate:false,groupCount:groupResults.length,outputResourceCount:committedRows.length,
+      totalOutputQuantity:Number(totalOutput.toFixed(9)),groupResults:groupResults,
+      outputs:committedRows,transactionId:transactionId};
+  }
+
   function registerBatchHandler(cmd,ctx){
     var c=canonical(ctx.countryId),p=cmd&&cmd.payload||{},row=clone(p.batch||p.producedBatch||p),rid=String(row.resourceId||row.materialIdentity||p.resourceId||'').trim(),q=num(row.quantity!=null?row.quantity:(row.approvedQuantity!=null?row.approvedQuantity:p.quantity));
     if(!rid||q===null||q<=0)return{accepted:false,reason:'BATCH_INPUT_INVALID'};
@@ -3406,6 +3637,7 @@
     var list=[
       ['OMEGA_RESOURCE_ECON_RECONCILE_INVENTORY','resource',reconcileHandler],
       ['OMEGA_RESOURCE_ECON_REGISTER_BATCH','resource',registerBatchHandler],
+      ['OMEGA_RESOURCE_ECON_ACCRUE_NPC_AGGREGATE_OUTPUT','resource',npcAggregateOutputHandler],
       ['OMEGA_RESOURCE_ECON_CONSUME_INVENTORY','resource',consumeHandler],
       ['OMEGA_RESOURCE_ECON_CONSUME_INVENTORY_BATCH','resource',consumeInventoryBatchHandler],
       ['OMEGA_RESOURCE_ECON_PUBLISH_DEMAND_RUNTIME','resource',demandRuntimePublishHandler],
