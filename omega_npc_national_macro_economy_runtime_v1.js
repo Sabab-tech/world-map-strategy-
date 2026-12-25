@@ -2145,19 +2145,22 @@
 
   function ensureWorldCountrySchedule(worldState, turn, playerId) {
     const coreIds = Array.from(runtime.coreCountryIds);
+    const npcIds = coreIds.filter(countryId => countryId !== playerId);
+    const npcOrder = new Map(npcIds.map((countryId, index) => [countryId, index]));
     const cycleDays = worldMacroShiftDays();
-    const rosterSignature = coreIds.join('|');
+    const rosterSignature = npcIds.join('|');
     const prior = isObject(worldState.countrySchedule) ? worldState.countrySchedule : {};
     const priorCountries = isObject(prior.countries) ? prior.countries : {};
     const cycleChanged = finite(prior.cycleDays) !== cycleDays;
     const scheduleInitialTurn = finite(prior.initialTurn) ?? turn;
     const nextCountries = {};
 
-    coreIds.forEach((countryId, index) => {
+    coreIds.forEach(countryId => {
       const saved = isObject(priorCountries[countryId]) ? priorCountries[countryId] : {};
       const savedShift = finite(saved.shift);
+      const defaultIndex = npcOrder.has(countryId) ? npcOrder.get(countryId) : npcIds.length;
       const shift = !cycleChanged && savedShift !== null && savedShift >= 0 && savedShift < cycleDays
-        ? Math.floor(savedShift) : index % cycleDays;
+        ? Math.floor(savedShift) : defaultIndex % cycleDays;
       let nextDueTurn = finite(saved.nextDueTurn);
       if (cycleChanged || nextDueTurn === null) {
         const phase = ((shift - (turn % cycleDays)) + cycleDays) % cycleDays;
@@ -2186,7 +2189,6 @@
       countries: nextCountries
     };
     worldState.countrySchedule = schedule;
-    const npcIds = coreIds.filter(countryId => countryId !== playerId);
     return { schedule, npcIds, cycleDays, shiftIndex: turn % cycleDays };
   }
 
