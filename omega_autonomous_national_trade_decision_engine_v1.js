@@ -1388,17 +1388,19 @@
       }
       var checkpoint = currentCheckpoint(countryId);
       var publicIntentsRefreshed = false;
+      var publicIntentsMigrated = false;
       // Refresh the read-only Market EOI projection on every country visit.
       // It must not inherit the much longer cooldown for structural contracts,
       // bilateral proposals or counteroffers.
       if (checkpoint.plan &&
           (!Array.isArray(checkpoint.plan.publicIntents) ||
-           (finite(checkpoint.plan.publicIntentsUpdatedTurn) || -1) < turnNumber)) {
+           (finite(checkpoint.plan.publicIntentsUpdatedTurn) ?? -1) < turnNumber)) {
         var hadPublicIntentProjection = Array.isArray(checkpoint.plan.publicIntents);
         checkpoint.plan.publicIntents = buildPublicIntentCandidates(countryId, demandRows(countryId));
         checkpoint.plan.publicIntentsUpdatedTurn = turnNumber;
         publicIntentsRefreshed = true;
         if (!hadPublicIntentProjection) {
+          publicIntentsMigrated = true;
           note(checkpoint, turnNumber, 'PUBLIC_INTENTS_MIGRATED',
             'BACKFILLED_SAVED_PLAN_WITH_READ_ONLY_NATIONAL_INTENTS',
             checkpoint.plan.publicIntents[0] || null, {
@@ -1433,8 +1435,10 @@
       if (finite(checkpoint.lastProcessedTurn) !== null && checkpoint.lastProcessedTurn >= turnNumber) {
         if (publicIntentsRefreshed) {
           var projectionSaved = persist(countryId, checkpoint, turnNumber);
-          runtimeStats.lastResult = projectionSaved.accepted ? 'PUBLIC_INTENTS_REFRESHED' : 'CHECKPOINT_FAILED';
-          return { status: projectionSaved.accepted ? 'PUBLIC_INTENTS_REFRESHED' : 'CHECKPOINT_FAILED',
+          var projectionStatus = !projectionSaved.accepted ? 'CHECKPOINT_FAILED' :
+            (publicIntentsMigrated ? 'PUBLIC_INTENTS_MIGRATED' : 'PUBLIC_INTENTS_REFRESHED');
+          runtimeStats.lastResult = projectionStatus;
+          return { status: projectionStatus,
             countryId: countryId, turn: turnNumber, phase: checkpoint.phase, checkpoint: projectionSaved };
         }
         return { status: 'ALREADY_PROCESSED', countryId: countryId, turn: turnNumber, phase: checkpoint.phase };
