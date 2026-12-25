@@ -1128,12 +1128,21 @@
       var rowStageStartedAt = demandPerfEnabled ? demandNow() : 0;
       var npcPopulationRate = npcIndustrySnapshot
         ? resourceValue(npcIndustrySnapshot.populationConsumptionPerDay, rid) : null;
+      var populationDemandRow = npcIndustrySnapshot &&
+        object(npcIndustrySnapshot.populationConsumptionRows) &&
+        npcIndustrySnapshot.populationConsumptionRows[token(rid)];
       if (npcIndustrySnapshot && npcPopulationRate === null && activeFactoryInputDailyRate <= 0) {
+        var populationNotApplicable = populationDemandRow &&
+          String(populationDemandRow.status || '').toUpperCase() === 'NOT_APPLICABLE_TO_POPULATION';
         summaries.push({
-          resourceId: rid, status: 'UNKNOWN', source: 'NPC_AGGREGATE_POPULATION_RATE_UNAVAILABLE',
+          resourceId: rid,
+          status: populationNotApplicable ? 'NOT_APPLICABLE' : 'UNKNOWN',
+          source: populationNotApplicable
+            ? 'NPC_AGGREGATE_FACTORY_INPUT_ONLY_RESOURCE'
+            : 'NPC_AGGREGATE_POPULATION_RATE_UNAVAILABLE',
           demand: null, consumption: null, demandPerDay: null, unmetDemand: null,
           productionPerDay: productionLookup.value(rid), inventoryObserved: hasInventoryBook,
-          demandEvidenceStatus: 'UNKNOWN'
+          demandEvidenceStatus: populationNotApplicable ? 'NOT_APPLICABLE' : 'UNKNOWN'
         });
         continue;
       }

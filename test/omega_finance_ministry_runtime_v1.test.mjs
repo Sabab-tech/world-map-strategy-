@@ -212,6 +212,22 @@ test('Finance scheduler retains only the player tier while macro callers can adv
     'NPC macro-only progression must not post Finance ledger transactions');
   assert.equal(ngaEconomy.npcMacroEconomy.financeGdpAppliedTurn,turn);
 
+  const fallbackGdpBaseline = 5000000;
+  ngaEconomy.gdp = null;
+  ngaEconomy.npcMacroEconomy = {
+    annualGrowthRatePct: 2,
+    financeGdpAppliedTurn: turn,
+    simulationGdpBaselineUsd: fallbackGdpBaseline
+  };
+  const seededNpc = context.OmegaFinanceMinistry.applyNpcMacroGdp('NGA', {
+    turn: turn + 1, stepDurationMs: duration, playerCountryId: 'BGD'
+  });
+  assert.equal(seededNpc.gdpBefore, fallbackGdpBaseline,
+    'NPC Finance may seed GDP from the explicitly labelled simulation baseline when live/profile GDP is absent');
+  assert.ok(ngaEconomy.gdp > fallbackGdpBaseline);
+  assert.equal(ngaEconomy.debt, ngaDebt,
+    'seeding the NPC GDP baseline must not initialize debt or run player Finance systems');
+
   const beforeWrongTier=ngaEconomy.gdp;
   const wrongPlayerTier=await registered.handler('NGA',{turn:turn+1,stepDurationMs:duration,tier:'PLAYER',playerCountryId:'BGD'});
   assert.equal(wrongPlayerTier.skipped,true);

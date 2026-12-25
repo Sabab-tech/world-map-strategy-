@@ -664,6 +664,7 @@ test('one authoritative world pass evaluates every non-player country and Financ
   assert.deepEqual(h.financeApplications.map(row => row.countryId).sort(), ['BBB','CCC','DDD']);
   assert.equal(h.state.economy.AAA.npcMacroEconomy, undefined);
   const beta = h.state.economy.BBB.npcMacroEconomy;
+  const gamma = h.state.economy.CCC.npcMacroEconomy;
   const delta = h.state.economy.DDD.npcMacroEconomy;
   assert.equal(beta.countryId, 'BBB');
   assert.equal(beta.weightedEconomicScore, 60);
@@ -671,6 +672,12 @@ test('one authoritative world pass evaluates every non-player country and Financ
   assert.equal(beta.annualGrowthRatePct, -0.3,
     'source baseline + index modifier + war, sanctions and observed border tension should produce one annual growth rate');
   assert.equal(beta.authority, 'MACRO_RESULT_ONLY_FINANCE_MINISTRY_OWNS_ACTUAL_GDP');
+  assert.equal(gamma.baseAnnualGrowthPct, 1,
+    'a country with no growth observation receives only a bounded gameplay baseline, not a fabricated factual indicator');
+  assert.equal(gamma.baseAnnualGrowthAvailability, 'SIMULATION_ESTIMATE');
+  assert.equal(gamma.baseAnnualGrowthSource.status, 'SIMULATION_ONLY_NEUTRAL_FALLBACK');
+  assert.ok(Number.isFinite(gamma.annualGrowthRatePct),
+    'the missing-observation country must still receive an executable simulation growth rate');
   assert.equal(delta.eventGrowthAdjustmentPp, -1.35,
     'a neighbouring non-belligerent receives war/sanctions spillover plus its direct observed border-crisis exposure');
   const tension = h.state.simulation.worldMacroEconomyV1.activeEvents['REGIONAL_TENSION:BBB:DDD'];

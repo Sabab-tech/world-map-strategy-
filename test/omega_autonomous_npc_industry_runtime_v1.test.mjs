@@ -336,6 +336,22 @@ test('player country is excluded and manual production APIs are never called by 
   assert.equal(harness.callStats.buildProposalCalls, 0);
 });
 
+test('observed NPC raw-resource output is persisted for the shared market without inventing household demand', async () => {
+  const harness = createHarness({ playerCountryId: 'USA', country: 'BGD', population: 2000000 });
+  const api = harness.context.OmegaAutonomousNpcIndustryRuntime;
+  const prepared = await api.prepare({ catalog: catalogData, rules: economyRules });
+  assert.equal(prepared.status, 'READY', JSON.stringify(prepared));
+  harness.state.resource.BGD.production.gypsum = 17;
+  const result = await api.processCountry('BGD', { turn: 1, playerCountryId: 'USA' });
+  assert.equal(result.status, 'COMPLETED');
+  const aggregate = harness.state.economy.BGD.npcIndustryRuntimeV1;
+  assert.equal(aggregate.rawProductionRows.gypsum.quantityPerDay, 17);
+  assert.equal(aggregate.rawProductionRows.gypsum.unit, 'TONNES');
+  assert.equal(aggregate.populationConsumptionRows.gypsum.status, 'NOT_APPLICABLE_TO_POPULATION');
+  assert.equal(aggregate.populationConsumptionPerDay.gypsum, null,
+    'an uncalibrated resource must not receive an invented household consumption rate');
+});
+
 test('all 196 NPC countries complete their first aggregate calculation and reuse it for 100 turns', async () => {
   assert.equal(countryIds.length, 197, 'approved gameplay roster must contain 197 countries');
   const harness = createHarness({ playerCountryId: 'USA' });

@@ -453,7 +453,7 @@
     var rawProductionUnits = record(resource.productionUnits);
     var rawInventoryUnits = record(resource.inventoryUnits);
     var rawProductionRows = {};
-    Object.keys(rawProduction).sort().forEach(function (resourceId) {
+    Object.keys(rawProduction).sort().slice(0, 192).forEach(function (resourceId) {
       var quantity = finite(rawProduction[resourceId]);
       if (quantity === null || quantity < 0) return;
       var unitKey = findByToken(rawProductionUnits, resourceId);
@@ -723,7 +723,9 @@
     var rateRows = Object.keys(resourceRateProfiles).sort().map(function (key) {
       var hit = resourceRateProfiles[key], profile = hit.profile || {};
       var perMillion = finite(profile.basePerMillionPopulation);
-      var quantity = population.value === null || perMillion === null || perMillion < 0
+      var populationDemandMode = String(profile.populationDemandMode || '').toUpperCase();
+      var populationNotApplicable = populationDemandMode === 'FACTORY_INPUTS_ONLY';
+      var quantity = populationNotApplicable || population.value === null || perMillion === null || perMillion < 0
         ? null : population.value * perMillion / 1000000;
       var unitKey = findByToken(stockUnitsByRateUnit, profile.unit || '');
       var stockUnit = unitKey === null ? null : stockUnitsByRateUnit[unitKey];
@@ -731,7 +733,8 @@
         resourceId: hit.id, ratePerMillionPerDay: perMillion,
         population: population.value, quantityPerDay: quantity,
         rateUnit: profile.unit || null, unit: stockUnit || null,
-        status: quantity === null ? (perMillion === null ? 'RATE_NOT_CALIBRATED' : 'POPULATION_UNKNOWN') : 'CALCULATED',
+        status: populationNotApplicable ? 'NOT_APPLICABLE_TO_POPULATION' :
+          (quantity === null ? (perMillion === null ? 'RATE_NOT_CALIBRATED' : 'POPULATION_UNKNOWN') : 'CALCULATED'),
         source: hit.kind === 'RESOURCE_DEMAND' ? 'resource_economy_rules.json:demand.resourceProfiles' :
           'resource_economy_rules.json:finalProductProfiles'
       };
@@ -783,6 +786,7 @@
       factoryTypeCount: typeIds.length, mappedFactoryTypeCount: mappedFactoryTypes,
       unmappedFactoryTypes: unmappedFactoryTypes,
       productionPerDay: production, productionUnits: productionUnits, productionRows: productionRows,
+      rawProductionRows: rawProductionRows,
       factoryInputNeedPerDay: inputNeed, factoryInputUnits: inputUnits,
       factoryInputRows: inputRows, factoryInputSourcesByResource: inputSources,
       populationConsumptionPerDay: populationConsumption,

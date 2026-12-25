@@ -1748,7 +1748,7 @@
     const annualGrowth=finite(macro.annualGrowthRatePct);
     if(annualGrowth===null)
       return{ok:true,processed:0,unavailable:true,reason:'NPC_MACRO_ANNUAL_GROWTH_UNOBSERVED',countryCode:p.countryCode};
-    const gdpBefore=finite(e.gdp)??finite(p.indicators?.gdpCurrentUsd);
+    const gdpBefore=finite(e.gdp)??finite(macro.simulationGdpBaselineUsd)??finite(p.indicators?.gdpCurrentUsd);
     if(gdpBefore===null||gdpBefore<=0)
       return{ok:true,processed:0,unavailable:true,reason:'COUNTRY_GDP_UNAVAILABLE',countryCode:p.countryCode};
     const dt=Math.max(0,finite(context.stepDurationMs)??finite(global.Omega?.Simulation?.clock?.stepDurationMs)??Number(rules.simulationTurnDurationMs||DAY_MS));
