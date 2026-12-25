@@ -1387,21 +1387,27 @@
           stage: 'NPC_AGGREGATE_INDUSTRY_CHECKPOINT', reason: 'NPC_AGGREGATE_INDUSTRY_CHECKPOINT_UNAVAILABLE' };
       }
       var checkpoint = currentCheckpoint(countryId);
-      var migratedPublicIntents = false;
-      // Existing saves may already be in VALIDATE/MARKET_INTELLIGENCE with a
-      // structural-only candidate queue. Backfill the read-only EOI projection
-      // immediately, without waiting for the next planning cooldown.
-      if (checkpoint.plan && !Array.isArray(checkpoint.plan.publicIntents)) {
+      var publicIntentsRefreshed = false;
+      // Refresh the read-only Market EOI projection on every country visit.
+      // It must not inherit the much longer cooldown for structural contracts,
+      // bilateral proposals or counteroffers.
+      if (checkpoint.plan &&
+          (!Array.isArray(checkpoint.plan.publicIntents) ||
+           (finite(checkpoint.plan.publicIntentsUpdatedTurn) || -1) < turnNumber)) {
+        var hadPublicIntentProjection = Array.isArray(checkpoint.plan.publicIntents);
         checkpoint.plan.publicIntents = buildPublicIntentCandidates(countryId, demandRows(countryId));
-        migratedPublicIntents = true;
-        note(checkpoint, turnNumber, 'PUBLIC_INTENTS_MIGRATED',
-          'BACKFILLED_SAVED_PLAN_WITH_READ_ONLY_NATIONAL_INTENTS',
-          checkpoint.plan.publicIntents[0] || null, {
-            publicIntentCount: checkpoint.plan.publicIntents.length,
-            contractQueuePreserved: true,
-            proposalsCreated: false,
-            marketSyncPerformed: false
-          });
+        checkpoint.plan.publicIntentsUpdatedTurn = turnNumber;
+        publicIntentsRefreshed = true;
+        if (!hadPublicIntentProjection) {
+          note(checkpoint, turnNumber, 'PUBLIC_INTENTS_MIGRATED',
+            'BACKFILLED_SAVED_PLAN_WITH_READ_ONLY_NATIONAL_INTENTS',
+            checkpoint.plan.publicIntents[0] || null, {
+              publicIntentCount: checkpoint.plan.publicIntents.length,
+              contractQueuePreserved: true,
+              proposalsCreated: false,
+              marketSyncPerformed: false
+            });
+        }
       }
       // Saves created while autonomous proposals were enabled may contain a pending
       // MARKET_INTELLIGENCE or VALIDATE phase. In the read-only national-intent
@@ -1425,11 +1431,11 @@
           });
       }
       if (finite(checkpoint.lastProcessedTurn) !== null && checkpoint.lastProcessedTurn >= turnNumber) {
-        if (migratedPublicIntents) {
-          var migrationSaved = persist(countryId, checkpoint, turnNumber);
-          runtimeStats.lastResult = migrationSaved.accepted ? 'PUBLIC_INTENTS_MIGRATED' : 'CHECKPOINT_FAILED';
-          return { status: migrationSaved.accepted ? 'PUBLIC_INTENTS_MIGRATED' : 'CHECKPOINT_FAILED',
-            countryId: countryId, turn: turnNumber, phase: checkpoint.phase, checkpoint: migrationSaved };
+        if (publicIntentsRefreshed) {
+          var projectionSaved = persist(countryId, checkpoint, turnNumber);
+          runtimeStats.lastResult = projectionSaved.accepted ? 'PUBLIC_INTENTS_REFRESHED' : 'CHECKPOINT_FAILED';
+          return { status: projectionSaved.accepted ? 'PUBLIC_INTENTS_REFRESHED' : 'CHECKPOINT_FAILED',
+            countryId: countryId, turn: turnNumber, phase: checkpoint.phase, checkpoint: projectionSaved };
         }
         return { status: 'ALREADY_PROCESSED', countryId: countryId, turn: turnNumber, phase: checkpoint.phase };
       }
@@ -1457,7 +1463,8 @@
           checkpoint.plan = {
             createdTurn: turnNumber,
             candidates: candidates,
-            publicIntents: Array.isArray(publication.publicIntents) ? publication.publicIntents : []
+            publicIntents: Array.isArray(publication.publicIntents) ? publication.publicIntents : [],
+            publicIntentsUpdatedTurn: turnNumber
           };
           checkpoint.candidateIndex = 0;
           checkpoint.phase = candidates.length && activeRules.autonomousProposals === true
