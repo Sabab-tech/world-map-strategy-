@@ -814,6 +814,37 @@ test('keeps raw-resource national import/export intents visible separately from 
     'the read-only diagnostic API must expose the exact persisted public intent list');
 });
 
+test('backfills public import/export intents into an existing Day 5 checkpoint without rebuilding its contract queue', async () => {
+  const runtime = createRuntime({ structuralResources:true });
+  const savedStructuralCandidate = {
+    direction:'IMPORT', targetCountryId:'CAN', resourceId:'iron_ore',
+    quantityPerDelivery:450, unitPrice:100, source:'SUSTAINABLE_NATURAL_RESOURCE_PRODUCTION',
+    contractPurpose:'STRUCTURAL_RESOURCE_SUPPLY', contractId:'STRUCTURAL-AUS-IRON'
+  };
+  runtime.state.trade.AUS.autonomousNationalTradeDecision = {
+    schemaVersion:'1.0.0', countryId:'AUS', revision:7, lastProcessedTurn:5,
+    phase:'VALIDATE',
+    plan:{createdTurn:5,candidates:[structuredClone(savedStructuralCandidate)]},
+    candidateIndex:0, nextDecisionTurn:0, counterofferRetryById:{},
+    partnerExperience:{}, history:[], lastDecision:{turn:5,status:'WAITING',reason:'LEGACY_STRUCTURAL_VALIDATION'}
+  };
+
+  const result = await runtime.process('AUS',5);
+  assert.equal(result.status,'PUBLIC_INTENTS_MIGRATED',
+    'a saved plan already processed this turn must still persist the missing UI projection');
+  const migrated = runtime.state.trade.AUS.autonomousNationalTradeDecision;
+  assert.ok(Array.isArray(migrated.plan.publicIntents));
+  assert.ok(migrated.plan.publicIntents.some(row =>
+    row.resourceId === 'iron_ore' && row.direction === 'IMPORT' &&
+    row.evidence?.publication === 'READ_ONLY_NATIONAL_INTENT'
+  ), 'the existing country demand snapshot must backfill an import request immediately');
+  assert.deepEqual(migrated.plan.candidates,[savedStructuralCandidate],
+    'the structural contract queue and its authority fields must remain untouched');
+  assert.equal(runtime.metrics.proposalCalls,0);
+  assert.equal(runtime.metrics.syncCalls,0);
+  assert.ok(migrated.revision > 7, 'the backfill must be persisted through the Trade Ministry checkpoint');
+});
+
 test('migrates pending autonomous checkpoints to preserved player-facing national intents', async () => {
   const runtime = createRuntime();
   const savedCandidates = [{
