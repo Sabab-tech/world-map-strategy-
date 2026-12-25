@@ -349,7 +349,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           check('Commodity Market opens directly on saved country EOI requests',
             /Country Trade EOI Requests/i.test(intentText));
           check('only published EOI candidates are displayed; structural contract sourcing is excluded',
-            /OFFERS TO EXPORT /i.test(intentText) && /WANTS TO IMPORT /i.test(intentText) &&
+            /SELL OFFER/i.test(intentText) && /BUY REQUEST/i.test(intentText) &&
             await intentions.locator('.omega-market-intent-flag').count() === 4 &&
             await intentions.locator('[data-market-intent-response]').count() === 4 &&
             await intentions.locator('[data-intent-resource="copper_ore"]').count() === 0 &&
@@ -374,16 +374,17 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           const countryOnlyText = await intentions.innerText();
           check('country-only filter shows all the selected country requests, across products and both directions',
             await intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"]').count() === 3 &&
-            /WANTS TO IMPORT COAL/i.test(countryOnlyText) &&
-            /OFFERS TO EXPORT IRON ORE/i.test(countryOnlyText) &&
-            /OFFERS TO EXPORT COAL/i.test(countryOnlyText));
+            await intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"] .omega-market-intent-badge.is-buy').count() === 1 &&
+            await intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"] .omega-market-intent-badge.is-sell').count() === 2 &&
+            await intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"][data-intent-resource="coal"] .omega-market-intent-product strong').count() === 2 &&
+            await intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"][data-intent-resource="iron_ore"] .omega-market-intent-product strong').count() === 1);
           await resourceFilter.selectOption('coal');
           await page.waitForFunction(() => document.querySelectorAll(
             '[data-market-intentions="true"] [data-market-intent-response]').length === 2, null, {timeout:10000});
           const countryResourceText = await intentions.innerText();
           check('country plus resource filter retains both buy and sell requests for that resource',
-            /WANTS TO IMPORT COAL/i.test(countryResourceText) &&
-            /OFFERS TO EXPORT COAL/i.test(countryResourceText) &&
+            await intentions.locator('[data-intent-resource="coal"] .omega-market-intent-badge.is-buy').count() === 1 &&
+            await intentions.locator('[data-intent-resource="coal"] .omega-market-intent-badge.is-sell').count() === 1 &&
             await intentions.locator('[data-market-intent-response]').count() === 2);
           await countryFilter.selectOption('');
           await page.waitForFunction(() => {
@@ -398,14 +399,14 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           await page.waitForFunction(() => document.querySelectorAll(
             '[data-market-intentions="true"] [data-market-intent-response]').length === 1, null, {timeout:10000});
           check('resource-only plus Sell shows only offers for that selected resource',
-            /OFFERS TO EXPORT COAL/i.test(await intentions.innerText()) &&
-            !/WANTS TO IMPORT COAL/i.test(await intentions.innerText()));
+            await intentions.locator('[data-intent-resource="coal"] .omega-market-intent-badge.is-sell').count() === 1 &&
+            await intentions.locator('[data-intent-resource="coal"] .omega-market-intent-badge.is-buy').count() === 0);
           await directionFilter.selectOption('BUY');
           await page.waitForFunction(() => document.querySelectorAll(
             '[data-market-intentions="true"] [data-market-intent-response]').length === 1, null, {timeout:10000});
           check('resource-only plus Buy shows only requests to import that selected resource',
-            /WANTS TO IMPORT COAL/i.test(await intentions.innerText()) &&
-            !/OFFERS TO EXPORT COAL/i.test(await intentions.innerText()));
+            await intentions.locator('[data-intent-resource="coal"] .omega-market-intent-badge.is-buy').count() === 1 &&
+            await intentions.locator('[data-intent-resource="coal"] .omega-market-intent-badge.is-sell').count() === 0);
           await resourceFilter.selectOption('');
           await page.waitForFunction(() => {
             const panel = document.querySelector('[data-market-intentions="true"]');
