@@ -128,6 +128,40 @@ assert.equal(npcOffer.baselineUnitPriceUsd,95.3);
 assert.equal(npcOffer.priceProvenance,'OBSERVED_BENCHMARK');
 assert.equal(npcOffer.priceAuthority,'OBSERVED_MARKET_BENCHMARK');
 assert.equal(npcOffer.referenceOnly,false);
+
+// Contracted seller volume is removed before residual structural surplus is listed.
+// 600 units over 30 days reserves 20/day from the 30/day surplus, leaving only
+// 10/day (300 units) available to the general market.
+globalThis.Game.state.trade.SAU.bilateralContracts=[{
+  agreementId:'BTA-SAU-BDG-CRUDE-01',role:'SELLER',sellerCountryId:'SAU',
+  partnerCountryId:'BDG',resourceId:'crude_oil',quantityPerDelivery:600,
+  intervalDays:30,status:'ACTIVE'
+}];
+const residualSurplus=market.publishStructuralSurplusOffers('SAU',[{
+  resourceId:'crude_oil',productionPerDay:40,demandPerDay:10
+}]);
+assert.equal(residualSurplus.publishedOfferCount,1);
+const residualOffer=globalThis.Game.state.trade.SAU.offerBook.find(row=>
+  row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.resourceId==='crude_oil');
+assert.equal(residualOffer.quantity,300,
+  'only the uncommitted 10 units/day may be published; 20 units/day are already under contract');
+
+// When a contract reserves the complete 30/day surplus, the commodity must not
+// appear again as an additional executable structural market offer.
+globalThis.Game.state.trade.SAU.bilateralContracts[0].quantityPerDelivery=900;
+const fullyCommittedSurplus=market.publishStructuralSurplusOffers('SAU',[{
+  resourceId:'crude_oil',productionPerDay:40,demandPerDay:10
+}]);
+assert.equal(fullyCommittedSurplus.publishedOfferCount,0);
+assert.equal(globalThis.Game.state.trade.SAU.offerBook.some(row=>
+  row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.resourceId==='crude_oil'),false,
+  'fully contracted export supply must not be listed again on the market');
+
+// Restore the uncontracted baseline for the existing shared-market assertions.
+globalThis.Game.state.trade.SAU.bilateralContracts=[];
+market.publishStructuralSurplusOffers('SAU',[{
+  resourceId:'crude_oil',productionPerDay:40,demandPerDay:10
+}]);
 const npcOfferBooks=market.rebuild();
 assert.ok(npcOfferBooks.crude_oil.orders.asks.some(row=>
   row.source==='OMEGA_STRUCTURAL_RESOURCE_SURPLUS'&&row.countryId===npcOffer.countryId&&row.quantity===900),
