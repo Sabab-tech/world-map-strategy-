@@ -1813,7 +1813,7 @@
         : '—';
     }
 
-    const byCountry = new Map();
+    const byIntent = new Map();
     let trackedCountryCount = 0;
     Object.keys(tradeRoot).forEach(function (rawCountryId) {
       const countryId = normaliseCountry(rawCountryId);
@@ -1852,18 +1852,15 @@
           checkedTurn:checkedTurn,
           ageTurns:Math.max(0,currentTurn - checkedTurn)
         };
-        const prior = byCountry.get(countryId);
-        // One headline intent per nation. Prefer an intent addressed to the player,
-        // otherwise retain the country's highest-ranked evidence-backed candidate.
-        if (!prior ||
-            row.targetCountryId === playerCountry && prior.targetCountryId !== playerCountry ||
-            (row.targetCountryId === prior.targetCountryId && row.priorityScore > prior.priorityScore)) {
-          byCountry.set(countryId, row);
-        }
+        const intentKey = [countryId,direction,resourceId,targetCountryId || 'OPEN'].join('|');
+        const prior = byIntent.get(intentKey);
+        // Keep each country/product/direction/destination as its own EOI line;
+        // when duplicate candidates exist, retain the highest-ranked evidence.
+        if (!prior || row.priorityScore > prior.priorityScore) byIntent.set(intentKey, row);
       });
     });
 
-    const rows = Array.from(byCountry.values()).sort(function (a,b) {
+    const rows = Array.from(byIntent.values()).sort(function (a,b) {
       const aTargetsPlayer = a.targetCountryId === playerCountry ? 1 : 0;
       const bTargetsPlayer = b.targetCountryId === playerCountry ? 1 : 0;
       return bTargetsPlayer - aTargetsPlayer ||
