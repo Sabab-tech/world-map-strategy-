@@ -1186,13 +1186,22 @@
         unit: unit || (conversion && conversion.stockUnit) || expectedUnit,
         source: 'DOMESTIC_WAREHOUSE_STOCK', status: 'AVAILABLE' };
     }
+    var supplierRows = Array.isArray(evidence && evidence.crossBorderSuppliers)
+      ? evidence.crossBorderSuppliers : [];
     var supplierCount = Math.max(0, Math.floor(finite(evidence && evidence.crossBorderSupplierCount) || 0));
+    var supplierAvailable = supplierRows.reduce(function (sum, row) {
+      return sum + Math.max(0, finite(row && row.available) || 0);
+    }, 0);
     var sellDepth = Math.max(0, finite(evidence && evidence.globalUnmatchedSellOfferDepth) || 0);
-    if (supplierCount > 0 || sellDepth + 1e-9 >= (requiredStockPerDay === null ? requiredPerDay : requiredStockPerDay)) {
+    var coverageDays = Math.max(1, finite(record(activeDevelopmentRules &&
+      activeDevelopmentRules.npcIndustrialDevelopment).minimumInputSupplyCoverageDays) || 30);
+    var requiredCoverage = (requiredStockPerDay === null ? requiredPerDay : requiredStockPerDay) * coverageDays;
+    if ((supplierCount > 0 && supplierAvailable + 1e-9 >= requiredCoverage) ||
+        sellDepth + 1e-9 >= requiredCoverage) {
       return { resourceId: resourceId, requiredPerDay: Number((requiredStockPerDay || requiredPerDay).toFixed(6)),
         unit: unit || (conversion && conversion.stockUnit) || expectedUnit,
         source: 'EXISTING_WORLD_MARKET_SUPPLIER', status: 'SUPPLIER_EVIDENCE_AVAILABLE',
-        supplierCount: supplierCount };
+        supplierCount: supplierCount, evidencedCoverageDays: coverageDays };
     }
     return null;
   }
@@ -1257,7 +1266,7 @@
       var utility = record(profile.utilities), utilityState = record(record(countryBucket('transport', countryId).infrastructure).utilitySupply);
       var utilityStatus = String(utilityState.status || '').toUpperCase();
       if (['OBSERVED', 'AVAILABLE', 'OPERATIONAL', 'VERIFIED'].indexOf(utilityStatus) >= 0) {
-        var existingDemand = record(aggregate && aggregate.utilityDemand);
+        var existingDemand = record(aggregate && aggregate.factoryUtilityDemandPerDay);
         var requiredPower = Math.max(0, finite(utility.electricityMWhPerDay) || 0);
         var requiredWater = Math.max(0, finite(utility.waterM3PerDay) || 0);
         var power = finite(utilityState.electricityMWhPerDay);
