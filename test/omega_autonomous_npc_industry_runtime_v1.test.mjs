@@ -218,7 +218,6 @@ test('NPC industry calculates every factory type as a single cached country aggr
   assert.equal(Object.keys(catalogData.factoryProfiles || {}).length, 21,
     'the checked-in industrial catalog must expose all 21 aggregate factory types');
   const harness = createHarness({ playerCountryId: 'USA', country: 'BGD', population: 2000000 });
-  addTextileInputUnits(harness);
   const api = harness.context.OmegaAutonomousNpcIndustryRuntime;
   const prepared = await api.prepare({ catalog: catalogData, rules: economyRules });
   assert.equal(prepared.status, 'READY', 'aggregate source preparation must be ready: ' + JSON.stringify(prepared));
@@ -487,6 +486,7 @@ test('NPC industry queues one demanded factory and commissions it exactly one ca
     financeAvailable: 1000000,
     marketApi: textileMarketEvidence()
   });
+  addTextileInputUnits(harness);
   const api = harness.context.OmegaAutonomousNpcIndustryRuntime;
   const prepared = await api.prepare({ catalog: catalogData, rules: economyRules });
   assert.equal(prepared.status, 'READY', JSON.stringify(prepared));
