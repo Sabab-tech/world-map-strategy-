@@ -459,7 +459,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             direction:form.elements.direction.value,
             product:form.elements.resourceId.value,
             quantity:form.elements.quantityPerDelivery.value,
-            unitPrice:form.elements.unitPrice.value,
+            totalOffer:form.elements.totalOffer.value,
             sellerRate:Number(form.getAttribute('data-market-seller-live-rate'))
           }));
           const noCallsBeforeSubmit = await page.evaluate(() => window.__omegaIntentResponseCalls);
@@ -469,11 +469,11 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             firstDraft.product === 'iron_ore' &&
             Number(firstDraft.quantity) === 37 &&
             firstDraft.sellerRate > 0 &&
-            Math.abs(Number(firstDraft.unitPrice) - 12 / firstDraft.sellerRate) < 0.001 &&
+            Math.abs(Number(firstDraft.totalOffer) - 444 / firstDraft.sellerRate) < 0.001 &&
             noCallsBeforeSubmit.length === 0,
             JSON.stringify({draft:firstDraft,calls:noCallsBeforeSubmit}));
-          const referenceUnitPrice = Number(firstDraft.unitPrice);
-          await firstForm.locator('input[name="unitPrice"]').fill(String(referenceUnitPrice * 0.8));
+          const referenceTotalOffer = Number(firstDraft.totalOffer);
+          await firstForm.locator('input[name="totalOffer"]').fill(String(referenceTotalOffer * 0.8));
           const directPriceReduction = await firstForm.locator('[data-market-price-reduction-label]').innerText();
           const directPriceSaving = await firstForm.locator('[data-market-price-savings]').innerText();
           check('typing a lower price calculates the reduced percentage and saved amount live',
@@ -482,12 +482,12 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           await firstForm.locator('input[name="priceReductionPct"]').evaluate(input => {
             input.value='10';input.dispatchEvent(new Event('input',{bubbles:true}));
           });
-          const sliderOffer = await firstForm.locator('input[name="unitPrice"]').inputValue();
+          const sliderOffer = await firstForm.locator('input[name="totalOffer"]').inputValue();
           const sliderSaving = await firstForm.locator('[data-market-price-savings]').innerText();
           check('changing the percentage slider recalculates the player offer and savings',
-            Math.abs(Number(sliderOffer)-referenceUnitPrice*0.9)<0.001 && sliderSaving.trim().length > 0,
+            Math.abs(Number(sliderOffer)-referenceTotalOffer*0.9)<0.001 && sliderSaving.trim().length > 0,
             JSON.stringify({sliderOffer,sliderSaving}));
-          await firstForm.locator('input[name="unitPrice"]').fill('13');
+          await firstForm.locator('input[name="totalOffer"]').fill('13');
           await firstForm.locator('button[type="submit"]').click();
           await page.waitForFunction(() => /E2E-NATIONAL-INTENT-PROPOSAL-1/.test(
             document.querySelector('[data-market-negotiation="true"]')?.innerText || ''
@@ -500,7 +500,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             firstProposal.payload.direction === 'IMPORT' &&
             firstProposal.payload.resourceId === 'iron_ore' &&
             firstProposal.payload.quantityPerDelivery === 37 &&
-            Math.abs(firstProposal.payload.unitPrice - 13 * firstDraft.sellerRate) < 0.001 &&
+            Math.abs(firstProposal.payload.unitPrice - (13 * firstDraft.sellerRate / 37)) < 0.001 &&
             firstResponseCalls.some(row => row.kind === 'sync'),
             JSON.stringify({player:seededIntent.playerCountryId,npc:seededIntent.npcIds[0],calls:firstResponseCalls}));
 
@@ -520,7 +520,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             direction:form.elements.direction.value,
             product:form.elements.resourceId.value,
             quantity:form.elements.quantityPerDelivery.value,
-            unitPrice:form.elements.unitPrice.value,
+            totalOffer:form.elements.totalOffer.value,
             sellerRate:Number(form.getAttribute('data-market-seller-live-rate'))
           }));
           check('Negotiate opens a prefilled export form for an NPC import request',
@@ -529,9 +529,9 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             secondDraft.product === 'aragonite' &&
             Number(secondDraft.quantity) === 24 &&
             secondDraft.sellerRate > 0 &&
-            Math.abs(Number(secondDraft.unitPrice) - 10 / secondDraft.sellerRate) < 0.001,
+            Math.abs(Number(secondDraft.totalOffer) - 240 / secondDraft.sellerRate) < 0.001,
             JSON.stringify(secondDraft));
-          await secondForm.locator('input[name="unitPrice"]').fill('11');
+          await secondForm.locator('input[name="totalOffer"]').fill('11');
           await secondForm.locator('button[type="submit"]').click();
           await page.waitForFunction(() => /E2E-NATIONAL-INTENT-PROPOSAL-2/.test(
             document.querySelector('[data-market-negotiation="true"]')?.innerText || ''
@@ -543,7 +543,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             secondProposal.payload.direction === 'EXPORT' &&
             secondProposal.payload.resourceId === 'aragonite' &&
             secondProposal.payload.quantityPerDelivery === 24 &&
-            Math.abs(secondProposal.payload.unitPrice - 11 * secondDraft.sellerRate) < 0.001,
+            Math.abs(secondProposal.payload.unitPrice - (11 * secondDraft.sellerRate / 24)) < 0.001,
             JSON.stringify({player:seededIntent.playerCountryId,npc:seededIntent.npcIds[1],calls:allResponseCalls}));
 
           await page.evaluate(() => {
