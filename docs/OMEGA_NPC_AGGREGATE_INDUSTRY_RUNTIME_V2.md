@@ -34,7 +34,7 @@ A candidate must pass all of these bounded gates:
 
 - A canonical fixed factory recipe and positive catalog construction cost/capacity must exist.
 - At least one primary output must have a measured domestic deficit, domestic buyer orders, or unmatched international buy orders in the existing Global Market. Reference prices alone are not demand.
-- Every recipe input must have an evidenced domestic daily surplus/warehouse stock or an observed cross-border supplier / executable world sell offer in the existing market.
+- Every recipe input must have an evidenced domestic daily surplus/warehouse stock or an observed cross-border supplier / executable world sell offer in the existing market with at least 30 days of input coverage.
 - Existing recorded Treasury cash must cover the catalog cost; when a Treasury value is not recorded, the runtime uses a deliberately light monthly-GDP capacity proxy. Unknown financial capacity blocks construction.
 - Recorded utility capacity is checked when available; missing utility evidence is left unknown rather than treated as zero.
 
