@@ -245,6 +245,9 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.match(ui, /enteredTotalOffer\*sellerAgreementRate\/buyerAgreementRate/);
   assert.match(ui, /sellerTotalOffer\/quantity/);
   assert.match(ui, /data-market-price-reduction-label/);
+  assert.match(ui, /if\(!hasReference&&Number\.isFinite\(currentOffer\)/);
+  assert.match(ui, /previousSellerOffer/);
+  assert.match(ui, /Number\.isFinite\(enteredTotalOffer\)/);
   const intentClickHandler = ui.slice(ui.indexOf("if (target.hasAttribute('data-market-intent-response'))"),
     ui.indexOf("if (target.hasAttribute('data-market-lane'))", ui.indexOf("if (target.hasAttribute('data-market-intent-response'))")));
   assert.match(intentClickHandler, /selectedMarketIntentDraft =/);
