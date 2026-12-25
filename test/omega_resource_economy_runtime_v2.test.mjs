@@ -282,6 +282,10 @@ test('NPC aggregate factory output becomes real bounded inventory and only accru
     'daily production must update one stable aggregate batch instead of appending a batch for each day');
   assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).quantity,70);
   assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).remainingQuantity,70);
+  assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).status,'AVAILABLE',
+    'new daily goods must reopen the stable output batch for future export after prior inventory was sold or consumed');
+  assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).provenance.inputFingerprint,
+    'NPC-INDUSTRY-FINGERPRINT-2');
   assert.equal(worldState.resource.NGA.npcAggregateOutputRuntime.lastAccruedTurn,2);
   assert.equal(worldState.resource.NGA.inventoryLedger.filter(row=>
     row.type==='NPC_AGGREGATE_FACTORY_OUTPUT_ACCRUAL').length,2);
