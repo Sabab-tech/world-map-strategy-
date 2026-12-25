@@ -1674,6 +1674,7 @@
       return { countryId: checkpoint.countryId, phase: checkpoint.phase,
         candidates: clone(checkpoint.plan && checkpoint.plan.candidates || []),
         publicIntents: clone(checkpoint.plan && checkpoint.plan.publicIntents || []),
+        publicIntentsUpdatedTurn: finite(checkpoint.plan && checkpoint.plan.publicIntentsUpdatedTurn),
         candidateIndex: checkpoint.candidateIndex, lastDecision: clone(checkpoint.lastDecision) };
     },
     getCommercialPartners: function (countryId) {
