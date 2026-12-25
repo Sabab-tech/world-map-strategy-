@@ -179,17 +179,21 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   const intentionsPanel = ui.slice(ui.indexOf('function panelMarketIntentions(country, feedback)'),
     ui.indexOf('function panelMarketTransactions(country)'));
   assert.match(intentionsPanel, /autonomousNationalTradeDecision/);
-  assert.match(intentionsPanel, /WANTS TO IMPORT /);
-  assert.match(intentionsPanel, /OFFERS TO EXPORT /);
+  assert.match(intentionsPanel, /BUY REQUEST/);
+  assert.match(intentionsPanel, /SELL OFFER/);
   assert.match(intentionsPanel, /byIntent\.set\(intentKey, row\)/);
   assert.match(intentionsPanel, /data-market-intent-response/);
   assert.match(intentionsPanel, /data-market-intent-quantity/);
   assert.match(intentionsPanel, /plan\.createdTurn/);
-  assert.match(intentionsPanel, /Quantity per delivery/);
-  assert.match(intentionsPanel, /Willing to pay · unit price/);
-  assert.match(intentionsPanel, /Asking price · unit price/);
-  assert.match(intentionsPanel, /Total offered per delivery/);
-  assert.match(intentionsPanel, /Total asking value per delivery/);
+  assert.ok(intentionsPanel.includes('<small>Quantity</small>'));
+  assert.ok(intentionsPanel.includes('<small>Total amount</small>'));
+  assert.doesNotMatch(intentionsPanel, /Willing to pay · unit price|Asking price · unit price|Total offered per delivery|Total asking value per delivery/,
+    'the listing row shows one total amount instead of duplicated price labels');
+  assert.match(intentionsPanel, /omega-market-intent-seller/);
+  assert.match(intentionsPanel, /omega-market-intent-product/);
+  assert.match(intentionsPanel, /wantsToBuy \? playerCountry : row\.countryId/);
+  assert.match(intentionsPanel, /data-market-intent-seller-flag/);
+  assert.match(intentionsPanel, /data-market-intent-product-name/);
   assert.match(intentionsPanel, /formatIntentNumber\(row\.quantity\)/);
   assert.match(intentionsPanel, /data-market-intent-target/);
   assert.match(intentionsPanel, /data-market-intent-unit-price/);
@@ -231,6 +235,20 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.match(ui, /selectedMarketIntentDraft/);
   assert.match(ui, /intentDraft\?intentDraft\.quantityPerDelivery/);
   assert.match(ui, /Number\.isFinite\(Number\(intentDraft\.unitPrice\)\)/);
+  assert.match(ui, /data-market-currency-mode="USD"/);
+  assert.match(ui, /data-market-currency-mode="BUYER"/);
+  assert.match(ui, /data-market-currency-mode="SELLER"/);
+  assert.match(ui, /name="totalOffer"/);
+  assert.match(ui, /name="priceReductionPct"/);
+  assert.match(ui, /data-market-price-reference-total/);
+  assert.match(ui, /data-market-price-savings/);
+  assert.match(ui, /enteredTotalOffer\*sellerLiveRate/);
+  assert.match(ui, /enteredTotalOffer\*sellerAgreementRate\/buyerAgreementRate/);
+  assert.match(ui, /sellerTotalOffer\/quantity/);
+  assert.match(ui, /data-market-price-reduction-label/);
+  assert.match(ui, /if\(!hasReference&&Number\.isFinite\(currentOffer\)/);
+  assert.match(ui, /previousSellerOffer/);
+  assert.match(ui, /Number\.isFinite\(enteredTotalOffer\)/);
   const intentClickHandler = ui.slice(ui.indexOf("if (target.hasAttribute('data-market-intent-response'))"),
     ui.indexOf("if (target.hasAttribute('data-market-lane'))", ui.indexOf("if (target.hasAttribute('data-market-intent-response'))")));
   assert.match(intentClickHandler, /selectedMarketIntentDraft =/);

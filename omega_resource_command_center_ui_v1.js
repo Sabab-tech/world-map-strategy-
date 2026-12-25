@@ -1952,45 +1952,49 @@
       const wantsToBuy = row.direction === 'IMPORT';
       const canRespond = !!playerCountry;
       const resourceLabel = resourceName(row.resourceId);
-      const sellerCountry = wantsToBuy ? row.targetCountryId : row.countryId;
+      const sellerCountry = wantsToBuy ? playerCountry : row.countryId;
+      const seller = sellerCountry ? countryMeta(sellerCountry) : {code:'',name:'Seller not specified',flag:''};
       const currencyCode = sellerCurrency(sellerCountry);
       const unitPriceKnown = Number.isFinite(row.unitPrice) && row.unitPrice > 0;
-      const unitPriceLabel = unitPriceKnown
-        ? formatIntentNumber(row.unitPrice) + (currencyCode ? ' ' + currencyCode : ' · seller currency')
+      const totalAmount = unitPriceKnown ? row.quantity * row.unitPrice : null;
+      const totalAmountLabel = totalAmount !== null && Number.isFinite(totalAmount)
+        ? formatIntentNumber(totalAmount) + (currencyCode ? ' ' + currencyCode : '')
         : 'Open to negotiation';
-      const totalValue = unitPriceKnown ? row.quantity * row.unitPrice : null;
-      const totalValueLabel = totalValue !== null && Number.isFinite(totalValue)
-        ? formatIntentNumber(totalValue) + (currencyCode ? ' ' + currencyCode : ' · seller currency')
-        : 'Negotiable';
-      // An import request's saved price is usable only when its named seller is
-      // this player. Export requests are priced in the exporting NPC's currency.
+      // One total amount is shown on the listing. The source unit quote remains
+      // attached to the intent and is carried into the separate negotiation tab.
       const priceCanPrefill = unitPriceKnown && (!wantsToBuy || row.targetCountryId === playerCountry);
       return '<article class="omega-market-intent-row" data-intent-country="' + esc(row.countryId) + '"' +
         ' data-intent-resource="' + esc(row.resourceId) + '" data-intent-direction="' + esc(row.direction) + '"' +
         ' data-intent-target="' + esc(row.targetCountryId || '') + '">' +
-        '<div class="omega-market-intent-country">' +
-          '<span class="omega-market-intent-flag" aria-label="' + esc(own.name) + '">' + esc(own.flag || '◉') + '</span>' +
-          '<span><strong>' + esc(own.name) + '</strong><small>' + esc(row.countryId) + ' · reviewed turn ' + esc(row.checkedTurn) + '</small></span>' +
+        '<div class="omega-market-intent-country omega-market-intent-seller">' +
+          '<span class="omega-market-intent-flag" aria-label="' + esc(seller.name) + '">' + esc(seller.flag || '◉') + '</span>' +
+          '<span><strong>' + esc(seller.name) + '</strong><small>SELLER · ' + esc(seller.code || 'OPEN') + '</small></span>' +
         '</div>' +
-        '<div class="omega-market-intent-statement"><strong>' +
-          (wantsToBuy ? 'WANTS TO IMPORT ' : 'OFFERS TO EXPORT ') + esc(resourceLabel) +
-        '</strong></div>' +
+        '<div class="omega-market-intent-product">' +
+          '<strong>' + esc(resourceLabel) + '</strong>' +
+          '<small class="omega-market-intent-badge ' + (wantsToBuy ? 'is-buy' : 'is-sell') + '">' +
+            (wantsToBuy ? 'BUY REQUEST' : 'SELL OFFER') + '</small>' +
+          '<small>EOI by ' + esc(own.name) + ' · turn ' + esc(row.checkedTurn) + '</small>' +
+        '</div>' +
         '<div class="omega-market-intent-values">' +
-          '<div><small>Quantity per delivery</small><strong>' + formatIntentNumber(row.quantity) +
+          '<div><small>Quantity</small><strong>' + formatIntentNumber(row.quantity) +
             (row.unit ? ' ' + esc(row.unit) : '') + '</strong></div>' +
-          '<div><small>' + (wantsToBuy ? 'Willing to pay · unit price' : 'Asking price · unit price') +
-            '</small><strong>' + esc(unitPriceLabel) + '</strong></div>' +
-          '<div><small>' + (wantsToBuy ? 'Total offered per delivery' : 'Total asking value per delivery') +
-            '</small><strong>' + esc(totalValueLabel) + '</strong></div>' +
-          '<div><small>Last review age</small><strong>' + esc(row.ageTurns) + ' turn(s)</strong></div>' +
+          '<div class="omega-market-intent-total"><small>Total amount</small><strong>' +
+            esc(totalAmountLabel) + '</strong></div>' +
+          '<div><small>Last review</small><strong>' + esc(row.ageTurns) + ' turn(s) ago</strong></div>' +
         '</div>' +
         (canRespond
           ? '<div class="omega-market-intent-actions"><button type="button" data-market-intent-response="true"' +
             ' data-market-intent-country="' + esc(row.countryId) + '"' +
             ' data-market-intent-direction="' + esc(row.direction) + '"' +
             ' data-market-intent-resource="' + esc(row.resourceId) + '"' +
+            ' data-market-intent-product-name="' + esc(resourceLabel) + '"' +
             ' data-market-intent-quantity="' + esc(row.quantity) + '"' +
             ' data-market-intent-target="' + esc(row.targetCountryId || '') + '"' +
+            ' data-market-intent-seller-country="' + esc(sellerCountry || '') + '"' +
+            ' data-market-intent-seller-name="' + esc(seller.name) + '"' +
+            ' data-market-intent-seller-flag="' + esc(seller.flag || '') + '"' +
+            ' data-market-intent-seller-currency="' + esc(currencyCode) + '"' +
             ' data-market-intent-unit-price="' + esc(priceCanPrefill ? row.unitPrice : '') + '">Negotiate</button></div>'
           : '') +
       '</article>';
@@ -2315,10 +2319,24 @@
     }
     const defaultPartner=intentDraft&&others.includes(intentDraft.targetCountryId)?intentDraft.targetCountryId:(others[0]||'');
     const playerBank=centralBankInfo(playerCountry),partnerBank=centralBankInfo(defaultPartner);
-    const playerCurrency=playerBank&&playerBank.currencyCode||'';
-    const partnerCurrency=partnerBank&&partnerBank.currencyCode||'';
+    function observedCurrencyCode(code,profile){
+      const id=normaliseCountry(code),finance=world.finance&&world.finance[id]||{},
+        economy=world.economy&&world.economy[id]||{},trade=world.trade&&world.trade[id]||{};
+      return String(profile&&profile.currencyCode||
+        (intentDraft&&normaliseCountry(intentDraft.sellerCountryId)===id?intentDraft.sellerCurrency:'')||
+        finance.currencyCode||finance.currency_code||trade.settlementCurrency||
+        economy.currencyCode||economy.currency_code||'').trim().toUpperCase();
+    }
+    const playerCurrency=observedCurrencyCode(playerCountry,playerBank);
+    const partnerCurrency=observedCurrencyCode(defaultPartner,partnerBank);
     const playerRate=playerBank&&Number(playerBank.exchangeRateLocalPerUsd)>0?Number(playerBank.exchangeRateLocalPerUsd):currencyRate(playerCurrency);
     const partnerRate=partnerBank&&Number(partnerBank.exchangeRateLocalPerUsd)>0?Number(partnerBank.exchangeRateLocalPerUsd):currencyRate(partnerCurrency);
+    const tradeBuyer=draftDirection==='EXPORT'?defaultPartner:playerCountry;
+    const tradeSeller=draftDirection==='EXPORT'?playerCountry:defaultPartner;
+    const buyerCurrency=draftDirection==='EXPORT'?partnerCurrency:playerCurrency;
+    const sellerCurrencyCode=draftDirection==='EXPORT'?playerCurrency:partnerCurrency;
+    const buyerLiveRate=draftDirection==='EXPORT'?partnerRate:playerRate;
+    const sellerLiveRate=draftDirection==='EXPORT'?playerRate:partnerRate;
     const currencyRows=playerCountry&&bilateral&&typeof bilateral.getCurrencyAgreements==='function'
       ?bilateral.getCurrencyAgreements(playerCountry):[];
     const activeCurrencyRows=(Array.isArray(currencyRows)?currencyRows:[]).filter(row=>row&&String(row.status||'').toUpperCase()==='ACTIVE');
@@ -2351,6 +2369,39 @@
         '<option value="'+esc(row.agreementId)+'">'+esc(row.buyerCurrencyCode+' buyer / '+row.sellerCurrencyCode+' seller · active agreement')+'</option>'
       ).join('');
     };
+    const activePairCurrency=activeCurrencyRows.find(row=>
+      normaliseCountry(row.buyerCountryId)===normaliseCountry(tradeBuyer)&&
+      normaliseCountry(row.sellerCountryId)===normaliseCountry(tradeSeller))||null;
+    const activeBuyerCurrency=activePairCurrency?String(activePairCurrency.buyerCurrencyCode||buyerCurrency).toUpperCase():buyerCurrency;
+    const activeSellerCurrency=activePairCurrency?String(activePairCurrency.sellerCurrencyCode||sellerCurrencyCode).toUpperCase():sellerCurrencyCode;
+    const activeBuyerRate=activePairCurrency?Number(activePairCurrency.buyerRateLocalPerUsd):buyerLiveRate;
+    const activeSellerRate=activePairCurrency?Number(activePairCurrency.sellerRateLocalPerUsd):sellerLiveRate;
+    const negotiationQuantity=intentDraft&&Number.isFinite(Number(intentDraft.quantityPerDelivery))
+      ?Number(intentDraft.quantityPerDelivery):null;
+    const sellerReferenceUnitPrice=intentDraft&&Number.isFinite(Number(intentDraft.unitPrice))&&Number(intentDraft.unitPrice)>0
+      ?Number(intentDraft.unitPrice):null;
+    const sellerReferenceTotalPrice=sellerReferenceUnitPrice!==null&&negotiationQuantity!==null&&negotiationQuantity>0
+      ?sellerReferenceUnitPrice*negotiationQuantity:null;
+    const referenceUsdTotalPrice=sellerReferenceTotalPrice!==null&&Number.isFinite(Number(sellerLiveRate))&&Number(sellerLiveRate)>0
+      ?sellerReferenceTotalPrice/Number(sellerLiveRate):null;
+    const referenceDisplayPrice=referenceUsdTotalPrice;
+    function formatNegotiationMoney(value,code){
+      if(value===null||value===undefined||value===''||!Number.isFinite(Number(value)))return '—';
+      const fmt=g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
+        ?g.OmegaNumberFormat.compact(Number(value)):Number(value).toLocaleString('en-US',{maximumFractionDigits:2});
+      return fmt+' '+String(code||'');
+    }
+    const currencyButtons=
+      '<div class="omega-market-currency-picker" role="group" aria-label="Choose negotiation currency">'+
+        '<button type="button" data-market-currency-mode="USD" aria-pressed="true" '+(Number.isFinite(Number(sellerLiveRate))&&Number(sellerLiveRate)>0?'':'disabled')+'>INTERNATIONAL · USD</button>'+
+        '<button type="button" data-market-currency-mode="BUYER" aria-pressed="false" '+(activePairCurrency&&Number(activeBuyerRate)>0&&Number(activeSellerRate)>0?'':'disabled')+'>BUYER · '+esc(activeBuyerCurrency||'—')+'</button>'+
+        '<button type="button" data-market-currency-mode="SELLER" aria-pressed="false" '+(activePairCurrency&&Number(activeBuyerRate)>0&&Number(activeSellerRate)>0?'':'disabled')+'>SELLER · '+esc(activeSellerCurrency||'—')+'</button>'+
+      '</div>'+
+      (!activePairCurrency?'<p class="omega-market-negotiation-note">Buyer and seller currencies unlock after both countries approve an active bilateral currency agreement.</p>':'');
+    const initialReference=referenceDisplayPrice;
+    const initialOffer=initialReference!==null?initialReference:'';
+    const initialReferenceUnit=initialReference!==null&&negotiationQuantity>0?initialReference/negotiationQuantity:null;
+    const currencyLabel='USD';
     const currencyForm='<form class="omega-market-currency-form" data-market-currency-form="true" data-player-country="'+esc(playerCountry)+'">'+
       '<header><span>COUNTRY-TO-COUNTRY CURRENCY DEAL</span><h3>Propose settlement in local currency</h3>'+
       '<p>Make this agreement with the partner country directly. Both governments must accept the same rates and terms before a trade can use it.</p></header>'+
@@ -2387,28 +2438,64 @@
       :!others.length?'No other country is currently available in the country registry.'
       :!usableProducts.length?'No tradeable commodity is registered in the current product catalog.'
       :'';
-    const form='<form class="omega-market-negotiation-form" data-market-negotiation-form="true" data-player-country="'+esc(playerCountry)+'">'+
-      '<header><span>NEW BILATERAL COMMITMENT</span><h3>Negotiate with another country</h3>'+
-      '<p>Send a proposal for counterparty review. Goods and payment move only after an agreement is accepted and a delivery settles.</p></header>'+
+    const sellerSummary=intentDraft?
+      '<section class="omega-market-negotiation-eoi"><div class="omega-market-negotiation-eoi-seller">'+
+        '<span class="omega-market-negotiation-eoi-flag">'+esc(intentDraft.sellerFlag||'◉')+'</span>'+
+        '<span><small>SELLER</small><strong>'+esc(intentDraft.sellerCountryName||intentDraft.sellerCountryId||tradeSeller)+'</strong>'+
+        '<small>'+esc(intentDraft.sellerCountryId||tradeSeller)+'</small></span></div>'+
+        '<div class="omega-market-negotiation-eoi-product"><small>PRODUCT</small><strong>'+esc(intentDraft.productName||resourceName(intentDraft.resourceId))+'</strong>'+
+        '<small>'+esc(formatNegotiationMoney(intentDraft.quantityPerDelivery,'')+' per delivery')+'</small></div></section>'
+      :'';
+    const form='<form class="omega-market-negotiation-form" data-market-negotiation-form="true" data-player-country="'+esc(playerCountry)+'"'+
+      ' data-market-currency-mode="USD" data-market-currency-code="USD"'+
+      ' data-market-reference-seller-price="'+esc(sellerReferenceTotalPrice===null?'':sellerReferenceTotalPrice)+'"'+
+      ' data-market-reference-price="'+esc(referenceDisplayPrice===null?'':referenceDisplayPrice)+'"'+
+      ' data-market-reference-unit-price="'+esc(initialReferenceUnit===null?'':initialReferenceUnit)+'"'+
+      ' data-market-quantity="'+esc(intentDraft?intentDraft.quantityPerDelivery:0)+'"'+
+      ' data-market-seller-live-rate="'+esc(Number.isFinite(Number(sellerLiveRate))?sellerLiveRate:'')+'"'+
+      ' data-market-buyer-agreement-rate="'+esc(activeBuyerRate||'')+'" data-market-seller-agreement-rate="'+esc(activeSellerRate||'')+'"'+
+      ' data-market-buyer-currency="'+esc(activeBuyerCurrency)+'" data-market-seller-currency="'+esc(activeSellerCurrency)+'"'+
+      ' data-market-agreement-id="'+esc(activePairCurrency&&activePairCurrency.agreementId||'')+'">'+
+      '<header><span>NEW BILATERAL COMMITMENT</span><h3>Price negotiation</h3>'+
+      '<p>Compare the seller quote with your counter-offer. The discount and total amount update while you edit.</p></header>'+
+      sellerSummary+
       '<div class="omega-market-negotiation-grid">'+
-      '<label>Partner country<select name="targetCountryId" required>'+targetOptions+'</select></label>'+
-      '<label>Direction<select name="direction" required><option value="IMPORT"'+(draftDirection==='IMPORT'?' selected':'')+'>Import from partner</option><option value="EXPORT"'+(draftDirection==='EXPORT'?' selected':'')+'>Export to partner</option></select></label>'+
-      '<label>Commodity<select name="resourceId" required>'+productOptions+'</select></label>'+
+      '<label>Partner country<select name="targetCountryId" required '+(intentDraft?'disabled':'')+'>'+targetOptions+'</select></label>'+
+      '<label>Trade direction<select name="direction" required '+(intentDraft?'disabled':'')+'><option value="IMPORT"'+(draftDirection==='IMPORT'?' selected':'')+'>Import from partner</option><option value="EXPORT"'+(draftDirection==='EXPORT'?' selected':'')+'>Export to partner</option></select></label>'+
+      '<label>Product<select name="resourceId" required '+(intentDraft?'disabled':'')+'>'+productOptions+'</select></label>'+
       '<label>Quantity per delivery<input name="quantityPerDelivery" type="number" min="0.000001" step="any" inputmode="decimal" required value="'+esc(intentDraft?intentDraft.quantityPerDelivery:'')+'" placeholder="Enter quantity"></label>'+
-      '<label>Offered unit price · seller currency<input name="unitPrice" type="number" min="0.000001" step="any" inputmode="decimal" required value="'+esc(intentDraft&&intentDraft.unitPrice!==null&&intentDraft.unitPrice!==undefined&&Number.isFinite(Number(intentDraft.unitPrice))?intentDraft.unitPrice:'')+'" placeholder="Enter or negotiate unit price"></label>'+
+      '<div class="omega-market-negotiation-price-block"><label>Your total offer · per delivery<input name="totalOffer" data-market-price-input type="number" min="0.000001" step="any" inputmode="decimal" required value="'+esc(initialOffer)+'" placeholder="Enter your total offer"></label>'+
+        '<span class="omega-market-negotiation-price-currency" data-market-price-currency>'+currencyLabel+'</span>'+
+        '<small>Listed total amount: '+esc(sellerReferenceTotalPrice===null?'Not published':formatNegotiationMoney(referenceDisplayPrice,'USD'))+'</small></div>'+
+      '<label class="omega-market-negotiation-discount">Price reduction (%)<input name="priceReductionPct" data-market-discount-input type="range" min="0" max="100" step="0.1" value="0" '+(referenceDisplayPrice===null?'disabled':'')+'>'+
+        '<strong data-market-price-reduction-label>Reduction 0.00%</strong></label>'+
+      '</div>'+
+      '<div class="omega-market-currency-selection"><div><small>SETTLEMENT CURRENCY</small><strong>Choose the currency you want to trade in</strong></div>'+
+        currencyButtons+
+        '<select name="currencyAgreementId" data-market-currency-choice hidden>'+currencyTradeOptions(defaultPartner,draftDirection)+'</select>'+
+        '<input type="hidden" name="currencyMode" value="USD">'+
+      '</div>'+
+      '<div class="omega-market-negotiation-price-summary">'+
+        '<div><small>Reference total</small><strong data-market-price-reference-total>'+esc(formatNegotiationMoney(referenceDisplayPrice,'USD'))+'</strong></div>'+
+        '<div><small>Your total offer</small><strong data-market-price-offer-total>'+esc(formatNegotiationMoney(referenceDisplayPrice,'USD'))+'</strong></div>'+
+        '<div class="is-saving"><small>You save</small><strong data-market-price-savings>'+esc(formatNegotiationMoney(0,'USD'))+'</strong></div>'+
+      '</div>'+
+      '<div class="omega-market-negotiation-price-units"><span>Reference / unit <strong data-market-price-unit-reference>'+esc(formatNegotiationMoney(initialReferenceUnit,'USD'))+'</strong></span>'+
+        '<span>Your offer / unit <strong data-market-price-unit-offer>'+esc(formatNegotiationMoney(initialReferenceUnit,'USD'))+'</strong></span>'+
+        '<div class="omega-market-price-progress"><i data-market-price-progress style="width:0%"></i></div></div>'+
+      '<div class="omega-market-negotiation-grid">'+
       '<label>Pricing model<select name="priceModel"><option value="FIXED">Fixed price</option><option value="MARKET_LINKED">Market linked</option></select></label>'+
-      '<label>Agreement term<select name="durationMonths"><option value="12">12 months</option><option value="24">24 months</option><option value="60">5 years</option><option value="84">7 years</option><option value="120">10 years</option></select></label>'+
+      '<label>Agreement term<select name="durationMonths"><option value="12">12 months</option><option value="24">2 years</option><option value="60">5 years</option><option value="84">7 years</option><option value="120">10 years</option></select></label>'+
       '<label>Delivery interval<select name="intervalDays"><option value="30">Every 30 days</option><option value="90">Every 90 days</option><option value="180">Every 180 days</option><option value="365">Every 365 days</option></select></label>'+
       '<label>Quantity tolerance (%)<input name="quantityTolerancePct" type="number" min="0" max="50" step="0.1" value="5"></label>'+
-      '<label>Settlement currency<select name="currencyAgreementId" data-market-currency-choice>'+currencyTradeOptions(defaultPartner,draftDirection)+'</select></label>'+
       '</div>'+
-      '<p class="omega-market-negotiation-note">USD is the default. A local currency is available only when both countries have an active currency agreement. The agreement is proposed and accepted in this Trade desk; the International Bank does not supply local currency.</p>'+
-      '<p class="omega-market-negotiation-note">The bilateral runtime validates market evidence, supply, domestic demand, existing commitments, sanctions and payment capacity. A proposal may be rejected or countered; this form does not reserve stock or debit Treasury.</p>'+
+      '<p class="omega-market-negotiation-note">USD is the international settlement option. Buyer and seller local currencies appear only when both countries have an active bilateral currency agreement. Local-currency offers are converted into the seller\'s contract price basis before validation.</p>'+
+      '<p class="omega-market-negotiation-note">The bilateral runtime validates market evidence, supply, domestic demand, existing commitments, sanctions and payment capacity. Sending a proposal does not reserve stock or debit Treasury.</p>'+
       (blockedReason?'<p class="omega-market-negotiation-warning" role="status">'+esc(blockedReason)+'</p>':'')+
-      '<button type="submit" '+(canSubmit?'':'disabled')+'>Validate and send proposal</button></form>';
+      '<button type="submit" '+(canSubmit?'':'disabled')+'>Send price offer to seller</button></form>';
     return '<section class="omega-market-negotiation" data-market-negotiation="true">'+
       '<header class="omega-market-negotiation-heading"><div><span>TRADE &amp; COMMERCE · PLAYER COUNTRY '+esc(playerCountry)+'</span>'+
-      '<h2>Bilateral trade desk</h2><p>Propose imports and exports directly; review counterparty responses and active contracts here.</p></div></header>'+
+      '<h2>Negotiation workspace</h2><p>Seller, product, price, discount and currency terms are handled together on this tab.</p></div></header>'+
       (feedback?'<p class="omega-market-negotiation-feedback" role="status" aria-live="polite">'+esc(feedback)+'</p>':'')+
       form+
       activeAndPendingCurrency+
@@ -3145,7 +3232,7 @@
         '<button type="button" data-market-view="intentions" aria-current="' + (selectedMarketView === 'intentions' ? 'page' : 'false') + '">Country Intentions</button>' +
         '<button type="button" data-market-view="commodities" aria-current="' + (selectedMarketView === 'commodities' ? 'page' : 'false') + '">Commodities</button>' +
         '<button type="button" data-market-view="transactions" aria-current="' + (selectedMarketView === 'transactions' ? 'page' : 'false') + '">Transactions</button>' +
-        '<button type="button" data-market-view="negotiate" aria-current="' + (selectedMarketView === 'negotiate' ? 'page' : 'false') + '">Negotiate</button>' +
+        '<button type="button" data-market-view="negotiate" aria-current="' + (selectedMarketView === 'negotiate' ? 'page' : 'false') + '">Negotiation</button>' +
         '<button type="button" data-market-view="industry" aria-current="' + (selectedMarketView === 'industry' ? 'page' : 'false') + '">Industry</button></nav>';
       const marketBody = selectedMarketView === 'transactions'
         ? panelMarketTransactions(scopedCountry)
@@ -3330,6 +3417,82 @@
       root.addEventListener('click', function (event) {
         const target = event.target && event.target.closest ? event.target.closest('button') : null;
         if (!target || (typeof root.contains === 'function' && !root.contains(target))) return;
+        if (target.hasAttribute('data-market-currency-mode')) {
+          if (event.preventDefault) event.preventDefault();
+          const form=target.closest&&target.closest('form[data-market-negotiation-form]');
+          const mode=String(target.getAttribute('data-market-currency-mode')||'USD').toUpperCase();
+          if(!form||!['USD','BUYER','SELLER'].includes(mode)||target.disabled)return;
+          const baseSellerTotal=Number(form.getAttribute('data-market-reference-seller-price'));
+          const sellerLive=Number(form.getAttribute('data-market-seller-live-rate'));
+          const buyerRate=Number(form.getAttribute('data-market-buyer-agreement-rate'));
+          const sellerRate=Number(form.getAttribute('data-market-seller-agreement-rate'));
+          const discount=Number(form.elements.priceReductionPct&&form.elements.priceReductionPct.value)||0;
+          const quantity=Number(form.getAttribute('data-market-quantity'))||0;
+          const previousMode=String(form.getAttribute('data-market-currency-mode')||'USD').toUpperCase();
+          const currentOffer=Number(form.elements.totalOffer&&form.elements.totalOffer.value);
+          const hasReference=Number.isFinite(baseSellerTotal)&&baseSellerTotal>0;
+          let reference=NaN,code='USD',agreementId='';
+          if(mode==='USD'){
+            code='USD';
+            if(hasReference)reference=baseSellerTotal/sellerLive;
+          }else if(mode==='BUYER'){
+            code=String(form.getAttribute('data-market-buyer-currency')||'');
+            agreementId=String(form.getAttribute('data-market-agreement-id')||'');
+            if(hasReference)reference=baseSellerTotal*buyerRate/sellerRate;
+          }else{
+            code=String(form.getAttribute('data-market-seller-currency')||'');
+            agreementId=String(form.getAttribute('data-market-agreement-id')||'');
+            if(hasReference)reference=baseSellerTotal;
+          }
+          if(!code)return;
+          let convertedOffer=null;
+          if(!hasReference&&Number.isFinite(currentOffer)&&currentOffer>0){
+            const offerInSellerCurrency=previousMode==='USD'?currentOffer*sellerLive:
+              previousMode==='BUYER'?currentOffer*sellerRate/buyerRate:currentOffer;
+            convertedOffer=mode==='USD'?offerInSellerCurrency/sellerLive:
+              mode==='BUYER'?offerInSellerCurrency*buyerRate/sellerRate:offerInSellerCurrency;
+            if(!Number.isFinite(convertedOffer)||convertedOffer<=0)return;
+          }
+          if(hasReference&&(!Number.isFinite(reference)||reference<=0))return;
+          form.setAttribute('data-market-currency-mode',mode);
+          if(hasReference){
+            form.setAttribute('data-market-reference-price',String(reference));
+            form.setAttribute('data-market-reference-unit-price',String(quantity>0?reference/quantity:''));
+          }
+          form.setAttribute('data-market-currency-code',code);
+          if(form.elements.currencyMode)form.elements.currencyMode.value=mode;
+          if(form.elements.currencyAgreementId)form.elements.currencyAgreementId.value=agreementId;
+          if(hasReference&&form.elements.totalOffer)
+            form.elements.totalOffer.value=String(Number((reference*(1-discount/100)).toFixed(8)));
+          else if(convertedOffer!==null&&form.elements.totalOffer)
+            form.elements.totalOffer.value=String(Number(convertedOffer.toFixed(8)));
+          const suffix=form.querySelector('[data-market-price-currency]');if(suffix)suffix.textContent=code;
+          Array.from(form.querySelectorAll('[data-market-currency-mode]')).forEach(button=>{
+            button.setAttribute('aria-pressed',button===target?'true':'false');
+          });
+          const fmt=value=>(g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
+            ?g.OmegaNumberFormat.compact(value):Number(value).toLocaleString('en-US',{maximumFractionDigits:2}))+' '+code;
+          const setText=(selector,value)=>{const node=form.querySelector(selector);if(node)node.textContent=value;};
+          const visibleOffer=Number(form.elements.totalOffer&&form.elements.totalOffer.value);
+          setText('[data-market-price-offer-total]',Number.isFinite(visibleOffer)?fmt(visibleOffer):'—');
+          setText('[data-market-price-unit-offer]',quantity>0&&Number.isFinite(visibleOffer)?fmt(visibleOffer/quantity):'—');
+          if(hasReference){
+            const totalOffer=reference*(1-discount/100),saved=reference-totalOffer;
+            setText('[data-market-price-unit-reference]',fmt(quantity>0?reference/quantity:NaN));
+            setText('[data-market-price-unit-offer]',fmt(quantity>0?totalOffer/quantity:NaN));
+            setText('[data-market-price-reference-total]',fmt(reference));
+            setText('[data-market-price-offer-total]',fmt(totalOffer));
+            setText('[data-market-price-savings]',fmt(saved));
+            setText('[data-market-price-reduction-label]','Reduction '+discount.toFixed(2)+'%');
+            const bar=form.querySelector('[data-market-price-progress]');if(bar)bar.style.width=discount+'%';
+          }else{
+            setText('[data-market-price-reference-total]','—');
+            setText('[data-market-price-savings]','—');
+            setText('[data-market-price-reduction-label]','No listed reference');
+            const bar=form.querySelector('[data-market-price-progress]');if(bar)bar.style.width='0%';
+          }
+          return;
+        }
         if (target.hasAttribute('data-market-currency-action')) {
           if (event.preventDefault) event.preventDefault();
           const action=target.getAttribute('data-market-currency-action');
@@ -3371,6 +3534,11 @@
           const resourceId = String(target.getAttribute('data-market-intent-resource') || '').trim();
           const quantity = Number(target.getAttribute('data-market-intent-quantity'));
           const savedTarget = normaliseCountry(target.getAttribute('data-market-intent-target') || '');
+          const savedSellerCountry = normaliseCountry(target.getAttribute('data-market-intent-seller-country') || '');
+          const savedSellerName = String(target.getAttribute('data-market-intent-seller-name') || '');
+          const savedSellerFlag = String(target.getAttribute('data-market-intent-seller-flag') || '');
+          const savedSellerCurrency = String(target.getAttribute('data-market-intent-seller-currency') || '').toUpperCase();
+          const savedProductName = String(target.getAttribute('data-market-intent-product-name') || resourceId);
           const savedUnitPrice = Number(target.getAttribute('data-market-intent-unit-price'));
           const currentState = state() || {};
           const simulation = currentState.simulation || {};
@@ -3390,8 +3558,13 @@
               targetCountryId:npcCountry,
               direction:intentDirection === 'IMPORT' ? 'EXPORT' : 'IMPORT',
               resourceId:resourceId,
+              productName:savedProductName,
               quantityPerDelivery:quantity,
-              unitPrice:priceCanPrefill ? savedUnitPrice : null
+              unitPrice:priceCanPrefill ? savedUnitPrice : null,
+              sellerCountryId:savedSellerCountry || (intentDirection === 'EXPORT' ? npcCountry : player),
+              sellerCountryName:savedSellerName,
+              sellerFlag:savedSellerFlag,
+              sellerCurrency:savedSellerCurrency
             };
             marketIntentFeedback = '';
             selectedMarketView = 'negotiate';
@@ -3505,7 +3678,17 @@
         const resourceId=valueOf('resourceId');
         const direction=valueOf('direction').toUpperCase();
         const quantity=Number(valueOf('quantityPerDelivery'));
-        const unitPrice=Number(valueOf('unitPrice'));
+        const enteredTotalOffer=Number(valueOf('totalOffer'));
+        const currencyMode=String(form.getAttribute('data-market-currency-mode')||valueOf('currencyMode')||'USD').toUpperCase();
+        const buyerAgreementRate=Number(form.getAttribute('data-market-buyer-agreement-rate'));
+        const sellerAgreementRate=Number(form.getAttribute('data-market-seller-agreement-rate'));
+        const sellerLiveRate=Number(form.getAttribute('data-market-seller-live-rate'));
+        const sellerTotalOffer=currencyMode==='USD'
+          ?enteredTotalOffer*sellerLiveRate
+          :currencyMode==='BUYER'
+            ?enteredTotalOffer*sellerAgreementRate/buyerAgreementRate
+            :enteredTotalOffer;
+        const unitPrice=sellerTotalOffer/quantity;
         const durationMonths=Number(valueOf('durationMonths'));
         const intervalDays=Number(valueOf('intervalDays'));
         const priceModel=valueOf('priceModel').toUpperCase()==='MARKET_LINKED'?'MARKET_LINKED':'FIXED';
@@ -3514,7 +3697,8 @@
           marketIntentFeedback='Proposal rejected: the active player country changed. Reopen the negotiation desk before submitting.';
         }else if(!target||!/^[A-Z]{3}$/.test(target)||target===player||
             !resourceId||!['IMPORT','EXPORT'].includes(direction)||
-            !Number.isFinite(quantity)||quantity<=0||!Number.isFinite(unitPrice)||unitPrice<=0||
+            !Number.isFinite(quantity)||quantity<=0||!Number.isFinite(enteredTotalOffer)||enteredTotalOffer<=0||
+            !Number.isFinite(sellerTotalOffer)||sellerTotalOffer<=0||!Number.isFinite(unitPrice)||unitPrice<=0||
             !Number.isFinite(durationMonths)||durationMonths<=0||!Number.isFinite(intervalDays)||intervalDays<=0){
           marketIntentFeedback='Proposal rejected: choose another country, a registered commodity, and positive quantity and price values.';
         }else if(!bilateral||typeof bilateral.syncMarket!=='function'||typeof bilateral.createProposal!=='function'){
@@ -3551,7 +3735,62 @@
       });
       root.addEventListener('input', function (event) {
         const field = event.target;
-        if (!field || field.id !== 'omega-rescc-market-search') return;
+        if (!field) return;
+        const priceForm = field.closest && field.closest('form[data-market-negotiation-form]');
+        if (priceForm && (field.name === 'totalOffer' || field.name === 'priceReductionPct' || field.name === 'quantityPerDelivery')) {
+          const quantity=Number(priceForm.elements&&priceForm.elements.quantityPerDelivery&&priceForm.elements.quantityPerDelivery.value);
+          const referenceUnit=Number(priceForm.getAttribute('data-market-reference-unit-price'));
+          const reductionField=priceForm.elements&&priceForm.elements.priceReductionPct;
+          const amountField=priceForm.elements&&priceForm.elements.totalOffer;
+          if(Number.isFinite(referenceUnit)&&referenceUnit>0&&Number.isFinite(quantity)&&quantity>0&&amountField&&reductionField){
+            const reference=referenceUnit*quantity;
+            priceForm.setAttribute('data-market-reference-price',String(reference));
+            priceForm.setAttribute('data-market-quantity',String(quantity));
+            let offered=Number(amountField.value),pct=Number(reductionField.value);
+            if(field.name==='quantityPerDelivery'||field.name==='priceReductionPct'){
+              pct=Math.max(0,Math.min(100,Number.isFinite(pct)?pct:0));
+              offered=reference*(1-pct/100);
+              amountField.value=String(Number(offered.toFixed(8)));
+            }else if(Number.isFinite(offered)&&offered>=0){
+              pct=(reference-offered)/reference*100;
+              reductionField.value=String(Math.max(0,Math.min(100,pct)));
+            }else return;
+            const actualPct=(reference-offered)/reference*100;
+            const saved=reference-offered;
+            const code=String(priceForm.getAttribute('data-market-currency-code')||'USD');
+            const fmt=value=>Number.isFinite(value)
+              ?(g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
+                ?g.OmegaNumberFormat.compact(value):value.toLocaleString('en-US',{maximumFractionDigits:2}))+' '+code:'—';
+            const setText=(selector,value)=>{const node=priceForm.querySelector(selector);if(node)node.textContent=value;};
+            setText('[data-market-price-reference-total]',fmt(reference));
+            setText('[data-market-price-offer-total]',fmt(offered));
+            setText('[data-market-price-savings]',fmt(saved));
+            setText('[data-market-price-reduction-label]',(actualPct>=0?'Reduction ':'Above quote ')+Math.abs(actualPct).toFixed(2)+'%');
+            setText('[data-market-price-unit-reference]',fmt(reference/quantity));
+            setText('[data-market-price-unit-offer]',fmt(offered/quantity));
+            const bar=priceForm.querySelector('[data-market-price-progress]');
+            if(bar)bar.style.width=Math.max(0,Math.min(100,actualPct))+'%';
+          }else if(field.name==='totalOffer'&&Number.isFinite(quantity)&&quantity>0&&amountField){
+            const code=String(priceForm.getAttribute('data-market-currency-code')||'USD');
+            const offered=Number(amountField.value);
+            const fmt=value=>Number.isFinite(value)
+              ?(g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
+                ?g.OmegaNumberFormat.compact(value):value.toLocaleString('en-US',{maximumFractionDigits:2}))+' '+code:'—';
+            const unit=offered/quantity;
+            const node=priceForm.querySelector('[data-market-price-offer-total]');
+            if(node)node.textContent=fmt(offered);
+            const unitNode=priceForm.querySelector('[data-market-price-unit-offer]');
+            if(unitNode)unitNode.textContent=fmt(unit);
+            const referenceNode=priceForm.querySelector('[data-market-price-reference-total]');
+            if(referenceNode)referenceNode.textContent='—';
+            const savingsNode=priceForm.querySelector('[data-market-price-savings]');
+            if(savingsNode)savingsNode.textContent='—';
+            const reductionNode=priceForm.querySelector('[data-market-price-reduction-label]');
+            if(reductionNode)reductionNode.textContent='No listed reference';
+          }
+          return;
+        }
+        if (field.id !== 'omega-rescc-market-search') return;
         selectedMarketSearch = String(field.value || '');
         const query = selectedMarketSearch.trim().toLowerCase();
         const rows = typeof root.querySelectorAll === 'function' ? root.querySelectorAll('[data-market-search]') : [];
@@ -3585,6 +3824,14 @@
           const form=field.closest&&field.closest('form[data-market-negotiation-form]');
           if(form){
             const select=form.querySelector('[data-market-currency-choice]');
+            const previousMode=String(form.getAttribute('data-market-currency-mode')||'USD').toUpperCase();
+            const previousBuyerRate=Number(form.getAttribute('data-market-buyer-agreement-rate'));
+            const previousSellerRate=Number(form.getAttribute('data-market-seller-agreement-rate'));
+            const previousSellerLive=Number(form.getAttribute('data-market-seller-live-rate'));
+            const previousTotalOffer=Number(form.elements.totalOffer&&form.elements.totalOffer.value);
+            const previousSellerOffer=Number.isFinite(previousTotalOffer)&&previousTotalOffer>0
+              ?previousMode==='BUYER'?previousTotalOffer*previousSellerRate/previousBuyerRate:
+                previousMode==='USD'?previousTotalOffer*previousSellerLive:previousTotalOffer:null;
             const partner=form.elements&&form.elements.targetCountryId?normaliseCountry(form.elements.targetCountryId.value):'';
             const direction=form.elements&&form.elements.direction?String(form.elements.direction.value).toUpperCase():'IMPORT';
             const current=state()||{},simulation=current.simulation||{};
@@ -3596,11 +3843,86 @@
             const relevant=(Array.isArray(rows)?rows:[]).filter(row=>row&&String(row.status||'').toUpperCase()==='ACTIVE'&&
               normaliseCountry(row.buyerCountryId)===buyer&&normaliseCountry(row.sellerCountryId)===seller);
             const previous=select&&select.value;
+            const activePair=relevant.find(row=>row&&row.agreementId)||null;
+            const bank=g.OmegaGovernmentBanking||g.Omega&&g.Omega.GovernmentBanking;
+            const forex=g.OmegaForexMonetaryEngine||g.Omega&&g.Omega.ForexMonetaryEngine;
+            const buyerInfo=bank&&typeof bank.getCentralBank==='function'?bank.getCentralBank(buyer):null;
+            const sellerInfo=bank&&typeof bank.getCentralBank==='function'?bank.getCentralBank(seller):null;
+            const buyerCode=String(activePair&&activePair.buyerCurrencyCode||buyerInfo&&buyerInfo.currencyCode||'').toUpperCase();
+            const sellerCode=String(activePair&&activePair.sellerCurrencyCode||sellerInfo&&sellerInfo.currencyCode||'').toUpperCase();
+            const readRate=(code,info)=>{
+              const observed=Number(info&&info.exchangeRateLocalPerUsd);
+              if(Number.isFinite(observed)&&observed>0)return observed;
+              if(code==='USD')return 1;
+              const rate=forex&&typeof forex.getRate==='function'?Number(forex.getRate(code,'SIMULATION')):NaN;
+              return Number.isFinite(rate)&&rate>0?rate:null;
+            };
+            const buyerLive=readRate(buyerCode,buyerInfo),sellerLive=readRate(sellerCode,sellerInfo);
+            const buyerAgreementRate=activePair?Number(activePair.buyerRateLocalPerUsd):buyerLive;
+            const sellerAgreementRate=activePair?Number(activePair.sellerRateLocalPerUsd):sellerLive;
             if(select){
               select.innerHTML='<option value="">USD · default international settlement</option>'+relevant.map(row=>
                 '<option value="'+esc(row.agreementId)+'">'+esc(row.buyerCurrencyCode+' buyer / '+row.sellerCurrencyCode+' seller · active agreement')+'</option>'
               ).join('');
               if(previous&&relevant.some(row=>String(row.agreementId)===previous))select.value=previous;
+            }
+            form.setAttribute('data-market-buyer-currency',buyerCode);
+            form.setAttribute('data-market-seller-currency',sellerCode);
+            form.setAttribute('data-market-buyer-agreement-rate',buyerAgreementRate||'');
+            form.setAttribute('data-market-seller-agreement-rate',sellerAgreementRate||'');
+            form.setAttribute('data-market-seller-live-rate',sellerLive||'');
+            form.setAttribute('data-market-agreement-id',activePair&&activePair.agreementId||'');
+            const buyerButton=form.querySelector('[data-market-currency-mode="BUYER"]');
+            const sellerButton=form.querySelector('[data-market-currency-mode="SELLER"]');
+            const usdButton=form.querySelector('[data-market-currency-mode="USD"]');
+            if(buyerButton){buyerButton.textContent='BUYER · '+(buyerCode||'—');buyerButton.disabled=!(activePair&&buyerAgreementRate>0&&sellerAgreementRate>0);}
+            if(sellerButton){sellerButton.textContent='SELLER · '+(sellerCode||'—');sellerButton.disabled=!(activePair&&buyerAgreementRate>0&&sellerAgreementRate>0);}
+            if(usdButton)usdButton.disabled=!(sellerLive>0);
+            if(form.getAttribute('data-market-currency-mode')!=='USD'){
+              const sellerBase=Number(form.getAttribute('data-market-reference-seller-price'));
+              const discount=Number(form.elements.priceReductionPct&&form.elements.priceReductionPct.value)||0;
+              const hasReference=Number.isFinite(sellerBase)&&sellerBase>0;
+              if(sellerLive>0&&(!hasReference||Number.isFinite(sellerBase/sellerLive))){
+                const usdBase=hasReference?sellerBase/sellerLive:null;
+                const usdOffer=previousSellerOffer===null?null:previousSellerOffer/sellerLive;
+                form.setAttribute('data-market-currency-mode','USD');
+                form.setAttribute('data-market-currency-code','USD');
+                if(hasReference){
+                  form.setAttribute('data-market-reference-price',String(usdBase));
+                  const quantity=Number(form.getAttribute('data-market-quantity'))||0;
+                  form.setAttribute('data-market-reference-unit-price',String(quantity>0?usdBase/quantity:''));
+                }else{
+                  form.removeAttribute('data-market-reference-price');
+                  form.removeAttribute('data-market-reference-unit-price');
+                }
+                if(form.elements.currencyMode)form.elements.currencyMode.value='USD';
+                if(select)select.value='';
+                if(usdOffer!==null&&form.elements.totalOffer)
+                  form.elements.totalOffer.value=String(Number(usdOffer.toFixed(8)));
+                const suffix=form.querySelector('[data-market-price-currency]');if(suffix)suffix.textContent='USD';
+                Array.from(form.querySelectorAll('[data-market-currency-mode]')).forEach(button=>
+                  button.setAttribute('aria-pressed',button===usdButton?'true':'false'));
+                const setText=(selector,value)=>{const node=form.querySelector(selector);if(node)node.textContent=value;};
+                if(hasReference){
+                  const total=usdBase,offer=total*(1-discount/100),quantity=Number(form.getAttribute('data-market-quantity'))||0;
+                  if(form.elements.totalOffer)form.elements.totalOffer.value=String(Number(offer.toFixed(8)));
+                  const fmt=value=>(g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
+                    ?g.OmegaNumberFormat.compact(value):Number(value).toLocaleString('en-US',{maximumFractionDigits:2}))+' USD';
+                  setText('[data-market-price-reference-total]',fmt(total));
+                  setText('[data-market-price-offer-total]',fmt(offer));
+                  setText('[data-market-price-savings]',fmt(total-offer));
+                  setText('[data-market-price-unit-reference]',fmt(quantity>0?total/quantity:NaN));
+                  setText('[data-market-price-unit-offer]',fmt(quantity>0?offer/quantity:NaN));
+                  setText('[data-market-price-reduction-label]','Reduction '+discount.toFixed(2)+'%');
+                }else{
+                  setText('[data-market-price-reference-total]','—');
+                  setText('[data-market-price-savings]','—');
+                  setText('[data-market-price-reduction-label]','No listed reference');
+                  setText('[data-market-price-offer-total]',usdOffer===null?'—':
+                    (g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
+                      ?g.OmegaNumberFormat.compact(usdOffer):usdOffer.toLocaleString('en-US',{maximumFractionDigits:2}))+' USD');
+                }
+              }
             }
           }
         }

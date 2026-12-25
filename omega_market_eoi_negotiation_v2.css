@@ -1,0 +1,168 @@
+/* OMEGA Market EOI + bilateral price negotiation.
+ * Scoped to the Commodity Market only; the rest of the ministry UI is untouched.
+ */
+.omega-rescc-market-embedded .omega-market-intentions .omega-market-intent-row{
+  display:grid!important;
+  grid-template-columns:minmax(145px,.88fr) minmax(145px,1.05fr) minmax(0,1.7fr) auto!important;
+  align-items:center!important;gap:10px!important;
+  min-height:66px!important;padding:8px 10px!important;
+  border:1px solid rgba(93,145,177,.28)!important;border-left:3px solid #39b9d7!important;
+  border-radius:7px!important;background:linear-gradient(100deg,rgba(13,39,59,.96),rgba(7,23,37,.98))!important;
+  box-shadow:0 3px 10px rgba(0,0,0,.12)!important;
+}
+.omega-rescc-market-embedded .omega-market-intent-row:nth-of-type(3n+2){border-left-color:#43c89b!important}
+.omega-rescc-market-embedded .omega-market-intent-row:nth-of-type(3n){border-left-color:#c49af5!important}
+.omega-rescc-market-embedded .omega-market-intent-country{display:flex!important;align-items:center!important;gap:9px!important;min-width:0!important}
+.omega-rescc-market-embedded .omega-market-intent-flag{
+  display:grid!important;place-items:center!important;flex:0 0 34px!important;width:34px!important;height:26px!important;
+  font-size:23px!important;line-height:1!important;border-radius:4px!important;
+  background:rgba(255,255,255,.06)!important;box-shadow:0 1px 3px rgba(0,0,0,.25)!important;
+}
+.omega-rescc-market-embedded .omega-market-intent-country>span:nth-child(2){display:flex!important;flex-direction:column!important;min-width:0!important;gap:2px!important}
+.omega-rescc-market-embedded .omega-market-intent-country strong{font-size:11px!important;line-height:1.3!important;color:#edf7ff!important}
+.omega-rescc-market-embedded .omega-market-intent-country small{font-size:9px!important;color:#8faec4!important}
+.omega-rescc-market-embedded .omega-market-intent-product{display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:3px!important;min-width:0!important}
+.omega-rescc-market-embedded .omega-market-intent-product>strong{color:#f1f8ff!important;font-size:13px!important;line-height:1.25!important;overflow-wrap:anywhere!important}
+.omega-rescc-market-embedded .omega-market-intent-product>small:last-child{color:#829db2!important;font-size:9px!important;line-height:1.3!important}
+.omega-rescc-market-embedded .omega-market-intent-badge{
+  display:inline-flex!important;align-items:center!important;width:max-content!important;
+  border-radius:4px!important;padding:2px 6px!important;font-size:8px!important;letter-spacing:.06em!important;
+}
+.omega-rescc-market-embedded .omega-market-intent-badge.is-buy{color:#8bdcff!important;background:rgba(34,125,184,.2)!important;border:1px solid rgba(69,164,216,.42)!important}
+.omega-rescc-market-embedded .omega-market-intent-badge.is-sell{color:#83e4bd!important;background:rgba(30,145,105,.18)!important;border:1px solid rgba(71,193,143,.4)!important}
+.omega-rescc-market-embedded .omega-market-intent-values{
+  display:grid!important;grid-template-columns:minmax(72px,.8fr) minmax(100px,1.25fr) minmax(70px,.7fr)!important;
+  gap:7px!important;min-width:0!important;
+}
+.omega-rescc-market-embedded .omega-market-intent-values>div{
+  display:flex!important;flex-direction:column!important;justify-content:center!important;gap:3px!important;
+  padding:5px 8px!important;min-width:0!important;border:1px solid rgba(88,131,159,.2)!important;
+  border-radius:5px!important;background:rgba(3,15,26,.62)!important;
+}
+.omega-rescc-market-embedded .omega-market-intent-values small{font-size:8px!important;color:#83a6bf!important;line-height:1.2!important}
+.omega-rescc-market-embedded .omega-market-intent-values strong{
+  color:#dceefa!important;font-size:10px!important;font-weight:750!important;line-height:1.3!important;
+  font-variant-numeric:tabular-nums!important;overflow-wrap:anywhere!important;
+}
+.omega-rescc-market-embedded .omega-market-intent-total{border-color:rgba(66,185,151,.35)!important;background:rgba(12,60,55,.27)!important}
+.omega-rescc-market-embedded .omega-market-intent-total strong{color:#8be4c0!important;font-size:12px!important}
+.omega-rescc-market-embedded .omega-market-intent-actions{display:flex!important;justify-content:flex-end!important;min-width:94px!important}
+.omega-rescc-market-embedded .omega-market-intent-actions button{
+  min-height:32px!important;padding:6px 11px!important;border:1px solid #268fbe!important;border-radius:5px!important;
+  background:linear-gradient(135deg,#12638a,#104767)!important;color:#effaff!important;
+  font-size:10px!important;font-weight:800!important;letter-spacing:.02em!important;white-space:nowrap!important;
+  box-shadow:0 2px 5px rgba(0,0,0,.16)!important;
+}
+.omega-rescc-market-embedded .omega-market-intent-actions button:hover{background:linear-gradient(135deg,#1683ad,#14577a)!important;border-color:#54c8e8!important}
+.omega-rescc-market-embedded .omega-market-intent-actions button:active{transform:translateY(1px)!important}
+.omega-rescc-market-embedded .omega-market-intentions-note{border-left-color:#359bc4!important;background:rgba(7,27,42,.72)!important;color:#8faec4!important}
+
+/* The selected EOI opens a full, focused negotiation workspace in its own market tab. */
+.omega-rescc-market-embedded .omega-market-negotiation{gap:10px!important}
+.omega-rescc-market-embedded .omega-market-negotiation-heading{
+  padding:11px 13px!important;border:1px solid rgba(66,154,196,.42)!important;border-left:3px solid #47c4e5!important;
+  border-radius:7px!important;background:linear-gradient(110deg,#0c2c46,#081a2b)!important;
+}
+.omega-rescc-market-embedded .omega-market-negotiation-heading h2{font-size:18px!important;color:#eff9ff!important}
+.omega-rescc-market-embedded .omega-market-negotiation-heading p{font-size:10px!important}
+.omega-rescc-market-embedded .omega-market-negotiation-eoi{
+  display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:9px!important;
+  padding:9px!important;border:1px solid rgba(107,151,181,.27)!important;border-radius:7px!important;
+  background:rgba(8,26,42,.9)!important;
+}
+.omega-rescc-market-embedded .omega-market-negotiation-eoi-seller,
+.omega-rescc-market-embedded .omega-market-negotiation-eoi-product{
+  display:flex!important;align-items:center!important;gap:9px!important;min-width:0!important;
+}
+.omega-rescc-market-embedded .omega-market-negotiation-eoi-flag{
+  display:grid!important;place-items:center!important;flex:0 0 39px!important;width:39px!important;height:30px!important;
+  border-radius:5px!important;background:rgba(255,255,255,.07)!important;font-size:27px!important;line-height:1!important;
+}
+.omega-rescc-market-embedded .omega-market-negotiation-eoi-seller>span:last-child,
+.omega-rescc-market-embedded .omega-market-negotiation-eoi-product{flex-direction:column!important;align-items:flex-start!important;gap:2px!important}
+.omega-rescc-market-embedded .omega-market-negotiation-eoi small{color:#8daec4!important;font-size:8px!important;letter-spacing:.07em!important}
+.omega-rescc-market-embedded .omega-market-negotiation-eoi strong{color:#eff9ff!important;font-size:12px!important;overflow-wrap:anywhere!important}
+.omega-rescc-market-embedded .omega-market-negotiation-form{
+  gap:9px!important;padding:11px!important;border:1px solid rgba(72,139,175,.38)!important;border-radius:8px!important;
+  background:linear-gradient(145deg,#0a2135,#071725)!important;
+}
+.omega-rescc-market-embedded .omega-market-negotiation-form h3{font-size:15px!important;color:#eaf7ff!important}
+.omega-rescc-market-embedded .omega-market-negotiation-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+.omega-rescc-market-embedded .omega-market-negotiation-grid label{
+  display:flex!important;flex-direction:column!important;gap:4px!important;min-width:0!important;
+  color:#b9d4e5!important;font-size:9px!important;font-weight:750!important;
+}
+.omega-rescc-market-embedded .omega-market-negotiation-grid input,
+.omega-rescc-market-embedded .omega-market-negotiation-grid select{
+  min-height:35px!important;padding:7px 8px!important;border:1px solid #31546c!important;border-radius:5px!important;
+  background:#041321!important;color:#eef8ff!important;font-size:11px!important;
+}
+.omega-rescc-market-embedded .omega-market-negotiation-price-block{position:relative!important;display:flex!important;flex-direction:column!important;gap:3px!important;min-width:0!important}
+.omega-rescc-market-embedded .omega-market-negotiation-price-block label{padding-right:84px!important}
+.omega-rescc-market-embedded .omega-market-negotiation-price-currency{
+  position:absolute!important;right:7px!important;top:23px!important;color:#6fd4ee!important;
+  font-size:10px!important;font-weight:850!important;pointer-events:none!important;
+}
+.omega-rescc-market-embedded .omega-market-negotiation-price-block>small{color:#839fb5!important;font-size:8px!important}
+.omega-rescc-market-embedded .omega-market-negotiation-discount{justify-content:center!important}
+.omega-rescc-market-embedded .omega-market-negotiation-discount input{accent-color:#36c99c!important;min-height:18px!important;padding:0!important}
+.omega-rescc-market-embedded .omega-market-negotiation-discount strong{font-size:10px!important;color:#78e0b5!important}
+.omega-rescc-market-embedded .omega-market-currency-selection{
+  display:flex!important;flex-direction:column!important;gap:7px!important;padding:9px!important;
+  border:1px solid rgba(101,148,179,.28)!important;border-radius:7px!important;background:rgba(5,19,31,.8)!important;
+}
+.omega-rescc-market-embedded .omega-market-currency-selection>div:first-child{display:flex!important;flex-direction:column!important;gap:2px!important}
+.omega-rescc-market-embedded .omega-market-currency-selection>div:first-child small{color:#64cde6!important;font-size:8px!important;letter-spacing:.1em!important}
+.omega-rescc-market-embedded .omega-market-currency-selection>div:first-child strong{color:#d9edf8!important;font-size:10px!important}
+.omega-rescc-market-embedded .omega-market-currency-picker{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important}
+.omega-rescc-market-embedded .omega-market-currency-picker button{
+  min-height:36px!important;padding:6px!important;border:1px solid #31546c!important;border-radius:5px!important;
+  background:#0a263b!important;color:#b9d5e5!important;font-size:9px!important;font-weight:850!important;
+}
+.omega-rescc-market-embedded .omega-market-currency-picker button[aria-pressed="true"]{
+  border-color:#4cc9e7!important;background:linear-gradient(135deg,#135b79,#10384f)!important;color:#f1fbff!important;
+  box-shadow:inset 0 -2px #53d2ed!important;
+}
+.omega-rescc-market-embedded .omega-market-currency-picker button[data-market-currency-mode="BUYER"]{border-bottom:2px solid #46c89a!important}
+.omega-rescc-market-embedded .omega-market-currency-picker button[data-market-currency-mode="SELLER"]{border-bottom:2px solid #b18ae8!important}
+.omega-rescc-market-embedded .omega-market-currency-picker button:disabled{opacity:.38!important;cursor:not-allowed!important}
+.omega-rescc-market-embedded .omega-market-negotiation-price-summary{
+  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important;
+}
+.omega-rescc-market-embedded .omega-market-negotiation-price-summary>div{
+  display:flex!important;flex-direction:column!important;gap:4px!important;min-width:0!important;padding:8px!important;
+  border:1px solid rgba(82,132,165,.3)!important;border-radius:6px!important;background:#061827!important;
+}
+.omega-rescc-market-embedded .omega-market-negotiation-price-summary small{font-size:8px!important;color:#88a9bf!important}
+.omega-rescc-market-embedded .omega-market-negotiation-price-summary strong{font-size:13px!important;color:#dff2ff!important;overflow-wrap:anywhere!important;font-variant-numeric:tabular-nums!important}
+.omega-rescc-market-embedded .omega-market-negotiation-price-summary .is-saving{border-color:rgba(58,191,143,.45)!important;background:rgba(8,54,44,.65)!important}
+.omega-rescc-market-embedded .omega-market-negotiation-price-summary .is-saving strong{color:#7de3b4!important}
+.omega-rescc-market-embedded .omega-market-negotiation-price-units{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px 10px!important;
+  color:#86a6bb!important;font-size:9px!important;
+}
+.omega-rescc-market-embedded .omega-market-negotiation-price-units span{display:flex!important;justify-content:space-between!important;gap:5px!important}
+.omega-rescc-market-embedded .omega-market-negotiation-price-units strong{color:#d9edf9!important;font-variant-numeric:tabular-nums!important}
+.omega-rescc-market-embedded .omega-market-price-progress{grid-column:1/-1!important;height:4px!important;overflow:hidden!important;border-radius:99px!important;background:rgba(132,164,187,.18)!important}
+.omega-rescc-market-embedded .omega-market-price-progress i{display:block!important;height:100%!important;border-radius:inherit!important;background:linear-gradient(90deg,#29a9d2,#38d5a0)!important}
+.omega-rescc-market-embedded .omega-market-negotiation-form>button[type="submit"]{
+  min-height:39px!important;border:1px solid #279e9a!important;border-radius:6px!important;
+  background:linear-gradient(110deg,#087d76,#10536b)!important;color:#f0fffc!important;font-size:10px!important;font-weight:850!important;
+}
+.omega-rescc-market-embedded .omega-market-negotiation-form>button:disabled{opacity:.4!important}
+.omega-rescc-market-embedded .omega-market-negotiation-note{color:#8daabd!important;font-size:9px!important;line-height:1.45!important}
+@media(max-width:820px){
+  .omega-rescc-market-embedded .omega-market-intent-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important}
+  .omega-rescc-market-embedded .omega-market-intent-values{grid-column:1/-1!important}
+  .omega-rescc-market-embedded .omega-market-intent-actions{grid-column:1/-1!important}
+}
+@media(max-width:560px){
+  .omega-rescc-market-embedded .omega-market-intent-row{grid-template-columns:minmax(0,1fr)!important;gap:7px!important}
+  .omega-rescc-market-embedded .omega-market-intent-values{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr) minmax(0,.8fr)!important}
+  .omega-rescc-market-embedded .omega-market-intent-actions{justify-content:flex-start!important}
+  .omega-rescc-market-embedded .omega-market-negotiation-eoi{grid-template-columns:minmax(0,1fr)!important}
+  .omega-rescc-market-embedded .omega-market-negotiation-grid{grid-template-columns:minmax(0,1fr)!important}
+  .omega-rescc-market-embedded .omega-market-currency-picker button{font-size:8px!important;overflow-wrap:anywhere!important}
+  .omega-rescc-market-embedded .omega-market-negotiation-price-summary{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  .omega-rescc-market-embedded .omega-market-negotiation-price-summary strong{font-size:11px!important}
+}

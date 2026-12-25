@@ -309,7 +309,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
       { name:'Trade Settlement', route:'settlement', selector:'[data-omega-trade-route="settlement"]', section:'settlement', tab:null, host:'.omega-trade-settlement', heading:'Trade Settlement' },
       { name:'Trade Reports', route:'reports', selector:'[data-omega-trade-route="reports"]', section:'reports', tab:null, host:'[data-omega-trade-report-country]', heading:'National Trade Report' },
       { name:'Overview', route:'overview', selector:'[data-omega-trade-route="overview"]', section:'dashboard', tab:null, host:'[data-omega-trade-overview="true"]', heading:'National trade overview' },
-      { name:'Bilateral Trade Negotiation', route:'negotiate', selector:'[data-omega-trade-route="negotiate"]', section:'market', tab:'negotiate', host:'[data-omega-v2-trade-market-host]', heading:'Negotiate with another country' }
+      { name:'Bilateral Trade Negotiation', route:'negotiate', selector:'[data-omega-trade-route="negotiate"]', section:'market', tab:'negotiate', host:'[data-omega-v2-trade-market-host]', heading:'Negotiation workspace' }
     ];
 
     check('the seven upper navigation destinations appear in the requested fixed order',
@@ -349,7 +349,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           check('Commodity Market opens directly on saved country EOI requests',
             /Country Trade EOI Requests/i.test(intentText));
           check('only published EOI candidates are displayed; structural contract sourcing is excluded',
-            /OFFERS TO EXPORT /i.test(intentText) && /WANTS TO IMPORT /i.test(intentText) &&
+            /SELL OFFER/i.test(intentText) && /BUY REQUEST/i.test(intentText) &&
             await intentions.locator('.omega-market-intent-flag').count() === 4 &&
             await intentions.locator('[data-market-intent-response]').count() === 4 &&
             await intentions.locator('[data-intent-resource="copper_ore"]').count() === 0 &&
@@ -374,16 +374,17 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           const countryOnlyText = await intentions.innerText();
           check('country-only filter shows all the selected country requests, across products and both directions',
             await intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"]').count() === 3 &&
-            /WANTS TO IMPORT COAL/i.test(countryOnlyText) &&
-            /OFFERS TO EXPORT IRON ORE/i.test(countryOnlyText) &&
-            /OFFERS TO EXPORT COAL/i.test(countryOnlyText));
+            await intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"] .omega-market-intent-badge.is-buy').count() === 1 &&
+            await intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"] .omega-market-intent-badge.is-sell').count() === 2 &&
+            await intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"][data-intent-resource="coal"] .omega-market-intent-product strong').count() === 2 &&
+            await intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"][data-intent-resource="iron_ore"] .omega-market-intent-product strong').count() === 1);
           await resourceFilter.selectOption('coal');
           await page.waitForFunction(() => document.querySelectorAll(
             '[data-market-intentions="true"] [data-market-intent-response]').length === 2, null, {timeout:10000});
           const countryResourceText = await intentions.innerText();
           check('country plus resource filter retains both buy and sell requests for that resource',
-            /WANTS TO IMPORT COAL/i.test(countryResourceText) &&
-            /OFFERS TO EXPORT COAL/i.test(countryResourceText) &&
+            await intentions.locator('[data-intent-resource="coal"] .omega-market-intent-badge.is-buy').count() === 1 &&
+            await intentions.locator('[data-intent-resource="coal"] .omega-market-intent-badge.is-sell').count() === 1 &&
             await intentions.locator('[data-market-intent-response]').count() === 2);
           await countryFilter.selectOption('');
           await page.waitForFunction(() => {
@@ -398,14 +399,14 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           await page.waitForFunction(() => document.querySelectorAll(
             '[data-market-intentions="true"] [data-market-intent-response]').length === 1, null, {timeout:10000});
           check('resource-only plus Sell shows only offers for that selected resource',
-            /OFFERS TO EXPORT COAL/i.test(await intentions.innerText()) &&
-            !/WANTS TO IMPORT COAL/i.test(await intentions.innerText()));
+            await intentions.locator('[data-intent-resource="coal"] .omega-market-intent-badge.is-sell').count() === 1 &&
+            await intentions.locator('[data-intent-resource="coal"] .omega-market-intent-badge.is-buy').count() === 0);
           await directionFilter.selectOption('BUY');
           await page.waitForFunction(() => document.querySelectorAll(
             '[data-market-intentions="true"] [data-market-intent-response]').length === 1, null, {timeout:10000});
           check('resource-only plus Buy shows only requests to import that selected resource',
-            /WANTS TO IMPORT COAL/i.test(await intentions.innerText()) &&
-            !/OFFERS TO EXPORT COAL/i.test(await intentions.innerText()));
+            await intentions.locator('[data-intent-resource="coal"] .omega-market-intent-badge.is-buy').count() === 1 &&
+            await intentions.locator('[data-intent-resource="coal"] .omega-market-intent-badge.is-sell').count() === 0);
           await resourceFilter.selectOption('');
           await page.waitForFunction(() => {
             const panel = document.querySelector('[data-market-intentions="true"]');
@@ -439,29 +440,81 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           });
           const firstIntent = intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"][data-intent-resource="iron_ore"]');
           const firstIntentText = await firstIntent.innerText();
-          check('NPC export EOI shows the asking unit price and total delivery value',
-            firstIntentText.includes('12') && firstIntentText.includes('444'));
+          check('NPC export EOI shows the NPC seller and one total amount (without a duplicate unit-price field)',
+            firstIntentText.includes('37') && firstIntentText.includes('444') &&
+            await firstIntent.locator('.omega-market-intent-flag').count() === 1 &&
+            await firstIntent.locator('[data-market-intent-response]').getAttribute('data-market-intent-seller-country') === seededIntent.npcIds[0] &&
+            await firstIntent.locator('.omega-market-intent-product strong').innerText() === 'Iron Ore');
           await firstIntent.locator('[data-market-intent-response]').click();
           const negotiation = main.locator('[data-market-negotiation="true"]');
           await negotiation.waitFor({state:'visible',timeout:15000});
           const firstForm = negotiation.locator('form[data-market-negotiation-form]');
+          const currencyChoices = firstForm.locator('[data-market-currency-mode]');
+          check('Negotiation exposes International, Buyer and Seller currency choices',
+            await currencyChoices.count() === 3 &&
+            await currencyChoices.nth(0).innerText().then(text => /USD/.test(text)) &&
+            await currencyChoices.nth(1).innerText().then(text => /BUYER/.test(text)) &&
+            await currencyChoices.nth(2).innerText().then(text => /SELLER/.test(text)));
           const firstDraft = await firstForm.evaluate(form => ({
             country:form.elements.targetCountryId.value,
             direction:form.elements.direction.value,
             product:form.elements.resourceId.value,
             quantity:form.elements.quantityPerDelivery.value,
-            unitPrice:form.elements.unitPrice.value
+            totalOffer:form.elements.totalOffer.value,
+            sellerRate:Number(form.getAttribute('data-market-seller-live-rate'))
           }));
           const noCallsBeforeSubmit = await page.evaluate(() => window.__omegaIntentResponseCalls);
-          check('Negotiate opens a prefilled import form for the NPC export request without sending a proposal',
+          check('Negotiate opens a seller-identified, prefilled import workspace without sending a proposal',
             firstDraft.country === seededIntent.npcIds[0] &&
             firstDraft.direction === 'IMPORT' &&
             firstDraft.product === 'iron_ore' &&
             Number(firstDraft.quantity) === 37 &&
-            firstDraft.unitPrice === '12' &&
+            firstDraft.sellerRate > 0 &&
+            Math.abs(Number(firstDraft.totalOffer) - 444 / firstDraft.sellerRate) < 0.001 &&
             noCallsBeforeSubmit.length === 0,
             JSON.stringify({draft:firstDraft,calls:noCallsBeforeSubmit}));
-          await firstForm.locator('input[name="unitPrice"]').fill('13');
+          const referenceTotalOffer = Number(firstDraft.totalOffer);
+          await firstForm.locator('input[name="totalOffer"]').fill(String(referenceTotalOffer * 0.8));
+          const directPriceReduction = await firstForm.locator('[data-market-price-reduction-label]').innerText();
+          const directPriceSaving = await firstForm.locator('[data-market-price-savings]').innerText();
+          check('typing a lower price calculates the reduced percentage and saved amount live',
+            /Reduction 20\.00%/.test(directPriceReduction) && directPriceSaving.trim().length > 0,
+            JSON.stringify({directPriceReduction,directPriceSaving}));
+          await firstForm.locator('input[name="priceReductionPct"]').evaluate(input => {
+            input.value='10';input.dispatchEvent(new Event('input',{bubbles:true}));
+          });
+          const sliderOffer = await firstForm.locator('input[name="totalOffer"]').inputValue();
+          const sliderSaving = await firstForm.locator('[data-market-price-savings]').innerText();
+          check('changing the percentage slider recalculates the player offer and savings',
+            Math.abs(Number(sliderOffer)-referenceTotalOffer*0.9)<0.001 && sliderSaving.trim().length > 0,
+            JSON.stringify({sliderOffer,sliderSaving}));
+          const beforeExample = await firstForm.evaluate(form => ({
+            quantity:form.elements.quantityPerDelivery.value,
+            referenceUnit:form.getAttribute('data-market-reference-unit-price'),
+            totalOffer:form.elements.totalOffer.value,
+            reduction:form.elements.priceReductionPct.value
+          }));
+          await firstForm.evaluate(form => {
+            form.elements.quantityPerDelivery.value='1';
+            form.setAttribute('data-market-quantity','1');
+            form.setAttribute('data-market-reference-unit-price','5800000');
+            form.elements.totalOffer.value='5400000';
+            form.elements.totalOffer.dispatchEvent(new Event('input',{bubbles:true}));
+          });
+          const exampleReduction = await firstForm.locator('[data-market-price-reduction-label]').innerText();
+          const exampleSaving = await firstForm.locator('[data-market-price-savings]').innerText();
+          check('5.8 million reduced to 5.4 million shows a 6.90% reduction and 400,000 saved',
+            /Reduction 6\.90%/.test(exampleReduction) && /400/.test(exampleSaving),
+            JSON.stringify({exampleReduction,exampleSaving}));
+          await firstForm.evaluate((form,before) => {
+            form.elements.quantityPerDelivery.value=before.quantity;
+            form.elements.priceReductionPct.value=before.reduction;
+            form.setAttribute('data-market-quantity',before.quantity);
+            form.setAttribute('data-market-reference-unit-price',before.referenceUnit);
+            form.elements.totalOffer.value=before.totalOffer;
+            form.elements.totalOffer.dispatchEvent(new Event('input',{bubbles:true}));
+          }, beforeExample);
+          await firstForm.locator('input[name="totalOffer"]').fill('13');
           await firstForm.locator('button[type="submit"]').click();
           await page.waitForFunction(() => /E2E-NATIONAL-INTENT-PROPOSAL-1/.test(
             document.querySelector('[data-market-negotiation="true"]')?.innerText || ''
@@ -474,7 +527,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             firstProposal.payload.direction === 'IMPORT' &&
             firstProposal.payload.resourceId === 'iron_ore' &&
             firstProposal.payload.quantityPerDelivery === 37 &&
-            firstProposal.payload.unitPrice === 13 &&
+            Math.abs(firstProposal.payload.unitPrice - (13 * firstDraft.sellerRate / 37)) < 0.001 &&
             firstResponseCalls.some(row => row.kind === 'sync'),
             JSON.stringify({player:seededIntent.playerCountryId,npc:seededIntent.npcIds[0],calls:firstResponseCalls}));
 
@@ -483,8 +536,10 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           await refreshedIntentions.waitFor({state:'visible',timeout:15000});
           const secondIntent = refreshedIntentions.locator('[data-intent-country="' + seededIntent.npcIds[1] + '"][data-intent-resource="aragonite"]');
           const secondIntentText = await secondIntent.innerText();
-          check('NPC import EOI shows its willingness-to-pay unit price and total',
-            secondIntentText.includes('10') && secondIntentText.includes('240'));
+          check('NPC import EOI shows the player as prospective seller, quantity and one total amount',
+            secondIntentText.includes('24') && secondIntentText.includes('240') &&
+            await secondIntent.locator('.omega-market-intent-total').count() === 1 &&
+            await secondIntent.locator('[data-market-intent-response]').getAttribute('data-market-intent-seller-country') === seededIntent.playerCountryId);
           await secondIntent.locator('[data-market-intent-response]').click();
           const secondForm = main.locator('[data-market-negotiation="true"] form[data-market-negotiation-form]');
           await secondForm.waitFor({state:'visible',timeout:15000});
@@ -493,16 +548,18 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             direction:form.elements.direction.value,
             product:form.elements.resourceId.value,
             quantity:form.elements.quantityPerDelivery.value,
-            unitPrice:form.elements.unitPrice.value
+            totalOffer:form.elements.totalOffer.value,
+            sellerRate:Number(form.getAttribute('data-market-seller-live-rate'))
           }));
           check('Negotiate opens a prefilled export form for an NPC import request',
             secondDraft.country === seededIntent.npcIds[1] &&
             secondDraft.direction === 'EXPORT' &&
             secondDraft.product === 'aragonite' &&
             Number(secondDraft.quantity) === 24 &&
-            secondDraft.unitPrice === '10',
+            secondDraft.sellerRate > 0 &&
+            Math.abs(Number(secondDraft.totalOffer) - 240 / secondDraft.sellerRate) < 0.001,
             JSON.stringify(secondDraft));
-          await secondForm.locator('input[name="unitPrice"]').fill('11');
+          await secondForm.locator('input[name="totalOffer"]').fill('11');
           await secondForm.locator('button[type="submit"]').click();
           await page.waitForFunction(() => /E2E-NATIONAL-INTENT-PROPOSAL-2/.test(
             document.querySelector('[data-market-negotiation="true"]')?.innerText || ''
@@ -514,7 +571,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             secondProposal.payload.direction === 'EXPORT' &&
             secondProposal.payload.resourceId === 'aragonite' &&
             secondProposal.payload.quantityPerDelivery === 24 &&
-            secondProposal.payload.unitPrice === 11,
+            Math.abs(secondProposal.payload.unitPrice - (11 * secondDraft.sellerRate / 24)) < 0.001,
             JSON.stringify({player:seededIntent.playerCountryId,npc:seededIntent.npcIds[1],calls:allResponseCalls}));
 
           await page.evaluate(() => {

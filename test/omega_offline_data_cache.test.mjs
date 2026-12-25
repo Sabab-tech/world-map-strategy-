@@ -105,6 +105,8 @@ test('offline install precaches the shell but not the large resource registry sh
     'the updated clock lifecycle runtime must be pre-cached by the new shell revision');
   assert.ok(requested.some(path=>path.endsWith('/omega_global_market_system.js')),
     'company market research queue must be included in the offline app shell');
+  assert.ok(requested.some(path=>path.endsWith('/omega_market_eoi_negotiation_v2.css')),
+    'the new Market negotiation UI must be precached for offline use');
   assert.ok(requested.some(path=>path.endsWith('/omega_food_agriculture_runtime_v1.js')),
     'the Food & Agriculture runtime must be available offline');
   assert.ok(requested.some(path=>path.endsWith('/food_agriculture_rules_v1.json')),
