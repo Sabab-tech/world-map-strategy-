@@ -1930,7 +1930,7 @@
         '<article><small>Requests ready to negotiate</small><strong>' + number(answerableStatementCount) + '</strong></article>' +
         '<article><small>Reviewed within 30 turns</small><strong>' + number(freshRows) + '</strong></article>' +
       '</div>' +
-      '<p class="omega-market-intentions-note">Each row is a non-binding expression of interest. Negotiotiate opens the bilateral trade form with the country, product and quantity prefilled; review or change the price before submitting. No proposal, stock reservation, shipment or payment is created by opening the form.</p>' +
+      '<p class="omega-market-intentions-note">Each row is a non-binding expression of interest. Negotiate opens the bilateral trade form with the country, product and quantity prefilled; review or change the price before submitting. No proposal, stock reservation, shipment or payment is created by opening the form.</p>' +
       (cards || '<div class="omega-market-intentions-empty">No country EOI requests are recorded yet. Countries publish their next request during a bounded national trade review.</div>') +
     '</section>';
   }
