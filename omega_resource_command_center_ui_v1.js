@@ -1952,7 +1952,7 @@
       const wantsToBuy = row.direction === 'IMPORT';
       const canRespond = !!playerCountry;
       const resourceLabel = resourceName(row.resourceId);
-      const sellerCountry = wantsToBuy ? (row.targetCountryId || playerCountry) : row.countryId;
+      const sellerCountry = wantsToBuy ? playerCountry : row.countryId;
       const seller = sellerCountry ? countryMeta(sellerCountry) : {code:'',name:'Seller not specified',flag:''};
       const currencyCode = sellerCurrency(sellerCountry);
       const unitPriceKnown = Number.isFinite(row.unitPrice) && row.unitPrice > 0;
