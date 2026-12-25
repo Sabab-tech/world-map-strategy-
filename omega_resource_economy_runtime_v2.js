@@ -739,7 +739,7 @@
           inputUnit=String(input.unit||'').trim(),inputStatus=String(input.status||'').toUpperCase(),
           inputQuantity=num(input.requiredPerDay);
         if(!rid||!inputUnit||inputQuantity===null||inputQuantity<=0||input.tradeComparable===false||
-           !['CALCULATED','OBSERVED_NATIONAL_RESOURCE_PRODUCTION'].includes(inputStatus)){
+           !['CALCULATED','CALCULATED_FROM_OBSERVED_RAW_SUPPLY','OBSERVED_NATIONAL_RESOURCE_PRODUCTION'].includes(inputStatus)){
           utilization=0;groupReason='INPUT_EVIDENCE_UNAVAILABLE';break;
         }
         var requirementKey=keyed(inputRequirements,rid);
