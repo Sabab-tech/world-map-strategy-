@@ -354,7 +354,8 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             await intentions.locator('[data-market-intent-filter="country"]').count() === 1 &&
             await intentions.locator('[data-market-intent-filter="resource"]').count() === 1 &&
             await intentions.locator('[data-market-intent-filter="direction"]').count() === 1 &&
-            await intentions.locator('[data-market-intent-filter="resource"] option[value="copper_ore"]').count() === 0);
+            await intentions.locator('[data-market-intent-filter="resource"] option[value="copper_ore"]').count() === 0 &&
+            await intentions.locator('[data-market-intent-filter="resource"] option[value="nickel"]').count() === 0);
           const countryFilter = intentions.locator('[data-market-intent-filter="country"]');
           const resourceFilter = intentions.locator('[data-market-intent-filter="resource"]');
           const directionFilter = intentions.locator('[data-market-intent-filter="direction"]');
