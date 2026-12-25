@@ -2007,9 +2007,9 @@
         '<label><span>Resource</span><select data-market-intent-filter="resource" aria-label="Filter EOI requests by resource">' +
           '<option value="">All resources</option>' + resourceOptions + '</select></label>' +
         '<label><span>Request side</span><select data-market-intent-filter="direction" aria-label="Filter EOI requests by buying or selling"' +
-          (countryFilter ? ' disabled' : '') + '>' +
+          ((countryFilter || !resourceFilter) ? ' disabled' : '') + '>' +
           '<option value=""' + (!directionFilter ? ' selected' : '') + '>' +
-            (countryFilter ? 'Both · country view' : 'Choose Buy or Sell') + '</option>' +
+            (countryFilter ? 'Both · country view' : !resourceFilter ? 'Select a resource first' : 'Choose Buy or Sell') + '</option>' +
           '<option value="BUY"' + (!countryFilter && directionFilter === 'BUY' ? ' selected' : '') + '>Buying requests</option>' +
           '<option value="SELL"' + (!countryFilter && directionFilter === 'SELL' ? ' selected' : '') + '>Selling offers</option>' +
         '</select></label>' +
@@ -3572,6 +3572,7 @@
         }
         if (intentFilter === 'resource') {
           selectedMarketIntentResourceFilter = String(field.value || '').trim();
+          if (!selectedMarketIntentResourceFilter) selectedMarketIntentDirectionFilter = '';
           renderEmbedded();
           return;
         }
