@@ -505,8 +505,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           check('5.8 million reduced to 5.4 million shows a 6.90% reduction and 400,000 saved',
             /Reduction 6\.90%/.test(exampleReduction) && /400/.test(exampleSaving),
             JSON.stringify({exampleReduction,exampleSaving}));
-          await firstForm.evaluate((before) => {
-            const form=document.querySelector('form[data-market-negotiation-form]');
+          await firstForm.evaluate((form,before) => {
             form.elements.quantityPerDelivery.value=before.quantity;
             form.elements.priceReductionPct.value=before.reduction;
             form.setAttribute('data-market-quantity',before.quantity);
