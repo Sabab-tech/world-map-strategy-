@@ -112,9 +112,9 @@ jobs:
         run: npm run test:npc-macro-economy && node --test test/omega_npc_macro_evidence_contract_v1.test.mjs
       - name: Verify world trade and bounded treaty autonomy
         run: npm run test:global-trade && npm run test:country-decision-analysis && npm run test:opponent-autonomy && npm run test:intelligence && npm run test:treaty-lifecycle
-      - name: Verify world market activity UI
-        run: node --test test/omega_resource_command_center_ui_v1.test.mjs
       - name: Verify bounded macro country execution
         run: npm run test:bounded-macro-runtime
       - name: Verify bounded national-economy Finance integration
         run: npm run test:bounded-national-economy
+      - name: Verify world market activity UI
+        run: node --test test/omega_resource_command_center_ui_v1.test.mjs
