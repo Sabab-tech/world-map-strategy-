@@ -368,16 +368,16 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           const countryOnlyText = await intentions.innerText();
           check('country-only filter shows all the selected country requests, across products and both directions',
             await intentions.locator('[data-intent-country="' + seededIntent.npcIds[0] + '"]').count() === 3 &&
-            countryOnlyText.includes('WANTS TO IMPORT COAL') &&
-            countryOnlyText.includes('OFFERS TO EXPORT IRON ORE') &&
-            countryOnlyText.includes('OFFERS TO EXPORT COAL'));
+            /WANTS TO IMPORT COAL/i.test(countryOnlyText) &&
+            /OFFERS TO EXPORT IRON ORE/i.test(countryOnlyText) &&
+            /OFFERS TO EXPORT COAL/i.test(countryOnlyText));
           await resourceFilter.selectOption('coal');
           await page.waitForFunction(() => document.querySelectorAll(
             '[data-market-intentions="true"] [data-market-intent-response]').length === 2, null, {timeout:10000});
           const countryResourceText = await intentions.innerText();
           check('country plus resource filter retains both buy and sell requests for that resource',
-            countryResourceText.includes('WANTS TO IMPORT COAL') &&
-            countryResourceText.includes('OFFERS TO EXPORT COAL') &&
+            /WANTS TO IMPORT COAL/i.test(countryResourceText) &&
+            /OFFERS TO EXPORT COAL/i.test(countryResourceText) &&
             await intentions.locator('[data-market-intent-response]').count() === 2);
           await countryFilter.selectOption('');
           await page.waitForFunction(() => {
@@ -391,14 +391,14 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
           await page.waitForFunction(() => document.querySelectorAll(
             '[data-market-intentions="true"] [data-market-intent-response]').length === 1, null, {timeout:10000});
           check('resource-only plus Sell shows only offers for that selected resource',
-            (await intentions.innerText()).includes('OFFERS TO EXPORT COAL') &&
-            !(await intentions.innerText()).includes('WANTS TO IMPORT COAL'));
+            /OFFERS TO EXPORT COAL/i.test(await intentions.innerText()) &&
+            !/WANTS TO IMPORT COAL/i.test(await intentions.innerText()));
           await directionFilter.selectOption('BUY');
           await page.waitForFunction(() => document.querySelectorAll(
             '[data-market-intentions="true"] [data-market-intent-response]').length === 1, null, {timeout:10000});
           check('resource-only plus Buy shows only requests to import that selected resource',
-            (await intentions.innerText()).includes('WANTS TO IMPORT COAL') &&
-            !(await intentions.innerText()).includes('OFFERS TO EXPORT COAL'));
+            /WANTS TO IMPORT COAL/i.test(await intentions.innerText()) &&
+            !/OFFERS TO EXPORT COAL/i.test(await intentions.innerText()));
           await resourceFilter.selectOption('');
           await directionFilter.selectOption('');
           await page.waitForFunction(() => document.querySelectorAll(
