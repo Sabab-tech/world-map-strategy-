@@ -197,6 +197,26 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.match(intentionsPanel, /Negotiate<\/button>/);
   assert.match(intentionsPanel, /sellerCurrency\(sellerCountry\)/);
   assert.match(intentionsPanel, /EXPRESSION OF INTEREST/);
+  assert.match(intentionsPanel, /candidate\.source \|\| ''\)\.trim\(\)\.toUpperCase\(\) !== 'NATIONAL_DEMAND_RUNTIME'/);
+  assert.match(intentionsPanel, /publicationEvidence\.publication !== 'READ_ONLY_NATIONAL_INTENT'/);
+  assert.match(intentionsPanel, /candidate\.contractPurpose \|\| candidate\.contractId \|\| candidate\.agreementId \|\| candidate\.proposalId/);
+  assert.match(intentionsPanel, /hasBilateralCommitmentForResource\(countryId, bucket, resourceId\)/);
+  assert.match(intentionsPanel, /activeContractStatuses = new Set\(\['ACTIVE','AT_RISK','RATIFICATION_PENDING'\]\)/);
+  assert.match(intentionsPanel, /bilateralContracts/);
+  assert.match(intentionsPanel, /bilateralProposalOutbox/);
+  assert.match(intentionsPanel, /bilateralProposalInbox/);
+  assert.match(intentionsPanel, /data-market-intent-filter="country"/);
+  assert.match(intentionsPanel, /data-market-intent-filter="resource"/);
+  assert.match(intentionsPanel, /data-market-intent-filter="direction"/);
+  assert.match(intentionsPanel, /requiresDirection/);
+  assert.match(intentionsPanel, /\(countryFilter \|\| !resourceFilter\) \? ' disabled' : ''/);
+  assert.match(intentionsPanel, /Select a resource first/);
+  assert.match(intentionsPanel, /selectedMarketIntentCountryFilter/);
+  assert.match(intentionsPanel, /selectedMarketIntentResourceFilter/);
+  assert.match(intentionsPanel, /selectedMarketIntentDirectionFilter/);
+  assert.match(ui, /intentFilter === 'country'/);
+  assert.match(ui, /intentFilter === 'resource'/);
+  assert.match(ui, /intentFilter === 'direction'/);
   assert.doesNotMatch(intentionsPanel, /market\.rebuild|evaluateDemand|suppliers\(/,
     'opening the EOI feed must read saved plans only');
   assert.doesNotMatch(intentionsPanel, /evaluateDemand|market\.rebuild|suppliers\(/,

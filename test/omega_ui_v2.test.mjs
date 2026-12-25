@@ -4170,6 +4170,12 @@ test('market presentation keeps raw, factory-role and food lanes separate and us
   assert.match(market,/Total asking value per delivery/);
   assert.match(market,/Negotiate/);
   assert.match(market,/data-market-intent-unit-price/);
+  assert.match(market,/data-market-intent-filter="country"/);
+  assert.match(market,/data-market-intent-filter="resource"/);
+  assert.match(market,/data-market-intent-filter="direction"/);
+  assert.match(market,/Choose Buying requests or Selling offers/);
+  assert.match(market,/READ_ONLY_NATIONAL_INTENT/);
+  assert.match(market,/Existing bilateral proposals, active supply contracts and structural sourcing plans are not Market EOI requests/);
   assert.doesNotMatch(market,/esc\(row\.productType === 'RAW_RESOURCE'/,
     'the commodity row must not render raw-resource or factory-product labels below names');
   assert.match(market,/'<span class="omega-market-product-copy"><strong>' \+ esc\(row\.name \|\| row\.id\) \+ '<\/strong><\/span>'/,
