@@ -265,12 +265,22 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
               source:'NATIONAL_DEMAND_RUNTIME',evidence:{publication:'READ_ONLY_NATIONAL_INTENT'}},
             {direction:'EXPORT',targetCountryId:null,resourceId:'copper_ore',
               quantityPerDelivery:90,unitPrice:99,priorityScore:100,unit:'t',
+              source:'NATIONAL_DEMAND_RUNTIME',evidence:{publication:'READ_ONLY_NATIONAL_INTENT'}},
+            {direction:'EXPORT',targetCountryId:null,resourceId:'nickel',
+              quantityPerDelivery:90,unitPrice:99,priorityScore:100,unit:'t',
               source:'SUSTAINABLE_NATURAL_RESOURCE_PRODUCTION',
               contractPurpose:'STRUCTURAL_RESOURCE_SUPPLY',
               evidence:{rawResourceIdentity:'REGISTERED',supplierSurplus:'OBSERVED'}}
           ]}
         }
       });
+      state.trade[npcIds[0]].bilateralContracts = [{
+        contractId:'E2E-ACTIVE-COAL-COVERAGE',
+        partnerCountryId:npcIds[1],
+        resourceId:'copper_ore',
+        status:'ACTIVE',
+        role:'SELLER'
+      }];
       state.trade[npcIds[1]] = Object.assign({}, state.trade[npcIds[1]] || {}, {
         autonomousNationalTradeDecision:{
           schemaVersion:'1.0.0',countryId:npcIds[1],revision:1,lastProcessedTurn:turn,phase:'PLAN',
@@ -338,7 +348,8 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             /OFFERS TO EXPORT /i.test(intentText) && /WANTS TO IMPORT /i.test(intentText) &&
             await intentions.locator('.omega-market-intent-flag').count() === 4 &&
             await intentions.locator('[data-market-intent-response]').count() === 4 &&
-            await intentions.locator('[data-intent-resource="copper_ore"]').count() === 0);
+            await intentions.locator('[data-intent-resource="copper_ore"]').count() === 0 &&
+            await intentions.locator('[data-intent-resource="nickel"]').count() === 0);
           check('three independent filters are present and resource choices come only from public EOI rows',
             await intentions.locator('[data-market-intent-filter="country"]').count() === 1 &&
             await intentions.locator('[data-market-intent-filter="resource"]').count() === 1 &&
