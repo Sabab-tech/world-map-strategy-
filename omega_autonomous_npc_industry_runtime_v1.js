@@ -995,6 +995,364 @@
       return{accepted:false,status:'FAILED',reason:String(error&&error.message||error)};
     }
   }
+
+  var DEVELOPMENT_COMMAND_TYPE = 'OMEGA_NPC_INDUSTRIAL_DEVELOPMENT_CHECKPOINT';
+  var DEVELOPMENT_SCHEMA_VERSION = '1.0.0';
+  var developmentStats = { decisions: 0, buildsQueued: 0, buildsCompleted: 0, blocked: 0, checkpointFailures: 0 };
+  function developmentCheckpoint(countryId) {
+    var saved = countryBucket('economy', countryId).npcIndustrialDevelopmentV1;
+    if (!object(saved) || saved.schemaVersion !== DEVELOPMENT_SCHEMA_VERSION ||
+        canonicalCountry(saved.countryId) !== canonicalCountry(countryId)) return null;
+    return saved;
+  }
+  function simulationDate(context) {
+    var state = rootState(), clock = g.Omega && g.Omega.Simulation && g.Omega.Simulation.clock;
+    var raw = state.simulation && (state.simulation.date || state.simulation.simulationDate);
+    if (!raw && clock && typeof clock.simulationDate === 'function') {
+      try { raw = clock.simulationDate(); } catch (_) {}
+    }
+    if (!raw && context && context.date) raw = context.date;
+    var parsed = raw ? new Date(raw) : null;
+    if (!parsed || !Number.isFinite(parsed.getTime())) return null;
+    return parsed.toISOString().slice(0, 10);
+  }
+  function monthKey(date) { return date ? String(date).slice(0, 7) : null; }
+  function addOneCalendarMonth(date) {
+    var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date || ''));
+    if (!match) return null;
+    var year = Number(match[1]), month = Number(match[2]) - 1, day = Number(match[3]);
+    var targetMonthIndex = month + 1, targetYear = year + Math.floor(targetMonthIndex / 12);
+    targetMonthIndex %= 12;
+    var lastDay = new Date(Date.UTC(targetYear, targetMonthIndex + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(targetYear, targetMonthIndex, Math.min(day, lastDay))).toISOString().slice(0, 10);
+  }
+  function developmentHandler(command, context) {
+    var payload = command && command.payload || {};
+    var countryId = canonicalCountry(context && context.countryId || payload.countryId);
+    var next = payload.checkpoint;
+    if (!/^[A-Z]{3}$/.test(countryId) || !object(next) ||
+        canonicalCountry(next.countryId) !== countryId ||
+        next.schemaVersion !== DEVELOPMENT_SCHEMA_VERSION ||
+        !Array.isArray(next.constructionQueue) || next.constructionQueue.length > 1 ||
+        !Array.isArray(next.history) || next.history.length > 12) {
+      return { accepted: false, reason: 'NPC_INDUSTRIAL_DEVELOPMENT_CHECKPOINT_INVALID' };
+    }
+    var current = context.stateTransaction.get('economy.npcIndustrialDevelopmentV1');
+    var currentRevision = object(current) ? Math.max(0, Math.floor(finite(current.revision) || 0)) : 0;
+    if (Math.floor(finite(next.revision) || 0) !== currentRevision + 1) {
+      return { accepted: false, reason: 'NPC_INDUSTRIAL_DEVELOPMENT_REVISION_CONFLICT' };
+    }
+    var update = payload.factoryCountUpdate;
+    if (update) {
+      var type = String(update.factoryType || '').trim();
+      var count = finite(update.count);
+      if (!type || count === null || count < 0 || count > 100000 || Math.floor(count) !== count) {
+        return { accepted: false, reason: 'NPC_INDUSTRIAL_FACTORY_COUNT_UPDATE_INVALID' };
+      }
+      var oldCounts = context.stateTransaction.get('economy.npcFactoryCounts');
+      var nextCounts = object(oldCounts) ? clone(oldCounts) : {};
+      if (!Object.prototype.hasOwnProperty.call(nextCounts, type) ||
+          count < Math.floor(finite(nextCounts[type]) || 0)) {
+        return { accepted: false, reason: 'NPC_INDUSTRIAL_FACTORY_COUNT_UPDATE_STALE' };
+      }
+      nextCounts[type] = count;
+      context.stateTransaction.set('economy.npcFactoryCounts', nextCounts);
+      var priorInputRevision = finite(context.stateTransaction.get('economy.npcIndustryInputRevision')) || 0;
+      context.stateTransaction.set('economy.npcIndustryInputRevision', priorInputRevision + 1);
+    }
+    context.stateTransaction.set('economy.npcIndustrialDevelopmentV1', clone(next));
+    return { accepted: true, countryId: countryId, revision: next.revision,
+      completedFactoryType: update && update.factoryType || null,
+      stateMutationAuthority: 'OMEGA_MINISTRY_STATE_TRANSACTION' };
+  }
+  function persistDevelopment(countryId, checkpoint, turn, factoryCountUpdate) {
+    var mesh = g.Omega && g.Omega.MinistryInteroperability || g.OmegaMinistryInteroperability;
+    if (!mesh || typeof mesh.dispatchCommand !== 'function' || !install()) {
+      developmentStats.checkpointFailures++;
+      return { accepted: false, reason: 'NPC_INDUSTRIAL_DEVELOPMENT_INTEROPERABILITY_UNAVAILABLE' };
+    }
+    var next = clone(checkpoint);
+    next.countryId = countryId;
+    next.revision = Math.max(0, Math.floor(finite(next.revision) || 0)) + 1;
+    next.updatedTurn = turn;
+    var commandId = DEVELOPMENT_COMMAND_TYPE + ':' + countryId + ':' + next.revision;
+    try {
+      var result = mesh.dispatchCommand('economy', DEVELOPMENT_COMMAND_TYPE, countryId,
+        { countryId: countryId, checkpoint: next,
+          factoryCountUpdate: factoryCountUpdate || null }, {
+          turn: turn, commandType: DEVELOPMENT_COMMAND_TYPE,
+          commandId: commandId, correlationId: commandId,
+          provenance: { source: HANDLER_ID, modelMode: 'MONTHLY_AGGREGATE_DEVELOPMENT' }
+        });
+      var body = result && result.status === 'APPLIED' && result.result ? result.result : result;
+      if (!body || body.accepted !== true) {
+        developmentStats.checkpointFailures++;
+        return { accepted: false, reason: body && body.reason || result && result.status ||
+          'NPC_INDUSTRIAL_DEVELOPMENT_CHECKPOINT_FAILED' };
+      }
+      return { accepted: true, revision: next.revision, checkpoint: next };
+    } catch (error) {
+      developmentStats.checkpointFailures++;
+      return { accepted: false, reason: String(error && error.message || error) };
+    }
+  }
+  function mapRowByResource(map, resourceId) {
+    var source = record(map), wanted = token(resourceId), keys = Object.keys(source);
+    for (var i = 0; i < keys.length; i++) {
+      var row = source[keys[i]];
+      if (token(row && row.resourceId || keys[i]) === wanted) return row;
+    }
+    return null;
+  }
+  function inspectMarket(countryId, resourceId, cache) {
+    var key = token(resourceId);
+    if (Object.prototype.hasOwnProperty.call(cache, key)) return cache[key];
+    var market = g.Omega && g.Omega.GlobalMarket || g.OmegaGlobalMarket;
+    if (!market || typeof market.inspectCommodityEvidence !== 'function') {
+      cache[key] = null;
+      return null;
+    }
+    try {
+      var evidence = market.inspectCommodityEvidence(countryId, resourceId);
+      cache[key] = object(evidence) ? evidence : null;
+    } catch (_) { cache[key] = null; }
+    return cache[key];
+  }
+  function demandEvidence(countryId, resourceId, aggregate, resource, cache) {
+    var balance = mapRowByResource(aggregate && aggregate.balanceByResource, resourceId);
+    var rowDeficit = balance && finite(balance.balancePerDay) !== null
+      ? Math.max(0, -finite(balance.balancePerDay)) : 0;
+    var evidence = inspectMarket(countryId, resourceId, cache);
+    var marketNeed = evidence ? Math.max(
+      Math.max(0, finite(evidence.unmetDomesticDemand30Day) || 0) / 30,
+      Math.max(0, finite(evidence.domesticBuyerOrderDepth) || 0) / 30,
+      Math.max(0, finite(evidence.globalUnmatchedBuyOrderDepth) || 0)
+    ) : 0;
+    var demand = Math.max(rowDeficit, marketNeed);
+    return demand > 1e-9 ? {
+      resourceId: resourceId, demandPerDay: Number(demand.toFixed(6)),
+      domesticDeficitPerDay: Number(rowDeficit.toFixed(6)),
+      domesticBuyerEvidence: evidence && (evidence.unmetDomesticDemand30Day > 0 ||
+        evidence.domesticBuyerOrderDepth > 0) ? 'OBSERVED' : 'NOT_OBSERVED',
+      internationalBuyerEvidence: evidence && finite(evidence.globalUnmatchedBuyOrderDepth) > 0
+        ? 'OBSERVED' : 'NOT_OBSERVED'
+    } : null;
+  }
+  function inputSupplyEvidence(countryId, resourceId, requiredPerDay, expectedUnit,
+      aggregate, resource, rules, catalog, cache) {
+    var balance = mapRowByResource(aggregate && aggregate.balanceByResource, resourceId);
+    var evidence = inspectMarket(countryId, resourceId, cache);
+    var availablePerDay = balance ? finite(balance.balancePerDay) : null;
+    var unit = balance && String(balance.unit || '').trim();
+    var conversion = conversionFactor(resource, resourceId, expectedUnit, rules, catalog);
+    var requiredStockPerDay = conversion && finite(conversion.factor) > 0
+      ? requiredPerDay / conversion.factor : null;
+    var unitMatches = !!(unit && conversion && conversion.stockUnit &&
+      token(unit) === token(conversion.stockUnit));
+    if (requiredStockPerDay !== null && unitMatches &&
+        availablePerDay !== null && availablePerDay + 1e-9 >= requiredStockPerDay) {
+      return { resourceId: resourceId, requiredPerDay: Number(requiredStockPerDay.toFixed(6)),
+        unit: unit, source: 'DOMESTIC_DAILY_SURPLUS', status: 'AVAILABLE' };
+    }
+    var localStock = evidence && finite(evidence.domesticUncommittedAvailable);
+    if (localStock !== null && localStock + 1e-9 >= (requiredStockPerDay === null ? requiredPerDay : requiredStockPerDay)) {
+      return { resourceId: resourceId, requiredPerDay: Number((requiredStockPerDay || requiredPerDay).toFixed(6)),
+        unit: unit || (conversion && conversion.stockUnit) || expectedUnit,
+        source: 'DOMESTIC_WAREHOUSE_STOCK', status: 'AVAILABLE' };
+    }
+    var supplierCount = Math.max(0, Math.floor(finite(evidence && evidence.crossBorderSupplierCount) || 0));
+    var sellDepth = Math.max(0, finite(evidence && evidence.globalUnmatchedSellOfferDepth) || 0);
+    if (supplierCount > 0 || sellDepth + 1e-9 >= (requiredStockPerDay === null ? requiredPerDay : requiredStockPerDay)) {
+      return { resourceId: resourceId, requiredPerDay: Number((requiredStockPerDay || requiredPerDay).toFixed(6)),
+        unit: unit || (conversion && conversion.stockUnit) || expectedUnit,
+        source: 'EXISTING_WORLD_MARKET_SUPPLIER', status: 'SUPPLIER_EVIDENCE_AVAILABLE',
+        supplierCount: supplierCount };
+    }
+    return null;
+  }
+  function economicCapacity(countryId, constructionCost) {
+    var finance = countryBucket('finance', countryId);
+    var treasury = finite(finance.available);
+    if (treasury !== null) return {
+      eligible: treasury >= constructionCost, basis: 'RECORDED_TREASURY',
+      available: treasury, required: constructionCost
+    };
+    var economy = countryBucket('economy', countryId);
+    var gdp = firstFinite([economy.gdp, economy.gdpCurrentUsd, economy.gdpUsd]);
+    if (gdp !== null) {
+      var monthlyCapacity = gdp / 12;
+      return { eligible: monthlyCapacity >= constructionCost, basis: 'MONTHLY_GDP_CAPACITY_PROXY',
+        available: monthlyCapacity, required: constructionCost };
+    }
+    return { eligible: false, basis: 'ECONOMIC_CAPACITY_UNOBSERVED',
+      available: null, required: constructionCost };
+  }
+  function evaluateIndustrialDevelopment(countryId, aggregate, baseline, turn, date) {
+    var rules = record(activeRules && activeRules.npcIndustrialDevelopment);
+    if (rules.enabled !== true) return { status: 'DISABLED' };
+    var key = monthKey(date);
+    if (!key) return { status: 'WAITING_FOR_GAME_DATE' };
+    var previous = developmentCheckpoint(countryId);
+    var current = previous || {
+      schemaVersion: DEVELOPMENT_SCHEMA_VERSION, countryId: countryId, revision: 0,
+      lastEvaluationMonth: null, constructionQueue: [], history: [], lastDecision: null
+    };
+    if (current.lastEvaluationMonth === key) return {
+      status: current.constructionQueue.length ? 'CONSTRUCTION_PENDING' : 'ALREADY_EVALUATED',
+      month: key, pending: current.constructionQueue[0] || null
+    };
+    if (current.constructionQueue.length) {
+      var pendingState = clone(current);
+      pendingState.lastEvaluationMonth = key;
+      pendingState.lastDecision = { month: key, status: 'SKIPPED', reason: 'FACTORY_CONSTRUCTION_ALREADY_PENDING' };
+      var pendingCommit = persistDevelopment(countryId, pendingState, turn, null);
+      return pendingCommit.accepted ? { status: 'CONSTRUCTION_PENDING', month: key,
+        pending: pendingState.constructionQueue[0] } : { status: 'FAILED', reason: pendingCommit.reason };
+    }
+    var profileMap = record(activeCatalog && activeCatalog.factoryProfiles);
+    var recipes = record(activeCatalog && activeCatalog.downstreamFactoryRecipes);
+    var economy = countryBucket('economy', countryId);
+    var resource = countryBucket('resource', countryId);
+    var counts = buildCounts(countryId, baseline, economy);
+    var marketCache = Object.create(null), candidates = [];
+    Object.keys(profileMap).sort().forEach(function (factoryType) {
+      var profile = profileMap[factoryType] || {};
+      var recipeId = String(profile.defaultRecipeId || (Array.isArray(profile.recipeIds) ? profile.recipeIds[0] : '') || '').trim();
+      var recipe = recipeId ? recipes[recipeId] : null;
+      var count = Math.max(0, Math.floor(finite(counts[factoryType]) || 0));
+      var capacity = finite(profile.defaultCapacityPerDay);
+      var constructionCost = finite(profile.constructionCost);
+      var cycleDays = finite(recipe && recipe.cycleDays);
+      if (!recipe || !object(recipe.inputs) || !object(recipe.outputs) ||
+          capacity === null || capacity <= 0 || constructionCost === null || constructionCost <= 0 ||
+          cycleDays === null || cycleDays <= 0 || count >= (finite(rules.maximumFactoriesPerType) || 1000)) return;
+      var construction = economicCapacity(countryId, constructionCost);
+      if (!construction.eligible) return;
+      var utility = record(profile.utilities), utilityState = record(record(countryBucket('transport', countryId).infrastructure).utilitySupply);
+      var utilityStatus = String(utilityState.status || '').toUpperCase();
+      if (['OBSERVED', 'AVAILABLE', 'OPERATIONAL', 'VERIFIED'].indexOf(utilityStatus) >= 0) {
+        var existingDemand = record(aggregate && aggregate.utilityDemand);
+        var requiredPower = Math.max(0, finite(utility.electricityMWhPerDay) || 0);
+        var requiredWater = Math.max(0, finite(utility.waterM3PerDay) || 0);
+        var power = finite(utilityState.electricityMWhPerDay);
+        var water = finite(utilityState.waterM3PerDay);
+        if ((power !== null && power + 1e-9 < (finite(existingDemand.electricityMWhPerDay) || 0) + requiredPower) ||
+            (water !== null && water + 1e-9 < (finite(existingDemand.waterM3PerDay) || 0) + requiredWater)) return;
+      }
+      var inputPlan = [], inputOk = true;
+      Object.keys(recipe.inputs).sort().forEach(function (resourceId) {
+        var coefficient = finite(recipe.inputs[resourceId]);
+        if (coefficient === null || coefficient <= 0) { inputOk = false; return; }
+        var requiredPerDay = capacity / cycleDays * coefficient;
+        var supply = inputSupplyEvidence(countryId, resourceId, requiredPerDay,
+          String(recipe.inputUnit || profile.inputUnit || 'SIMULATION_RESOURCE_UNIT'),
+          aggregate, resource, activeRules, activeCatalog, marketCache);
+        if (!supply) inputOk = false;
+        else inputPlan.push(supply);
+      });
+      if (!inputOk || inputPlan.length !== Object.keys(recipe.inputs).length) return;
+      var outputIds = Object.keys(recipe.outputs).sort();
+      var primary = recipe.presentation && Array.isArray(recipe.presentation.primaryOutputs)
+        ? recipe.presentation.primaryOutputs.filter(function (rid) {
+          return Object.prototype.hasOwnProperty.call(recipe.outputs, rid);
+        }) : outputIds;
+      if (!primary.length) primary = outputIds;
+      var demandRows = [];
+      primary.forEach(function (resourceId) {
+        var coefficient = finite(recipe.outputs[resourceId]);
+        if (coefficient === null || coefficient <= 0) return;
+        var demand = demandEvidence(countryId, resourceId, aggregate, resource, marketCache);
+        if (demand) {
+          demand.outputPerDay = Number((capacity / cycleDays * coefficient).toFixed(6));
+          demandRows.push(demand);
+        }
+      });
+      if (!demandRows.length) return;
+      var demandScore = demandRows.reduce(function (sum, row) { return sum + row.demandPerDay; }, 0);
+      candidates.push({
+        factoryType: factoryType, factoryName: String(profile.name || factoryType),
+        recipeId: recipeId, currentFactoryCount: count, constructionCost: constructionCost,
+        ratedCapacityPerDay: capacity, cycleDays: cycleDays,
+        demandRows: demandRows, inputSupplyPlan: inputPlan,
+        demandScore: Number(demandScore.toFixed(6)),
+        economicCapacity: construction,
+        decisionBasis: 'DOMESTIC_OR_INTERNATIONAL_BUYER_EVIDENCE_AND_VERIFIED_INPUT_SUPPLY'
+      });
+    });
+    candidates.sort(function (a, b) {
+      return b.demandScore - a.demandScore || a.constructionCost - b.constructionCost ||
+        a.factoryType.localeCompare(b.factoryType);
+    });
+    var next = clone(current);
+    next.lastEvaluationMonth = key;
+    next.lastDecision = candidates.length ? {
+      month: key, status: 'BUILD_QUEUED', factoryType: candidates[0].factoryType,
+      demandScore: candidates[0].demandScore
+    } : { month: key, status: 'NO_ELIGIBLE_FACTORY',
+      reason: 'NO_FACTORY_PASSED_DEMAND_ECONOMIC_AND_INPUT_SUPPLY_GATES' };
+    if (!candidates.length) developmentStats.blocked++;
+    if (candidates.length) {
+      var selected = candidates[0];
+      var dueDate = addOneCalendarMonth(date);
+      if (!dueDate) return { status: 'WAITING_FOR_GAME_DATE' };
+      next.constructionQueue = [{
+        constructionId: 'NPC-INDUSTRY-' + countryId + '-' + key + '-' + selected.factoryType,
+        countryId: countryId, factoryType: selected.factoryType, factoryName: selected.factoryName,
+        recipeId: selected.recipeId, decidedDate: date, dueDate: dueDate,
+        status: 'CONSTRUCTION_PENDING', completionDelay: 'ONE_IN_GAME_CALENDAR_MONTH',
+        constructionCostCheck: selected.economicCapacity,
+        demandEvidence: selected.demandRows,
+        inputSupplyPlan: selected.inputSupplyPlan,
+        ratedCapacityPerDay: selected.ratedCapacityPerDay,
+        sourceAuthority: HANDLER_ID
+      }];
+      next.history = next.history.concat([{
+        month: key, status: 'BUILD_QUEUED', constructionId: next.constructionQueue[0].constructionId,
+        factoryType: selected.factoryType, demandScore: selected.demandScore,
+        decidedDate: date, dueDate: dueDate
+      }]).slice(-12);
+    } else {
+      next.constructionQueue = [];
+      next.history = next.history.concat([{
+        month: key, status: 'NO_ELIGIBLE_FACTORY', decidedDate: date
+      }]).slice(-12);
+    }
+    var saved = persistDevelopment(countryId, next, turn, null);
+    if (!saved.accepted) return { status: 'FAILED', reason: saved.reason };
+    developmentStats.decisions++;
+    if (candidates.length) developmentStats.buildsQueued++;
+    return { status: candidates.length ? 'BUILD_QUEUED' : 'NO_ELIGIBLE_FACTORY',
+      month: key, selectedFactoryType: candidates[0] && candidates[0].factoryType || null,
+      dueDate: candidates[0] && next.constructionQueue[0].dueDate || null,
+      candidateCount: candidates.length };
+  }
+  function completeDueConstruction(countryId, baseline, turn, date) {
+    var saved = developmentCheckpoint(countryId);
+    if (!saved || !saved.constructionQueue.length || !date) return null;
+    var pending = saved.constructionQueue[0];
+    if (String(pending.dueDate || '') > date) return null;
+    var economy = countryBucket('economy', countryId);
+    var counts = buildCounts(countryId, baseline, economy);
+    var currentCount = Math.max(0, Math.floor(finite(counts[pending.factoryType]) || 0));
+    var next = clone(saved);
+    next.constructionQueue = [];
+    next.lastCompletedConstruction = {
+      constructionId: pending.constructionId, factoryType: pending.factoryType,
+      completedDate: date, completedTurn: turn, status: 'COMPLETED'
+    };
+    next.history = next.history.concat([{
+      month: monthKey(date), status: 'COMPLETED', constructionId: pending.constructionId,
+      factoryType: pending.factoryType, completedDate: date, completedTurn: turn
+    }]).slice(-12);
+    var commit = persistDevelopment(countryId, next, turn, {
+      factoryType: pending.factoryType, count: currentCount + 1
+    });
+    if (!commit.accepted) return { status: 'FAILED', reason: commit.reason };
+    developmentStats.buildsCompleted++;
+    return { status: 'COMPLETED', factoryType: pending.factoryType,
+      completedDate: date, factoryCount: currentCount + 1 };
+  }
+
   function processCountry(countryValue, context) {
     var countryId = canonicalCountry(countryValue);
     var turn = currentTurn(context);
