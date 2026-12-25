@@ -2368,11 +2368,15 @@
     const activeSellerCurrency=activePairCurrency?String(activePairCurrency.sellerCurrencyCode||sellerCurrencyCode).toUpperCase():sellerCurrencyCode;
     const activeBuyerRate=activePairCurrency?Number(activePairCurrency.buyerRateLocalPerUsd):buyerLiveRate;
     const activeSellerRate=activePairCurrency?Number(activePairCurrency.sellerRateLocalPerUsd):sellerLiveRate;
-    const sellerReferencePrice=intentDraft&&Number.isFinite(Number(intentDraft.unitPrice))&&Number(intentDraft.unitPrice)>0
+    const negotiationQuantity=intentDraft&&Number.isFinite(Number(intentDraft.quantityPerDelivery))
+      ?Number(intentDraft.quantityPerDelivery):null;
+    const sellerReferenceUnitPrice=intentDraft&&Number.isFinite(Number(intentDraft.unitPrice))&&Number(intentDraft.unitPrice)>0
       ?Number(intentDraft.unitPrice):null;
-    const referenceUsdPrice=sellerReferencePrice!==null&&Number.isFinite(Number(sellerLiveRate))&&Number(sellerLiveRate)>0
-      ?sellerReferencePrice/Number(sellerLiveRate):null;
-    const referenceDisplayPrice=referenceUsdPrice;
+    const sellerReferenceTotalPrice=sellerReferenceUnitPrice!==null&&negotiationQuantity!==null&&negotiationQuantity>0
+      ?sellerReferenceUnitPrice*negotiationQuantity:null;
+    const referenceUsdTotalPrice=sellerReferenceTotalPrice!==null&&Number.isFinite(Number(sellerLiveRate))&&Number(sellerLiveRate)>0
+      ?sellerReferenceTotalPrice/Number(sellerLiveRate):null;
+    const referenceDisplayPrice=referenceUsdTotalPrice;
     function formatNegotiationMoney(value,code){
       if(value===null||value===undefined||value===''||!Number.isFinite(Number(value)))return '—';
       const fmt=g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
@@ -2382,12 +2386,13 @@
     const currencyButtons=
       '<div class="omega-market-currency-picker" role="group" aria-label="Choose negotiation currency">'+
         '<button type="button" data-market-currency-mode="USD" aria-pressed="true" '+(Number.isFinite(Number(sellerLiveRate))&&Number(sellerLiveRate)>0?'':'disabled')+'>INTERNATIONAL · USD</button>'+
-        '<button type="button" data-market-currency-mode="BUYER" aria-pressed="false" '+(sellerReferencePrice!==null&&activePairCurrency&&Number(activeBuyerRate)>0&&Number(activeSellerRate)>0?'':'disabled')+'>BUYER · '+esc(activeBuyerCurrency||'—')+'</button>'+
-        '<button type="button" data-market-currency-mode="SELLER" aria-pressed="false" '+(sellerReferencePrice!==null&&activePairCurrency&&Number(activeBuyerRate)>0&&Number(activeSellerRate)>0?'':'disabled')+'>SELLER · '+esc(activeSellerCurrency||'—')+'</button>'+
+        '<button type="button" data-market-currency-mode="BUYER" aria-pressed="false" '+(sellerReferenceTotalPrice!==null&&activePairCurrency&&Number(activeBuyerRate)>0&&Number(activeSellerRate)>0?'':'disabled')+'>BUYER · '+esc(activeBuyerCurrency||'—')+'</button>'+
+        '<button type="button" data-market-currency-mode="SELLER" aria-pressed="false" '+(sellerReferenceTotalPrice!==null&&activePairCurrency&&Number(activeBuyerRate)>0&&Number(activeSellerRate)>0?'':'disabled')+'>SELLER · '+esc(activeSellerCurrency||'—')+'</button>'+
       '</div>'+
       (!activePairCurrency?'<p class="omega-market-negotiation-note">Buyer and seller currencies unlock after both countries approve an active bilateral currency agreement.</p>':'');
     const initialReference=referenceDisplayPrice;
     const initialOffer=initialReference!==null?initialReference:'';
+    const initialReferenceUnit=initialReference!==null&&negotiationQuantity>0?initialReference/negotiationQuantity:null;
     const currencyLabel='USD';
     const currencyForm='<form class="omega-market-currency-form" data-market-currency-form="true" data-player-country="'+esc(playerCountry)+'">'+
       '<header><span>COUNTRY-TO-COUNTRY CURRENCY DEAL</span><h3>Propose settlement in local currency</h3>'+
@@ -2435,8 +2440,9 @@
       :'';
     const form='<form class="omega-market-negotiation-form" data-market-negotiation-form="true" data-player-country="'+esc(playerCountry)+'"'+
       ' data-market-currency-mode="USD" data-market-currency-code="USD"'+
-      ' data-market-reference-seller-price="'+esc(sellerReferencePrice===null?'':sellerReferencePrice)+'"'+
+      ' data-market-reference-seller-price="'+esc(sellerReferenceTotalPrice===null?'':sellerReferenceTotalPrice)+'"'+
       ' data-market-reference-price="'+esc(referenceDisplayPrice===null?'':referenceDisplayPrice)+'"'+
+      ' data-market-reference-unit-price="'+esc(initialReferenceUnit===null?'':initialReferenceUnit)+'"'+
       ' data-market-quantity="'+esc(intentDraft?intentDraft.quantityPerDelivery:0)+'"'+
       ' data-market-seller-live-rate="'+esc(Number.isFinite(Number(sellerLiveRate))?sellerLiveRate:'')+'"'+
       ' data-market-buyer-agreement-rate="'+esc(activeBuyerRate||'')+'" data-market-seller-agreement-rate="'+esc(activeSellerRate||'')+'"'+
@@ -2450,9 +2456,9 @@
       '<label>Trade direction<select name="direction" required '+(intentDraft?'disabled':'')+'><option value="IMPORT"'+(draftDirection==='IMPORT'?' selected':'')+'>Import from partner</option><option value="EXPORT"'+(draftDirection==='EXPORT'?' selected':'')+'>Export to partner</option></select></label>'+
       '<label>Product<select name="resourceId" required '+(intentDraft?'disabled':'')+'>'+productOptions+'</select></label>'+
       '<label>Quantity per delivery<input name="quantityPerDelivery" type="number" min="0.000001" step="any" inputmode="decimal" required value="'+esc(intentDraft?intentDraft.quantityPerDelivery:'')+'" placeholder="Enter quantity"></label>'+
-      '<div class="omega-market-negotiation-price-block"><label>Your offer · unit price<input name="unitPrice" data-market-price-input type="number" min="0.000001" step="any" inputmode="decimal" required value="'+esc(initialOffer)+'" placeholder="Enter your offer"></label>'+
+      '<div class="omega-market-negotiation-price-block"><label>Your total offer · per delivery<input name="totalOffer" data-market-price-input type="number" min="0.000001" step="any" inputmode="decimal" required value="'+esc(initialOffer)+'" placeholder="Enter your total offer"></label>'+
         '<span class="omega-market-negotiation-price-currency" data-market-price-currency>'+currencyLabel+'</span>'+
-        '<small>Seller reference: '+esc(sellerReferencePrice===null?'Not published':formatNegotiationMoney(referenceDisplayPrice,'USD'))+'</small></div>'+
+        '<small>Listed total amount: '+esc(sellerReferenceTotalPrice===null?'Not published':formatNegotiationMoney(referenceDisplayPrice,'USD'))+'</small></div>'+
       '<label class="omega-market-negotiation-discount">Price reduction (%)<input name="priceReductionPct" data-market-discount-input type="range" min="0" max="100" step="0.1" value="0" '+(referenceDisplayPrice===null?'disabled':'')+'>'+
         '<strong data-market-price-reduction-label>Reduction 0.00%</strong></label>'+
       '</div>'+
@@ -2462,12 +2468,12 @@
         '<input type="hidden" name="currencyMode" value="USD">'+
       '</div>'+
       '<div class="omega-market-negotiation-price-summary">'+
-        '<div><small>Reference total</small><strong data-market-price-reference-total>'+esc(formatNegotiationMoney(referenceDisplayPrice===null?null:referenceDisplayPrice*(intentDraft?intentDraft.quantityPerDelivery:0),'USD'))+'</strong></div>'+
-        '<div><small>Your total offer</small><strong data-market-price-offer-total>'+esc(formatNegotiationMoney(referenceDisplayPrice===null?null:referenceDisplayPrice*(intentDraft?intentDraft.quantityPerDelivery:0),'USD'))+'</strong></div>'+
+        '<div><small>Reference total</small><strong data-market-price-reference-total>'+esc(formatNegotiationMoney(referenceDisplayPrice,'USD'))+'</strong></div>'+
+        '<div><small>Your total offer</small><strong data-market-price-offer-total>'+esc(formatNegotiationMoney(referenceDisplayPrice,'USD'))+'</strong></div>'+
         '<div class="is-saving"><small>You save</small><strong data-market-price-savings>'+esc(formatNegotiationMoney(0,'USD'))+'</strong></div>'+
       '</div>'+
-      '<div class="omega-market-negotiation-price-units"><span>Reference / unit <strong data-market-price-unit-reference>'+esc(formatNegotiationMoney(referenceDisplayPrice,'USD'))+'</strong></span>'+
-        '<span>Your offer / unit <strong data-market-price-unit-offer>'+esc(formatNegotiationMoney(referenceDisplayPrice,'USD'))+'</strong></span>'+
+      '<div class="omega-market-negotiation-price-units"><span>Reference / unit <strong data-market-price-unit-reference>'+esc(formatNegotiationMoney(initialReferenceUnit,'USD'))+'</strong></span>'+
+        '<span>Your offer / unit <strong data-market-price-unit-offer>'+esc(formatNegotiationMoney(initialReferenceUnit,'USD'))+'</strong></span>'+
         '<div class="omega-market-price-progress"><i data-market-price-progress style="width:0%"></i></div></div>'+
       '<div class="omega-market-negotiation-grid">'+
       '<label>Pricing model<select name="priceModel"><option value="FIXED">Fixed price</option><option value="MARKET_LINKED">Market linked</option></select></label>'+
@@ -3408,40 +3414,42 @@
           const form=target.closest&&target.closest('form[data-market-negotiation-form]');
           const mode=String(target.getAttribute('data-market-currency-mode')||'USD').toUpperCase();
           if(!form||!['USD','BUYER','SELLER'].includes(mode)||target.disabled)return;
-          const baseSeller=Number(form.getAttribute('data-market-reference-seller-price'));
+          const baseSellerTotal=Number(form.getAttribute('data-market-reference-seller-price'));
           const sellerLive=Number(form.getAttribute('data-market-seller-live-rate'));
           const buyerRate=Number(form.getAttribute('data-market-buyer-agreement-rate'));
           const sellerRate=Number(form.getAttribute('data-market-seller-agreement-rate'));
           const discount=Number(form.elements.priceReductionPct&&form.elements.priceReductionPct.value)||0;
+          const quantity=Number(form.getAttribute('data-market-quantity'))||0;
           let reference=NaN,code='USD',agreementId='';
-          if(mode==='USD'){reference=baseSeller/sellerLive;code='USD';}
+          if(mode==='USD'){reference=baseSellerTotal/sellerLive;code='USD';}
           else if(mode==='BUYER'){
-            reference=baseSeller*buyerRate/sellerRate;
+            reference=baseSellerTotal*buyerRate/sellerRate;
             code=String(form.getAttribute('data-market-buyer-currency')||'');
             agreementId=String(form.getAttribute('data-market-agreement-id')||'');
           }else{
-            reference=baseSeller;
+            reference=baseSellerTotal;
             code=String(form.getAttribute('data-market-seller-currency')||'');
             agreementId=String(form.getAttribute('data-market-agreement-id')||'');
           }
           if(!Number.isFinite(reference)||reference<=0||!code)return;
           form.setAttribute('data-market-currency-mode',mode);
           form.setAttribute('data-market-reference-price',String(reference));
+          form.setAttribute('data-market-reference-unit-price',String(quantity>0?reference/quantity:''));
           form.setAttribute('data-market-currency-code',code);
           if(form.elements.currencyMode)form.elements.currencyMode.value=mode;
           if(form.elements.currencyAgreementId)form.elements.currencyAgreementId.value=agreementId;
-          if(form.elements.unitPrice)form.elements.unitPrice.value=String(Number((reference*(1-discount/100)).toFixed(8)));
+          if(form.elements.totalOffer)form.elements.totalOffer.value=String(Number((reference*(1-discount/100)).toFixed(8)));
           const suffix=form.querySelector('[data-market-price-currency]');if(suffix)suffix.textContent=code;
           Array.from(form.querySelectorAll('[data-market-currency-mode]')).forEach(button=>{
             button.setAttribute('aria-pressed',button===target?'true':'false');
           });
           const quantity=Number(form.getAttribute('data-market-quantity'))||0;
-          const totalBase=reference*quantity,totalOffer=reference*(1-discount/100)*quantity,saved=totalBase-totalOffer;
+          const totalBase=reference,totalOffer=reference*(1-discount/100),saved=totalBase-totalOffer;
           const fmt=value=>(g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
             ?g.OmegaNumberFormat.compact(value):Number(value).toLocaleString('en-US',{maximumFractionDigits:2}))+' '+code;
           const setText=(selector,value)=>{const node=form.querySelector(selector);if(node)node.textContent=value;};
-          setText('[data-market-price-unit-reference]',fmt(reference));
-          setText('[data-market-price-unit-offer]',fmt(reference*(1-discount/100)));
+          setText('[data-market-price-unit-reference]',fmt(quantity>0?reference/quantity:NaN));
+          setText('[data-market-price-unit-offer]',fmt(quantity>0?reference*(1-discount/100)/quantity:NaN));
           setText('[data-market-price-reference-total]',fmt(totalBase));
           setText('[data-market-price-offer-total]',fmt(totalOffer));
           setText('[data-market-price-savings]',fmt(saved));
@@ -3634,16 +3642,17 @@
         const resourceId=valueOf('resourceId');
         const direction=valueOf('direction').toUpperCase();
         const quantity=Number(valueOf('quantityPerDelivery'));
-        const enteredUnitPrice=Number(valueOf('unitPrice'));
+        const enteredTotalOffer=Number(valueOf('totalOffer'));
         const currencyMode=String(form.getAttribute('data-market-currency-mode')||valueOf('currencyMode')||'USD').toUpperCase();
         const buyerAgreementRate=Number(form.getAttribute('data-market-buyer-agreement-rate'));
         const sellerAgreementRate=Number(form.getAttribute('data-market-seller-agreement-rate'));
         const sellerLiveRate=Number(form.getAttribute('data-market-seller-live-rate'));
-        const unitPrice=currencyMode==='USD'
-          ?enteredUnitPrice*sellerLiveRate
+        const sellerTotalOffer=currencyMode==='USD'
+          ?enteredTotalOffer*sellerLiveRate
           :currencyMode==='BUYER'
-            ?enteredUnitPrice*sellerAgreementRate/buyerAgreementRate
-            :enteredUnitPrice;
+            ?enteredTotalOffer*sellerAgreementRate/buyerAgreementRate
+            :enteredTotalOffer;
+        const unitPrice=sellerTotalOffer/quantity;
         const durationMonths=Number(valueOf('durationMonths'));
         const intervalDays=Number(valueOf('intervalDays'));
         const priceModel=valueOf('priceModel').toUpperCase()==='MARKET_LINKED'?'MARKET_LINKED':'FIXED';
@@ -3652,8 +3661,8 @@
           marketIntentFeedback='Proposal rejected: the active player country changed. Reopen the negotiation desk before submitting.';
         }else if(!target||!/^[A-Z]{3}$/.test(target)||target===player||
             !resourceId||!['IMPORT','EXPORT'].includes(direction)||
-            !Number.isFinite(quantity)||quantity<=0||!Number.isFinite(enteredUnitPrice)||enteredUnitPrice<=0||
-            !Number.isFinite(unitPrice)||unitPrice<=0||
+            !Number.isFinite(quantity)||quantity<=0||!Number.isFinite(enteredTotalOffer)||enteredTotalOffer<=0||
+            !Number.isFinite(sellerTotalOffer)||sellerTotalOffer<=0||!Number.isFinite(unitPrice)||unitPrice<=0||
             !Number.isFinite(durationMonths)||durationMonths<=0||!Number.isFinite(intervalDays)||intervalDays<=0){
           marketIntentFeedback='Proposal rejected: choose another country, a registered commodity, and positive quantity and price values.';
         }else if(!bilateral||typeof bilateral.syncMarket!=='function'||typeof bilateral.createProposal!=='function'){
@@ -3692,14 +3701,17 @@
         const field = event.target;
         if (!field) return;
         const priceForm = field.closest && field.closest('form[data-market-negotiation-form]');
-        if (priceForm && (field.name === 'unitPrice' || field.name === 'priceReductionPct')) {
-          const reference=Number(priceForm.getAttribute('data-market-reference-price'));
-          const quantity=Number(priceForm.getAttribute('data-market-quantity'));
-          const amountField=priceForm.elements&&priceForm.elements.unitPrice;
+        if (priceForm && (field.name === 'totalOffer' || field.name === 'priceReductionPct' || field.name === 'quantityPerDelivery')) {
+          const quantity=Number(priceForm.elements&&priceForm.elements.quantityPerDelivery&&priceForm.elements.quantityPerDelivery.value);
+          const referenceUnit=Number(priceForm.getAttribute('data-market-reference-unit-price'));
           const reductionField=priceForm.elements&&priceForm.elements.priceReductionPct;
-          if(Number.isFinite(reference)&&reference>0&&amountField&&reductionField){
+          const amountField=priceForm.elements&&priceForm.elements.totalOffer;
+          if(Number.isFinite(referenceUnit)&&referenceUnit>0&&Number.isFinite(quantity)&&quantity>0&&amountField&&reductionField){
+            const reference=referenceUnit*quantity;
+            priceForm.setAttribute('data-market-reference-price',String(reference));
+            priceForm.setAttribute('data-market-quantity',String(quantity));
             let offered=Number(amountField.value),pct=Number(reductionField.value);
-            if(field.name==='priceReductionPct'){
+            if(field.name==='quantityPerDelivery'||field.name==='priceReductionPct'){
               pct=Math.max(0,Math.min(100,Number.isFinite(pct)?pct:0));
               offered=reference*(1-pct/100);
               amountField.value=String(Number(offered.toFixed(8)));
@@ -3708,20 +3720,18 @@
               reductionField.value=String(Math.max(0,Math.min(100,pct)));
             }else return;
             const actualPct=(reference-offered)/reference*100;
-            const totalBase=reference*(Number.isFinite(quantity)?quantity:0);
-            const totalOffer=offered*(Number.isFinite(quantity)?quantity:0);
-            const saved=totalBase-totalOffer;
+            const saved=reference-offered;
             const code=String(priceForm.getAttribute('data-market-currency-code')||'USD');
             const fmt=value=>Number.isFinite(value)
               ?(g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
                 ?g.OmegaNumberFormat.compact(value):value.toLocaleString('en-US',{maximumFractionDigits:2}))+' '+code:'—';
             const setText=(selector,value)=>{const node=priceForm.querySelector(selector);if(node)node.textContent=value;};
-            setText('[data-market-price-reference-total]',fmt(totalBase));
-            setText('[data-market-price-offer-total]',fmt(totalOffer));
+            setText('[data-market-price-reference-total]',fmt(reference));
+            setText('[data-market-price-offer-total]',fmt(offered));
             setText('[data-market-price-savings]',fmt(saved));
             setText('[data-market-price-reduction-label]',(actualPct>=0?'Reduction ':'Above quote ')+Math.abs(actualPct).toFixed(2)+'%');
-            setText('[data-market-price-unit-reference]',fmt(reference));
-            setText('[data-market-price-unit-offer]',fmt(offered));
+            setText('[data-market-price-unit-reference]',fmt(reference/quantity));
+            setText('[data-market-price-unit-offer]',fmt(offered/quantity));
             const bar=priceForm.querySelector('[data-market-price-progress]');
             if(bar)bar.style.width=Math.max(0,Math.min(100,actualPct))+'%';
           }
