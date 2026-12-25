@@ -3725,6 +3725,7 @@
         const quantity=Number(valueOf('quantityPerDelivery'));
         const enteredTotalOffer=Number(valueOf('totalOffer'));
         const currencyMode=String(form.getAttribute('data-market-currency-mode')||valueOf('currencyMode')||'USD').toUpperCase();
+        const currencyAgreementId=valueOf('currencyAgreementId');
         const buyerAgreementRate=Number(form.getAttribute('data-market-buyer-agreement-rate'));
         const sellerAgreementRate=Number(form.getAttribute('data-market-seller-agreement-rate'));
         const sellerLiveRate=Number(form.getAttribute('data-market-seller-live-rate'));
@@ -3732,7 +3733,7 @@
           ?enteredTotalOffer*sellerLiveRate
           :currencyMode==='BUYER'
             ?enteredTotalOffer*sellerAgreementRate/buyerAgreementRate
-            :enteredTotalOffer;
+            :currencyMode==='SELLER'?enteredTotalOffer:NaN;
         const unitPrice=sellerTotalOffer/quantity;
         const durationMonths=Number(valueOf('durationMonths'));
         const intervalDays=Number(valueOf('intervalDays'));
@@ -3740,6 +3741,15 @@
         const bilateral=g.OmegaBilateralTradeAgreementV1||g.Omega&&g.Omega.BilateralTradeAgreementV1;
         if(!player||!/^[A-Z]{3}$/.test(player)||player!==normaliseCountry(form.getAttribute('data-player-country')||'')){
           marketIntentFeedback='Proposal rejected: the active player country changed. Reopen the negotiation desk before submitting.';
+        }else if(!['USD','BUYER','SELLER'].includes(currencyMode)){
+          marketIntentFeedback='Proposal rejected: choose a supported settlement currency.';
+        }else if(currencyMode==='USD'&&(!Number.isFinite(sellerLiveRate)||sellerLiveRate<=0)){
+          marketIntentFeedback='Proposal rejected: the seller USD exchange rate is unavailable.';
+        }else if(currencyMode!=='USD'&&(!currencyAgreementId||
+            currencyAgreementId!==String(form.getAttribute('data-market-agreement-id')||'')||
+            !Number.isFinite(buyerAgreementRate)||buyerAgreementRate<=0||
+            !Number.isFinite(sellerAgreementRate)||sellerAgreementRate<=0)){
+          marketIntentFeedback='Proposal rejected: the selected local currency requires a valid bilateral currency agreement.';
         }else if(!target||!/^[A-Z]{3}$/.test(target)||target===player||
             !resourceId||!['IMPORT','EXPORT'].includes(direction)||
             !Number.isFinite(quantity)||quantity<=0||!Number.isFinite(enteredTotalOffer)||enteredTotalOffer<=0||
@@ -3749,6 +3759,24 @@
         }else if(!bilateral||typeof bilateral.syncMarket!=='function'||typeof bilateral.createProposal!=='function'){
           marketIntentFeedback='Proposal unavailable: the authoritative bilateral trade runtime is not ready.';
         }else{
+          if(currencyMode!=='USD'){
+            const buyerCountry=direction==='EXPORT'?target:player;
+            const sellerCountry=direction==='EXPORT'?player:target;
+            const agreements=typeof bilateral.getCurrencyAgreements==='function'?bilateral.getCurrencyAgreements(player):[];
+            const currentTurnNow=Math.max(0,Number(simulation.turn||current.turn)||0);
+            const agreement=Array.isArray(agreements)?agreements.find(row=>
+              row&&String(row.agreementId||'')===currencyAgreementId&&String(row.status||'').toUpperCase()==='ACTIVE'&&
+              normaliseCountry(row.buyerCountryId)===buyerCountry&&normaliseCountry(row.sellerCountryId)===sellerCountry&&
+              Number.isInteger(Number(row.effectiveTurn))&&Number.isInteger(Number(row.expiresTurn))&&
+              Number(row.effectiveTurn)<=currentTurnNow&&Number(row.expiresTurn)>=currentTurnNow&&
+              Number(row.buyerRateLocalPerUsd)===buyerAgreementRate&&Number(row.sellerRateLocalPerUsd)===sellerAgreementRate):null;
+            if(!agreement){
+              marketIntentFeedback='Proposal rejected: the selected currency agreement is expired, inactive or belongs to another country pair.';
+              selectedMarketView='negotiate';
+              renderEmbedded();
+              return;
+            }
+          }
           try{
             const syncResult=bilateral.syncMarket(player,target);
             const syncBody=syncResult&&syncResult.status==='APPLIED'&&syncResult.result?syncResult.result:syncResult;
