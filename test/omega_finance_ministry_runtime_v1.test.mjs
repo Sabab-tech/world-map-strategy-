@@ -199,18 +199,40 @@ test('Finance scheduler retains only the player tier while macro callers can adv
   const ngaTreasury=ngaFinance.treasuryBalanceUsd;
   const ngaDebt=ngaEconomy.debt;
   const ngaLedgerCount=ngaFinance.ledger.length;
-  ngaEconomy.npcMacroEconomy={lastProcessedTurn:turn,annualGrowthRatePct:2,financeGdpAppliedTurn:turn-1};
+  ngaEconomy.npcMacroEconomy={
+    lastProcessedTurn:turn,annualGrowthRatePct:2,financeGdpAppliedTurn:turn-1,
+    progression:{
+      interval:{fromTurn:turn-1,toTurn:turn,elapsedTurns:1,elapsedYears:1},
+      industryContributionPp:0.25,tradeGrowthContributionPp:0.75,
+      investmentContributionPp:0.25,totalGrowthContributionPp:1.25
+    }
+  };
   const npc=context.OmegaFinanceMinistry.applyNpcMacroGdp('NGA',{
     turn,stepDurationMs:duration,playerCountryId:'BGD'
   });
   assert.equal(npc.processed,1,JSON.stringify(npc));
-  assert.ok(ngaEconomy.gdp>ngaGdp,'NPC GDP must use the country macro annual growth rate');
+  assert.equal(npc.baseAnnualGrowthRatePct,2);
+  assert.equal(npc.appliedGrowthContributionPp,1.25);
+  assert.equal(npc.appliedTradeGrowthContributionPp,0.75);
+  assert.equal(npc.appliedGrowthRatePct,3.25,
+    'the actual Finance-owned GDP rate must include the same-turn industry, settled net-trade and investment contribution');
+  assert.ok(Math.abs(ngaEconomy.gdp-ngaGdp*1.0325)<=Math.max(1e-6,ngaGdp*1e-12),
+    'a settled export contribution must reach actual NPC GDP exactly once, not remain only in a macro projection');
+  assert.equal(ngaEconomy.npcMacroEconomy.financeGdpAppliedContributionPp,1.25);
+  assert.equal(ngaEconomy.npcMacroEconomy.financeGdpAppliedTradeGrowthContributionPp,0.75);
   assert.equal(ngaEconomy.debt,ngaDebt,'NPC macro-only GDP progression must not accrue national debt interest');
   assert.equal(context.OmegaFinanceMinistry.getFinanceState('NGA').treasuryBalanceUsd,ngaTreasury,
     'NPC macro-only progression must not update Treasury revenue or cash');
   assert.equal(context.OmegaFinanceMinistry.getFinanceState('NGA').ledger.length,ngaLedgerCount,
     'NPC macro-only progression must not post Finance ledger transactions');
   assert.equal(ngaEconomy.npcMacroEconomy.financeGdpAppliedTurn,turn);
+  const gdpAfterTradeContribution=ngaEconomy.gdp;
+  const duplicateNpc=context.OmegaFinanceMinistry.applyNpcMacroGdp('NGA',{
+    turn,stepDurationMs:duration,playerCountryId:'BGD'
+  });
+  assert.equal(duplicateNpc.duplicate,true);
+  assert.equal(ngaEconomy.gdp,gdpAfterTradeContribution,
+    'replaying a committed turn must not apply settled export contribution twice');
 
   const fallbackGdpBaseline = 5000000;
   ngaEconomy.gdp = null;
