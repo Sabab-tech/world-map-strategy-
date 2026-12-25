@@ -261,6 +261,8 @@ test('NPC aggregate factory output becomes real bounded inventory and only accru
   const outputBatchId='NPC-AGG-OUTPUT-NGA-processed_food';
   assert.equal(worldState.resource.NGA.batches.filter(row=>row.batchId===outputBatchId).length,1);
   assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).remainingQuantity,20);
+  assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).status,'AVAILABLE',
+    'new finished goods must enter the export-eligible stock pool');
 
   const replay=dispatch(1,payload,'NGA-AGG-OUT-T1-REPLAY');
   assert.equal(replay.status,'APPLIED');
