@@ -247,8 +247,8 @@ test('NPC aggregate factory output becomes real bounded inventory and only accru
         status:'CALCULATED',tradeComparable:true}]
     }]
   };
-  const dispatch=(turn,payload,commandId)=>context.Omega.MinistryInteroperability.dispatchCommand(
-    'resource',type,'NGA',payload,{turn,commandId,commandType:type}
+  const dispatch=(turn,payload,commandId,countryId='NGA')=>context.Omega.MinistryInteroperability.dispatchCommand(
+    'resource',type,countryId,payload,{turn,commandId,commandType:type}
   );
   const first=dispatch(1,payload,'NGA-AGG-OUT-T1');
   assert.equal(first.status,'APPLIED',JSON.stringify(first));
@@ -287,7 +287,7 @@ test('NPC aggregate factory output becomes real bounded inventory and only accru
     row.type==='NPC_AGGREGATE_FACTORY_OUTPUT_ACCRUAL').length,2);
 
   const playerBefore=worldState.resource.BGD.inventory.iron_ore;
-  const playerAttempt=dispatch(2,{...nextPayload,toTurn:2},'PLAYER-AGG-OUT-MUST-BLOCK');
+  const playerAttempt=dispatch(2,{...nextPayload,toTurn:2},'PLAYER-AGG-OUT-MUST-BLOCK','BGD');
   assert.equal(playerAttempt.status,'FAILED');
   assert.equal(playerAttempt.result.reason,'PLAYER_COUNTRY_FACTORY_RUNTIME_PRESERVED');
   assert.equal(worldState.resource.BGD.inventory.iron_ore,playerBefore,
