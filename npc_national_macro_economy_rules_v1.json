@@ -320,6 +320,6 @@
       "eventDurationTurns": 7,
       "countryEffectsRequireVerifiedCommodityLevelTradeExposure": true
     },
-    "cooperativeYieldEveryCountries": 24
+    "cooperativeYieldEveryCountries": 4
   }
 }
