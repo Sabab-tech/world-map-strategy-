@@ -1028,11 +1028,21 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
     assert.ok(h.npcConsumptionCalls.some(row => row.countryId === countryId && row.turn === 0),
       'player relations, active trade, war and scheduler-active countries are promoted ahead of their shift: ' + countryId);
   }
-  assert.ok(h.npcConsumptionCalls.some(row => row.countryId === friendCountry && row.turn === 11 &&
-    row.elapsedTurns === 11),
-    'an early priority pass must not move the next scheduled shift; the next pass catches up the eleven elapsed days');
+  const friendPasses = h.npcConsumptionCalls
+    .filter(row => row.countryId === friendCountry)
+    .sort((a, b) => a.turn - b.turn);
+  const firstScheduledFriendPass = friendPasses.find(row => row.turn === 11);
+  const priorFriendPass = friendPasses.filter(row => row.turn < 11).at(-1);
+  assert.ok(firstScheduledFriendPass && priorFriendPass,
+    'the friend-priority country must still receive its original shift-11 pass');
+  assert.equal(firstScheduledFriendPass.elapsedTurns, 11 - priorFriendPass.turn,
+    'each catch-up interval starts at the last successful country pass, including earlier priority passes');
 
   const schedule = h.state.simulation.worldMacroEconomyV1.countrySchedule;
+  assert.equal(schedule.countries[friendCountry].lastScheduledTurn, 11,
+    'early priority execution must not move the country’s original scheduled slot');
+  assert.equal(schedule.countries[friendCountry].nextDueTurn, 23,
+    'the next regular pass remains twelve Game Days after its first scheduled day');
   const npcRows = Object.values(schedule.countries).filter(row => row.countryId !== playerId);
   assert.equal(npcRows.length, 196);
   assert.ok(npcRows.every(row => row.lastScheduledTurn !== null && row.nextDueTurn > 99),
