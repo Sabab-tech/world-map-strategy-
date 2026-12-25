@@ -33,6 +33,9 @@
   let selectedMarketLane = 'RAW_RESOURCE';
   let selectedMarketView = 'intentions';
   let selectedMarketIntentDraft = null;
+  let selectedMarketIntentCountryFilter = '';
+  let selectedMarketIntentResourceFilter = '';
+  let selectedMarketIntentDirectionFilter = '';
   let selectedMarketProductId = '';
   let selectedMarketProductRole = 'PRIMARY_OUTPUT';
   let selectedMarketSearch = '';
@@ -1769,9 +1772,11 @@
     const registry = g.OmegaCanonicalIdentityRegistry || g.OmegaCountrySemanticBridge;
     const banking = g.OmegaGovernmentBanking || g.Omega && g.Omega.GovernmentBanking;
     const currencyCache = Object.create(null);
+    const countryMetaCache = Object.create(null);
 
     function countryMeta(code) {
       const key = normaliseCountry(code);
+      if (Object.prototype.hasOwnProperty.call(countryMetaCache, key)) return countryMetaCache[key];
       let row = null;
       try {
         const resolved = registry && typeof registry.resolveCountry === 'function'
@@ -1783,11 +1788,12 @@
       if (/^[A-Z]{2}$/.test(iso2)) {
         flag = String.fromCodePoint(127397 + iso2.charCodeAt(0), 127397 + iso2.charCodeAt(1));
       }
-      return {
+      countryMetaCache[key] = {
         code:key,
         name:String(row && (row.name || row.countryName || row.officialName || row.displayName) || key || 'Unknown country'),
         flag:flag
       };
+      return countryMetaCache[key];
     }
     function sellerCurrency(code) {
       const key = normaliseCountry(code);
@@ -1830,6 +1836,14 @@
       if (!Number.isFinite(checkedTurn)) return;
       plan.candidates.forEach(function (candidate) {
         if (!candidate || typeof candidate !== 'object') return;
+        const publicationEvidence = candidate.evidence && typeof candidate.evidence === 'object'
+          ? candidate.evidence : {};
+        // The Market EOI feed contains only requests published from the bounded
+        // national demand review. Structural sourcing candidates, agreements,
+        // ongoing contracts and proposal records are deliberately excluded.
+        if (String(candidate.source || '').trim().toUpperCase() !== 'NATIONAL_DEMAND_RUNTIME' ||
+            publicationEvidence.publication !== 'READ_ONLY_NATIONAL_INTENT' ||
+            candidate.contractPurpose || candidate.contractId || candidate.agreementId || candidate.proposalId) return;
         const direction = String(candidate.direction || '').trim().toUpperCase();
         const rawTargetCountryId = String(candidate.targetCountryId || '').trim();
         const targetCountryId = rawTargetCountryId ? normaliseCountry(rawTargetCountryId) : null;
@@ -1867,9 +1881,43 @@
         b.priorityScore - a.priorityScore ||
         a.countryId.localeCompare(b.countryId);
     });
-    const answerableStatementCount = playerCountry ? rows.length : 0;
-    const freshRows = rows.filter(row => row.ageTurns <= 30).length;
-    const cards = rows.map(function (row) {
+
+    const countryFilter = selectedMarketIntentCountryFilter
+      ? normaliseCountry(selectedMarketIntentCountryFilter) : '';
+    const resourceFilter = String(selectedMarketIntentResourceFilter || '').trim();
+    const directionFilter = String(selectedMarketIntentDirectionFilter || '').trim().toUpperCase();
+    // A country filter intentionally shows both import requests and export offers.
+    // With only a resource filter, users must explicitly choose Buy or Sell.
+    const requiresDirection = !countryFilter && !!resourceFilter && !['BUY','SELL'].includes(directionFilter);
+    const countryCodes = Array.from(new Set(countryList().map(normaliseCountry)
+      .filter(code => /^[A-Z]{3}$/.test(code))));
+    if (countryFilter && !countryCodes.includes(countryFilter)) countryCodes.push(countryFilter);
+    countryCodes.sort();
+    const countryOptions = countryCodes.map(function (code) {
+      const meta = countryMeta(code);
+      return '<option value="' + esc(code) + '"' + (countryFilter === code ? ' selected' : '') + '>' +
+        esc((meta.flag ? meta.flag + ' ' : '') + meta.name + ' · ' + code) + '</option>';
+    }).join('');
+    const resourceIds = Array.from(new Set(rows.map(row => row.resourceId).filter(Boolean)));
+    if (resourceFilter && !resourceIds.includes(resourceFilter)) resourceIds.push(resourceFilter);
+    resourceIds.sort((a,b) => resourceName(a).localeCompare(resourceName(b)));
+    const resourceOptions = resourceIds.map(function (resourceId) {
+      return '<option value="' + esc(resourceId) + '"' +
+        (resourceFilter === resourceId ? ' selected' : '') + '>' +
+        esc(resourceName(resourceId)) + '</option>';
+    }).join('');
+
+    const filteredRows = requiresDirection ? [] : rows.filter(function (row) {
+      if (countryFilter && row.countryId !== countryFilter) return false;
+      if (resourceFilter && row.resourceId !== resourceFilter) return false;
+      if (!countryFilter && directionFilter === 'BUY' && row.direction !== 'IMPORT') return false;
+      if (!countryFilter && directionFilter === 'SELL' && row.direction !== 'EXPORT') return false;
+      return true;
+    });
+    const matchingCountryCount = new Set(filteredRows.map(row => row.countryId)).size;
+    const answerableStatementCount = playerCountry ? filteredRows.length : 0;
+    const freshRows = filteredRows.filter(row => row.ageTurns <= 30).length;
+    const cards = filteredRows.map(function (row) {
       const own = countryMeta(row.countryId);
       const wantsToBuy = row.direction === 'IMPORT';
       const canRespond = !!playerCountry;
@@ -1923,14 +1971,34 @@
         '<h2>Country Trade EOI Requests</h2><p>Countries publish a request to import a needed product or export an available surplus.</p></div>' +
         '<span class="omega-market-intentions-turn">TURN ' + esc(currentTurn) + '</span></header>' +
       (feedback ? '<div class="omega-market-intent-feedback" role="status" aria-live="polite">' + esc(feedback) + '</div>' : '') +
+      '<div class="omega-market-intent-filters" data-market-intent-filters="true">' +
+        '<label><span>Country</span><select data-market-intent-filter="country" aria-label="Filter EOI requests by country">' +
+          '<option value="">All countries</option>' + countryOptions + '</select></label>' +
+        '<label><span>Resource</span><select data-market-intent-filter="resource" aria-label="Filter EOI requests by resource">' +
+          '<option value="">All resources</option>' + resourceOptions + '</select></label>' +
+        '<label><span>Request side</span><select data-market-intent-filter="direction" aria-label="Filter EOI requests by buying or selling"' +
+          (countryFilter ? ' disabled' : '') + '>' +
+          '<option value=""' + (!directionFilter ? ' selected' : '') + '>' +
+            (countryFilter ? 'Both · country view' : 'Choose Buy or Sell') + '</option>' +
+          '<option value="BUY"' + (!countryFilter && directionFilter === 'BUY' ? ' selected' : '') + '>Buying requests</option>' +
+          '<option value="SELL"' + (!countryFilter && directionFilter === 'SELL' ? ' selected' : '') + '>Selling offers</option>' +
+        '</select></label>' +
+        '<p class="omega-market-intent-filter-summary" data-market-intent-filter-summary="true">' +
+          (requiresDirection
+            ? 'Choose Buying or Selling to view requests for the selected resource.'
+            : 'Showing ' + number(filteredRows.length) + ' matching public EOI request(s) across ' + number(matchingCountryCount) + ' country/countries.') +
+        '</p>' +
+      '</div>' +
       '<div class="omega-market-intent-metrics">' +
-        '<article><small>Visible country EOI requests</small><strong>' + number(rows.length) + '</strong></article>' +
-        '<article><small>Countries with a saved review</small><strong>' + number(trackedCountryCount) + '</strong></article>' +
+        '<article><small>Matching EOI requests</small><strong>' + number(filteredRows.length) + '</strong></article>' +
+        '<article><small>Matching countries</small><strong>' + number(matchingCountryCount) + '</strong></article>' +
         '<article><small>Requests ready to negotiate</small><strong>' + number(answerableStatementCount) + '</strong></article>' +
         '<article><small>Reviewed within 30 turns</small><strong>' + number(freshRows) + '</strong></article>' +
       '</div>' +
-      '<p class="omega-market-intentions-note">Each row is a non-binding expression of interest. Negotiate opens the bilateral trade form with the country, product and quantity prefilled; review or change the price before submitting. No proposal, stock reservation, shipment or payment is created by opening the form.</p>' +
-      (cards || '<div class="omega-market-intentions-empty">No country EOI requests are recorded yet. Countries publish their next request during a bounded national trade review.</div>') +
+      '<p class="omega-market-intentions-note">Only published national-demand requests appear here. Existing bilateral proposals, active supply contracts and structural sourcing plans are not Market EOI requests. A country filter shows both buying requests and selling offers; filtering by resource alone requires choosing Buying or Selling. Negotiate opens the bilateral form; no proposal, stock reservation, shipment or payment is created until you submit and the other country reviews it.</p>' +
+      (requiresDirection
+        ? '<div class="omega-market-intentions-empty" role="status">A resource is selected without a country. Choose Buying requests or Selling offers to display that resource.</div>'
+        : cards || '<div class="omega-market-intentions-empty">No published EOI requests match these filters. Ongoing contracts and their deliveries are not shown in this Market feed.</div>') +
     '</section>';
   }
 
@@ -3087,6 +3155,7 @@
         '.omega-market-intentions-turn{padding:5px 8px;border:1px solid #25658a;border-radius:6px;color:#9edcff;font-size:10px;font-weight:800}' +
         '.omega-market-intent-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.omega-market-intent-metrics article{min-width:0;padding:9px;border:1px solid #1c425e;border-radius:8px;background:#091a2b}.omega-market-intent-metrics small{display:block;color:#91b0c9;font-size:9px}.omega-market-intent-metrics strong{display:block;margin-top:3px;color:#dff6ff;font-size:17px;font-variant-numeric:tabular-nums}' +
         '.omega-market-intentions-note{margin:0;padding:8px 10px;border-left:2px solid #227da4;background:#071929;color:#8daec6;font-size:10px;line-height:1.5}' +
+        '.omega-market-intent-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px;border:1px solid #234b66;border-radius:9px;background:linear-gradient(135deg,#0a2237,#071624)}.omega-market-intent-filters label{display:flex;flex-direction:column;gap:5px;min-width:0;color:#b8d8eb;font-size:10px;font-weight:800}.omega-market-intent-filters select{width:100%;min-width:0;min-height:38px;box-sizing:border-box;padding:8px;border:1px solid #315c78;border-radius:7px;background:#04121f;color:#e8f6ff;font:inherit;font-size:11px}.omega-market-intent-filters select:disabled{opacity:.6;cursor:not-allowed}.omega-market-intent-filter-summary{grid-column:1/-1;margin:0;color:#8faec4;font-size:10px;line-height:1.45}' +
         '.omega-market-intent-row{display:grid;grid-template-columns:minmax(125px,1fr) minmax(140px,1.1fr) minmax(0,2.6fr) auto;align-items:center;gap:9px;padding:10px;border:1px solid #22445f;border-radius:9px;background:linear-gradient(135deg,#0b2034,#071523)}' +
         '.omega-market-intent-country{display:flex;align-items:center;gap:8px;min-width:0}.omega-market-intent-country>span:nth-child(2){display:flex;flex-direction:column;min-width:0;flex:1}.omega-market-intent-country>span:nth-child(2)>strong{font-size:12px;color:#e7f5ff}.omega-market-intent-country>span:nth-child(2)>small{font-size:9px;color:#83a4bd}' +
         '.omega-market-intent-flag{font-size:19px}.omega-market-intent-badge{padding:4px 7px;border-radius:6px;font-size:9px;font-weight:850;white-space:nowrap}.omega-market-intent-badge.is-buy{color:#8bdcff;background:#103b5a;border:1px solid #28648b}.omega-market-intent-badge.is-sell{color:#9aebcc;background:#0d3b35;border:1px solid #22695a}' +
@@ -3096,7 +3165,7 @@
         '.omega-market-intent-feedback{padding:10px;border:1px solid #28768a;border-radius:8px;background:#082738;color:#c8f4ff;font-size:11px}.omega-market-intentions-empty{padding:20px;border:1px dashed #34546b;border-radius:9px;color:#9ab7ca;text-align:center;font-size:11px}' +
         '.omega-market-negotiation{display:flex;flex-direction:column;gap:12px;min-width:0;color:#e3f5ff}.omega-market-negotiation-heading{padding:12px;border:1px solid #276184;border-radius:10px;background:linear-gradient(135deg,#0b2945,#071626)}.omega-market-negotiation-heading span,.omega-market-negotiation-form header>span{font-size:9px;font-weight:850;letter-spacing:.1em;color:#6cddff}.omega-market-negotiation-heading h2{margin:4px 0;font-size:20px}.omega-market-negotiation-heading p,.omega-market-negotiation-form header p{margin:0;color:#9bb9ce;font-size:11px;line-height:1.5}.omega-market-negotiation-form{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid #28516d;border-radius:10px;background:#081a2b}.omega-market-negotiation-form h3{margin:3px 0 5px;color:#e5f7ff;font-size:16px}.omega-market-negotiation-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.omega-market-negotiation-grid label{display:flex;flex-direction:column;gap:4px;min-width:0;color:#b9d6e8;font-size:10px;font-weight:700}.omega-market-negotiation-grid input,.omega-market-negotiation-grid select{width:100%;min-width:0;min-height:38px;box-sizing:border-box;padding:8px;border:1px solid #31536d;border-radius:7px;background:#030d18;color:#ecf7ff;font:inherit;font-size:11px}.omega-market-negotiation-note{margin:0;color:#91afc4;font-size:10px;line-height:1.5}.omega-market-negotiation-warning,.omega-market-negotiation-feedback{margin:0;padding:9px;border:1px solid #8b6734;border-radius:7px;background:#261d11;color:#f4d9a9;font-size:10px;line-height:1.45}.omega-market-negotiation-feedback{border-color:#28768a;background:#082738;color:#c8f4ff}.omega-market-negotiation-form>button{min-height:40px;padding:8px 13px;border:1px solid #2aaba0;border-radius:8px;background:linear-gradient(145deg,#0d7169,#0d3c4f);color:#eafffb;font:inherit;font-size:11px;font-weight:850}.omega-market-negotiation-form>button:disabled{opacity:.45;cursor:not-allowed}.omega-market-negotiation>section{display:flex;flex-direction:column;gap:7px}.omega-market-negotiation>section h3{margin:0;color:#b9e8f8;font-size:13px}.omega-market-negotiation-records{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.omega-market-negotiation-record{min-width:0;padding:9px;border:1px solid #23445e;border-radius:8px;background:#071725;overflow-wrap:anywhere}.omega-market-negotiation-record>div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.omega-market-negotiation-record strong{color:#e0f5ff;font-size:10px}.omega-market-negotiation-record span{color:#8fe5ce;font-size:9px;font-weight:800}.omega-market-negotiation-record small{display:block;margin-top:4px;color:#9cb6c9;font-size:9px}.omega-market-negotiation-empty{padding:12px;border:1px dashed #34546b;border-radius:8px;color:#9ab7ca;text-align:center;font-size:10px}@media(max-width:600px){.omega-market-negotiation-grid,.omega-market-negotiation-records{grid-template-columns:1fr}}' +
         '@media(max-width:900px){.omega-market-intent-row{grid-template-columns:minmax(130px,1fr) minmax(0,1fr)}.omega-market-intent-values{grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr))}.omega-market-intent-actions{grid-column:1/-1}}' +
-        '@media(max-width:600px){.omega-market-intent-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.omega-market-intent-row{grid-template-columns:minmax(0,1fr)}.omega-market-intent-values{grid-column:auto;grid-template-columns:repeat(2,minmax(0,1fr))}.omega-market-intent-country{flex-wrap:wrap}.omega-market-intent-badge{margin-left:28px}.omega-market-intent-actions{grid-column:auto}}';
+        '@media(max-width:600px){.omega-market-intent-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.omega-market-intent-filters{grid-template-columns:minmax(0,1fr)}.omega-market-intent-filter-summary{grid-column:auto}.omega-market-intent-row{grid-template-columns:minmax(0,1fr)}.omega-market-intent-values{grid-column:auto;grid-template-columns:repeat(2,minmax(0,1fr))}.omega-market-intent-country{flex-wrap:wrap}.omega-market-intent-badge{margin-left:28px}.omega-market-intent-actions{grid-column:auto}}';
       const rendered = '<style>' + css() + embeddedCss + activityCss + '</style>' +
         '<div class="omega-rescc-shell omega-rescc-shell--market omega-rescc-market-embedded" role="region" aria-label="Global Commodity Market">' +
         marketViewTabs + marketDailyPipelinePanelMarkup(scopedCountry) +
@@ -3464,6 +3533,24 @@
       root.addEventListener('change', function (event) {
         const field = event.target;
         if (!field) return;
+        const intentFilter = field.getAttribute && field.getAttribute('data-market-intent-filter');
+        if (intentFilter === 'country') {
+          selectedMarketIntentCountryFilter = normaliseCountry(field.value || '') === 'BGD' && !field.value
+            ? '' : String(field.value || '').trim().toUpperCase();
+          if (selectedMarketIntentCountryFilter) selectedMarketIntentDirectionFilter = '';
+          renderEmbedded();
+          return;
+        }
+        if (intentFilter === 'resource') {
+          selectedMarketIntentResourceFilter = String(field.value || '').trim();
+          renderEmbedded();
+          return;
+        }
+        if (intentFilter === 'direction') {
+          selectedMarketIntentDirectionFilter = String(field.value || '').trim().toUpperCase();
+          renderEmbedded();
+          return;
+        }
         if(field.name==='targetCountryId'||field.name==='direction'){
           const form=field.closest&&field.closest('form[data-market-negotiation-form]');
           if(form){
