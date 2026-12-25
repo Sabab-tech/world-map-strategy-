@@ -590,6 +590,8 @@ test('NPC macro progression uses same-unit output, settled trade, investment and
   assert.ok(next.industrialOutputIndex > first.industrialOutputIndex);
   assert.ok(next.investmentActivityIndex > first.investmentActivityIndex);
   assert.ok(next.gdpProjectionUsd > first.gdpProjectionUsd);
+  assert.ok(next.tradeGrowthContributionPp > first.tradeGrowthContributionPp,
+    'newly SETTLED export value must improve the evidence-backed net-trade GDP contribution');
   assert.ok(next.inflationProjectionPct > next.inflationBaselinePct);
   assert.ok(next.unemploymentProjectionPct !== null);
   assert.equal(next.evidenceAvailability.industrialOutput, 'AVAILABLE');
