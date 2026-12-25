@@ -837,8 +837,13 @@
       var cumulative=(Math.max(0,num(existing&&existing.quantity)||0)+delta),
         remaining=(Math.max(0,num(existing&&existing.remainingQuantity)||0)+delta),
         batch=existing?Object.assign({},existing,{
-          quantity:cumulative,remainingQuantity:remaining,lastProducedTurn:toTurn,
-          lastMovementTurn:toTurn,lastMovementType:'NPC_AGGREGATE_PRODUCTION'
+          quantity:cumulative,remainingQuantity:remaining,unit:row.unit,stage:'FINISHED',
+          status:'AVAILABLE',lastProducedTurn:toTurn,lastMovementTurn:toTurn,
+          lastMovementType:'NPC_AGGREGATE_PRODUCTION',
+          provenance:Object.assign({},existing.provenance||{},{
+            source:'OMEGA_AUTONOMOUS_NPC_INDUSTRY_RUNTIME_V2',
+            inputFingerprint:p.inputFingerprint,simulationOnly:true,authority:'COUNTRY_AGGREGATE_RATE'
+          })
         }):{
           batchId:batchId,resourceId:resourceId,materialIdentity:resourceId,
           quantity:delta,remainingQuantity:delta,unit:row.unit,stage:'FINISHED',
