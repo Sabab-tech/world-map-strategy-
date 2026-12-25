@@ -1387,6 +1387,22 @@
           stage: 'NPC_AGGREGATE_INDUSTRY_CHECKPOINT', reason: 'NPC_AGGREGATE_INDUSTRY_CHECKPOINT_UNAVAILABLE' };
       }
       var checkpoint = currentCheckpoint(countryId);
+      var migratedPublicIntents = false;
+      // Existing saves may already be in VALIDATE/MARKET_INTELLIGENCE with a
+      // structural-only candidate queue. Backfill the read-only EOI projection
+      // immediately, without waiting for the next planning cooldown.
+      if (checkpoint.plan && !Array.isArray(checkpoint.plan.publicIntents)) {
+        checkpoint.plan.publicIntents = buildPublicIntentCandidates(countryId, demandRows(countryId));
+        migratedPublicIntents = true;
+        note(checkpoint, turnNumber, 'PUBLIC_INTENTS_MIGRATED',
+          'BACKFILLED_SAVED_PLAN_WITH_READ_ONLY_NATIONAL_INTENTS',
+          checkpoint.plan.publicIntents[0] || null, {
+            publicIntentCount: checkpoint.plan.publicIntents.length,
+            contractQueuePreserved: true,
+            proposalsCreated: false,
+            marketSyncPerformed: false
+          });
+      }
       // Saves created while autonomous proposals were enabled may contain a pending
       // MARKET_INTELLIGENCE or VALIDATE phase. In the read-only national-intent
       // rollout, retain the already-ranked candidates as public statements and
@@ -1409,6 +1425,12 @@
           });
       }
       if (finite(checkpoint.lastProcessedTurn) !== null && checkpoint.lastProcessedTurn >= turnNumber) {
+        if (migratedPublicIntents) {
+          var migrationSaved = persist(countryId, checkpoint, turnNumber);
+          runtimeStats.lastResult = migrationSaved.accepted ? 'PUBLIC_INTENTS_MIGRATED' : 'CHECKPOINT_FAILED';
+          return { status: migrationSaved.accepted ? 'PUBLIC_INTENTS_MIGRATED' : 'CHECKPOINT_FAILED',
+            countryId: countryId, turn: turnNumber, phase: checkpoint.phase, checkpoint: migrationSaved };
+        }
         return { status: 'ALREADY_PROCESSED', countryId: countryId, turn: turnNumber, phase: checkpoint.phase };
       }
       runtimeStats.visits++;
