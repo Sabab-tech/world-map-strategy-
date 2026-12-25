@@ -568,6 +568,52 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           }
         };
         simulation.ministryPump = null;
+        const originalPhaseHandlers = new Map();
+        const originalRunTurnFinalizers = simulation.runTurnFinalizers;
+        const originalFinalizerHandlers = [];
+        for (const phaseName of ['PUBLISH','CHECKPOINT']) {
+          const handler = simulation.phaseHandlers?.get?.(phaseName);
+          if (typeof handler === 'function') {
+            originalPhaseHandlers.set(phaseName, handler);
+            simulation.phaseHandlers.set(phaseName, async function (context) {
+              mark('TURN_PHASE_BEGIN', { turn:context?.turn, phase:phaseName });
+              try {
+                const value = await handler(context);
+                mark('TURN_PHASE_COMPLETE', { turn:context?.turn, phase:phaseName });
+                return value;
+              } catch (error) {
+                mark('TURN_PHASE_FAILED', { turn:context?.turn, phase:phaseName, error:String(error?.message||error) });
+                throw error;
+              }
+            });
+          }
+        }
+        simulation.runTurnFinalizers = async function (context, registeredAtTurnStart) {
+          const entries = (registeredAtTurnStart || [...this.turnFinalizers.values()]).slice();
+          for (const entry of entries) {
+            const originalHandler = entry.handler;
+            originalFinalizerHandlers.push([entry, originalHandler]);
+            entry.handler = async function (finalizerContext) {
+              mark('TURN_FINALIZER_BEGIN', { turn:finalizerContext?.turn, id:entry.id, priority:entry.priority });
+              try {
+                const value = await originalHandler.call(this, finalizerContext);
+                mark('TURN_FINALIZER_COMPLETE', { turn:finalizerContext?.turn, id:entry.id });
+                return value;
+              } catch (error) {
+                mark('TURN_FINALIZER_FAILED', { turn:finalizerContext?.turn, id:entry.id, error:String(error?.message||error) });
+                throw error;
+              }
+            };
+          }
+          mark('TURN_FINALIZERS_BEGIN', { turn:context?.turn, ids:entries.map(entry=>entry.id) });
+          try {
+            const result = await originalRunTurnFinalizers.call(this, context, registeredAtTurnStart);
+            mark('TURN_FINALIZERS_COMPLETE', { turn:context?.turn, results:result });
+            return result;
+          } finally {
+            for (const [entry, handler] of originalFinalizerHandlers.splice(0)) entry.handler = handler;
+          }
+        };
         try {
           const result = await simulation.advance(requestedTurns);
           if (result?.status === 'ERROR' || result?.steps !== requestedTurns) {
@@ -596,6 +642,9 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
         } finally {
           simulation.worldEngine = previousWorldEngine;
           simulation.ministryPump = previousMinistryPump;
+          for (const [phaseName, handler] of originalPhaseHandlers) simulation.phaseHandlers.set(phaseName, handler);
+          simulation.runTurnFinalizers = originalRunTurnFinalizers;
+          for (const [entry, handler] of originalFinalizerHandlers.splice(0)) entry.handler = handler;
         }
       };
 
@@ -1301,7 +1350,13 @@ test('one fresh Chromium gameplay session completes mine extraction through fact
           g.__omegaMineMarketTreasuryAdvanceTurns(1),
           new Promise((resolve, reject) => g.setTimeout(() => reject(new Error(
             'SIMULATION_TURN_TIMEOUT:' + String(Number(g.Game.state.simulation?.turn || 0) + 1) +
-            ':PARTICIPANTS=' + JSON.stringify([...participantHandlers.keys()].map(entry => entry.id))
+            ':PARTICIPANTS=' + JSON.stringify([...participantHandlers.keys()].map(entry => entry.id)) +
+            ':ACTIVE_PARTICIPANT=' + JSON.stringify(simulation.activeTurnParticipant || null) +
+            ':ACTIVE_FINALIZER=' + JSON.stringify(simulation.activeTurnFinalizer || null) +
+            ':FINALIZERS=' + JSON.stringify(simulation.finalizerDiagnostics?.() || []) +
+            ':FINALIZER_RESULTS=' + JSON.stringify(simulation.lastTurnFinalizerResults || []) +
+            ':LIFECYCLE=' + JSON.stringify(g.Omega?.GameLifecycle?.getDiagnostics?.() || null) +
+            ':STEP_IN_PROGRESS=' + JSON.stringify(!!simulation.stepInProgress)
           )), 150000))
         ]);
         const turnCompletedAt = Date.now();
