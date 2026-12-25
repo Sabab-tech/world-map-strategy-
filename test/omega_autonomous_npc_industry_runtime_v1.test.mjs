@@ -218,6 +218,7 @@ test('NPC industry calculates every factory type as a single cached country aggr
   assert.equal(Object.keys(catalogData.factoryProfiles || {}).length, 21,
     'the checked-in industrial catalog must expose all 21 aggregate factory types');
   const harness = createHarness({ playerCountryId: 'USA', country: 'BGD', population: 2000000 });
+  addTextileInputUnits(harness);
   const api = harness.context.OmegaAutonomousNpcIndustryRuntime;
   const prepared = await api.prepare({ catalog: catalogData, rules: economyRules });
   assert.equal(prepared.status, 'READY', 'aggregate source preparation must be ready: ' + JSON.stringify(prepared));
@@ -448,6 +449,13 @@ test('all 196 NPC countries complete their first aggregate calculation and reuse
   assert.equal(harness.callStats.buildProposalCalls, 0);
 });
 
+function addTextileInputUnits(harness) {
+  const resources = harness.state.resource.BGD;
+  for (const resourceId of [
+    'cotton_fibre', 'wool_fibre', 'polymer_resin', 'industrial_chemicals', 'packaging_board'
+  ]) resources.inventoryUnits[resourceId] = 'SIMULATION_RESOURCE_UNIT';
+}
+
 function textileMarketEvidence({ suppliers = true, buyerDemand = true } = {}) {
   const inputs = new Set([
     'cotton_fibre', 'wool_fibre', 'polymer_resin', 'industrial_chemicals', 'packaging_board'
@@ -522,6 +530,7 @@ test('NPC industrial development fails closed when complete raw-input supply or 
     financeAvailable: 1000000,
     marketApi: textileMarketEvidence({ suppliers: false, buyerDemand: true })
   });
+  addTextileInputUnits(noSupplier);
   const apiA = noSupplier.context.OmegaAutonomousNpcIndustryRuntime;
   await apiA.prepare({ catalog: catalogData, rules: economyRules });
   const blockedInputs = await apiA.processCountry('BGD', { turn: 1, playerCountryId: 'USA' });
@@ -534,6 +543,7 @@ test('NPC industrial development fails closed when complete raw-input supply or 
     financeAvailable: 0,
     marketApi: textileMarketEvidence()
   });
+  addTextileInputUnits(noCapital);
   const apiC = noCapital.context.OmegaAutonomousNpcIndustryRuntime;
   await apiC.prepare({ catalog: catalogData, rules: economyRules });
   const blockedCapital = await apiC.processCountry('BGD', { turn: 1, playerCountryId: 'USA' });
