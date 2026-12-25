@@ -2386,8 +2386,8 @@
     const currencyButtons=
       '<div class="omega-market-currency-picker" role="group" aria-label="Choose negotiation currency">'+
         '<button type="button" data-market-currency-mode="USD" aria-pressed="true" '+(Number.isFinite(Number(sellerLiveRate))&&Number(sellerLiveRate)>0?'':'disabled')+'>INTERNATIONAL · USD</button>'+
-        '<button type="button" data-market-currency-mode="BUYER" aria-pressed="false" '+(sellerReferenceTotalPrice!==null&&activePairCurrency&&Number(activeBuyerRate)>0&&Number(activeSellerRate)>0?'':'disabled')+'>BUYER · '+esc(activeBuyerCurrency||'—')+'</button>'+
-        '<button type="button" data-market-currency-mode="SELLER" aria-pressed="false" '+(sellerReferenceTotalPrice!==null&&activePairCurrency&&Number(activeBuyerRate)>0&&Number(activeSellerRate)>0?'':'disabled')+'>SELLER · '+esc(activeSellerCurrency||'—')+'</button>'+
+        '<button type="button" data-market-currency-mode="BUYER" aria-pressed="false" '+(activePairCurrency&&Number(activeBuyerRate)>0&&Number(activeSellerRate)>0?'':'disabled')+'>BUYER · '+esc(activeBuyerCurrency||'—')+'</button>'+
+        '<button type="button" data-market-currency-mode="SELLER" aria-pressed="false" '+(activePairCurrency&&Number(activeBuyerRate)>0&&Number(activeSellerRate)>0?'':'disabled')+'>SELLER · '+esc(activeSellerCurrency||'—')+'</button>'+
       '</div>'+
       (!activePairCurrency?'<p class="omega-market-negotiation-note">Buyer and seller currencies unlock after both countries approve an active bilateral currency agreement.</p>':'');
     const initialReference=referenceDisplayPrice;
@@ -3420,41 +3420,69 @@
           const sellerRate=Number(form.getAttribute('data-market-seller-agreement-rate'));
           const discount=Number(form.elements.priceReductionPct&&form.elements.priceReductionPct.value)||0;
           const quantity=Number(form.getAttribute('data-market-quantity'))||0;
+          const previousMode=String(form.getAttribute('data-market-currency-mode')||'USD').toUpperCase();
+          const currentOffer=Number(form.elements.totalOffer&&form.elements.totalOffer.value);
+          const hasReference=Number.isFinite(baseSellerTotal)&&baseSellerTotal>0;
           let reference=NaN,code='USD',agreementId='';
-          if(mode==='USD'){reference=baseSellerTotal/sellerLive;code='USD';}
-          else if(mode==='BUYER'){
-            reference=baseSellerTotal*buyerRate/sellerRate;
+          if(mode==='USD'){
+            code='USD';
+            if(hasReference)reference=baseSellerTotal/sellerLive;
+          }else if(mode==='BUYER'){
             code=String(form.getAttribute('data-market-buyer-currency')||'');
             agreementId=String(form.getAttribute('data-market-agreement-id')||'');
+            if(hasReference)reference=baseSellerTotal*buyerRate/sellerRate;
           }else{
-            reference=baseSellerTotal;
             code=String(form.getAttribute('data-market-seller-currency')||'');
             agreementId=String(form.getAttribute('data-market-agreement-id')||'');
+            if(hasReference)reference=baseSellerTotal;
           }
-          if(!Number.isFinite(reference)||reference<=0||!code)return;
+          if(!code)return;
+          let convertedOffer=null;
+          if(!hasReference&&Number.isFinite(currentOffer)&&currentOffer>0){
+            const offerInSellerCurrency=previousMode==='USD'?currentOffer*sellerLive:
+              previousMode==='BUYER'?currentOffer*sellerRate/buyerRate:currentOffer;
+            convertedOffer=mode==='USD'?offerInSellerCurrency/sellerLive:
+              mode==='BUYER'?offerInSellerCurrency*buyerRate/sellerRate:offerInSellerCurrency;
+            if(!Number.isFinite(convertedOffer)||convertedOffer<=0)return;
+          }
+          if(hasReference&&(!Number.isFinite(reference)||reference<=0))return;
           form.setAttribute('data-market-currency-mode',mode);
-          form.setAttribute('data-market-reference-price',String(reference));
-          form.setAttribute('data-market-reference-unit-price',String(quantity>0?reference/quantity:''));
+          if(hasReference){
+            form.setAttribute('data-market-reference-price',String(reference));
+            form.setAttribute('data-market-reference-unit-price',String(quantity>0?reference/quantity:''));
+          }
           form.setAttribute('data-market-currency-code',code);
           if(form.elements.currencyMode)form.elements.currencyMode.value=mode;
           if(form.elements.currencyAgreementId)form.elements.currencyAgreementId.value=agreementId;
-          if(form.elements.totalOffer)form.elements.totalOffer.value=String(Number((reference*(1-discount/100)).toFixed(8)));
+          if(hasReference&&form.elements.totalOffer)
+            form.elements.totalOffer.value=String(Number((reference*(1-discount/100)).toFixed(8)));
+          else if(convertedOffer!==null&&form.elements.totalOffer)
+            form.elements.totalOffer.value=String(Number(convertedOffer.toFixed(8)));
           const suffix=form.querySelector('[data-market-price-currency]');if(suffix)suffix.textContent=code;
           Array.from(form.querySelectorAll('[data-market-currency-mode]')).forEach(button=>{
             button.setAttribute('aria-pressed',button===target?'true':'false');
           });
-          const quantity=Number(form.getAttribute('data-market-quantity'))||0;
-          const totalBase=reference,totalOffer=reference*(1-discount/100),saved=totalBase-totalOffer;
           const fmt=value=>(g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
             ?g.OmegaNumberFormat.compact(value):Number(value).toLocaleString('en-US',{maximumFractionDigits:2}))+' '+code;
           const setText=(selector,value)=>{const node=form.querySelector(selector);if(node)node.textContent=value;};
-          setText('[data-market-price-unit-reference]',fmt(quantity>0?reference/quantity:NaN));
-          setText('[data-market-price-unit-offer]',fmt(quantity>0?reference*(1-discount/100)/quantity:NaN));
-          setText('[data-market-price-reference-total]',fmt(totalBase));
-          setText('[data-market-price-offer-total]',fmt(totalOffer));
-          setText('[data-market-price-savings]',fmt(saved));
-          setText('[data-market-price-reduction-label]','Reduction '+discount.toFixed(2)+'%');
-          const bar=form.querySelector('[data-market-price-progress]');if(bar)bar.style.width=discount+'%';
+          const visibleOffer=Number(form.elements.totalOffer&&form.elements.totalOffer.value);
+          setText('[data-market-price-offer-total]',Number.isFinite(visibleOffer)?fmt(visibleOffer):'—');
+          setText('[data-market-price-unit-offer]',quantity>0&&Number.isFinite(visibleOffer)?fmt(visibleOffer/quantity):'—');
+          if(hasReference){
+            const totalOffer=reference*(1-discount/100),saved=reference-totalOffer;
+            setText('[data-market-price-unit-reference]',fmt(quantity>0?reference/quantity:NaN));
+            setText('[data-market-price-unit-offer]',fmt(quantity>0?totalOffer/quantity:NaN));
+            setText('[data-market-price-reference-total]',fmt(reference));
+            setText('[data-market-price-offer-total]',fmt(totalOffer));
+            setText('[data-market-price-savings]',fmt(saved));
+            setText('[data-market-price-reduction-label]','Reduction '+discount.toFixed(2)+'%');
+            const bar=form.querySelector('[data-market-price-progress]');if(bar)bar.style.width=discount+'%';
+          }else{
+            setText('[data-market-price-reference-total]','—');
+            setText('[data-market-price-savings]','—');
+            setText('[data-market-price-reduction-label]','No listed reference');
+            const bar=form.querySelector('[data-market-price-progress]');if(bar)bar.style.width='0%';
+          }
           return;
         }
         if (target.hasAttribute('data-market-currency-action')) {
@@ -3734,6 +3762,23 @@
             setText('[data-market-price-unit-offer]',fmt(offered/quantity));
             const bar=priceForm.querySelector('[data-market-price-progress]');
             if(bar)bar.style.width=Math.max(0,Math.min(100,actualPct))+'%';
+          }else if(field.name==='totalOffer'&&Number.isFinite(quantity)&&quantity>0&&amountField){
+            const code=String(priceForm.getAttribute('data-market-currency-code')||'USD');
+            const offered=Number(amountField.value);
+            const fmt=value=>Number.isFinite(value)
+              ?(g.OmegaNumberFormat&&typeof g.OmegaNumberFormat.compact==='function'
+                ?g.OmegaNumberFormat.compact(value):value.toLocaleString('en-US',{maximumFractionDigits:2}))+' '+code:'—';
+            const unit=offered/quantity;
+            const node=priceForm.querySelector('[data-market-price-offer-total]');
+            if(node)node.textContent=fmt(offered);
+            const unitNode=priceForm.querySelector('[data-market-price-unit-offer]');
+            if(unitNode)unitNode.textContent=fmt(unit);
+            const referenceNode=priceForm.querySelector('[data-market-price-reference-total]');
+            if(referenceNode)referenceNode.textContent='—';
+            const savingsNode=priceForm.querySelector('[data-market-price-savings]');
+            if(savingsNode)savingsNode.textContent='—';
+            const reductionNode=priceForm.querySelector('[data-market-price-reduction-label]');
+            if(reductionNode)reductionNode.textContent='No listed reference';
           }
           return;
         }
