@@ -1818,6 +1818,37 @@
         ? numeric.toLocaleString('en-US', { maximumFractionDigits:3 })
         : '—';
     }
+    const bilateralCommitmentResourcesByCountry = Object.create(null);
+    function hasBilateralCommitmentForResource(countryId, countryTrade, resourceId) {
+      const key = normaliseCountry(countryId);
+      let committed = bilateralCommitmentResourcesByCountry[key];
+      if (!committed) {
+        committed = new Set();
+        const activeContractStatuses = new Set(['ACTIVE','AT_RISK','RATIFICATION_PENDING']);
+        const openProposalStatuses = new Set([
+          'PENDING','SENT','COUNTER','COUNTER_OFFERED','WAITING_DATA',
+          'ACCEPT_PENDING_RATIFICATION','ACCEPTED'
+        ]);
+        const contracts = Array.isArray(countryTrade && countryTrade.bilateralContracts)
+          ? countryTrade.bilateralContracts : [];
+        contracts.forEach(function (row) {
+          if (!row || !activeContractStatuses.has(String(row.status || '').trim().toUpperCase())) return;
+          const resource = String(row.resourceId || '').trim().toUpperCase();
+          if (resource) committed.add(resource);
+        });
+        const proposals = (Array.isArray(countryTrade && countryTrade.bilateralProposalOutbox)
+          ? countryTrade.bilateralProposalOutbox : []).concat(
+          Array.isArray(countryTrade && countryTrade.bilateralProposalInbox)
+            ? countryTrade.bilateralProposalInbox : []);
+        proposals.forEach(function (row) {
+          if (!row || !openProposalStatuses.has(String(row.status || row.inboxStatus || '').trim().toUpperCase())) return;
+          const resource = String(row.resourceId || '').trim().toUpperCase();
+          if (resource) committed.add(resource);
+        });
+        bilateralCommitmentResourcesByCountry[key] = committed;
+      }
+      return committed.has(String(resourceId || '').trim().toUpperCase());
+    }
 
     const byIntent = new Map();
     let trackedCountryCount = 0;
@@ -1848,6 +1879,7 @@
         const rawTargetCountryId = String(candidate.targetCountryId || '').trim();
         const targetCountryId = rawTargetCountryId ? normaliseCountry(rawTargetCountryId) : null;
         const resourceId = String(candidate.resourceId || '').trim();
+        if (resourceId && hasBilateralCommitmentForResource(countryId, bucket, resourceId)) return;
         const quantity = Number(candidate.quantityPerDelivery);
         const savedUnitPrice = Number(candidate.unitPrice);
         const unitPrice = Number.isFinite(savedUnitPrice) && savedUnitPrice > 0 ? savedUnitPrice : null;
@@ -3535,8 +3567,7 @@
         if (!field) return;
         const intentFilter = field.getAttribute && field.getAttribute('data-market-intent-filter');
         if (intentFilter === 'country') {
-          selectedMarketIntentCountryFilter = normaliseCountry(field.value || '') === 'BGD' && !field.value
-            ? '' : String(field.value || '').trim().toUpperCase();
+          selectedMarketIntentCountryFilter = field.value ? normaliseCountry(field.value) : '';
           if (selectedMarketIntentCountryFilter) selectedMarketIntentDirectionFilter = '';
           renderEmbedded();
           return;
