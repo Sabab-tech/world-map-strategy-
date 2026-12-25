@@ -2319,8 +2319,16 @@
     }
     const defaultPartner=intentDraft&&others.includes(intentDraft.targetCountryId)?intentDraft.targetCountryId:(others[0]||'');
     const playerBank=centralBankInfo(playerCountry),partnerBank=centralBankInfo(defaultPartner);
-    const playerCurrency=String(playerBank&&playerBank.currencyCode||'').toUpperCase();
-    const partnerCurrency=String(partnerBank&&partnerBank.currencyCode||'').toUpperCase();
+    function observedCurrencyCode(code,profile){
+      const id=normaliseCountry(code),finance=world.finance&&world.finance[id]||{},
+        economy=world.economy&&world.economy[id]||{},trade=world.trade&&world.trade[id]||{};
+      return String(profile&&profile.currencyCode||
+        (intentDraft&&normaliseCountry(intentDraft.sellerCountryId)===id?intentDraft.sellerCurrency:'')||
+        finance.currencyCode||finance.currency_code||trade.settlementCurrency||
+        economy.currencyCode||economy.currency_code||'').trim().toUpperCase();
+    }
+    const playerCurrency=observedCurrencyCode(playerCountry,playerBank);
+    const partnerCurrency=observedCurrencyCode(defaultPartner,partnerBank);
     const playerRate=playerBank&&Number(playerBank.exchangeRateLocalPerUsd)>0?Number(playerBank.exchangeRateLocalPerUsd):currencyRate(playerCurrency);
     const partnerRate=partnerBank&&Number(partnerBank.exchangeRateLocalPerUsd)>0?Number(partnerBank.exchangeRateLocalPerUsd):currencyRate(partnerCurrency);
     const tradeBuyer=draftDirection==='EXPORT'?defaultPartner:playerCountry;
