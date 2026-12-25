@@ -692,7 +692,9 @@
     var unitsBefore=ctx.stateTransaction.peek('resource.inventoryUnits')||{},
       rawWarehouseBefore=ctx.stateTransaction.peek('resource.warehouse')||null,
       processedBefore=ctx.stateTransaction.peek('resource.processedWarehouse')||null,
-      stockRatios=Object.create(null),stockReasons=Object.create(null);
+      strategicReserve=ctx.stateTransaction.peek('resource.strategicReserve')||{},
+      protectedMap=strategicReserve.availableByResource||strategicReserve.protectedByResource||
+        strategicReserve.minimumByResource||{},stockRatios=Object.create(null);
     function keyed(source,rid){
       var keys=Object.keys(source||{}),exact=keys.indexOf(rid);
       if(exact>=0)return keys[exact];
@@ -704,7 +706,9 @@
       var key=keyed(inventoryBefore,rid),available=key===null?0:Math.max(0,num(inventoryBefore[key])||0),
         raw=warehouseFreeQuantity(rawWarehouseBefore,rid),
         processed=warehouseFreeQuantity(processedBefore,rid),
-        physical=Math.min(available,raw+processed),
+        protectedKey=keyed(protectedMap,rid),
+        protectedQuantity=protectedKey===null?0:Math.max(0,num(protectedMap[protectedKey])||0),
+        physical=Math.max(0,Math.min(available,raw+processed)-protectedQuantity),
         unitKey=keyed(unitsBefore,rid),observedUnit=unitKey===null?null:String(unitsBefore[unitKey]||'').trim(),
         requiredUnit=String(requirement&&requirement.unit||'').trim(),
         requiredPerDay=num(requirement&&requirement.quantityPerDay),
@@ -787,6 +791,20 @@
       return{resourceId:resourceId,quantity:Number(outputTotals[resourceId].toFixed(9)),
         unit:outputUnits[resourceId],utilizationFactor:1};
     }).filter(function(row){return Number.isFinite(row.quantity)&&row.quantity>1e-9;});
+    if(!outputRows.length){
+      var noOutputRuntime={
+        schemaVersion:'1.0.0',lastAccruedTurn:toTurn,
+        lastTransactionId:'NPC-AGGREGATE-OUTPUT-'+c+'-'+toTurn,
+        inputFingerprint:p.inputFingerprint,lastOutputResourceCount:0,lastOutputQuantity:0,
+        lastUtilizationFactor:groupResults.length?Math.min.apply(null,groupResults.map(function(x){return x.utilizationFactor;})):0,
+        groupResults:groupResults.slice(0,32),status:'NO_REALIZED_OUTPUT',updatedTurn:toTurn,
+        authority:'OMEGA_RESOURCE_ECONOMY_RUNTIME_V2'
+      };
+      ctx.stateTransaction.set('resource.npcAggregateOutputRuntime',noOutputRuntime);
+      return{accepted:true,countryId:c,turn:toTurn,status:'NO_REALIZED_OUTPUT',duplicate:false,
+        groupCount:groupResults.length,outputResourceCount:0,totalOutputQuantity:0,
+        groupResults:groupResults,transactionId:noOutputRuntime.lastTransactionId};
+    }
     var inventoryNext=cloneInventoryQuantities(inventoryBefore),unitsNext=cloneInventoryQuantities(unitsBefore),
       batchesBefore=ctx.stateTransaction.peek('resource.batches'),
       batchesNext=Array.isArray(batchesBefore)?batchesBefore.slice():[],
@@ -799,9 +817,8 @@
       }),
       ledgerBefore=ctx.stateTransaction.peek('resource.inventoryLedger'),
       ledgerNext=Array.isArray(ledgerBefore)?ledgerBefore.slice():[],
-      batchIndex=Object.create(null),lotIndex=Object.create(null),maxBatches=Math.max(1,num(rules().runtime.maxBatches)||8192);
+      batchIndex=Object.create(null),maxBatches=Math.max(1,num(rules().runtime.maxBatches)||8192);
     batchesNext.forEach(function(row,index){if(row&&row.batchId)batchIndex[String(row.batchId)]=index;});
-    Object.keys(lotsNext).forEach(function(key){lotIndex[String(key)]=true;});
     processedNext.availableByResource=processedNext.availableByResource||{};
     processedNext.storedBatchIds=Array.isArray(processedNext.storedBatchIds)?processedNext.storedBatchIds:[];
     processedNext.receipts=Array.isArray(processedNext.receipts)?processedNext.receipts:[];
