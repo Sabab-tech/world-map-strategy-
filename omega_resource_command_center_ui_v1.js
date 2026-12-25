@@ -1862,7 +1862,8 @@
       const plan = checkpoint.plan;
       if (!plan || (!Array.isArray(plan.publicIntents) && !Array.isArray(plan.candidates))) return;
       const intentCandidates = Array.isArray(plan.publicIntents) ? plan.publicIntents : plan.candidates;
-      const checkedTurn = Number(plan.createdTurn ?? checkpoint.lastProcessedTurn ?? checkpoint.updatedTurn);
+      const checkedTurn = Number(plan.publicIntentsUpdatedTurn ?? plan.createdTurn ??
+        checkpoint.lastProcessedTurn ?? checkpoint.updatedTurn);
       if (!Number.isFinite(checkedTurn)) return;
       intentCandidates.forEach(function (candidate) {
         if (!candidate || typeof candidate !== 'object') return;
