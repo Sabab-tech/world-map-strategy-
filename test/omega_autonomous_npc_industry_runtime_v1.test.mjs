@@ -448,14 +448,14 @@ test('all 196 NPC countries complete their first aggregate calculation and reuse
   assert.equal(harness.callStats.buildProposalCalls, 0);
 });
 
-function addTextileInputUnits(harness) {
-  const resources = harness.state.resource.BGD;
+function addTextileInputUnits(harness, countryId = 'BGD') {
+  const resources = harness.state.resource[countryId];
   for (const resourceId of [
     'cotton_fibre', 'wool_fibre', 'polymer_resin', 'industrial_chemicals', 'packaging_board'
   ]) resources.inventoryUnits[resourceId] = 'SIMULATION_RESOURCE_UNIT';
 }
 
-function textileMarketEvidence({ suppliers = true, buyerDemand = true } = {}) {
+function textileMarketEvidence({ suppliers = true, buyerDemand = true, buyerDemandByCountry = {} } = {}) {
   const inputs = new Set([
     'cotton_fibre', 'wool_fibre', 'polymer_resin', 'industrial_chemicals', 'packaging_board'
   ]);
@@ -468,7 +468,10 @@ function textileMarketEvidence({ suppliers = true, buyerDemand = true } = {}) {
         domesticUncommittedAvailable: null,
         unmetDomesticDemand30Day: 0,
         domesticBuyerOrderDepth: 0,
-        globalUnmatchedBuyOrderDepth: buyerDemand && key === 'readymade_garments' ? 900 : 0,
+        globalUnmatchedBuyOrderDepth: key === 'readymade_garments' ?
+          (Object.prototype.hasOwnProperty.call(buyerDemandByCountry, countryId)
+            ? Math.max(0, Number(buyerDemandByCountry[countryId]) || 0)
+            : (buyerDemand ? 900 : 0)) : 0,
         globalUnmatchedSellOfferDepth: suppliers && isInput ? 100000 : 0,
         crossBorderSupplierCount: suppliers && isInput ? 1 : 0,
         internationalMarketEvidenceStatus: suppliers && isInput ? 'OBSERVED_ORDER_BOOK_OR_SUPPLIERS' : 'UNOBSERVED'
@@ -477,7 +480,7 @@ function textileMarketEvidence({ suppliers = true, buyerDemand = true } = {}) {
   };
 }
 
-test('NPC industry queues one demanded factory and commissions it exactly one calendar month later', async () => {
+test('NPC industry queues the demand-sized factory quantity and commissions the whole batch one calendar month later', async () => {
   const harness = createHarness({
     playerCountryId: 'USA',
     country: 'BGD',
@@ -498,6 +501,10 @@ test('NPC industry queues one demanded factory and commissions it exactly one ca
     .productionRows.readymade_garments?.quantityPerDay || 0;
   assert.equal(first.development.status, 'BUILD_QUEUED', JSON.stringify(first.development));
   assert.equal(first.development.selectedFactoryType, 'TEXTILE_GARMENT_MILL');
+  assert.equal(first.development.factoryUnitsQueued, 11,
+    '900 units/day of garment demand at 87.5 units/day per factory requires eleven units');
+  assert.equal(first.development.queuedFactoryTypeCount, 1);
+  assert.equal(harness.state.economy.BGD.npcIndustrialDevelopmentV1.constructionQueue[0].quantity, 11);
   assert.equal(first.development.dueDate, '2026-02-28',
     'month-end construction dates must clamp to the final calendar day');
   assert.equal(harness.state.economy.BGD.npcFactoryCounts, undefined,
@@ -515,7 +522,8 @@ test('NPC industry queues one demanded factory and commissions it exactly one ca
   assert.equal(commissioned.constructionCompletion.status, 'COMPLETED',
     JSON.stringify(commissioned.constructionCompletion));
   assert.equal(commissioned.constructionCompletion.factoryType, 'TEXTILE_GARMENT_MILL');
-  assert.equal(harness.state.economy.BGD.npcFactoryCounts.TEXTILE_GARMENT_MILL, baselineCount + 1);
+  assert.equal(commissioned.constructionCompletion.factoryUnitsAdded, 11);
+  assert.equal(harness.state.economy.BGD.npcFactoryCounts.TEXTILE_GARMENT_MILL, baselineCount + 11);
   assert.equal(harness.state.economy.BGD.npcIndustryInputRevision, 1,
     'factory completion must invalidate the saved aggregate factory-count snapshot');
   assert.equal(harness.state.economy.BGD.npcIndustrialDevelopmentV1.lastCompletedConstruction.completedDate,
@@ -523,18 +531,59 @@ test('NPC industry queues one demanded factory and commissions it exactly one ca
   const completedAggregate = harness.state.economy.BGD.npcIndustryRuntimeV1;
   const completedTextile = completedAggregate.factoryRows.find(row =>
     row.factoryType === 'TEXTILE_GARMENT_MILL');
-  assert.equal(completedTextile.factoryCount, baselineCount + 1,
+  assert.equal(completedTextile.factoryCount, baselineCount + 11,
     'the next aggregate pass must include the newly commissioned factory');
   assert.ok((completedAggregate.productionRows.readymade_garments?.quantityPerDay || 0) >
     baselineGarmentRate, 'the commissioned factory must increase its normal aggregate output');
   const lastOutputPayload = harness.callStats.aggregateOutputPayloads.at(-1);
   const realizedTextile = lastOutputPayload.groups.find(row =>
     row.factoryType === 'TEXTILE_GARMENT_MILL');
-  assert.equal(realizedTextile.factoryCount, baselineCount + 1,
+  assert.equal(realizedTextile.factoryCount, baselineCount + 11,
     'new products must enter the same existing aggregate warehouse realization path');
   assert.equal(harness.callStats.buildProposalCalls, 0);
   assert.equal(harness.callStats.productionCalls, 0);
   assert.equal(harness.callStats.projectAdvanceCalls, 0);
+});
+
+test('different NPC countries independently queue different factory quantities in the same month', async () => {
+  const harness = createHarness({
+    playerCountryId: 'USA',
+    country: 'BGD',
+    population: 2000000,
+    date: '2026-01-01T00:00:00.000Z',
+    financeAvailable: 1000000,
+    marketApi: textileMarketEvidence({
+      buyerDemandByCountry: { BGD: 900, ESH: 175 }
+    })
+  });
+  harness.state.finance.ESH = { available: 1000000 };
+  addTextileInputUnits(harness, 'BGD');
+  addTextileInputUnits(harness, 'ESH');
+  const api = harness.context.OmegaAutonomousNpcIndustryRuntime;
+  const prepared = await api.prepare({ catalog: catalogData, rules: economyRules });
+  assert.equal(prepared.status, 'READY', JSON.stringify(prepared));
+
+  const bangladesh = await api.processCountry('BGD', { turn: 1, playerCountryId: 'USA' });
+  const eritrea = await api.processCountry('ESH', { turn: 1, playerCountryId: 'USA' });
+  assert.equal(bangladesh.development.status, 'BUILD_QUEUED');
+  assert.equal(eritrea.development.status, 'BUILD_QUEUED');
+  assert.equal(bangladesh.development.factoryUnitsQueued, 11);
+  assert.equal(eritrea.development.factoryUnitsQueued, 2,
+    '175 units/day divided by 87.5 units/day per factory must queue two units');
+  assert.equal(harness.state.economy.BGD.npcIndustrialDevelopmentV1.constructionQueue[0].quantity, 11);
+  assert.equal(harness.state.economy.ESH.npcIndustrialDevelopmentV1.constructionQueue[0].quantity, 2);
+  assert.equal(harness.state.economy.BGD.npcIndustrialDevelopmentV1.constructionQueue[0].dueDate, '2026-02-01');
+  assert.equal(harness.state.economy.ESH.npcIndustrialDevelopmentV1.constructionQueue[0].dueDate, '2026-02-01');
+  assert.equal(harness.state.economy.BGD.npcFactoryCounts, undefined);
+  assert.equal(harness.state.economy.ESH.npcFactoryCounts, undefined);
+
+  const player = await api.processCountry('USA', { turn: 1, playerCountryId: 'USA' });
+  assert.equal(player.status, 'SKIPPED');
+  assert.equal(player.reason, 'PLAYER_MANUAL_FACTORY_RUNTIME_PRESERVED');
+  assert.equal(harness.state.economy.USA.npcIndustrialDevelopmentV1, undefined);
+  assert.equal(harness.callStats.productionCalls, 0);
+  assert.equal(harness.callStats.projectAdvanceCalls, 0);
+  assert.equal(harness.callStats.buildProposalCalls, 0);
 });
 
 test('NPC industrial development fails closed when complete raw-input supply or financial capacity is missing', async () => {
