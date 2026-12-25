@@ -22,11 +22,41 @@
   },
   "npcExecution": {
     "individualFactoryCycles": false,
-    "autonomousFactoryConstruction": false,
+    "autonomousFactoryConstruction": true,
     "perFactoryProcurement": false
   },
   "player": {
     "manualFactoryProductionUnchanged": true,
     "playerCountryExcludedFromNpcAutomation": true
+  },
+  "npcIndustrialDevelopment": {
+    "enabled": true,
+    "decisionCadence": "ONCE_PER_IN_GAME_CALENDAR_MONTH",
+    "maximumBuildDecisionsPerCountryPerMonth": 1,
+    "maximumPendingConstructionsPerCountry": 1,
+    "completionDelay": "ONE_IN_GAME_CALENDAR_MONTH",
+    "selection": {
+      "domesticDemand": "OBSERVED_NATIONAL_BALANCE_DEFICIT_OR_MARKET_BUYER_ORDERS",
+      "internationalDemand": "EXISTING_WORLD_MARKET_UNMATCHED_BUY_ORDERS",
+      "inputSupply": "EVERY_RECIPE_INPUT_REQUIRES_DOMESTIC_SURPLUS_STOCK_OR_EXISTING_CROSS_BORDER_SUPPLIER",
+      "economicCapacity": "RECORDED_TREASURY_OR_MONTHLY_GDP_CAPACITY_PROXY",
+      "constructionCostSource": "RESOURCE_INDUSTRIAL_CATALOG_FACTORY_PROFILE",
+      "referencePricesAreDemand": false,
+      "unknownEvidencePolicy": "FAIL_CLOSED"
+    },
+    "bounds": {
+      "maximumFactoriesPerType": 1000,
+      "historyLimit": 12,
+      "fixedRecipeFactoriesOnly": true
+    },
+    "authority": {
+      "developmentState": "ECONOMY_MINISTRY_STATE_TRANSACTION",
+      "factoryCounts": "EXISTING_NPC_FACTORY_COUNT_OVERRIDE",
+      "output": "EXISTING_RESOURCE_ECONOMY_AGGREGATE_OUTPUT",
+      "warehouse": "EXISTING_RESOURCE_INVENTORY_AND_BATCH_LEDGER",
+      "market": "EXISTING_GLOBAL_MARKET",
+      "tradeAndSettlement": "EXISTING_AUTONOMOUS_NATIONAL_TRADE_AND_SETTLEMENT"
+    },
+    "minimumInputSupplyCoverageDays": 30
   }
 }

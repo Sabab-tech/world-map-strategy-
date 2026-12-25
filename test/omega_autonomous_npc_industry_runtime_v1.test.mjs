@@ -6,6 +6,7 @@ import vm from 'node:vm';
 const baselineData = JSON.parse(readFileSync('country_factory_starting_baseline_v1.json', 'utf8'));
 const catalogData = JSON.parse(readFileSync('resource_industrial_catalog_v1.json', 'utf8'));
 const economyRules = JSON.parse(readFileSync('resource_economy_rules.json', 'utf8'));
+const industrialDevelopmentRules = JSON.parse(readFileSync('omega_autonomous_npc_industry_rules_v1.json', 'utf8'));
 const engineSource = readFileSync('omega_autonomous_npc_industry_runtime_v1.js', 'utf8');
 const countryIds = Object.keys(baselineData.countries || {}).sort();
 
@@ -16,11 +17,12 @@ function clone(value) {
 function createHarness(options = {}) {
   const playerCountryId = options.playerCountryId || 'USA';
   const state = {
-    simulation: { turn: 1, session: { playerCountryId } },
+    simulation: { turn: 1, date: options.date || '2026-01-01T00:00:00.000Z', session: { playerCountryId } },
     economy: {},
     resource: {},
     population: {},
-    transport: {}
+    transport: {},
+    finance: {}
   };
   const callStats = {
     productionCalls: 0,
@@ -121,12 +123,18 @@ function createHarness(options = {}) {
       const country = state.economy[countryId] || (state.economy[countryId] = {});
       const transaction = {
         get(path) {
-          assert.equal(path, 'economy.npcIndustryRuntimeV1');
-          return country.npcIndustryRuntimeV1;
+          if (path === 'economy.npcIndustryRuntimeV1') return country.npcIndustryRuntimeV1;
+          if (path === 'economy.npcIndustrialDevelopmentV1') return country.npcIndustrialDevelopmentV1;
+          if (path === 'economy.npcFactoryCounts') return country.npcFactoryCounts;
+          if (path === 'economy.npcIndustryInputRevision') return country.npcIndustryInputRevision;
+          throw new Error('UNEXPECTED_TEST_STATE_TRANSACTION_GET:' + path);
         },
         set(path, value) {
-          assert.equal(path, 'economy.npcIndustryRuntimeV1');
-          country.npcIndustryRuntimeV1 = clone(value);
+          if (path === 'economy.npcIndustryRuntimeV1') country.npcIndustryRuntimeV1 = clone(value);
+          else if (path === 'economy.npcIndustrialDevelopmentV1') country.npcIndustrialDevelopmentV1 = clone(value);
+          else if (path === 'economy.npcFactoryCounts') country.npcFactoryCounts = clone(value);
+          else if (path === 'economy.npcIndustryInputRevision') country.npcIndustryInputRevision = value;
+          else throw new Error('UNEXPECTED_TEST_STATE_TRANSACTION_SET:' + path);
         }
       };
       const result = handler({ countryId, payload }, { countryId, stateTransaction: transaction });
@@ -140,7 +148,11 @@ function createHarness(options = {}) {
   };
 
   countryIds.forEach(countryId => addCountry(countryId, 1000000));
-  if (options.country) addCountry(options.country, options.population || 2000000);
+  if (options.country) {
+    addCountry(options.country, options.population || 2000000);
+    if (options.financeAvailable !== undefined)
+      state.finance[options.country] = { available: options.financeAvailable };
+  }
 
   const context = {
     console,
@@ -156,6 +168,9 @@ function createHarness(options = {}) {
     async fetch(url) {
       if (String(url).includes('resource_industrial_catalog_v1.json')) {
         return { ok: true, async json() { return clone(catalogData); } };
+      }
+      if (String(url).includes('omega_autonomous_npc_industry_rules_v1.json')) {
+        return { ok: true, async json() { return clone(industrialDevelopmentRules); } };
       }
       throw new Error('UNEXPECTED_AGGREGATE_SOURCE_FETCH:' + url);
     },
@@ -179,9 +194,11 @@ function createHarness(options = {}) {
     ResourceIndustrialNetwork: industrialNetwork,
     ResourceEconomy: resourceEconomy,
     GovernmentInvestmentRuntimeV1: investment,
+    GlobalMarket: options.marketApi || null,
     Simulation: {
       world: { state },
-      clock: { turn: 1, stepDurationMs: 86400000 },
+      clock: { turn: 1, stepDurationMs: 86400000,
+        simulationDate() { return state.simulation.date; } },
       getPlayerCountryId() { return state.simulation.session.playerCountryId; }
     }
   };
@@ -429,4 +446,121 @@ test('all 196 NPC countries complete their first aggregate calculation and reuse
   assert.equal(harness.callStats.productionCalls, 0);
   assert.equal(harness.callStats.projectAdvanceCalls, 0);
   assert.equal(harness.callStats.buildProposalCalls, 0);
+});
+
+function addTextileInputUnits(harness) {
+  const resources = harness.state.resource.BGD;
+  for (const resourceId of [
+    'cotton_fibre', 'wool_fibre', 'polymer_resin', 'industrial_chemicals', 'packaging_board'
+  ]) resources.inventoryUnits[resourceId] = 'SIMULATION_RESOURCE_UNIT';
+}
+
+function textileMarketEvidence({ suppliers = true, buyerDemand = true } = {}) {
+  const inputs = new Set([
+    'cotton_fibre', 'wool_fibre', 'polymer_resin', 'industrial_chemicals', 'packaging_board'
+  ]);
+  return {
+    inspectCommodityEvidence(countryId, resourceId) {
+      const key = String(resourceId || '').toLowerCase();
+      const isInput = inputs.has(key);
+      return {
+        resourceId: key,
+        domesticUncommittedAvailable: null,
+        unmetDomesticDemand30Day: 0,
+        domesticBuyerOrderDepth: 0,
+        globalUnmatchedBuyOrderDepth: buyerDemand && key === 'readymade_garments' ? 900 : 0,
+        globalUnmatchedSellOfferDepth: suppliers && isInput ? 100000 : 0,
+        crossBorderSupplierCount: suppliers && isInput ? 1 : 0,
+        internationalMarketEvidenceStatus: suppliers && isInput ? 'OBSERVED_ORDER_BOOK_OR_SUPPLIERS' : 'UNOBSERVED'
+      };
+    }
+  };
+}
+
+test('NPC industry queues one demanded factory and commissions it exactly one calendar month later', async () => {
+  const harness = createHarness({
+    playerCountryId: 'USA',
+    country: 'BGD',
+    population: 2000000,
+    date: '2026-01-31T00:00:00.000Z',
+    financeAvailable: 1000000,
+    marketApi: textileMarketEvidence()
+  });
+  addTextileInputUnits(harness);
+  const api = harness.context.OmegaAutonomousNpcIndustryRuntime;
+  const prepared = await api.prepare({ catalog: catalogData, rules: economyRules });
+  assert.equal(prepared.status, 'READY', JSON.stringify(prepared));
+
+  const baselineCount = baselineData.countries.BGD.factoryCounts.TEXTILE_GARMENT_MILL;
+  const first = await api.processCountry('BGD', { turn: 1, playerCountryId: 'USA' });
+  assert.equal(first.status, 'COMPLETED');
+  const baselineGarmentRate = harness.state.economy.BGD.npcIndustryRuntimeV1
+    .productionRows.readymade_garments?.quantityPerDay || 0;
+  assert.equal(first.development.status, 'BUILD_QUEUED', JSON.stringify(first.development));
+  assert.equal(first.development.selectedFactoryType, 'TEXTILE_GARMENT_MILL');
+  assert.equal(first.development.dueDate, '2026-02-28',
+    'month-end construction dates must clamp to the final calendar day');
+  assert.equal(harness.state.economy.BGD.npcFactoryCounts, undefined,
+    'the factory must not exist during its one-month construction period');
+
+  harness.state.simulation.turn = 2;
+  const sameMonth = await api.processCountry('BGD', { turn: 2, playerCountryId: 'USA' });
+  assert.equal(sameMonth.development.status, 'CONSTRUCTION_PENDING');
+  assert.equal(harness.state.economy.BGD.npcIndustrialDevelopmentV1.constructionQueue.length, 1,
+    'a repeated country pass in the same month must not queue a duplicate factory');
+
+  harness.state.simulation.turn = 29;
+  harness.state.simulation.date = '2026-02-28T00:00:00.000Z';
+  const commissioned = await api.processCountry('BGD', { turn: 29, playerCountryId: 'USA' });
+  assert.equal(commissioned.constructionCompletion.status, 'COMPLETED',
+    JSON.stringify(commissioned.constructionCompletion));
+  assert.equal(commissioned.constructionCompletion.factoryType, 'TEXTILE_GARMENT_MILL');
+  assert.equal(harness.state.economy.BGD.npcFactoryCounts.TEXTILE_GARMENT_MILL, baselineCount + 1);
+  assert.equal(harness.state.economy.BGD.npcIndustryInputRevision, 1,
+    'factory completion must invalidate the saved aggregate factory-count snapshot');
+  assert.equal(harness.state.economy.BGD.npcIndustrialDevelopmentV1.lastCompletedConstruction.completedDate,
+    '2026-02-28');
+  const completedAggregate = harness.state.economy.BGD.npcIndustryRuntimeV1;
+  const completedTextile = completedAggregate.factoryRows.find(row =>
+    row.factoryType === 'TEXTILE_GARMENT_MILL');
+  assert.equal(completedTextile.factoryCount, baselineCount + 1,
+    'the next aggregate pass must include the newly commissioned factory');
+  assert.ok((completedAggregate.productionRows.readymade_garments?.quantityPerDay || 0) >
+    baselineGarmentRate, 'the commissioned factory must increase its normal aggregate output');
+  const lastOutputPayload = harness.callStats.aggregateOutputPayloads.at(-1);
+  const realizedTextile = lastOutputPayload.groups.find(row =>
+    row.factoryType === 'TEXTILE_GARMENT_MILL');
+  assert.equal(realizedTextile.factoryCount, baselineCount + 1,
+    'new products must enter the same existing aggregate warehouse realization path');
+  assert.equal(harness.callStats.buildProposalCalls, 0);
+  assert.equal(harness.callStats.productionCalls, 0);
+  assert.equal(harness.callStats.projectAdvanceCalls, 0);
+});
+
+test('NPC industrial development fails closed when complete raw-input supply or financial capacity is missing', async () => {
+  const noSupplier = createHarness({
+    playerCountryId: 'USA',
+    country: 'BGD',
+    financeAvailable: 1000000,
+    marketApi: textileMarketEvidence({ suppliers: false, buyerDemand: true })
+  });
+  addTextileInputUnits(noSupplier);
+  const apiA = noSupplier.context.OmegaAutonomousNpcIndustryRuntime;
+  await apiA.prepare({ catalog: catalogData, rules: economyRules });
+  const blockedInputs = await apiA.processCountry('BGD', { turn: 1, playerCountryId: 'USA' });
+  assert.equal(blockedInputs.development.status, 'NO_ELIGIBLE_FACTORY');
+  assert.equal(noSupplier.state.economy.BGD.npcIndustrialDevelopmentV1.constructionQueue.length, 0);
+
+  const noCapital = createHarness({
+    playerCountryId: 'USA',
+    country: 'BGD',
+    financeAvailable: 0,
+    marketApi: textileMarketEvidence()
+  });
+  addTextileInputUnits(noCapital);
+  const apiC = noCapital.context.OmegaAutonomousNpcIndustryRuntime;
+  await apiC.prepare({ catalog: catalogData, rules: economyRules });
+  const blockedCapital = await apiC.processCountry('BGD', { turn: 1, playerCountryId: 'USA' });
+  assert.equal(blockedCapital.development.status, 'NO_ELIGIBLE_FACTORY');
+  assert.equal(noCapital.state.economy.BGD.npcIndustrialDevelopmentV1.constructionQueue.length, 0);
 });

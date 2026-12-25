@@ -2,7 +2,7 @@
 
 ## Goal
 
-NPC industry is a country-level arithmetic projection, not a simulation of individual NPC factory cycles. The runtime is called from the existing NPC national macro finalizer. It does not add a scheduler, timer, second market, inventory, settlement or construction ledger.
+NPC production remains a country-level aggregate rather than individual factory-cycle simulation. The existing NPC national macro finalizer runs both aggregate production and a bounded monthly industrial-development decision. It does not add an independent scheduler, timer, market, inventory, trade or settlement engine.
 
 Player-owned production continues to use the existing manual Resource Economy factory pipeline. The NPC aggregate runtime skips the selected player country.
 
@@ -26,14 +26,30 @@ The first aggregate calculation is saved to `economy.npcIndustryRuntimeV1`. Late
 
 The cache is invalidated by explicit country input revisions or the listed population/factory/catalog update events. A changed input produces one new aggregate checkpoint; unchanged inputs return `CACHED` without scanning `productionAssets`.
 
+## Monthly NPC industrial development
+
+The same aggregate runtime makes at most one factory-development decision per NPC country per in-game calendar month. It is invoked by the existing NPC macro finalizer; there is no new world scheduler or background timer.
+
+A candidate must pass all of these bounded gates:
+
+- A canonical fixed factory recipe and positive catalog construction cost/capacity must exist.
+- At least one primary output must have a measured domestic deficit, domestic buyer orders, or unmatched international buy orders in the existing Global Market. Reference prices alone are not demand.
+- Every recipe input must have an evidenced domestic daily surplus/warehouse stock or an observed cross-border supplier / executable world sell offer in the existing market with at least 30 days of input coverage.
+- Existing recorded Treasury cash must cover the catalog cost; when a Treasury value is not recorded, the runtime uses a deliberately light monthly-GDP capacity proxy. Unknown financial capacity blocks construction.
+- Recorded utility capacity is checked when available; missing utility evidence is left unknown rather than treated as zero.
+
+Only one build can be pending for a country. A successful decision is saved under `economy.npcIndustrialDevelopmentV1` through the Economy Ministry transaction. The due date is one in-game calendar month after the decision date (month-end dates are clamped to the target month's last day). On the due date, the same authoritative transaction updates the existing `economy.npcFactoryCounts` override and increments `npcIndustryInputRevision`. The next aggregate pass therefore includes the new factory without creating a detailed NPC asset or per-factory cycle.
+
+Input requirements are then exposed by the existing aggregate snapshot and fulfilled through the existing national demand / autonomous trade pipeline. Output continues through the existing aggregate Resource Economy realization into warehouse inventory, batches and inventory ledgers, then the existing market and trade settlement flow. Construction does not create a second market, stock ledger, procurement engine or Finance ledger. The catalog cost is an eligibility check; this development controller does not post a duplicate Treasury debit.
+
 ## Deliberately disabled for NPCs
 
 - Individual factory cycle execution.
 - Per-factory asset inspection and rolling factory audits.
-- NPC factory construction proposals from this industry calculator.
+- Per-factory project progression or construction simulation.
 - Per-factory procurement.
 
-The runtime diagnostics expose zero individual factory inspections, cycles and build proposals. Existing player manual production is not changed.
+The runtime diagnostics continue to expose zero individual factory inspections, cycles and build proposals. Existing player manual production is not changed.
 
 ## Evidence limitations
 
