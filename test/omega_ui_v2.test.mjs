@@ -4159,11 +4159,17 @@ test('market presentation keeps raw, factory-role and food lanes separate and us
   assert.match(availableOfferRenderer,/Respond to national needs in Country Intentions/);
   assert.doesNotMatch(availableOfferRenderer,/Negotiate|disabled|aria-disabled/,
     'the market must not display permanently disabled pseudo-actions');
-  assert.match(market,/Country Intentions/);
+  assert.match(market,/Country Trade EOI Requests/);
   assert.match(market,/data-market-intent-response/);
-  assert.match(market,/'I WANT ' : 'I HAVE '/);
-  assert.doesNotMatch(market,/Quantity wanted|Quantity available to sell|quantityText\(row\.quantity/,
-    'the national-intention screen must show needs and surpluses without quantities');
+  assert.match(market,/WANTS TO IMPORT /);
+  assert.match(market,/OFFERS TO EXPORT /);
+  assert.match(market,/Quantity per delivery/);
+  assert.match(market,/Willing to pay · unit price/);
+  assert.match(market,/Asking price · unit price/);
+  assert.match(market,/Total offered per delivery/);
+  assert.match(market,/Total asking value per delivery/);
+  assert.match(market,/Negotiate<\\/button>/);
+  assert.match(market,/data-market-intent-unit-price/);
   assert.doesNotMatch(market,/esc\(row\.productType === 'RAW_RESOURCE'/,
     'the commodity row must not render raw-resource or factory-product labels below names');
   assert.match(market,/'<span class="omega-market-product-copy"><strong>' \+ esc\(row\.name \|\| row\.id\) \+ '<\/strong><\/span>'/,
