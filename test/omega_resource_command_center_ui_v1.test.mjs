@@ -179,8 +179,8 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   const intentionsPanel = ui.slice(ui.indexOf('function panelMarketIntentions(country, feedback)'),
     ui.indexOf('function panelMarketTransactions(country)'));
   assert.match(intentionsPanel, /autonomousNationalTradeDecision/);
-  assert.match(intentionsPanel, /WANTS TO IMPORT /);
-  assert.match(intentionsPanel, /OFFERS TO EXPORT /);
+  assert.match(intentionsPanel, /BUY REQUEST/);
+  assert.match(intentionsPanel, /SELL OFFER/);
   assert.match(intentionsPanel, /byIntent\.set\(intentKey, row\)/);
   assert.match(intentionsPanel, /data-market-intent-response/);
   assert.match(intentionsPanel, /data-market-intent-quantity/);
