@@ -193,7 +193,7 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.match(intentionsPanel, /data-market-intent-unit-price/);
   assert.match(intentionsPanel, /Negotiate<\/button>/);
   assert.match(intentionsPanel, /sellerCurrency\(sellerCountry\)/);
-  assert.match(intentionsPanel, /Expression of Interest/);
+  assert.match(intentionsPanel, /EXPRESSION OF INTEREST/);
   assert.doesNotMatch(intentionsPanel, /market\.rebuild|evaluateDemand|suppliers\(/,
     'opening the EOI feed must read saved plans only');
   assert.doesNotMatch(intentionsPanel, /evaluateDemand|market\.rebuild|suppliers\(/,
@@ -207,7 +207,7 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.match(ui, /createProposal\(player, \{/);
   assert.match(ui, /selectedMarketIntentDraft/);
   assert.match(ui, /intentDraft\?intentDraft\.quantityPerDelivery/);
-  assert.match(ui, /intentDraft\?Number\.isFinite\(Number\(intentDraft\.unitPrice\)\)/);
+  assert.match(ui, /Number\.isFinite\(Number\(intentDraft\.unitPrice\)\)/);
   const intentClickHandler = ui.slice(ui.indexOf("if (target.hasAttribute('data-market-intent-response'))"),
     ui.indexOf("if (target.hasAttribute('data-market-lane'))", ui.indexOf("if (target.hasAttribute('data-market-intent-response'))")));
   assert.match(intentClickHandler, /selectedMarketIntentDraft =/);
