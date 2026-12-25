@@ -971,9 +971,9 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
     'static country indicators are prepared once during initialization');
 
   const playerId = h.state.simulation.session?.playerCountryId || h.profiles[0].iso3;
-  const coreOrder = h.profiles.map(profile => profile.iso3).sort();
-  const countryForShift = shift => coreOrder.find((countryId, index) =>
-    countryId !== playerId && index % 12 === shift);
+  const npcOrder = h.profiles.map(profile => profile.iso3).sort()
+    .filter(countryId => countryId !== playerId);
+  const countryForShift = shift => npcOrder.find((countryId, index) => index % 12 === shift);
   const friendCountry = countryForShift(11); // Shift 11: early priority must not move its scheduled day.
   const tradeCountry = countryForShift(10);
   const warCountry = countryForShift(9);
