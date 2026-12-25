@@ -420,54 +420,64 @@
   function npcAggregateMarketProfiles(countryId, marketApi) {
     var industry = npcAggregateIndustrySnapshot(countryId);
     if (!industry || !marketApi || typeof marketApi.describeProduct !== 'function') return [];
-    var productionRows = industry.productionRows || {};
     var balances = industry.balanceByResource || {};
+    var populationRows = industry.populationConsumptionRows || {};
+    var inputRows = industry.factoryInputRows || {};
     var output = [];
-    Object.keys(productionRows).forEach(function (key) {
-      var row = productionRows[key];
-      if (!row || row.tradeComparable === false) return;
-      var resourceId = String(row.resourceId || key).trim();
-      var production = finite(row.quantityPerDay);
-      if (!resourceId || production === null || production <= 0) return;
-      var product = null;
-      try { product = marketApi.describeProduct(resourceId); } catch (_) {}
-      if (!product || id(product.productType) !== 'FACTORY_PRODUCT') return;
-      var balanceKey = Object.keys(balances).find(function (candidate) {
+    function matchingRow(map, resourceId) {
+      var key = Object.keys(map).find(function (candidate) {
         return token(candidate) === token(resourceId);
       });
-      var balance = balanceKey === undefined ? null : balances[balanceKey];
-      var demand = finite(balance && balance.overlapSafeDemandPerDay);
-      var unit = String(row.unit || balance && balance.unit || '').trim();
-      var demandUnit = String(balance && balance.unit || '').trim();
-      var populationRows = industry.populationConsumptionRows || {};
-      var inputRows = industry.factoryInputRows || {};
-      var hasPopulationDemandRow = Object.keys(populationRows).some(function (candidate) {
-        return token(candidate) === token(resourceId);
+      return key === undefined ? null : map[key];
+    }
+    function appendProductionRows(rows, expectedType, source) {
+      Object.keys(rows || {}).forEach(function (key) {
+        if (output.length >= 192) return;
+        var row = rows[key];
+        if (!row || row.tradeComparable === false) return;
+        var resourceId = String(row.resourceId || key).trim();
+        var production = finite(row.quantityPerDay);
+        if (!resourceId || production === null || production <= 0) return;
+        var product = null;
+        try { product = marketApi.describeProduct(resourceId); } catch (_) {}
+        if (!product || id(product.productType) !== expectedType) return;
+        var balance = matchingRow(balances, resourceId);
+        var populationRow = matchingRow(populationRows, resourceId);
+        var inputRow = matchingRow(inputRows, resourceId);
+        var populationNotApplicable = populationRow &&
+          id(populationRow.status) === 'NOT_APPLICABLE_TO_POPULATION';
+        var hasPopulationDemand = !!populationRow && !populationNotApplicable;
+        var hasFactoryInputDemand = !!inputRow;
+        var demand = finite(balance && balance.overlapSafeDemandPerDay);
+        var unit = String(row.unit || balance && balance.unit || '').trim();
+        var demandUnit = String(balance && balance.unit || '').trim();
+        if (demand === null && !hasPopulationDemand && !hasFactoryInputDemand) {
+          // No population-linked consumption applies and no downstream factory
+          // input is declared. Publish observed output as available supply without
+          // inventing a household consumption rate.
+          demand = 0;
+          demandUnit = unit;
+        }
+        if (demand === null || demand < 0 || !unit || !demandUnit ||
+            token(unit) !== token(demandUnit)) return;
+        output.push({
+          resourceId: resourceId,
+          productionPerDay: production,
+          demandPerDay: demand,
+          unit: unit,
+          source: source,
+          productionEvidence: row.status || (expectedType === 'RAW_RESOURCE'
+            ? 'OBSERVED_NATIONAL_RESOURCE_PRODUCTION' : 'SIMULATED_AGGREGATE_FACTORY_CAPACITY'),
+          demandEvidence: demand === 0 && !hasPopulationDemand && !hasFactoryInputDemand
+            ? 'NO_MODELED_DOMESTIC_DEMAND'
+            : (balance && balance.demandOverlapPolicy || 'POPULATION_AND_FACTORY_INPUT_DEMAND')
+        });
       });
-      var hasFactoryInputDemandRow = Object.keys(inputRows).some(function (candidate) {
-        return token(candidate) === token(resourceId);
-      });
-      if (demand === null && !hasPopulationDemandRow && !hasFactoryInputDemandRow) {
-        // No household or downstream-factory demand is declared for this
-        // manufactured good. It can still be listed as available supply; this
-        // is a simulation-model zero, not a claim about real-world consumption.
-        demand = 0;
-        demandUnit = unit;
-      }
-      if (demand === null || demand < 0 || !unit || !demandUnit ||
-          token(unit) !== token(demandUnit)) return;
-      output.push({
-        resourceId: resourceId,
-        productionPerDay: production,
-        demandPerDay: demand,
-        unit: unit,
-        source: 'NPC_AGGREGATE_FACTORY_OUTPUT_AND_NATIONAL_DEMAND',
-        productionEvidence: row.status || 'SIMULATED_AGGREGATE_FACTORY_CAPACITY',
-        demandEvidence: demand === 0 && !hasPopulationDemandRow && !hasFactoryInputDemandRow
-          ? 'NO_MODELED_DOMESTIC_DEMAND'
-          : (balance && balance.demandOverlapPolicy || 'POPULATION_AND_FACTORY_INPUT_DEMAND')
-      });
-    });
+    }
+    appendProductionRows(industry.rawProductionRows || {}, 'RAW_RESOURCE',
+      'NPC_AGGREGATE_RAW_RESOURCE_OUTPUT_AND_NATIONAL_DEMAND');
+    appendProductionRows(industry.productionRows || {}, 'FACTORY_PRODUCT',
+      'NPC_AGGREGATE_FACTORY_OUTPUT_AND_NATIONAL_DEMAND');
     return output;
   }
 
