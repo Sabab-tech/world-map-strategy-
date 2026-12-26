@@ -1043,6 +1043,14 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
     dailyResults.push(result);
   }
 
+  const firstFiveDays = dailyResults.slice(0,5);
+  const firstFiveCountries = firstFiveDays.reduce((sum,row)=>sum+row.processedCountries,0);
+  const firstFiveEoiRefreshes = firstFiveDays.reduce((sum,row)=>sum+row.tradeIntents.refreshedCountries,0);
+  assert.ok(firstFiveCountries >= 80,
+    'by the end of Game Day 5, at least eighty distinct NPC country passes must have been covered by the 12-day rotation');
+  assert.equal(firstFiveEoiRefreshes,firstFiveCountries,
+    'each of those first-five-day NPC passes must publish or refresh its country Trade EOI in the same turn');
+
   const callCounts = new Map();
   for (const row of h.npcConsumptionCalls) callCounts.set(row.countryId, (callCounts.get(row.countryId) || 0) + 1);
   assert.equal(callCounts.size, 196, 'all 196 NPC countries must receive their scheduled passes');
