@@ -1158,11 +1158,13 @@ assert.ok(extractionHandlerSource.includes("if(!liveWarehouse){") &&
   extractionHandlerSource.includes("ctx.stateTransaction.set('resource.warehouse',warehouse);") &&
   extractionHandlerSource.includes("}else{"),
   'a full warehouse write is permitted only once when creating a missing legacy warehouse');
-assert.ok(extractionHandlerSource.indexOf("if(!liveWarehouse){") <
-  extractionHandlerSource.indexOf("ctx.stateTransaction.set('resource.warehouse',warehouse);") &&
-  extractionHandlerSource.indexOf("ctx.stateTransaction.set('resource.warehouse',warehouse);") <
-  extractionHandlerSource.indexOf("}else{"),
-  'existing warehouses must use sparse writes, not whole-object replacement');
+const warehouseCreateGuardIndex=extractionHandlerSource.indexOf("if(!liveWarehouse){");
+const warehouseInitialWriteIndex=extractionHandlerSource.indexOf("ctx.stateTransaction.set('resource.warehouse',warehouse);");
+const warehouseExistingBranchIndex=extractionHandlerSource.indexOf("}else{",warehouseCreateGuardIndex);
+assert.ok(warehouseCreateGuardIndex>=0 &&
+  warehouseInitialWriteIndex>warehouseCreateGuardIndex &&
+  warehouseExistingBranchIndex>warehouseInitialWriteIndex,
+  'whole warehouse write must be confined to the one-time missing-warehouse creation branch');
 assert.doesNotMatch(countryProductionSource,/for\(const row of currentLedger\)|currentLedger\.filter\(/,
   'mine candidate selection must not rescan the complete retained production ledger');
 assert.match(countryProductionSource,/for\(let stageIndex=stages\.length-1;stageIndex>=0;stageIndex--\)/);
