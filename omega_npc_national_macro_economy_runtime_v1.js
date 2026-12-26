@@ -2623,7 +2623,7 @@
     // earlier simulation-turn commit as proof that NPC EOI data is already ready.
     try {
       if (typeof g.dispatchEvent === 'function' && typeof g.CustomEvent === 'function') {
-        g.dispatchEvent(new g.CustomEvent('OMEGA_NPC_WORLD_MACRO_COMPLETED', {
+        g.dispatchEvent(new g.CustomEvent('OMEGA_NPC_WORLD_MACRO_REFRESH_READY', {
           detail: {
             schemaVersion: 1,
             source: 'OMEGA_NPC_NATIONAL_MACRO_ECONOMY_RUNTIME_V1',
