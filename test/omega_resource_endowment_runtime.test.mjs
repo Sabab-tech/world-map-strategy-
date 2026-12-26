@@ -1130,6 +1130,15 @@ const countryProductionStart=endowmentRuntimeSource.indexOf('async function star
 const countryProductionEnd=endowmentRuntimeSource.indexOf('function countryResourceState',countryProductionStart);
 const countryProductionSource=endowmentRuntimeSource.slice(countryProductionStart,countryProductionEnd);
 assert.match(countryProductionSource,/getMineProductionPeriodIndex\(currentLedger,productionPeriodId\)/);
+assert.match(countryProductionSource,/if\(n\(bucket\.lastExtractionTurn\)===t\)/,
+  'fresh resource periods must bypass retained mine output/path attempt scans');
+assert.ok(extractionHandlerSource.includes("readOnlyStatePath('resource.mines')"),
+  'mine rows must be read without deep-cloning the whole country mine array');
+assert.ok(extractionHandlerSource.includes("ctx.stateTransaction.set('resource.mines.'+index"),
+  'changed mines must be committed using sparse numeric child-path writes');
+assert.ok(!extractionHandlerSource.includes("ctx.stateTransaction.get('resource.mines')") &&
+  !extractionHandlerSource.includes("ctx.stateTransaction.set('resource.mines',mines)"),
+  'extraction must not copy and recommit the full mine register for each slice');
 assert.doesNotMatch(countryProductionSource,/for\(const row of currentLedger\)|currentLedger\.filter\(/,
   'mine candidate selection must not rescan the complete retained production ledger');
 assert.match(countryProductionSource,/for\(let stageIndex=stages\.length-1;stageIndex>=0;stageIndex--\)/);
@@ -1218,7 +1227,10 @@ for(let index=0;index<9;index++){
 const multiSliceHydration=await runtime.hydrateCountry('BGD');
 assert.equal(multiSliceHydration.status,'APPLIED',JSON.stringify(multiSliceHydration));
 const multiSliceIndexBefore=runtime.diagnostics().canonicalSiteExtractionIndex;
+const multiSliceMineRowsBefore=globalThis.Game.state.resource.BGD.mines;
 const multiSliceStart=await runtime.startCountryProduction('BGD',multiSliceSiteIds,{skipHydrationIfReady:true});
+assert.equal(globalThis.Game.state.resource.BGD.mines,multiSliceMineRowsBefore,
+  'multi-slice extraction must preserve mine-array identity and update only touched rows');
 const multiSliceIndexAfter=runtime.diagnostics().canonicalSiteExtractionIndex;
 assert.ok(multiSliceStart.extractionSliceCount>=2,
   'the regression fixture must exercise more than one extraction slice: '+JSON.stringify(multiSliceStart));
