@@ -1148,9 +1148,8 @@ test('197-country NPC macro enforces a bounded per-device workload, preserves pr
   assert.ok(Number.isFinite(diagnostics.worldPassLastPerformance.maxCountryMs));
 });
 
-test('mobile NPC macro finalizer keeps priority and scheduled work inside a six-country hard cap', async () => {
+test('mobile NPC macro finalizer caps priority + scheduled passes and preserves overdue work across profile migration', async () => {
   const h = createHarness({ rosterSize: 197, shiftDays: 12, maxPriorityCountriesPerTurn: 8 });
-  h.context.navigator = { userAgent: 'Android 17 Mobile', deviceMemory: 4, hardwareConcurrency: 8 };
   const init = await h.context.Omega.NpcNationalMacroEconomy.init();
   assert.equal(init.coreCountryCount, 197);
   const playerId = h.state.simulation.session.playerCountryId;
@@ -1162,7 +1161,22 @@ test('mobile NPC macro finalizer keeps priority and scheduled work inside a six-
     }]))
   };
   const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
-  for (let turn = 0; turn < 8; turn += 1) {
+
+  // First create a standard-device schedule, then simulate an old cadence with
+  // an overdue country before switching to Android's stricter profile.
+  h.state.simulation.turn = 0;
+  const standardResult = await finalizer.handler({ turn: 0, stepDurationMs: 86400000, state: h.state });
+  assert.equal(standardResult.performance.deviceProfile, 'STANDARD');
+  assert.equal(standardResult.performance.maxCountriesPerTurn, rules.worldMacro.maxCountriesPerTurnStandard);
+  const schedule = h.state.simulation.worldMacroEconomyV1.countrySchedule;
+  const overdueCountry = npcIds[0];
+  assert.equal(schedule.countries[overdueCountry].lastProcessedTurn, 0,
+    'the selected first-slot country must be committed before the migration fixture');
+  schedule.cycleDays = 12;
+  schedule.countries[overdueCountry].nextDueTurn = 0;
+  h.context.navigator = { userAgent: 'Android 17 Mobile', deviceMemory: 4, hardwareConcurrency: 8 };
+
+  for (let turn = 1; turn < 8; turn += 1) {
     h.state.simulation.turn = turn;
     const result = await finalizer.handler({ turn, stepDurationMs: 86400000, state: h.state });
     assert.equal(result.status, 'COMPLETED', JSON.stringify(result.failures.slice(0, 3)));
@@ -1183,9 +1197,12 @@ test('mobile NPC macro finalizer keeps priority and scheduled work inside a six-
       'the mobile stagger must account for the four regular slots left after priority capacity');
     assert.ok(result.performance.yields >= Math.floor(result.processedCountries / 2),
       'mobile processing must yield at least every two completed country passes');
+    if (turn === 1) {
+      assert.equal(schedule.countries[overdueCountry].lastProcessedTurn, 1,
+        'the legacy overdue country must remain eligible after switching to the mobile cadence');
+    }
   }
 });
-
 test('static shell, server bootstrap and offline cache load the same runtime/config',()=>{
   const staticIndex=indexHtml.indexOf('omega_npc_national_macro_economy_runtime_v1.js');
   const staticTrade=indexHtml.indexOf('omega_global_trade_system.js');
