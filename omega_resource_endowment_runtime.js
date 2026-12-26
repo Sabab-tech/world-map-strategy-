@@ -2226,7 +2226,9 @@ function batchFromExtraction(x,record){
       warehouse.storedBatchIds.length;
     const warehouseAvailableByResourceWrites=new Map();
     const warehouseStoredBatchIdsPending=new Set(),warehouseStoredBatchIdWrites=[];
-    let warehouseReceiptsChanged=false;
+    // Stage only new receipts. Re-copying retained history for each two-row
+    // mobile slice made extraction work grow with both history size and slice count.
+    const warehouseReceiptWrites=[];
     
     const persistedMineStates=current;
     const explicitOccurrenceKeys=new Set(Array.isArray(cmd?.payload?.occurrenceKeys)?cmd.payload.occurrenceKeys.map(String):[]);
@@ -2715,12 +2717,11 @@ function batchFromExtraction(x,record){
           batchId:storedBatchId
         });
       }
-      warehouse.receipts=appendBounded(warehouse.receipts,{
+      warehouseReceiptWrites.push({
         receiptId:'WH-REC-'+batch.batchId,warehouseId:batch.warehouseId,countryId:c,batchId:batch.batchId,
         occurrenceKey:x.occurrenceKey,resourceId:resource,quantity:q,unit:batch.unit,purity:batch.purity,gradePercent:batch.grade,
         receivedFrom:'MINE_EXTRACTION',simulationTurn:productionPeriodTurn,productionPeriodId,status:'RECEIVED'
-      },MAX_LEDGER);
-      warehouseReceiptsChanged=true;
+      });
       warehouse.lastReceiptTurn=productionPeriodTurn;
       mineProductionLedger.push({
         productionId:record.extractionId,mineId:x.occurrenceKey,siteReferenceKey:x.siteReferenceKey||null,mineName:x.depositName,depositKey:x.depositKey,
@@ -2813,6 +2814,7 @@ function batchFromExtraction(x,record){
     if(!Array.isArray(liveMines))ctx.stateTransaction.set('resource.mines',[]);
     if(!liveWarehouse){
       // First creation is a one-time full write; subsequent slices use sparse paths.
+      warehouse.receipts=warehouseReceiptWrites.slice(-MAX_LEDGER);
       ctx.stateTransaction.set('resource.warehouse',warehouse);
     }else{
       writeKeyedResourceRows('resource.warehouse.availableByResource',
@@ -2821,9 +2823,22 @@ function batchFromExtraction(x,record){
         ctx.stateTransaction.set('resource.warehouse.storedBatchIds',[]);
       for(const row of warehouseStoredBatchIdWrites)
         ctx.stateTransaction.set('resource.warehouse.storedBatchIds.'+row.index,row.batchId);
-      if(!Array.isArray(liveWarehouse.receipts)||warehouseReceiptsChanged)
-        ctx.stateTransaction.set('resource.warehouse.receipts',warehouse.receipts);
-      if(warehouseReceiptsChanged)
+
+      const receiptBase=Array.isArray(liveWarehouse.receipts)?liveWarehouse.receipts:[];
+      if(!Array.isArray(liveWarehouse.receipts)){
+        if(warehouseReceiptWrites.length||finalExtractionSlice)
+          ctx.stateTransaction.set('resource.warehouse.receipts',warehouseReceiptWrites.slice(-MAX_LEDGER));
+      }else if(finalExtractionSlice&&receiptBase.length+warehouseReceiptWrites.length>MAX_LEDGER){
+        // Compact once at the end of the country-day operation. Earlier slices
+        // append sparse rows so no transaction copies the retained receipt history.
+        const currentReceipts=ctx.stateTransaction.get('resource.warehouse.receipts');
+        ctx.stateTransaction.set('resource.warehouse.receipts',
+          (Array.isArray(currentReceipts)?currentReceipts:[]).concat(warehouseReceiptWrites).slice(-MAX_LEDGER));
+      }else{
+        for(let index=0;index<warehouseReceiptWrites.length;index++)
+          ctx.stateTransaction.set('resource.warehouse.receipts.'+(receiptBase.length+index),warehouseReceiptWrites[index]);
+      }
+      if(warehouseReceiptWrites.length)
         ctx.stateTransaction.set('resource.warehouse.lastReceiptTurn',warehouse.lastReceiptTurn);
     }
     ctx.stateTransaction.set('resource.production',production);
