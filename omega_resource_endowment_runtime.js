@@ -2060,6 +2060,9 @@ function batchFromExtraction(x,record){
       const key=String(countryMines[index]?.occurrenceKey||'');
       if(key&&!mineIndexByOccurrence.has(key))mineIndexByOccurrence.set(key,index);
     }
+    const initialStoredBatchIds=Array.isArray(resourceState?.warehouse?.storedBatchIds)
+      ?resourceState.warehouse.storedBatchIds:[];
+    const warehouseStoredBatchIdsSet=new Set(initialStoredBatchIds.map(String));
     // These are the live country arrays. Numeric child-path writes append in place;
     // retention compaction replaces an array only on the final slice, after which
     // this transient context is immediately released.
@@ -2070,7 +2073,8 @@ function batchFromExtraction(x,record){
       existingBatchById,extractionRecordByIdAndOccurrence,canonicalRows,canonicalSiteExtractionIndex,
       canonicalTotalWindowCapacityByResource,
       mineSiteControllers,controllerKeyBySiteId,siteIdByOccurrence,
-      mines:countryMines,mineIndexByOccurrence});
+      mines:countryMines,mineIndexByOccurrence,warehouseStoredBatchIdsSet,
+      warehouseStoredBatchIdsNextIndex:initialStoredBatchIds.length});
     extractionHistoryIndexCacheBuildCount++;
     while(extractionHistoryIndexCaches.size>8)
       extractionHistoryIndexCaches.delete(extractionHistoryIndexCaches.keys().next().value);
@@ -2094,6 +2098,10 @@ function batchFromExtraction(x,record){
       const quantity=n(record?.approvedQuantity??record?.quantity)||0;
       const batch=record?.producedBatch||record?.batch||null;
       const batchId=String(batch?.batchId||record?.batchId||'').trim();
+      if(batchId&&!cache.warehouseStoredBatchIdsSet.has(batchId)){
+        cache.warehouseStoredBatchIdsSet.add(batchId);
+        cache.warehouseStoredBatchIdsNextIndex+=1;
+      }
       const extractionId=String(record?.extractionId||record?.productionId||'').trim();
       const extractionRecordKey=extractionId+'\\u0000'+occurrenceKey;
       if(quantity>0&&!cache.committedProductionByOccurrence.has(occurrenceKey)){
@@ -2200,10 +2208,25 @@ function batchFromExtraction(x,record){
       }
       for(const [key,value] of entries)ctx.stateTransaction.set(path+'.'+key,value);
     };
-    const warehouse=ctx.stateTransaction.get('resource.warehouse')||{
+    const liveWarehouse=readOnlyStatePath('resource.warehouse');
+    const warehouse=liveWarehouse&&typeof liveWarehouse==='object'?{
+      ...liveWarehouse,
+      availableByResource:liveWarehouse.availableByResource&&typeof liveWarehouse.availableByResource==='object'
+        ?{...liveWarehouse.availableByResource}:{},
+      // Keep the existing potentially large ID array read-only; appends are staged below.
+      storedBatchIds:Array.isArray(liveWarehouse.storedBatchIds)?liveWarehouse.storedBatchIds:[],
+      receipts:Array.isArray(liveWarehouse.receipts)?liveWarehouse.receipts:[]
+    }:{
       warehouseId:'WH-'+c+'-RAW',countryId:c,type:'SOVEREIGN_RAW_MATERIAL_WAREHOUSE',
       locationNodeKey:'WAREHOUSE:'+c+':RAW',status:'OPERATIONAL',availableByResource:{},storedBatchIds:[],receipts:[],lastReceiptTurn:null
     };
+    const warehouseStoredBatchIdsSet=extractionHistoryIndex?.warehouseStoredBatchIdsSet||
+      new Set(warehouse.storedBatchIds.map(String));
+    const warehouseStoredBatchIdsNextIndex=extractionHistoryIndex?.warehouseStoredBatchIdsNextIndex??
+      warehouse.storedBatchIds.length;
+    const warehouseAvailableByResourceWrites=new Map();
+    const warehouseStoredBatchIdsPending=new Set(),warehouseStoredBatchIdWrites=[];
+    let warehouseReceiptsChanged=false;
     
     const persistedMineStates=current;
     const explicitOccurrenceKeys=new Set(Array.isArray(cmd?.payload?.occurrenceKeys)?cmd.payload.occurrenceKeys.map(String):[]);
@@ -2679,14 +2702,25 @@ function batchFromExtraction(x,record){
         })||updatedMine.resourceAsset;
         mineRecordWrites.set(mineIndex,updatedMine);
       }
-      warehouse.availableByResource[resource]=(n(warehouse.availableByResource[resource])||0)+q;
-      warehouse.storedBatchIds=Array.isArray(warehouse.storedBatchIds)?warehouse.storedBatchIds:[];
-      if(!warehouse.storedBatchIds.includes(batch.batchId))warehouse.storedBatchIds.push(batch.batchId);
+      const updatedAvailable=(n(warehouse.availableByResource[resource])||0)+q;
+      warehouse.availableByResource[resource]=updatedAvailable;
+      warehouseAvailableByResourceWrites.set(resource,updatedAvailable);
+      const storedBatchId=String(batch.batchId||'');
+      if(storedBatchId&&!warehouseStoredBatchIdsSet.has(storedBatchId)&&
+         !warehouseStoredBatchIdsPending.has(storedBatchId)){
+        warehouseStoredBatchIdsPending.add(storedBatchId);
+        if(!liveWarehouse)warehouse.storedBatchIds.push(storedBatchId);
+        else warehouseStoredBatchIdWrites.push({
+          index:warehouseStoredBatchIdsNextIndex+warehouseStoredBatchIdWrites.length,
+          batchId:storedBatchId
+        });
+      }
       warehouse.receipts=appendBounded(warehouse.receipts,{
         receiptId:'WH-REC-'+batch.batchId,warehouseId:batch.warehouseId,countryId:c,batchId:batch.batchId,
         occurrenceKey:x.occurrenceKey,resourceId:resource,quantity:q,unit:batch.unit,purity:batch.purity,gradePercent:batch.grade,
         receivedFrom:'MINE_EXTRACTION',simulationTurn:productionPeriodTurn,productionPeriodId,status:'RECEIVED'
       },MAX_LEDGER);
+      warehouseReceiptsChanged=true;
       warehouse.lastReceiptTurn=productionPeriodTurn;
       mineProductionLedger.push({
         productionId:record.extractionId,mineId:x.occurrenceKey,siteReferenceKey:x.siteReferenceKey||null,mineName:x.depositName,depositKey:x.depositKey,
@@ -2777,7 +2811,21 @@ function batchFromExtraction(x,record){
     }
     // Preserve the legacy empty-array shape when no mine register exists yet.
     if(!Array.isArray(liveMines))ctx.stateTransaction.set('resource.mines',[]);
-    ctx.stateTransaction.set('resource.warehouse',warehouse);
+    if(!liveWarehouse){
+      // First creation is a one-time full write; subsequent slices use sparse paths.
+      ctx.stateTransaction.set('resource.warehouse',warehouse);
+    }else{
+      writeKeyedResourceRows('resource.warehouse.availableByResource',
+        liveWarehouse.availableByResource||{},warehouseAvailableByResourceWrites);
+      if(!Array.isArray(liveWarehouse.storedBatchIds)&&warehouseStoredBatchIdWrites.length)
+        ctx.stateTransaction.set('resource.warehouse.storedBatchIds',[]);
+      for(const row of warehouseStoredBatchIdWrites)
+        ctx.stateTransaction.set('resource.warehouse.storedBatchIds.'+row.index,row.batchId);
+      if(!Array.isArray(liveWarehouse.receipts)||warehouseReceiptsChanged)
+        ctx.stateTransaction.set('resource.warehouse.receipts',warehouse.receipts);
+      if(warehouseReceiptsChanged)
+        ctx.stateTransaction.set('resource.warehouse.lastReceiptTurn',warehouse.lastReceiptTurn);
+    }
     ctx.stateTransaction.set('resource.production',production);
     ctx.stateTransaction.set('resource.inventory',inventory);
     ctx.stateTransaction.set('resource.reserves',reserves);
