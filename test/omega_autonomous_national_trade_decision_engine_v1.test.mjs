@@ -821,6 +821,9 @@ test('macro EOI reuses committed national-demand rows and skips duplicate-turn r
     }
   });
   const api = runtime.context.Omega.AutonomousNationalTradeDecisionV1;
+  // The committed NPC snapshot is self-sufficient; public EOI must not require
+  // the separate read-only evaluator to be loaded in this path.
+  delete runtime.context.Omega.ResourceNationalDemandRuntime.evaluateDemand;
   const snapshot = {
     countryId:'AUS', turn:1, status:'ACTIVE',
     profiles:[{
