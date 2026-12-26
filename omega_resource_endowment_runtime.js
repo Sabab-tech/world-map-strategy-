@@ -2138,7 +2138,13 @@ function batchFromExtraction(x,record){
     if(!r||!p5?.ExtractionRequest||!p5?.executeExtraction)return{accepted:false,reason:'PART05_RESOURCE_EXTRACTION_UNAVAILABLE'};
     const extractionHistoryIndex=getExtractionHistoryIndexCache(
       cmd?.payload?.extractionIndexCacheId,c,productionPeriodId);
-    const current=ctx.stateTransaction.get('resource.mineStates')||{};
+    // Mining state and cumulative totals are large occurrence-keyed maps.
+    // Read them without cloning and stage only the mine rows changed by this slice.
+    const readOnlyStatePath=path=>typeof ctx.stateTransaction['peek']==='function'
+      ?ctx.stateTransaction['peek'](path)
+      :ctx.stateTransaction.get(path);
+    const current=readOnlyStatePath('resource.mineStates')||{};
+    const mineStateWrites=new Map();
     const production=ctx.stateTransaction.get('resource.production')||{};
     const previousExtractionTurn=n(ctx.stateTransaction.get('resource.lastExtractionTurn'));
     if(previousExtractionTurn!==productionPeriodTurn){
@@ -2153,7 +2159,8 @@ function batchFromExtraction(x,record){
     const ledger=Array.isArray(extractionLedgerSnapshot)?extractionLedgerSnapshot:[];
     const mineProductionLedgerSnapshot=extractionHistoryIndex?[]:ctx.stateTransaction.get('resource.mineProductionLedger');
     const mineProductionLedger=Array.isArray(mineProductionLedgerSnapshot)?mineProductionLedgerSnapshot:[];
-    const mineOutputTotals=ctx.stateTransaction.get('resource.mineOutputTotals')||{};
+    const mineOutputTotals=readOnlyStatePath('resource.mineOutputTotals')||{};
+    const mineOutputTotalWrites=new Map();
     const existingBatchesSnapshot=extractionHistoryIndex?[]:ctx.stateTransaction.get('resource.batches');
     const existingBatches=Array.isArray(existingBatchesSnapshot)?existingBatchesSnapshot:[];
     // Read the large keyed maps without cloning them. Each extraction transaction
@@ -2161,9 +2168,6 @@ function batchFromExtraction(x,record){
     // copy and commit for every small mobile slice.
     // Production StateTransaction supports a zero-copy peek. Keep a safe
     // compatibility fallback for older harnesses/adapters that expose only get/set.
-    const readOnlyStatePath=path=>typeof ctx.stateTransaction['peek']==='function'
-      ?ctx.stateTransaction['peek'](path)
-      :ctx.stateTransaction.get(path);
     const existingInventoryLots=readOnlyStatePath('resource.inventoryLots')||{};
     const inventoryLotWrites=new Map();
     const existingMinePaths=readOnlyStatePath('resource.minePaths')||{};
@@ -2586,7 +2590,8 @@ function batchFromExtraction(x,record){
       production[resource]=(n(production[resource])||0)+q;
       inventory[resource]=(n(inventory[resource])||0)+q;
       reserves[resource]=n(result.reserveAfter.residualQuantity)||0;
-      current[x.occurrenceKey]=clone(result.reserveAfter.toJSON?.()||result.reserveAfter);
+      mineStateWrites.set(String(x.occurrenceKey),
+        clone(result.reserveAfter.toJSON?.()||result.reserveAfter));
       existingBatches.push(batch);
       sliceBatchById.set(batchIdentity,batch);
       if(!extractionHistoryIndex)existingBatchById.set(batchIdentity,batch);
@@ -2629,17 +2634,22 @@ function batchFromExtraction(x,record){
         valuationStatus:'UNOBSERVED_MARKET_VALUE',cashPosted:false,simulationGenerated:!!x.isSimulationGenerated,
         sourceAuthority:x.isSimulationGenerated?'SIMULATED':'OBSERVED'
       });
-      if(!mineOutputTotals[x.occurrenceKey])mineOutputTotals[x.occurrenceKey]={cumulativeQuantity:0,turnCount:0,lastTurn:null};
-      mineOutputTotals[x.occurrenceKey].cumulativeQuantity=(n(mineOutputTotals[x.occurrenceKey].cumulativeQuantity)||0)+q;
-      mineOutputTotals[x.occurrenceKey].turnCount=(n(mineOutputTotals[x.occurrenceKey].turnCount)||0)+1;
-      mineOutputTotals[x.occurrenceKey].lastTurn=productionPeriodTurn;
+      const previousOutputTotal=mineOutputTotalWrites.get(String(x.occurrenceKey))||
+        mineOutputTotals[x.occurrenceKey]||{cumulativeQuantity:0,turnCount:0,lastTurn:null};
+      const updatedOutputTotal={
+        ...previousOutputTotal,
+        cumulativeQuantity:(n(previousOutputTotal.cumulativeQuantity)||0)+q,
+        turnCount:(n(previousOutputTotal.turnCount)||0)+1,
+        lastTurn:productionPeriodTurn
+      };
+      mineOutputTotalWrites.set(String(x.occurrenceKey),updatedOutputTotal);
       writeMineOutput(x.occurrenceKey,{
         occurrenceKey:x.occurrenceKey,siteReferenceKey:x.siteReferenceKey||null,depositKey:x.depositKey,resourceId:resource,simulationTurn:productionPeriodTurn,
         assetType:x.assetType||'STRUCTURED_MINE',simulationGenerated:!!x.isSimulationGenerated,effortUtilization:x.isSimulationGenerated?1:null,
         producedQuantity:q,residualQuantity:n(result.reserveAfter.residualQuantity)||0,status:result.status,
         effortUtilization:record.effortUtilization,simulationGenerated:record.simulationGenerated,
         batchId:batch.batchId,purity:batch.purity,grade:batch.grade,quality:batch.quality,qualityState:clone(batch.qualityState),
-        unit:batch.unit,warehouseId:batch.warehouseId,outputCumulative:mineOutputTotals[x.occurrenceKey].cumulativeQuantity
+        unit:batch.unit,warehouseId:batch.warehouseId,outputCumulative:updatedOutputTotal.cumulativeQuantity
       });
       const cachedMineIndex=extractionHistoryIndex?.mines===mines
         ?extractionHistoryIndex?.mineIndexByOccurrence?.get(String(x.occurrenceKey)):null;
@@ -2746,9 +2756,9 @@ function batchFromExtraction(x,record){
       const merged=(Array.isArray(currentRows)?currentRows:[]).concat(additions);
       if(merged.length||base.length)ctx.stateTransaction.set(path,merged.slice(-maxRows));
     };
-    ctx.stateTransaction.set('resource.mineStates',current);
+    writeKeyedResourceRows('resource.mineStates',current,mineStateWrites);
     writeKeyedResourceRows('resource.mineOutputs',existingMineOutputs,mineOutputWrites);
-    ctx.stateTransaction.set('resource.mineOutputTotals',mineOutputTotals);
+    writeKeyedResourceRows('resource.mineOutputTotals',mineOutputTotals,mineOutputTotalWrites);
     if(extractionHistoryIndex){
       stageExtractionHistoryRows('resource.mineProductionLedger',extractionHistoryIndex.mineProductionLedger,mineProductionLedger,MAX_MINE_HISTORY);
       stageExtractionHistoryRows('resource.batches',extractionHistoryIndex.batches,existingBatches,MAX_LEDGER);
