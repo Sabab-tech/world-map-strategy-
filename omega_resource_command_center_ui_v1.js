@@ -3310,7 +3310,8 @@
 
 
     var marketRuntimeEvents = [
-      'OMEGA_SIMULATION_TURN_COMMITTED', 'OMEGA_TRADE_SETTLEMENT_COMPLETED', 'OMEGA_TRADE_SETTLEMENT_FAILED',
+      'OMEGA_SIMULATION_TURN_COMMITTED', 'OMEGA_NPC_WORLD_MACRO_REFRESH_READY',
+      'OMEGA_TRADE_SETTLEMENT_COMPLETED', 'OMEGA_TRADE_SETTLEMENT_FAILED',
       'OMEGA_TRADE_SETTLEMENT_WAITING_FOR_FUNDS', 'OMEGA_TRADE_REQUEST_CREATED', 'OMEGA_TRADE_REQUEST_ACCEPTED',
       'OMEGA_TRADE_REQUEST_REJECTED', 'OMEGA_TRADE_COUNTER_OFFERED', 'OMEGA_TRADE_SHIPMENT_CREATED',
       'OMEGA_TRADE_DIPLOMATIC_RELATION_ADJUSTED', 'OMEGA_RESOURCE_BATCH_CREATED',
@@ -3350,7 +3351,12 @@
       marketRefreshTimer = null;
       if (marketRefreshDisposed) return;
       if (root.isConnected === false) { cleanupMarketDashboardRefresh(); return; }
-      if (g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__) {
+      if (g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__ ||
+          (marketPendingEvents.OMEGA_NPC_WORLD_MACRO_REFRESH_READY &&
+            g.Omega?.Simulation?.stepInProgress === true)) {
+        // The NPC completion event is dispatched inside the finalizer. Wait for
+        // the rest of the authoritative turn (including later finalizers) before
+        // reading/rendering the now-current world state.
         marketRefreshTimer = g.setTimeout(flushMarketDashboardRefresh, 350);
         return;
       }

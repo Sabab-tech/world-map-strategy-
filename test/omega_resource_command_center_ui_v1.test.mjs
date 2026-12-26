@@ -233,6 +233,10 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.doesNotMatch(offerMarkup, /disabled|aria-disabled/);
   assert.match(offerMarkup, /Respond to national needs in Country Intentions/);
   assert.match(ui, /data-market-view="intentions"/);
+  assert.match(ui, /OMEGA_NPC_WORLD_MACRO_REFRESH_READY/,
+    'the mounted Trade dashboard must subscribe to the post-finalizer NPC EOI completion event');
+  assert.match(ui, /marketPendingEvents\.OMEGA_NPC_WORLD_MACRO_REFRESH_READY[\s\S]*stepInProgress/,
+    'the Trade dashboard must wait for the authoritative turn to finish before re-rendering NPC data');
   assert.match(ui, /selectedMarketView = options\.initialView === 'transactions' \? 'transactions'/);
   assert.match(ui, /createProposal\(player, \{/);
   assert.match(ui, /selectedMarketIntentDraft/);
