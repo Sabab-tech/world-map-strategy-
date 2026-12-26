@@ -1139,6 +1139,12 @@ assert.ok(extractionHandlerSource.includes("ctx.stateTransaction.set('resource.m
 assert.ok(!extractionHandlerSource.includes("ctx.stateTransaction.get('resource.mines')") &&
   !extractionHandlerSource.includes("ctx.stateTransaction.set('resource.mines',mines)"),
   'extraction must not copy and recommit the full mine register for each slice');
+assert.ok(extractionHandlerSource.includes("readOnlyStatePath('resource.mineStates')") &&
+  extractionHandlerSource.includes("writeKeyedResourceRows('resource.mineStates',current,mineStateWrites)"),
+  'mine reserve state must use sparse writes instead of cloning and recommitting the full occurrence map');
+assert.ok(extractionHandlerSource.includes("readOnlyStatePath('resource.mineOutputTotals')") &&
+  extractionHandlerSource.includes("writeKeyedResourceRows('resource.mineOutputTotals',mineOutputTotals,mineOutputTotalWrites)"),
+  'cumulative output totals must use sparse writes instead of cloning and recommitting the full occurrence map');
 assert.doesNotMatch(countryProductionSource,/for\(const row of currentLedger\)|currentLedger\.filter\(/,
   'mine candidate selection must not rescan the complete retained production ledger');
 assert.match(countryProductionSource,/for\(let stageIndex=stages\.length-1;stageIndex>=0;stageIndex--\)/);
@@ -1228,9 +1234,15 @@ const multiSliceHydration=await runtime.hydrateCountry('BGD');
 assert.equal(multiSliceHydration.status,'APPLIED',JSON.stringify(multiSliceHydration));
 const multiSliceIndexBefore=runtime.diagnostics().canonicalSiteExtractionIndex;
 const multiSliceMineRowsBefore=globalThis.Game.state.resource.BGD.mines;
+const multiSliceMineStatesBefore=globalThis.Game.state.resource.BGD.mineStates;
+const multiSliceMineOutputTotalsBefore=globalThis.Game.state.resource.BGD.mineOutputTotals;
 const multiSliceStart=await runtime.startCountryProduction('BGD',multiSliceSiteIds,{skipHydrationIfReady:true});
 assert.equal(globalThis.Game.state.resource.BGD.mines,multiSliceMineRowsBefore,
   'multi-slice extraction must preserve mine-array identity and update only touched rows');
+assert.equal(globalThis.Game.state.resource.BGD.mineStates,multiSliceMineStatesBefore,
+  'multi-slice extraction must preserve mine-state map identity and update only touched occurrences');
+assert.equal(globalThis.Game.state.resource.BGD.mineOutputTotals,multiSliceMineOutputTotalsBefore,
+  'multi-slice extraction must preserve cumulative mine-output map identity and update only touched occurrences');
 const multiSliceIndexAfter=runtime.diagnostics().canonicalSiteExtractionIndex;
 assert.ok(multiSliceStart.extractionSliceCount>=2,
   'the regression fixture must exercise more than one extraction slice: '+JSON.stringify(multiSliceStart));
