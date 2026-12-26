@@ -2241,8 +2241,14 @@
         ? Math.floor(savedShift) : defaultIndex % cycleDays;
       let nextDueTurn = finite(saved.nextDueTurn);
       if (cycleChanged || nextDueTurn === null) {
-        const phase = ((shift - (turn % cycleDays)) + cycleDays) % cycleDays;
-        nextDueTurn = turn + phase;
+        if (cycleChanged && nextDueTurn !== null && nextDueTurn <= turn) {
+          // A device-profile/cadence migration must not push overdue countries
+          // back into the future. Keep their work due under the new hard budget.
+          nextDueTurn = turn;
+        } else {
+          const phase = ((shift - (turn % cycleDays)) + cycleDays) % cycleDays;
+          nextDueTurn = turn + phase;
+        }
       }
       nextCountries[countryId] = {
         countryId,
