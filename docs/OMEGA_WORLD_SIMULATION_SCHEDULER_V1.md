@@ -7,8 +7,8 @@ This layer coordinates the existing OMEGA simulation engine. It does not add ano
 ## Three execution tiers
 
 - **Player country:** existing detailed country systems remain authoritative. The scheduler runs player-scoped lifecycle handlers but does not run opponent AI for the player.
-- **Active countries:** countries involved in trade, diplomacy, war, sanctions, treaties, active projects, or military training are promoted temporarily. Up to four active countries are evaluated per committed game day.
-- **Global macro countries:** remaining canonical country identities are evaluated in deterministic round-robin batches of up to eight per committed game day. The opponent engine's existing FULL/STANDARD/BACKGROUND scheduler retains its 1/3/7-turn cadence and evidence-aware decision depth.
+- **Active countries:** countries involved in trade, diplomacy, war, sanctions, treaties, active projects, or military training are promoted temporarily. Up to four active countries are evaluated per committed game day on standard devices and two on constrained mobile.
+- **Global macro countries:** remaining canonical country identities are evaluated in deterministic round-robin batches of up to two per committed game day on both standard and constrained devices. The opponent engine's existing FULL/STANDARD/BACKGROUND scheduler retains its 1/3/7-turn cadence and evidence-aware decision depth.
 
 ## Runtime contract
 
@@ -21,9 +21,9 @@ Country identity resolution uses the canonical country runtime/identity bridge. 
 | Work | Per committed game day |
 | --- | ---: |
 | Player lifecycle handlers | 1 player country |
-| Active opponent countries | Up to 4 |
-| Global macro countries | Up to 8 |
-| Combined opponent AI evaluations | Up to 12 |
+| Active opponent countries | Up to 4 standard; 2 constrained mobile |
+| Global macro countries | Up to 2 |
+| Combined opponent AI evaluations | Up to 6 standard; 4 constrained mobile |
 | Queued scheduler events | Up to 16 processed |
 | Active country set | Maximum 48 |
 | Pending event queue | Maximum 256 |
@@ -32,7 +32,7 @@ Country identity resolution uses the canonical country runtime/identity bridge. 
 | Country evaluations between browser yields | 2 standard; 1 constrained mobile |
 | Country evaluation slice budget | 8 ms target; yield occurs after a synchronous country finishes |
 | Scheduler turn budget | 52 ms standard; 28 ms constrained mobile |
-| Constrained-mobile active / macro work | Up to 2 active and 4 macro countries |
+| Constrained-mobile active / macro work | Up to 2 active and 2 macro countries |
 
 Active countries expire after 30 game days unless renewed by ongoing work or a new relevant event. The macro cursor, active-country metadata, last-processed turns, compact pending events and bounded event-ID deduplication window are stored under the existing simulation state. Event intake is priority ordered: war/conflict/sanction events are protected from routine trade-event floods. A full queue removes the oldest lowest-priority item or rejects a lower-priority newcomer. The opponent rules engine's derived country-analysis cache is limited to 64 least-recently-used entries; evicted analysis is recomputed on demand. A country dirty event removes its old run and hydrated snapshot before the next calculation. Replacing or releasing a source dataset rebuilds the dependency graph and clears all derived country caches. The raw-data gateway keeps the required canonical roster plus at most four optional datasets as an LRU working set; releasing a dataset invalidates its in-flight request so a late response cannot silently repopulate stale data. Per-country actor memory is bounded to 256 countries, with the latest 64 decisions and 64 outcomes per country. Autosaves keep the small authoritative scheduler/actor state, the latest 512 history entries and 128 trace entries; derived runs and hydrated snapshots are deliberately not serialized. Concurrent requests for the same raw dataset share one fetch. Optional datasets are not loaded during engine initialization. Country economic, resource, factory and inventory data remain with their current authoritative owners.
 
@@ -140,3 +140,17 @@ The Economic Transmission monetary-stress projection is a turn finalizer at prio
 Global Market is an intentional whole-world order-book read aggregation: the single per-turn rebuild needs offers/bids across countries to construct one globally comparable book. It does not run each country's mines/factories, mutate their production, or settle trade. The player-facing country projection is then scoped to the selected player country. Market crossing remains `PRICE_DISCOVERY_ONLY`, never a stock/cash settlement.
 
 National Demand is invoked through explicit `processCountry(countryId, completedFactoryRows)` from the Resource Economy country finalization path. It has no all-profile committed-turn listener. Its demand records remain country-scoped and retain their observed/modelled/unavailable source statuses.
+
+
+## Shared daily country-work budget (2026-12-26)
+
+The World Simulation Scheduler and NPC National Macro finalizer execute sequentially in the same committed game day. Their limits are therefore shared rather than independently additive:
+
+| Device profile | World Scheduler | NPC Macro finalizer | Combined ceiling |
+| --- | ---: | ---: | ---: |
+| Constrained mobile / Android | Up to 4 (2 active + 2 macro) | Up to 4 (1 priority + 3 regular) | 8 country passes |
+| Standard | Up to 6 (4 active + 2 macro) | Up to 6 (2 priority + 4 regular) | 12 country passes |
+
+The finalizer reads the current turn's completed scheduler country IDs from WorldSimulationScheduler.diagnostics(). If those diagnostics are unavailable or stale, it conservatively reserves the scheduler's full configured share rather than spending the same budget twice. Unfinished macro countries remain due and keep their elapsed-turn catch-up; reducing the daily batch does not discard economic, industrial, inventory or trade work. The finalizer publishes the combined-work count and source in its performance diagnostics.
+
+This is a deterministic workload ceiling, not proof of a physical Android device soak. Individual country handlers remain synchronous until they return; a single unusually expensive handler still needs its own profiling and cooperative/worker boundary.
