@@ -324,6 +324,6 @@
     "maxCountriesPerTurnMobile": 6,
     "maxCountriesPerTurnStandard": 12,
     "maxPriorityCountriesPerTurnMobile": 2,
-    "maxPriorityCountriesPerTurnStandard": 4
+    "maxPriorityCountriesPerTurnStandard": 8
   }
 }
