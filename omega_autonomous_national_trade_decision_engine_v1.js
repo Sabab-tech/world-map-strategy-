@@ -50,7 +50,9 @@
   var commandRegistered = false;
   var runtimeStats = { visits: 0, skipped: 0, deferred: 0, planned: 0, marketSyncs: 0,
     proposals: 0, counteroffersEvaluated: 0, counteroffersAccepted: 0, counteroffersRejected: 0,
-    checkpointFailures: 0, supplierScans: 0, errors: 0, lastCountryId: null, lastTurn: null, lastResult: null };
+    checkpointFailures: 0, supplierScans: 0, publicIntentRefreshes: 0,
+    publicIntentRowsPublished: 0, publicIntentRefreshFailures: 0,
+    errors: 0, lastCountryId: null, lastTurn: null, lastResult: null };
 
   function finite(value) {
     if (typeof value === 'number') return Number.isFinite(value) ? value : null;
@@ -387,14 +389,14 @@
     return { accepted: true, countryId: cid, revision: next.revision, lastProcessedTurn: next.lastProcessedTurn,
       stateMutationAuthority: 'OMEGA_MINISTRY_STATE_TRANSACTION' };
   }
-  function persist(countryId, checkpoint, currentTurn) {
+  function persist(countryId, checkpoint, currentTurn, markProcessed) {
     var mesh = interop();
     if (!mesh || typeof mesh.dispatchCommand !== 'function') {
       runtimeStats.checkpointFailures++;
       return { accepted: false, reason: 'MINISTRY_INTEROPERABILITY_UNAVAILABLE' };
     }
     checkpoint.countryId = canonical(countryId);
-    checkpoint.lastProcessedTurn = currentTurn;
+    if (markProcessed !== false) checkpoint.lastProcessedTurn = currentTurn;
     checkpoint.updatedTurn = currentTurn;
     checkpoint.revision = (finite(checkpoint.revision) || 0) + 1;
     try {
@@ -492,11 +494,13 @@
     return output;
   }
 
-  function demandRows(countryId) {
+  function demandRows(countryId, suppliedSnapshot) {
     var api = g.Omega && g.Omega.ResourceNationalDemandRuntime || g.OmegaResourceNationalDemandRuntime;
     if (!api || typeof api.evaluateDemand !== 'function') return [];
-    var snapshot = null;
-    try { snapshot = api.evaluateDemand(countryId); } catch (_) { return []; }
+    var snapshot = suppliedSnapshot || null;
+    if (!snapshot) {
+      try { snapshot = api.evaluateDemand(countryId); } catch (_) { return []; }
+    }
     if (!snapshot || !Array.isArray(snapshot.profiles) ||
         !['ACTIVE', 'PARTIAL'].includes(String(snapshot.status || '').toUpperCase())) return [];
     var rows = snapshot.profiles.filter(function (row) {
@@ -790,6 +794,85 @@
     });
     return candidates.slice(0, activeRules.limits.maxCandidates);
   }
+
+  function refreshPublicIntents(countryValue, context) {
+    if (!activeRules) {
+      if (rulesStatus === 'NOT_LOADED') prepare();
+      runtimeStats.deferred++;
+      return { status:'DEFERRED', reason:'AUTONOMOUS_TRADE_RULES_UNAVAILABLE', rulesStatus:rulesStatus };
+    }
+    var countryId = canonical(countryValue), turnNumber = turn(context || {});
+    if (!/^[A-Z]{3}$/.test(countryId)) {
+      runtimeStats.skipped++;
+      return { status:'SKIPPED', reason:'COUNTRY_ID_INVALID' };
+    }
+    var player = playerCountryId();
+    if (!player || countryId === player) {
+      runtimeStats.skipped++;
+      return { status:'SKIPPED', reason:!player ? 'PLAYER_COUNTRY_NOT_SELECTED' : 'PLAYER_COUNTRY_AUTOMATION_DISABLED',
+        countryId:countryId, playerCountryId:player };
+    }
+    if (!bucket(countryId, 'trade') || !bucket(countryId, 'resource')) {
+      runtimeStats.deferred++;
+      return { status:'DEFERRED', reason:'COUNTRY_ECONOMIC_STATE_NOT_READY', countryId:countryId };
+    }
+    var demandApi = g.Omega && g.Omega.ResourceNationalDemandRuntime || g.OmegaResourceNationalDemandRuntime;
+    if (!demandApi || typeof demandApi.evaluateDemand !== 'function') {
+      runtimeStats.deferred++;
+      runtimeStats.publicIntentRefreshFailures++;
+      return { status:'DEFERRED', reason:'NATIONAL_DEMAND_SNAPSHOT_UNAVAILABLE', countryId:countryId };
+    }
+    var snapshot = null;
+    try { snapshot = demandApi.evaluateDemand(countryId); }
+    catch (error) {
+      runtimeStats.deferred++;
+      runtimeStats.publicIntentRefreshFailures++;
+      return { status:'DEFERRED', reason:'NATIONAL_DEMAND_SNAPSHOT_FAILED',
+        detail:String(error && error.message || error), countryId:countryId };
+    }
+    if (!snapshot || !Array.isArray(snapshot.profiles) ||
+        !['ACTIVE','PARTIAL'].includes(String(snapshot.status || '').toUpperCase())) {
+      runtimeStats.deferred++;
+      runtimeStats.publicIntentRefreshFailures++;
+      return { status:'DEFERRED', reason:'NATIONAL_DEMAND_EVIDENCE_NOT_READY',
+        snapshotStatus:snapshot && snapshot.status || null, countryId:countryId };
+    }
+
+    var checkpoint = currentCheckpoint(countryId);
+    var plan = checkpoint.plan;
+    if (plan && typeof plan === 'object' &&
+        finite(plan.publicIntentsUpdatedTurn) !== null &&
+        finite(plan.publicIntentsUpdatedTurn) >= turnNumber) {
+      return { status:'ALREADY_CURRENT', countryId:countryId, turn:turnNumber,
+        publicIntentCount:Array.isArray(plan.publicIntents) ? plan.publicIntents.length : 0,
+        plannerLastProcessedTurn:checkpoint.lastProcessedTurn };
+    }
+    var publicIntents = buildPublicIntentCandidates(countryId, demandRows(countryId, snapshot));
+    if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
+      plan = { createdTurn:turnNumber, candidates:[] };
+      checkpoint.plan = plan;
+    }
+    if (!Array.isArray(plan.candidates)) plan.candidates = [];
+    plan.publicIntents = clone(publicIntents);
+    plan.publicIntentsUpdatedTurn = turnNumber;
+    var saved = persist(countryId, checkpoint, turnNumber, false);
+    if (!saved.accepted) {
+      runtimeStats.publicIntentRefreshFailures++;
+      return { status:'FAILED', reason:saved.reason || 'PUBLIC_INTENT_CHECKPOINT_FAILED',
+        countryId:countryId, turn:turnNumber };
+    }
+    runtimeStats.publicIntentRefreshes++;
+    runtimeStats.publicIntentRowsPublished += publicIntents.length;
+    runtimeStats.lastCountryId = countryId;
+    runtimeStats.lastTurn = turnNumber;
+    runtimeStats.lastResult = 'PUBLIC_INTENTS_REFRESHED';
+    return { status:'REFRESHED', countryId:countryId, turn:turnNumber,
+      publicIntentCount:publicIntents.length, publicIntents:clone(publicIntents),
+      plannerLastProcessedTurn:checkpoint.lastProcessedTurn,
+      revision:saved.revision };
+  }
+
+
   function activeContractDailyCoverage(countryId, resourceId, direction) {
     var api = bilateral(), contracts = api && typeof api.getContracts === 'function' ? api.getContracts(countryId) || [] : [];
     var role = direction === 'IMPORT' ? 'BUYER' : 'SELLER';
@@ -1660,7 +1743,7 @@
   }
   var API = Object.freeze({
     VERSION: VERSION, HANDLER_ID: HANDLER_ID,
-    prepare: prepare, processCountry: processCountry, diagnostics: diagnostics,
+    prepare: prepare, processCountry: processCountry, refreshPublicIntents: refreshPublicIntents, diagnostics: diagnostics,
     getDecisionState: function (countryId) { return currentCheckpoint(canonical(countryId)); },
     getCommercialBaselineIndex: getCommercialBaselineIndex,
     getCommercialBaselineProfile: commercialProductProfile,
