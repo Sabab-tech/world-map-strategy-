@@ -810,6 +810,39 @@ test('macro refresh persists a public EOI without consuming the trade planner tu
   assert.equal(runtime.metrics.syncCalls,0);
 });
 
+test('macro EOI reuses committed national-demand rows and skips duplicate-turn recalculation', () => {
+  const runtime = createRuntime({
+    demandRows:{
+      iron_ore:{
+        resourceId:'iron_ore', demandPerDay:10, productionPerDay:0,
+        spendableStockAfter:5, pendingImportQuantity:0, unresolvedImportRequestCount:0,
+        stockCoverageTargetDays:30, unit:'metric_tonne', priority:10
+      }
+    }
+  });
+  const api = runtime.context.Omega.AutonomousNationalTradeDecisionV1;
+  delete runtime.context.Omega.ResourceNationalDemandRuntime.evaluateDemand;
+  const snapshot = {
+    countryId:'AUS', turn:1, status:'ACTIVE',
+    profiles:[{
+      resourceId:'iron_ore', demandPerDay:10, productionPerDay:0,
+      spendableStockAfter:5, pendingImportQuantity:0, unresolvedImportRequestCount:0,
+      stockCoverageTargetDays:30, unit:'metric_tonne', priority:10
+    }]
+  };
+  const refreshed = api.refreshPublicIntents('AUS',{turn:1,demandSnapshot:snapshot});
+  assert.equal(refreshed.status,'REFRESHED');
+  assert.equal(refreshed.publicIntentCount,1);
+  assert.equal(refreshed.publicIntents[0].direction,'IMPORT');
+  assert.equal(runtime.metrics.demandCalls.AUS || 0,0,
+    'committed same-country demand rows must bypass read-only evaluateDemand');
+
+  const duplicate = api.refreshPublicIntents('AUS',{turn:1});
+  assert.equal(duplicate.status,'ALREADY_CURRENT');
+  assert.equal(runtime.metrics.demandCalls.AUS || 0,0,
+    'same-turn EOI replay must return before demand evaluation');
+});
+
 test('keeps raw-resource national import/export intents visible separately from structural trade actions', async () => {
   const runtime = createRuntime({
     enablePhase2:true,
