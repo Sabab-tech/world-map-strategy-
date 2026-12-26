@@ -681,6 +681,18 @@
     var prior=ctx.stateTransaction.get('resource.npcAggregateOutputRuntime');
     prior=prior&&typeof prior==='object'?prior:{};
     var lastTurn=num(prior.lastAccruedTurn);
+    var suppliedElapsedTurns=num(p.elapsedTurns);
+    var suppliedElapsedDays=num(p.elapsedDays);
+    var dayFraction=suppliedElapsedDays!==null&&suppliedElapsedTurns!==null&&suppliedElapsedTurns>0
+      ?suppliedElapsedDays/suppliedElapsedTurns:1;
+    if(!Number.isFinite(dayFraction)||dayFraction<=0||dayFraction>30)
+      return{accepted:false,reason:'NPC_AGGREGATE_OUTPUT_DAY_DURATION_INVALID'};
+    var elapsedTurns=lastTurn===null
+      ?Math.max(1,Math.floor(suppliedElapsedTurns||1))
+      :Math.max(1,Math.floor(toTurn-lastTurn));
+    var elapsedDays=elapsedTurns*dayFraction;
+    if(!Number.isFinite(elapsedDays)||elapsedDays<=0||elapsedDays>3650)
+      return{accepted:false,reason:'NPC_AGGREGATE_OUTPUT_ELAPSED_DAYS_INVALID'};
     if(lastTurn!==null&&lastTurn>=toTurn)
       return{accepted:true,duplicate:true,countryId:c,turn:toTurn,
         totalOutputQuantity:0,outputResourceCount:0,reason:'NPC_AGGREGATE_OUTPUT_ALREADY_ACCRUED'};
@@ -712,17 +724,19 @@
         unitKey=keyed(unitsBefore,rid),observedUnit=unitKey===null?null:String(unitsBefore[unitKey]||'').trim(),
         requiredUnit=String(requirement&&requirement.unit||'').trim(),
         requiredPerDay=num(requirement&&requirement.quantityPerDay),
+        requiredForPeriod=requiredPerDay===null?null:requiredPerDay*elapsedDays,
         status=String(requirement&&requirement.status||'').toUpperCase();
       if(!requiredUnit||requiredPerDay===null||requiredPerDay<=0||
          status==='UNIT_CONFLICT')
         return{ratio:0,reason:'INPUT_REQUIREMENT_EVIDENCE_UNAVAILABLE',available:physical,requiredPerDay:requiredPerDay};
       if(observedUnit&&tok(observedUnit)!==tok(requiredUnit))
         return{ratio:0,reason:'INPUT_UNIT_MISMATCH',available:physical,requiredPerDay:requiredPerDay};
-      // One NPC aggregate accrual represents one game day. Missing/skipped prior
-      // turns are never multiplied into a speculative production catch-up.
-      var ratio=Math.max(0,Math.min(1,physical/requiredPerDay));
+      // Require the input stock for the full elapsed interval before realizing
+      // the matching aggregate output. This keeps skipped shifts physically bounded.
+      var ratio=Math.max(0,Math.min(1,physical/requiredForPeriod));
       return{ratio:ratio,reason:ratio<1?'INPUT_STOCK_LIMITED':null,
-        available:physical,requiredPerDay:requiredPerDay,unit:requiredUnit};
+        available:physical,requiredPerDay:requiredPerDay,requiredForPeriod:requiredForPeriod,
+        unit:requiredUnit};
     }
     var outputTotals=Object.create(null),outputUnits=Object.create(null),
       groupResults=[],totalFactoryUnits=0;
@@ -760,7 +774,7 @@
         utilization=Math.min(utilization,ratio.ratio);
         if(ratio.ratio<1)groupReason=ratio.reason||'INPUT_STOCK_LIMITED';
         groupInputRows.push({resourceId:rid,available:ratio.available,requiredPerDay:ratio.requiredPerDay,
-          utilization:ratio.ratio,unit:ratio.unit||inputUnit});
+          requiredForPeriod:ratio.requiredForPeriod,utilization:ratio.ratio,unit:ratio.unit||inputUnit});
       }
       var groupOutputCount=0;
       if(utilization>0){
@@ -778,7 +792,7 @@
             return{accepted:false,reason:'NPC_AGGREGATE_OUTPUT_EXISTING_UNIT_MISMATCH',resourceId:outId,
               expectedUnit:outUnit,observedUnit:stockUnit};
           outputUnits[outId]=outUnit;
-          outputTotals[outId]=(outputTotals[outId]||0)+(daily*utilization);
+          outputTotals[outId]=(outputTotals[outId]||0)+(daily*utilization*elapsedDays);
           groupOutputCount++;
         }
       }
@@ -794,6 +808,7 @@
     if(!outputRows.length){
       var noOutputRuntime={
         schemaVersion:'1.0.0',lastAccruedTurn:toTurn,
+        elapsedTurns:elapsedTurns,elapsedDays:Number(elapsedDays.toFixed(9)),
         lastTransactionId:'NPC-AGGREGATE-OUTPUT-'+c+'-'+toTurn,
         inputFingerprint:p.inputFingerprint,lastOutputResourceCount:0,lastOutputQuantity:0,
         lastUtilizationFactor:groupResults.length?Math.min.apply(null,groupResults.map(function(x){return x.utilizationFactor;})):0,
@@ -802,6 +817,7 @@
       };
       ctx.stateTransaction.set('resource.npcAggregateOutputRuntime',noOutputRuntime);
       return{accepted:true,countryId:c,turn:toTurn,status:'NO_REALIZED_OUTPUT',duplicate:false,
+        elapsedTurns:elapsedTurns,elapsedDays:Number(elapsedDays.toFixed(9)),
         groupCount:groupResults.length,outputResourceCount:0,totalOutputQuantity:0,
         groupResults:groupResults,transactionId:noOutputRuntime.lastTransactionId};
     }
@@ -887,7 +903,8 @@
     }
     var transactionId='NPC-AGGREGATE-OUTPUT-'+c+'-'+toTurn;
     var ledgerRow={type:'NPC_AGGREGATE_FACTORY_OUTPUT_ACCRUAL',transactionId:transactionId,
-      countryId:c,fromTurn:lastTurn===null?Math.max(0,toTurn-1):lastTurn,toTurn:toTurn,
+      countryId:c,fromTurn:lastTurn===null?Math.max(0,toTurn-elapsedTurns):lastTurn,toTurn:toTurn,
+      elapsedTurns:elapsedTurns,elapsedDays:Number(elapsedDays.toFixed(9)),
       inputFingerprint:p.inputFingerprint,groupCount:groupResults.length,
       factoryUnits:totalFactoryUnits,outputs:committedRows,turn:toTurn,
       authority:'OMEGA_AUTONOMOUS_NPC_INDUSTRY_RUNTIME_V2'};
@@ -895,6 +912,7 @@
     while(ledgerNext.length>(num(rules().runtime.maxLedgerEntries)||2048))ledgerNext.shift();
     var runtimeNext={
       schemaVersion:'1.0.0',lastAccruedTurn:toTurn,lastTransactionId:transactionId,
+      elapsedTurns:elapsedTurns,elapsedDays:Number(elapsedDays.toFixed(9)),
       inputFingerprint:p.inputFingerprint,lastOutputResourceCount:committedRows.length,
       lastOutputQuantity:Number(totalOutput.toFixed(9)),
       lastUtilizationFactor:groupResults.length?Math.min.apply(null,groupResults.map(function(x){return x.utilizationFactor;})):0,
@@ -916,7 +934,8 @@
       },'resource-economy');
     });
     return{accepted:true,countryId:c,turn:toTurn,status:committedRows.length?'ACCRUED':'NO_REALIZED_OUTPUT',
-      duplicate:false,groupCount:groupResults.length,outputResourceCount:committedRows.length,
+      duplicate:false,elapsedTurns:elapsedTurns,elapsedDays:Number(elapsedDays.toFixed(9)),
+      groupCount:groupResults.length,outputResourceCount:committedRows.length,
       totalOutputQuantity:Number(totalOutput.toFixed(9)),groupResults:groupResults,
       outputs:committedRows,transactionId:transactionId};
   }
