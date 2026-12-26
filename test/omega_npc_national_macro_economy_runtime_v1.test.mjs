@@ -223,6 +223,7 @@ function createHarness(options = {}) {
   const financeLastTurn = new Map();
   const npcConsumptionCalls = [];
   const npcIndustryCalls = [];
+  const npcTradeIntentRefreshCalls = [];
   let npcConsumptionResultOverride = null;
   let commodityQuotePrice = 100;
   let generalDataCalls = 0;
@@ -389,13 +390,20 @@ function createHarness(options = {}) {
       return report;
     }
   };
+  context.Omega.AutonomousNationalTradeDecisionV1 = {
+    refreshPublicIntents(countryId, options = {}) {
+      const row = { countryId, turn: options.turn, playerCountryId: options.playerCountryId || null };
+      npcTradeIntentRefreshCalls.push(row);
+      return { status:'REFRESHED', countryId, turn:options.turn, publicIntentCount:1 };
+    }
+  };
   context.OmegaResourceNationalDemandRuntime = context.Omega.ResourceNationalDemandRuntime;
   context.window = context;
   context.globalThis = context;
   vm.runInNewContext(transactionSource, context, { filename: 'omega_ministry_state_transaction.js' });
   vm.runInNewContext(runtimeSource, context, { filename: 'omega_npc_national_macro_economy_runtime_v1.js' });
   return { context, state, profiles, countryHandlers, finalizers, commandHandlers, commands, events,
-    financeApplications, npcConsumptionCalls, npcIndustryCalls,
+    financeApplications, npcConsumptionCalls, npcIndustryCalls, npcTradeIntentRefreshCalls,
     setNpcConsumptionResult(value) { npcConsumptionResultOverride = value; },
     setCommodityQuotePrice(value) { commodityQuotePrice = value; },
     get generalDataCalls() { return generalDataCalls; } };
@@ -1036,6 +1044,10 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
     'each country must complete all eight or nine scheduled passes in the 100-day window');
   assert.equal(h.npcIndustryCalls.length, h.npcConsumptionCalls.length,
     'each demand pass receives exactly one matching aggregate-industry pass');
+  assert.equal(h.npcTradeIntentRefreshCalls.length, h.npcConsumptionCalls.length,
+    'every successfully completed NPC macro/demand pass must refresh its public Trade EOI without a separate full AI scheduler visit');
+  assert.ok(h.npcTradeIntentRefreshCalls.every(row => row.playerCountryId === playerId),
+    'the public Trade EOI refresh must retain the selected player-country boundary');
   assert.ok(h.npcIndustryCalls.some(row => row.countryId === friendCountry && row.turn === 0 &&
     row.elapsedTurns === 1 && row.outputElapsedTurns === 5),
     'factory-output catch-up uses its own resource checkpoint even when the demand cursor is newer');
