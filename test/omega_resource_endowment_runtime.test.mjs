@@ -1149,6 +1149,16 @@ assert.ok(extractionHandlerSource.includes("readOnlyStatePath('resource.warehous
   extractionHandlerSource.includes("writeKeyedResourceRows('resource.warehouse.availableByResource'") &&
   extractionHandlerSource.includes("ctx.stateTransaction.set('resource.warehouse.storedBatchIds.'+row.index"),
   'warehouse stock and growing stored-batch IDs must be committed sparsely');
+assert.match(extractionHandlerSource,/const warehouseReceiptWrites=\[\]/,
+  'each extraction slice must stage only its newly created raw-warehouse receipts');
+assert.match(extractionHandlerSource,/warehouseReceiptWrites\.push\(\{/,
+  'raw-warehouse receipts must be appended to a small per-slice write buffer');
+assert.match(extractionHandlerSource,/ctx\.stateTransaction\.set\('resource\.warehouse\.receipts\.'\+\(receiptBase\.length\+index\),warehouseReceiptWrites\[index\]\)/,
+  'existing receipt history must use sparse indexed child-path writes');
+assert.match(extractionHandlerSource,/finalExtractionSlice&&receiptBase\.length\+warehouseReceiptWrites\.length>MAX_LEDGER/,
+  'receipt history may be compacted only once when the final extraction slice crosses retention');
+assert.ok(!extractionHandlerSource.includes("ctx.stateTransaction.set('resource.warehouse.receipts',warehouse.receipts)"),
+  'an existing warehouse receipt history must not be recommitted wholesale on every extraction slice');
 assert.ok(extractionHandlerSource.includes("readOnlyStatePath('resource.strategicReserve')") &&
   extractionHandlerSource.includes("if(!liveStrategicReserve)ctx.stateTransaction.set('resource.strategicReserve',strategicReserve)"),
   'read-only extraction must not clone and recommit an existing strategic-reserve transfer ledger');
