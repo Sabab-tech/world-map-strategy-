@@ -149,7 +149,7 @@ The World Simulation Scheduler and NPC National Macro finalizer execute sequenti
 | Device profile | World Scheduler | NPC Macro finalizer | Combined ceiling |
 | --- | ---: | ---: | ---: |
 | Constrained mobile / Android | Up to 4 (2 active + 2 macro) | Up to 4 (1 priority + 3 regular) | 8 country passes |
-| Standard | Up to 6 (4 active + 2 macro) | Up to 6 (2 priority + 4 regular) | 12 country passes |
+| Standard | Up to 6 (4 active + 2 macro) | Up to 8 (4 priority + 4 regular) | 14 country passes |
 
 The finalizer reads the current turn's completed scheduler country IDs from WorldSimulationScheduler.diagnostics(). If those diagnostics are unavailable or stale, it conservatively reserves the scheduler's full configured share rather than spending the same budget twice. Unfinished macro countries remain due and keep their elapsed-turn catch-up; reducing the daily batch does not discard economic, industrial, inventory or trade work. The finalizer publishes the combined-work count and source in its performance diagnostics.
 
