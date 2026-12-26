@@ -1025,7 +1025,7 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
     h.state.simulation.turn = turn;
     const result = await finalizer.handler({ turn, stepDurationMs: 86400000, state: h.state });
     const completionEvent = h.publishedEvents.at(-1);
-    assert.equal(completionEvent?.type, 'OMEGA_NPC_WORLD_MACRO_COMPLETED',
+    assert.equal(completionEvent?.type, 'OMEGA_NPC_WORLD_MACRO_REFRESH_READY',
       'the NPC macro finalizer must publish a distinct post-finalizer UI refresh event');
     assert.equal(completionEvent.detail.turn, turn);
     assert.equal(completionEvent.detail.status, result.status);
@@ -1068,7 +1068,7 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
     dailyResults.push(result);
   }
 
-  assert.equal(h.publishedEvents.filter(event => event.type === 'OMEGA_NPC_WORLD_MACRO_COMPLETED').length, 100,
+  assert.equal(h.publishedEvents.filter(event => event.type === 'OMEGA_NPC_WORLD_MACRO_REFRESH_READY').length, 100,
     'one post-finalizer macro completion notification is published for every completed Game Day');
   const firstFiveDays = dailyResults.slice(0,5);
   const firstFiveCountries = firstFiveDays.reduce((sum,row)=>sum+row.processedCountries,0);
