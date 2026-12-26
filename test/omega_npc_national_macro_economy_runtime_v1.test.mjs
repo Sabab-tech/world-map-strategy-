@@ -726,6 +726,47 @@ test('NPC population consumption runs once per country turn through the existing
   assert.equal(h.npcConsumptionCalls.filter(row => row.turn === 4).length, 3);
 });
 
+test('world macro checkpoints are round-robin bounded while daily NPC aggregate consumption remains complete', async () => {
+  const h = createHarness();
+  h.context.__OMEGA_NPC_MACRO_FIXTURES__.rules.worldMacro.maxCountriesPerTurn = 1;
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  assert.ok(finalizer);
+
+  const first = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(first.status, 'IN_PROGRESS');
+  assert.equal(first.processedCountries, 1);
+  assert.equal(first.macroProgress.countriesPerTurn, 1);
+  assert.equal(first.dailyEconomy.processedCountries, 3);
+  assert.equal(h.financeApplications.length, 1);
+  assert.equal(h.npcConsumptionCalls.length, 3,
+    'all NPC aggregate consumption must still run during the first daily batch');
+
+  const replay = await finalizer.handler({ turn:3, stepDurationMs:86400000, state:h.state });
+  assert.equal(replay.status, 'DUPLICATE');
+  assert.equal(h.npcConsumptionCalls.length, 3,
+    'same-turn replay must not repeat daily inventory consumption');
+
+  h.state.simulation.turn = 4;
+  const second = await finalizer.handler({ turn:4, stepDurationMs:86400000, state:h.state });
+  assert.equal(second.status, 'IN_PROGRESS');
+  assert.equal(second.processedCountries, 1);
+  assert.equal(h.financeApplications.length, 2);
+  assert.equal(h.npcConsumptionCalls.length, 6,
+    'daily consumption remains once per country on the next committed day');
+
+  h.state.simulation.turn = 5;
+  const third = await finalizer.handler({ turn:5, stepDurationMs:86400000, state:h.state });
+  assert.equal(third.status, 'COMPLETED');
+  assert.equal(third.processedCountries, 1);
+  assert.equal(third.macroProgress.sweepComplete, true);
+  assert.equal(third.macroProgress.lastCompletedSweepTurn, 5);
+  assert.equal(h.financeApplications.length, 3);
+  assert.deepEqual(h.financeApplications.map(row => row.countryId).sort(), ['BBB','CCC','DDD']);
+  assert.equal(h.npcConsumptionCalls.length, 9);
+  assert.equal(h.context.Omega.NpcNationalMacroEconomy.getWorldOverview().lastProcessedTurn, 5);
+});
+
 test('NPC inventory debit failures stop the world day and remain failures on a same-turn retry', async () => {
   const h = createHarness();
   h.setNpcConsumptionResult({
