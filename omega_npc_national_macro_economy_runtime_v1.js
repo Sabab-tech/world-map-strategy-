@@ -2479,6 +2479,9 @@
     });
     const results = {
       processed: 0, failed: 0, unavailable: 0,
+      tradeIntentRefreshes: 0, tradeIntentRowsPublished: 0,
+      tradeIntentAlreadyCurrent: 0, tradeIntentRefreshFailures: 0,
+      tradeIntentRefreshUnavailable: 0,
       skippedPlayer: playerId ? 1 : 0
     };
     const failures = [];
@@ -2497,6 +2500,19 @@
         if (countryResult.status === 'COMPLETED' || countryResult.status === 'ALREADY_CHECKPOINTED') {
           results.processed += 1;
           if (countryResult.finance?.unavailable) results.unavailable += 1;
+          const tradeIntentResult = countryResult.industry?.tradeIntents;
+          const tradeIntentStatus = String(tradeIntentResult?.status || '').toUpperCase();
+          if (tradeIntentStatus === 'REFRESHED') {
+            results.tradeIntentRefreshes += 1;
+            results.tradeIntentRowsPublished += Math.max(0, Math.floor(
+              finite(tradeIntentResult.publicIntentCount) ?? 0));
+          } else if (tradeIntentStatus === 'ALREADY_CURRENT') {
+            results.tradeIntentAlreadyCurrent += 1;
+          } else if (tradeIntentStatus === 'UNAVAILABLE') {
+            results.tradeIntentRefreshUnavailable += 1;
+          } else {
+            results.tradeIntentRefreshFailures += 1;
+          }
           runtime.worldPassProcessedCountries += countryResult.status === 'COMPLETED' ? 1 : 0;
           recordWorldMacroCountryResult(scheduleRow, turn, batch.cycleDays, true,
             countryResult, batch.prioritySet.has(countryId));
@@ -2547,6 +2563,11 @@
       priorityOnlyCountries: batch.priorityIds.filter(countryId => !batch.dueIds.includes(countryId)).length,
       retryCountries: batch.retryIds.length,
       remainingDueCountries,
+      publicTradeIntentRefreshes: results.tradeIntentRefreshes,
+      publicTradeIntentRowsPublished: results.tradeIntentRowsPublished,
+      publicTradeIntentAlreadyCurrent: results.tradeIntentAlreadyCurrent,
+      publicTradeIntentRefreshFailures: results.tradeIntentRefreshFailures,
+      publicTradeIntentRefreshUnavailable: results.tradeIntentRefreshUnavailable,
       countryRecordIndexBuilds: runtime.countryRecordIndexBuilds,
       countryRecordIndexHits: runtime.countryRecordIndexHits,
       worldProfileMetricCalculations: runtime.worldProfileMetricCalculations,
@@ -2570,6 +2591,13 @@
       priorityOnlyCountries: performanceMetrics.priorityOnlyCountries,
       retriedCountries: batch.retryIds.length,
       remainingDueCountries,
+      tradeIntents: {
+        refreshedCountries: results.tradeIntentRefreshes,
+        rowsPublished: results.tradeIntentRowsPublished,
+        alreadyCurrentCountries: results.tradeIntentAlreadyCurrent,
+        refreshFailures: results.tradeIntentRefreshFailures,
+        refreshUnavailableCountries: results.tradeIntentRefreshUnavailable
+      },
       weightedIndicatorCoverage: clone(runtime.worldProfileMetadata?.indicatorCoverage || {}),
       eventCount: activeEvents.length,
       commoditySummary,
