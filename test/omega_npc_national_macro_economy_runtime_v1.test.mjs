@@ -224,6 +224,7 @@ function createHarness(options = {}) {
   const npcConsumptionCalls = [];
   const npcIndustryCalls = [];
   const npcTradeIntentRefreshCalls = [];
+  const publishedEvents = [];
   let npcConsumptionResultOverride = null;
   let commodityQuotePrice = 100;
   let generalDataCalls = 0;
@@ -398,12 +399,23 @@ function createHarness(options = {}) {
     }
   };
   context.OmegaResourceNationalDemandRuntime = context.Omega.ResourceNationalDemandRuntime;
+  context.CustomEvent = class HarnessCustomEvent {
+    constructor(type, options = {}) { this.type = type; this.detail = options.detail || null; }
+  };
+  context.dispatchEvent = event => {
+    publishedEvents.push({
+      type:event.type,
+      detail:event.detail,
+      tradeIntentRefreshCount:npcTradeIntentRefreshCalls.length
+    });
+    return true;
+  };
   context.window = context;
   context.globalThis = context;
   vm.runInNewContext(transactionSource, context, { filename: 'omega_ministry_state_transaction.js' });
   vm.runInNewContext(runtimeSource, context, { filename: 'omega_npc_national_macro_economy_runtime_v1.js' });
   return { context, state, profiles, countryHandlers, finalizers, commandHandlers, commands, events,
-    financeApplications, npcConsumptionCalls, npcIndustryCalls, npcTradeIntentRefreshCalls,
+    financeApplications, npcConsumptionCalls, npcIndustryCalls, npcTradeIntentRefreshCalls, publishedEvents,
     setNpcConsumptionResult(value) { npcConsumptionResultOverride = value; },
     setCommodityQuotePrice(value) { commodityQuotePrice = value; },
     get generalDataCalls() { return generalDataCalls; } };
@@ -1012,6 +1024,19 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
   for (let turn = 0; turn < 100; turn += 1) {
     h.state.simulation.turn = turn;
     const result = await finalizer.handler({ turn, stepDurationMs: 86400000, state: h.state });
+    const completionEvent = h.publishedEvents.at(-1);
+    assert.equal(completionEvent?.type, 'OMEGA_NPC_WORLD_MACRO_COMPLETED',
+      'the NPC macro finalizer must publish a distinct post-finalizer UI refresh event');
+    assert.equal(completionEvent.detail.turn, turn);
+    assert.equal(completionEvent.detail.status, result.status);
+    assert.equal(completionEvent.detail.processedCountries, result.processedCountries);
+    assert.equal(completionEvent.detail.tradeIntents.rowsPublished, result.tradeIntents.rowsPublished);
+    assert.equal(completionEvent.tradeIntentRefreshCount,
+      h.npcTradeIntentRefreshCalls.length,
+      'the completion event is published only after every selected country EOI refresh has returned');
+    assert.equal(h.npcTradeIntentRefreshCalls.filter(row => row.turn === turn).length,
+      result.processedCountries,
+      'completion is not announced before this turn’s country EOI refreshes have all run');
     if (turn === 11) {
       const firstScheduledFriendRow = h.state.simulation.worldMacroEconomyV1.countrySchedule.countries[friendCountry];
       assert.equal(firstScheduledFriendRow.lastScheduledTurn, 11,
@@ -1043,6 +1068,8 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
     dailyResults.push(result);
   }
 
+  assert.equal(h.publishedEvents.filter(event => event.type === 'OMEGA_NPC_WORLD_MACRO_COMPLETED').length, 100,
+    'one post-finalizer macro completion notification is published for every completed Game Day');
   const firstFiveDays = dailyResults.slice(0,5);
   const firstFiveCountries = firstFiveDays.reduce((sum,row)=>sum+row.processedCountries,0);
   const firstFiveEoiRefreshes = firstFiveDays.reduce((sum,row)=>sum+row.tradeIntents.refreshedCountries,0);
