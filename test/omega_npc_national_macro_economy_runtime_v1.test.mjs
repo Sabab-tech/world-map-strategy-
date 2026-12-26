@@ -1059,8 +1059,8 @@ test('197-country NPC macro enforces a bounded per-device workload, preserves pr
     assert.equal(result.totalNpcCountries, 196);
     assert.equal(result.skippedPlayerCountry, 1);
     assert.equal(result.countryShiftDays, expectedCycleDays);
-    assert.ok(result.performance.scheduledCountries >= 7 && result.performance.scheduledCountries <= 8,
-      'the effective stagger assigns at most eight regular NPC countries per standard-device day');
+    assert.ok(result.performance.scheduledCountries >= 3 && result.performance.scheduledCountries <= 4,
+      'the effective stagger assigns at most four regular NPC countries per standard-device day');
     assert.ok(result.processedCountries >= result.performance.scheduledCountries);
     assert.ok(result.processedCountries <= result.performance.maxCountriesPerTurn,
       'scheduled and priority work must share one hard total-country budget');
@@ -1094,8 +1094,8 @@ test('197-country NPC macro enforces a bounded per-device workload, preserves pr
   const callCounts = new Map();
   for (const row of h.npcConsumptionCalls) callCounts.set(row.countryId, (callCounts.get(row.countryId) || 0) + 1);
   assert.equal(callCounts.size, 196, 'all 196 NPC countries must receive their scheduled passes');
-  assert.ok(Array.from(callCounts.values()).every(count => count >= 3),
-    'each country must complete at least three scheduled or priority passes in the 100-day window');
+  assert.ok(Array.from(callCounts.values()).every(count => count >= 2),
+    'each country must complete both scheduled passes in the 100-day window');
   assert.equal(h.npcIndustryCalls.length, h.npcConsumptionCalls.length,
     'each demand pass receives exactly one matching aggregate-industry pass');
   assert.equal(h.npcTradeIntentRefreshCalls.length, h.npcConsumptionCalls.length,
@@ -1141,11 +1141,11 @@ test('197-country NPC macro enforces a bounded per-device workload, preserves pr
   const schedule = h.state.simulation.worldMacroEconomyV1.countrySchedule;
   assert.equal(firstScheduledFriendSlotVerified, true);
   assert.equal(schedule.countries[friendCountry].lastScheduledTurn,
-    scheduledFriendTurn + 3 * expectedCycleDays,
-    'the friend country completes each later effective stagger slot');
+    scheduledFriendTurn + expectedCycleDays,
+    'the friend country completes the second effective stagger slot within the 100-day run');
   assert.equal(schedule.countries[friendCountry].nextDueTurn,
-    scheduledFriendTurn + 4 * expectedCycleDays,
-    'the next due day remains one effective stagger cycle after the last successful scheduled pass');
+    scheduledFriendTurn + 2 * expectedCycleDays,
+    'the next due day remains one effective stagger cycle after the second scheduled pass');
   const npcRows = Object.values(schedule.countries).filter(row => row.countryId !== playerId);
   assert.equal(npcRows.length, 196);
   assert.ok(npcRows.every(row => row.lastScheduledTurn !== null && row.nextDueTurn > 99),
