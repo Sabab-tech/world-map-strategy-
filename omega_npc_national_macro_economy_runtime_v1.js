@@ -1835,6 +1835,21 @@
     return { result, commandId };
   }
 
+  function refreshNpcPublicTradeIntents(countryId, context, turn) {
+    const trade = g.Omega?.AutonomousNationalTradeDecisionV1 || g.OmegaAutonomousNationalTradeDecisionV1;
+    if (!trade || typeof trade.refreshPublicIntents !== 'function') {
+      return { status:'UNAVAILABLE', reason:'AUTONOMOUS_NATIONAL_TRADE_RUNTIME_NOT_READY' };
+    }
+    try {
+      return trade.refreshPublicIntents(countryId, {
+        turn,
+        playerCountryId:context?.playerCountryId || null
+      });
+    } catch (error) {
+      return { status:'FAILED', reason:String(error?.message || error) };
+    }
+  }
+
   async function processNpcIndustryCountry(countryId, context, turn, previousMacroCheckpoint) {
     const industry = g.Omega?.AutonomousNpcIndustryRuntime || g.OmegaAutonomousNpcIndustryRuntime;
     if (!industry || typeof industry.processCountry !== 'function') {
@@ -1874,10 +1889,12 @@
           industry: industryReplay, consumption: clone(savedDemand)
         };
       }
+      const tradeIntents = refreshNpcPublicTradeIntents(countryId, context, turn);
       return {
         status: 'COMPLETED', countryId, turn, industry: industryReplay,
         consumption: { status: 'ALREADY_APPLIED_THIS_TURN', lastTurn: savedDemandTurn,
-          consumedResourceCount: finite(savedDemand.lastSummary && savedDemand.lastSummary.consumedResourceCount) || 0 }
+          consumedResourceCount: finite(savedDemand.lastSummary && savedDemand.lastSummary.consumedResourceCount) || 0 },
+        tradeIntents
       };
     }
 
@@ -1944,10 +1961,16 @@
         industry: industryResult, consumption
       };
     }
+    // Public Market EOI publication is read-only and runs after the country's
+    // authoritative aggregate output and national-demand checkpoints have committed.
+    // It does not create a bilateral proposal, reserve stock or advance the planner's
+    // contract-decision cooldown/cursor.
+    const tradeIntents = refreshNpcPublicTradeIntents(countryId, context, turn);
     return {
       status: 'COMPLETED', countryId, turn, industry: industryResult,
       consumption: consumption,
-      consumptionStatus: consumptionStatus || 'UNKNOWN'
+      consumptionStatus: consumptionStatus || 'UNKNOWN',
+      tradeIntents
     };
   }
 
