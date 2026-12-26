@@ -1130,12 +1130,12 @@ const countryProductionStart=endowmentRuntimeSource.indexOf('async function star
 const countryProductionEnd=endowmentRuntimeSource.indexOf('function countryResourceState',countryProductionStart);
 const countryProductionSource=endowmentRuntimeSource.slice(countryProductionStart,countryProductionEnd);
 assert.match(countryProductionSource,/getMineProductionPeriodIndex\(currentLedger,productionPeriodId\)/);
-assert.ok(countryProductionSource.includes("readOnlyStatePath('resource.mines')"),
+assert.ok(extractionHandlerSource.includes("readOnlyStatePath('resource.mines')"),
   'mine rows must be read without deep-cloning the full country array per slice');
-assert.ok(countryProductionSource.includes("ctx.stateTransaction.set('resource.mines.'+index"),
+assert.ok(extractionHandlerSource.includes("ctx.stateTransaction.set('resource.mines.'+index"),
   'each changed mine record must be committed through a sparse child-path transaction');
-assert.ok(!countryProductionSource.includes("ctx.stateTransaction.get('resource.mines')") &&
-  !countryProductionSource.includes("ctx.stateTransaction.set('resource.mines',mines)"),
+assert.ok(!extractionHandlerSource.includes("ctx.stateTransaction.get('resource.mines')") &&
+  !extractionHandlerSource.includes("ctx.stateTransaction.set('resource.mines',mines)"),
   'extraction must not clone and recommit the whole country mine register on every slice');
 assert.match(countryProductionSource,/if\(n\(bucket\.lastExtractionTurn\)===t\)/,
   'normal new-period mining must skip full historical mine output/path recovery scans');
