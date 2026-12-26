@@ -1130,6 +1130,13 @@ const countryProductionStart=endowmentRuntimeSource.indexOf('async function star
 const countryProductionEnd=endowmentRuntimeSource.indexOf('function countryResourceState',countryProductionStart);
 const countryProductionSource=endowmentRuntimeSource.slice(countryProductionStart,countryProductionEnd);
 assert.match(countryProductionSource,/getMineProductionPeriodIndex\(currentLedger,productionPeriodId\)/);
+assert.ok(countryProductionSource.includes("readOnlyStatePath('resource.mines')"),
+  'mine rows must be read without deep-cloning the full country array per slice');
+assert.ok(countryProductionSource.includes("ctx.stateTransaction.set('resource.mines.'+index"),
+  'each changed mine record must be committed through a sparse child-path transaction');
+assert.ok(!countryProductionSource.includes("ctx.stateTransaction.get('resource.mines')") &&
+  !countryProductionSource.includes("ctx.stateTransaction.set('resource.mines',mines)"),
+  'extraction must not clone and recommit the whole country mine register on every slice');
 assert.match(countryProductionSource,/if\(n\(bucket\.lastExtractionTurn\)===t\)/,
   'normal new-period mining must skip full historical mine output/path recovery scans');
 assert.doesNotMatch(countryProductionSource,/for\(const row of currentLedger\)|currentLedger\.filter\(/,
@@ -1220,7 +1227,10 @@ for(let index=0;index<9;index++){
 const multiSliceHydration=await runtime.hydrateCountry('BGD');
 assert.equal(multiSliceHydration.status,'APPLIED',JSON.stringify(multiSliceHydration));
 const multiSliceIndexBefore=runtime.diagnostics().canonicalSiteExtractionIndex;
+const multiSliceMineRowsBefore=globalThis.Game.state.resource.BGD.mines;
 const multiSliceStart=await runtime.startCountryProduction('BGD',multiSliceSiteIds,{skipHydrationIfReady:true});
+assert.equal(globalThis.Game.state.resource.BGD.mines,multiSliceMineRowsBefore,
+  'a multi-slice extraction must retain the country mine-array identity and update only touched mine rows');
 const multiSliceIndexAfter=runtime.diagnostics().canonicalSiteExtractionIndex;
 assert.ok(multiSliceStart.extractionSliceCount>=2,
   'the regression fixture must exercise more than one extraction slice: '+JSON.stringify(multiSliceStart));
