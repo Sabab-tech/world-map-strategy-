@@ -496,9 +496,9 @@
 
   function demandRows(countryId, suppliedSnapshot) {
     var api = g.Omega && g.Omega.ResourceNationalDemandRuntime || g.OmegaResourceNationalDemandRuntime;
-    if (!api || typeof api.evaluateDemand !== 'function') return [];
     var snapshot = suppliedSnapshot || null;
     if (!snapshot) {
+      if (!api || typeof api.evaluateDemand !== 'function') return [];
       try { snapshot = api.evaluateDemand(countryId); } catch (_) { return []; }
     }
     if (!snapshot || !Array.isArray(snapshot.profiles) ||
