@@ -2069,7 +2069,7 @@ function batchFromExtraction(x,record){
       committedProductionByOccurrence:mineProductionPeriodIndex.committedProductionByOccurrence,
       existingBatchById,extractionRecordByIdAndOccurrence,canonicalRows,canonicalSiteExtractionIndex,
       canonicalTotalWindowCapacityByResource,
-      mineSiteControllers,controllerKeyBySiteId,siteIdByOccurrence,mineIndexByOccurrence});
+      mineSiteControllers,controllerKeyBySiteId,siteIdByOccurrence,mines:countryMines,mineIndexByOccurrence});
     extractionHistoryIndexCacheBuildCount++;
     while(extractionHistoryIndexCaches.size>8)
       extractionHistoryIndexCaches.delete(extractionHistoryIndexCaches.keys().next().value);
@@ -2291,7 +2291,12 @@ function batchFromExtraction(x,record){
     const blocked=[];
     const pendingFiscalRecords=[];
     const mineSiteControllers=extractionHistoryIndex?.mineSiteControllers||readOnlyStatePath('resource.mineSiteControllers')||{};
-    const mines=ctx.stateTransaction.get('resource.mines')||[];
+    // Do not clone the complete country mine register for every tiny extraction
+    // slice. Read the stable array without mutation and stage only changed rows.
+    const liveMines=readOnlyStatePath('resource.mines');
+    const mines=Array.isArray(liveMines)?liveMines:[];
+    const mineRecordWrites=new Map();
+    const mineRecordAt=index=>mineRecordWrites.has(index)?mineRecordWrites.get(index):mines[index];
     // Capacity and demand are both expressed as rates per day, while extraction
     // commits one simulation-step quantity. Keep production and consumption on
     // the same time window; legacy harnesses without a clock retain a daily tick.
@@ -2635,11 +2640,14 @@ function batchFromExtraction(x,record){
         batchId:batch.batchId,purity:batch.purity,grade:batch.grade,quality:batch.quality,qualityState:clone(batch.qualityState),
         unit:batch.unit,warehouseId:batch.warehouseId,outputCumulative:mineOutputTotals[x.occurrenceKey].cumulativeQuantity
       });
-      const cachedMineIndex=extractionHistoryIndex?.mineIndexByOccurrence?.get(String(x.occurrenceKey));
-      const mineIndex=Number.isInteger(cachedMineIndex)&&String(mines[cachedMineIndex]?.occurrenceKey)===String(x.occurrenceKey)
-        ?cachedMineIndex:mines.findIndex(m=>String(m.occurrenceKey)===String(x.occurrenceKey));
+      const cachedMineIndex=extractionHistoryIndex?.mines===mines
+        ?extractionHistoryIndex?.mineIndexByOccurrence?.get(String(x.occurrenceKey)):null;
+      const mineIndex=Number.isInteger(cachedMineIndex)&&
+        String(mineRecordAt(cachedMineIndex)?.occurrenceKey)===String(x.occurrenceKey)
+        ?cachedMineIndex:mines.findIndex(m=>String(m?.occurrenceKey)===String(x.occurrenceKey));
       if(mineIndex>=0){
-        const updatedMine={...mines[mineIndex],
+        const previousMine=mineRecordAt(mineIndex)||{};
+        const updatedMine={...previousMine,
           reserveState:clone(result.reserveAfter.toJSON?.()||result.reserveAfter),operationalStatus:result.reserveAfter.operationalStatus,
           residualQuantity:n(result.reserveAfter.residualQuantity)||0,lastOutputQuantity:q,lastOutputTurn:productionPeriodTurn,
           lastBatchId:batch.batchId,purity:batch.purity,gradePercent:batch.grade,qualityState:clone(batch.qualityState),warehouseId:batch.warehouseId
@@ -2658,7 +2666,7 @@ function batchFromExtraction(x,record){
           warehouseId:batch.warehouseId,
           extractionExecutable:true
         })||updatedMine.resourceAsset;
-        mines[mineIndex]=updatedMine;
+        mineRecordWrites.set(mineIndex,updatedMine);
       }
       warehouse.availableByResource[resource]=(n(warehouse.availableByResource[resource])||0)+q;
       warehouse.storedBatchIds=Array.isArray(warehouse.storedBatchIds)?warehouse.storedBatchIds:[];
@@ -2750,8 +2758,13 @@ function batchFromExtraction(x,record){
     }
     writeKeyedResourceRows('resource.inventoryLots',existingInventoryLots,inventoryLotWrites);
     writeKeyedResourceRows('resource.minePaths',existingMinePaths,minePathWrites);
+    // Sparse child-path writes preserve the live array identity and keep
+    // transaction hashing/copying proportional to mined rows, not all country mines.
+    for(const [index,mineRow] of mineRecordWrites){
+      if(Number.isSafeInteger(index)&&index>=0&&index<mines.length)
+        ctx.stateTransaction.set('resource.mines.'+index,mineRow);
+    }
     ctx.stateTransaction.set('resource.warehouse',warehouse);
-    ctx.stateTransaction.set('resource.mines',mines);
     ctx.stateTransaction.set('resource.production',production);
     ctx.stateTransaction.set('resource.inventory',inventory);
     ctx.stateTransaction.set('resource.reserves',reserves);
