@@ -1906,7 +1906,7 @@
           industry: industryReplay, consumption: clone(savedDemand)
         };
       }
-      const tradeIntents = refreshNpcPublicTradeIntents(countryId, context, turn, consumption);
+      const tradeIntents = refreshNpcPublicTradeIntents(countryId, context, turn, savedDemand);
       return {
         status: 'COMPLETED', countryId, turn, industry: industryReplay,
         consumption: { status: 'ALREADY_APPLIED_THIS_TURN', lastTurn: savedDemandTurn,
@@ -1982,7 +1982,7 @@
     // authoritative aggregate output and national-demand checkpoints have committed.
     // It does not create a bilateral proposal, reserve stock or advance the planner's
     // contract-decision cooldown/cursor.
-    const tradeIntents = refreshNpcPublicTradeIntents(countryId, context, turn);
+    const tradeIntents = refreshNpcPublicTradeIntents(countryId, context, turn, consumption);
     return {
       status: 'COMPLETED', countryId, turn, industry: industryResult,
       consumption: consumption,
