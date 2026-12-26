@@ -1158,6 +1158,33 @@ test('197-country NPC macro enforces a bounded per-device workload, preserves pr
   assert.ok(Number.isFinite(diagnostics.worldPassLastPerformance.maxCountryMs));
 });
 
+test('NPC macro finalizer subtracts same-turn World Simulation Scheduler work from the combined daily budget', async () => {
+  const h = createHarness({ rosterSize: 197, shiftDays: 12, maxPriorityCountriesPerTurn: 8 });
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  h.context.navigator = { userAgent: 'Android 17 Mobile', deviceMemory: 4, hardwareConcurrency: 8 };
+  const npcIds = h.profiles.map(profile => profile.iso3)
+    .filter(countryId => countryId !== h.state.simulation.session.playerCountryId);
+  h.context.Omega.WorldSimulationScheduler = {
+    diagnostics() {
+      return { lastBatch: { turn: 3, activeCountryIds: npcIds.slice(0, 2),
+        macroCountryIds: npcIds.slice(2, 6) } };
+    }
+  };
+  h.state.simulation.turn = 3;
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+  const result = await finalizer.handler({ turn: 3, stepDurationMs: 86400000, state: h.state });
+  assert.equal(result.status, 'COMPLETED');
+  assert.equal(result.performance.schedulerCountriesUsed, 6);
+  assert.equal(result.performance.maxCombinedCountriesPerTurn, 8);
+  assert.equal(result.performance.maxCountriesPerTurn, 2,
+    'only the two remaining country slots can be consumed by the finalizer');
+  assert.equal(result.performance.schedulerBudgetSource, 'CURRENT_TURN_SCHEDULER_DIAGNOSTICS');
+  assert.equal(result.performance.combinedCountriesProcessed,
+    result.performance.schedulerCountriesUsed + result.processedCountries);
+  assert.ok(result.performance.combinedCountriesProcessed <= 8,
+    'the two sequential schedulers cannot exceed the shared mobile per-day ceiling');
+});
+
 test('mobile NPC macro finalizer caps priority + scheduled passes and preserves overdue work across profile migration', async () => {
   const h = createHarness({ rosterSize: 197, shiftDays: 12, maxPriorityCountriesPerTurn: 8 });
   const init = await h.context.Omega.NpcNationalMacroEconomy.init();
@@ -1193,18 +1220,18 @@ test('mobile NPC macro finalizer caps priority + scheduled passes and preserves 
     assert.equal(result.performance.deviceProfile, 'CONSTRAINED');
     assert.equal(result.performance.maxCountriesPerTurn, rules.worldMacro.maxCountriesPerTurnMobile);
     assert.equal(result.performance.maxPriorityCountriesPerTurn, rules.worldMacro.maxPriorityCountriesPerTurnMobile);
-    assert.ok(result.processedCountries <= 6,
-      'priority and regular country passes must share the same six-country mobile ceiling');
-    assert.ok(result.priorityCountries <= 2,
-      'mobile priority work must not consume more than its reserved share of the daily budget');
-    assert.equal(result.priorityCountries, 2,
-      'the two non-due priority countries are both selected without exceeding the total cap');
-    assert.equal(result.performance.regularCountryCapacity, 4);
-    assert.ok(result.performance.selectedScheduledCountries <= 4,
-      'regular overdue work must fit in the four remaining mobile slots');
+    assert.ok(result.processedCountries <= 4,
+      'priority and regular country passes must share the four-country mobile finalizer allocation');
+    assert.ok(result.priorityCountries <= 1,
+      'mobile priority work must not consume more than its reserved share of the finalizer allocation');
+    assert.equal(result.priorityCountries, 1,
+      'the highest-priority non-due country is selected within the shared mobile budget');
+    assert.equal(result.performance.regularCountryCapacity, 3);
+    assert.ok(result.performance.selectedScheduledCountries <= 3,
+      'regular overdue work must fit in the three remaining mobile finalizer slots');
     assert.equal(result.performance.selectedCountries, result.processedCountries);
-    assert.ok(result.countryShiftDays >= 49,
-      'the mobile stagger must account for the four regular slots left after priority capacity');
+    assert.ok(result.countryShiftDays >= 66,
+      'the mobile stagger must account for the three regular finalizer slots left after priority capacity');
     assert.ok(result.performance.yields >= Math.floor(result.processedCountries / 2),
       'mobile processing must yield at least every two completed country passes');
     if (turn === 1) {

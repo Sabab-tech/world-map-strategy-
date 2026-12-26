@@ -21,7 +21,7 @@ function harness(count=197,existingState=null,userAgent='',evaluationCostMs=0){
 }
 test('100-game-day schedule is bounded and all 196 non-player test countries are evaluated',async()=>{
  const h=harness(197);
- for(let turn=1;turn<=100;turn++){h.state.simulation.turn=turn;h.simulation.clock.turn=turn;const r=await h.participant.handler({}, {turn,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});assert.equal(r.status,'COMPLETED');assert.ok(r.active.selected<=4);assert.ok(r.macro.selected<=8);assert.ok(r.active.selected+r.macro.selected<=12);assert.ok(!r.active.results.some(x=>x.countryId==='AA'));assert.ok(!r.macro.results.some(x=>x.countryId==='AA'));}
+ for(let turn=1;turn<=100;turn++){h.state.simulation.turn=turn;h.simulation.clock.turn=turn;const r=await h.participant.handler({}, {turn,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000});assert.equal(r.status,'COMPLETED');assert.ok(r.active.selected<=4);assert.ok(r.macro.selected<=3);assert.ok(r.active.selected+r.macro.selected<=7);assert.ok(!r.active.results.some(x=>x.countryId==='AA'));assert.ok(!r.macro.results.some(x=>x.countryId==='AA'));}
  const processed=new Set(h.evaluations.map(x=>x.countryId));
  assert.equal(processed.size,196,'every non-player country, including active-tier countries, should be evaluated');
  assert.equal(processed.has('AA'),false,'player must remain outside opponent AI');
@@ -54,11 +54,11 @@ test('event queue and deduplication survive scheduler recreation',()=>{
  assert.equal(second.scheduler.diagnostics().pendingEvents,before);
  assert.ok(second.state.simulation.worldSimulationScheduler.pendingEvents.some(row=>row.eventId==='WAR-1'));
 });
-test('low-resource mobile profiles limit background country work to two active and four macro countries per day',async()=>{
+test('low-resource mobile profiles limit background country work to two active and two macro countries per day',async()=>{
  const h=harness(197,null,'Mobile');h.state.simulation.turn=1;h.simulation.clock.turn=1;
  const result=await h.participant.handler({}, {turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation});
  assert.equal(result.status,'COMPLETED');assert.equal(result.budget.profile,'CONSTRAINED');
- assert.equal(result.active.selected,2);assert.equal(result.macro.selected,4);
+ assert.equal(result.active.selected,2);assert.equal(result.macro.selected,2);
  assert.ok(h.yields()>=result.active.selected+result.macro.selected);
 });
 test('adaptive NPC AI budget reduces costly country evaluations and restores measured limits from save state',async()=>{

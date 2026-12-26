@@ -57,7 +57,7 @@ test('Market status stays live during the turn while expensive market rendering 
 
 test('NPC interactions remain on the existing bounded country scheduler', () => {
   const scheduler=read('omega_world_simulation_scheduler_v1.js');
-  assert.match(scheduler,/CONSTRAINED_MACRO_COUNTRIES_PER_TURN:4/);
+  assert.match(scheduler,/CONSTRAINED_MACRO_COUNTRIES_PER_TURN:2/);
   assert.match(scheduler,/CONSTRAINED_ACTIVE_COUNTRIES_PER_TURN:2/);
   assert.match(scheduler,/registerCountryHandler/);
   assert.match(scheduler,/registerEventHandler/);

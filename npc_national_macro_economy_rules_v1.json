@@ -321,9 +321,13 @@
       "countryEffectsRequireVerifiedCommodityLevelTradeExposure": true
     },
     "cooperativeYieldEveryCountries": 4,
-    "maxCountriesPerTurnMobile": 6,
+    "maxCountriesPerTurnMobile": 4,
     "maxCountriesPerTurnStandard": 12,
-    "maxPriorityCountriesPerTurnMobile": 2,
-    "maxPriorityCountriesPerTurnStandard": 8
+    "maxPriorityCountriesPerTurnMobile": 1,
+    "maxPriorityCountriesPerTurnStandard": 8,
+    "maxCombinedCountriesPerTurnMobile": 8,
+    "maxCombinedCountriesPerTurnStandard": 19,
+    "worldSchedulerMaxCountriesPerTurnMobile": 4,
+    "worldSchedulerMaxCountriesPerTurnStandard": 7
   }
 }
