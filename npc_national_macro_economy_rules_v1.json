@@ -292,7 +292,7 @@
     "enabled": true,
     "countryPassCount": 197,
     "countryShiftDays": 12,
-    "maxPriorityCountriesPerTurn": 4,
+    "maxPriorityCountriesPerTurn": 8,
     "playerCountryUsesExistingFullSimulation": true,
     "finalizerId": "omega.world-macro-economy.v1",
     "finalizerPriority": 60,
@@ -322,11 +322,11 @@
     },
     "cooperativeYieldEveryCountries": 4,
     "maxCountriesPerTurnMobile": 4,
-    "maxCountriesPerTurnStandard": 8,
+    "maxCountriesPerTurnStandard": 12,
     "maxPriorityCountriesPerTurnMobile": 1,
-    "maxPriorityCountriesPerTurnStandard": 4,
+    "maxPriorityCountriesPerTurnStandard": 8,
     "maxCombinedCountriesPerTurnMobile": 8,
-    "maxCombinedCountriesPerTurnStandard": 14,
+    "maxCombinedCountriesPerTurnStandard": 18,
     "worldSchedulerMaxCountriesPerTurnMobile": 4,
     "worldSchedulerMaxCountriesPerTurnStandard": 6
   }
