@@ -2224,10 +2224,10 @@
     const profile = constrained ? 'CONSTRAINED' : 'STANDARD';
     const configuredMacroCapacity = Math.max(0, Math.min(32, Math.floor(
       finite(constrained ? config.maxCountriesPerTurnMobile : config.maxCountriesPerTurnStandard) ??
-      (constrained ? 4 : 8))));
+      (constrained ? 4 : 12))));
     const maxCombinedCountriesPerTurn = Math.max(1, Math.min(32, Math.floor(
       finite(constrained ? config.maxCombinedCountriesPerTurnMobile : config.maxCombinedCountriesPerTurnStandard) ??
-      (constrained ? 8 : 14))));
+      (constrained ? 8 : 18))));
     const schedulerUsage = worldSchedulerCountryUsage(config, constrained, turn);
     const remainingCombinedCapacity = Math.max(0,
       maxCombinedCountriesPerTurn - schedulerUsage.countryCount);
@@ -2235,7 +2235,7 @@
     const profilePriorityLimit = finite(constrained
       ? config.maxPriorityCountriesPerTurnMobile : config.maxPriorityCountriesPerTurnStandard);
     const configuredPriorityLimit = finite(config.maxPriorityCountriesPerTurn);
-    const defaultPriorityLimit = constrained ? 1 : 4;
+    const defaultPriorityLimit = constrained ? 1 : 8;
     const plannedPriorityCapacity = Math.max(0, Math.min(configuredMacroCapacity, Math.floor(
       Math.min(profilePriorityLimit ?? defaultPriorityLimit,
         configuredPriorityLimit ?? profilePriorityLimit ?? defaultPriorityLimit))));
