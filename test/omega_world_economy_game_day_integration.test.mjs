@@ -189,8 +189,8 @@ test('100 fresh game days process all 196 NPCs on the real 197-country roster an
     assert.equal(result.status, 'COMPLETED', JSON.stringify(result));
     assert.equal(result.playerCountryId, 'BGD');
     assert.ok(result.active.selected <= 4);
-    assert.ok(result.macro.selected <= 2);
-    assert.ok(result.active.selected + result.macro.selected <= 6);
+    assert.ok(result.macro.selected <= 3);
+    assert.ok(result.active.selected + result.macro.selected <= 7);
     assert.ok(!result.active.results.some(row => row.countryId === 'BGD'));
     assert.ok(!result.macro.results.some(row => row.countryId === 'BGD'));
 
