@@ -1155,8 +1155,9 @@ test('mobile NPC macro finalizer keeps priority and scheduled work inside a six-
   assert.equal(init.coreCountryCount, 197);
   const playerId = h.state.simulation.session.playerCountryId;
   const npcIds = h.profiles.map(profile => profile.iso3).filter(countryId => countryId !== playerId);
+  const priorityCountries = npcIds.slice(-2);
   h.state.simulation.worldSimulationScheduler = {
-    activeCountries: Object.fromEntries(npcIds.map(countryId => [countryId, {
+    activeCountries: Object.fromEntries(priorityCountries.map(countryId => [countryId, {
       priority: 90, reason: 'MOBILE_BUDGET_REGRESSION', expiresAtTurn: 20
     }]))
   };
@@ -1172,6 +1173,11 @@ test('mobile NPC macro finalizer keeps priority and scheduled work inside a six-
       'priority and regular country passes must share the same six-country mobile ceiling');
     assert.ok(result.priorityCountries <= 2,
       'mobile priority work must not consume more than its reserved share of the daily budget');
+    assert.equal(result.priorityCountries, 2,
+      'the two non-due priority countries are both selected without exceeding the total cap');
+    assert.equal(result.performance.regularCountryCapacity, 4);
+    assert.ok(result.performance.selectedScheduledCountries <= 4,
+      'regular overdue work must fit in the four remaining mobile slots');
     assert.equal(result.performance.selectedCountries, result.processedCountries);
     assert.ok(result.countryShiftDays >= 49,
       'the mobile stagger must account for the four regular slots left after priority capacity');
