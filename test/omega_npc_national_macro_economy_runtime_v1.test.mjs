@@ -1179,8 +1179,10 @@ test('NPC public Trade EOI reuses committed post-consumption demand rows with re
   const demand = readFileSync('omega_resource_national_demand_runtime_v1.js', 'utf8');
   assert.match(macro, /function npcPublicTradeDemandSnapshot\(/);
   assert.match(macro, /demandSnapshot:npcPublicTradeDemandSnapshot\(countryId, turn, demandResult\)/);
-  assert.match(macro, /refreshNpcPublicTradeIntents\(countryId, context, turn, savedDemand\)/);
-  assert.match(macro, /refreshNpcPublicTradeIntents\(countryId, context, turn, consumption\)/);
+  assert.ok(macro.includes("refreshNpcPublicTradeIntents(countryId, context, turn, savedDemand)"),
+    'same-turn replay must reuse the persisted demand checkpoint');
+  assert.ok(macro.includes("refreshNpcPublicTradeIntents(countryId, context, turn, consumption)"),
+    'fresh country pass must reuse the committed post-consumption rows');
   assert.match(trade, /context && context\.demandSnapshot/);
   assert.match(trade, /demandApi\.evaluateDemand\(countryId\)/);
   assert.match(trade, /plan\.publicIntentsUpdatedTurn/);
