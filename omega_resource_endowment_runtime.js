@@ -2901,33 +2901,41 @@ function batchFromExtraction(x,record){
       const key=String(row.occurrenceKey||row.mineId||'').trim();
       if(key)successfulOccurrences.add(key);
     }
-    for(const [key,row] of Object.entries(outputs)){
-      if(!samePeriod(row))continue;
-      attempted.add(String(key));
-      const quantity=n(row?.producedQuantity??row?.approvedQuantity??row?.quantity)||0;
-      if(quantity>0){
-        successfulOccurrences.add(String(key));
-        const siteId=String(row.siteReferenceKey||row.siteId||'');
-        if(siteId)currentSiteIds.add(siteId);
-      }else if(String(row?.status||'').toUpperCase().startsWith('BLOCK')||row?.blockReason)retryableBlocked.add(String(key));
-    }
-    for(const [key,path] of Object.entries(paths)){
-      const stages=Array.isArray(path?.stages)?path.stages:[];
-      let scanned=false;
-      // Stages are appended in game-period order. Only inspect today's tail and
-      // stop as soon as the first prior-day stage is reached.
-      for(let stageIndex=stages.length-1;stageIndex>=0;stageIndex--){
-        const stage=stages[stageIndex];
-        const stagePeriodId=stage?.productionPeriodId?String(stage.productionPeriodId):
-          (n(stage?.turn)!==null?'GAME_DAY_'+n(stage.turn):'');
-        if(stagePeriodId!==productionPeriodId)break;
-        if(['EXTRACTION_SCAN','EXTRACTION_BLOCKED'].includes(String(stage?.stage||''))){
-          scanned=true;break;
-        }
-      }
-      if(scanned){
+    // A new extraction period cannot already have output/path attempts: every
+    // committed extraction slice stamps resource.lastExtractionTurn before it
+    // writes those projections. Avoid enumerating the complete retained history
+    // on every normal mining day; scan the old projections only for a same-period
+    // recovery/retry. Positive current-period ledger rows above remain authoritative
+    // for legacy saves and are indexed independently.
+    if(n(bucket.lastExtractionTurn)===t){
+      for(const [key,row] of Object.entries(outputs)){
+        if(!samePeriod(row))continue;
         attempted.add(String(key));
-        if(String(path?.status||'').toUpperCase()==='BLOCKED')retryableBlocked.add(String(key));
+        const quantity=n(row?.producedQuantity??row?.approvedQuantity??row?.quantity)||0;
+        if(quantity>0){
+          successfulOccurrences.add(String(key));
+          const siteId=String(row.siteReferenceKey||row.siteId||'');
+          if(siteId)currentSiteIds.add(siteId);
+        }else if(String(row?.status||'').toUpperCase().startsWith('BLOCK')||row?.blockReason)retryableBlocked.add(String(key));
+      }
+      for(const [key,path] of Object.entries(paths)){
+        const stages=Array.isArray(path?.stages)?path.stages:[];
+        let scanned=false;
+        // Stages are appended in game-period order. Only inspect today's tail and
+        // stop as soon as the first prior-day stage is reached.
+        for(let stageIndex=stages.length-1;stageIndex>=0;stageIndex--){
+          const stage=stages[stageIndex];
+          const stagePeriodId=stage?.productionPeriodId?String(stage.productionPeriodId):
+            (n(stage?.turn)!==null?'GAME_DAY_'+n(stage.turn):'');
+          if(stagePeriodId!==productionPeriodId)break;
+          if(['EXTRACTION_SCAN','EXTRACTION_BLOCKED'].includes(String(stage?.stage||''))){
+            scanned=true;break;
+          }
+        }
+        if(scanned){
+          attempted.add(String(key));
+          if(String(path?.status||'').toUpperCase()==='BLOCKED')retryableBlocked.add(String(key));
+        }
       }
     }
     const siteByOccurrence=new Map();
