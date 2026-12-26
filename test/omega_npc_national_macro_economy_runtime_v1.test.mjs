@@ -1107,9 +1107,19 @@ test('197-country NPC macro enforces a bounded per-device workload, preserves pr
     row.demandSnapshotCountryId === row.countryId &&
     row.demandSnapshotTurn === row.turn),
     'each NPC EOI refresh must reuse its committed same-country, same-turn demand rows');
-  assert.ok(h.npcIndustryCalls.some(row => row.countryId === friendCountry && row.turn === 0 &&
-    row.elapsedTurns === 1 && row.outputElapsedTurns === 5),
-    'factory-output catch-up uses its own resource checkpoint even when the demand cursor is newer');
+  const friendTurnZeroIndustry = h.npcIndustryCalls.find(row =>
+    row.countryId === friendCountry && row.turn === 0 &&
+    row.elapsedTurns === 1 && row.outputElapsedTurns === 5);
+  assert.ok(friendTurnZeroIndustry,
+    'factory-output catch-up uses its own resource checkpoint even when the demand cursor is newer: ' +
+    JSON.stringify({
+      friendCountry,
+      turnZeroIndustry: h.npcIndustryCalls.filter(row => row.turn === 0)
+        .map(row => ({ countryId: row.countryId, elapsedTurns: row.elapsedTurns,
+          outputElapsedTurns: row.outputElapsedTurns })),
+      turnZeroProcessed: Object.values(h.state.simulation.worldMacroEconomyV1.countrySchedule.countries)
+        .filter(row => row.lastProcessedTurn === 0).map(row => row.countryId)
+    }));
   assert.ok(h.npcConsumptionCalls.every(row => row.receivedPrecomputedIndustry));
   assert.ok(h.npcConsumptionCalls.every(row => Number.isInteger(row.elapsedTurns) && row.elapsedTurns >= 1));
 
@@ -1198,7 +1208,8 @@ test('mobile NPC macro finalizer caps priority + scheduled passes and preserves 
     assert.ok(result.performance.yields >= Math.floor(result.processedCountries / 2),
       'mobile processing must yield at least every two completed country passes');
     if (turn === 1) {
-      assert.equal(schedule.countries[overdueCountry].lastProcessedTurn, 1,
+      assert.equal(h.state.simulation.worldMacroEconomyV1.countrySchedule
+        .countries[overdueCountry].lastProcessedTurn, 1,
         'the legacy overdue country must remain eligible after switching to the mobile cadence');
     }
   }
