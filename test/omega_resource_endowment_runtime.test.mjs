@@ -1149,9 +1149,17 @@ assert.ok(extractionHandlerSource.includes("readOnlyStatePath('resource.warehous
   extractionHandlerSource.includes("writeKeyedResourceRows('resource.warehouse.availableByResource'") &&
   extractionHandlerSource.includes("ctx.stateTransaction.set('resource.warehouse.storedBatchIds.'+row.index"),
   'warehouse stock and growing stored-batch IDs must be committed sparsely');
-assert.ok(!extractionHandlerSource.includes("ctx.stateTransaction.get('resource.warehouse')") &&
-  !extractionHandlerSource.includes("ctx.stateTransaction.set('resource.warehouse',warehouse)"),
-  'an existing warehouse must not be deep-cloned and recommitted for every extraction slice');
+assert.ok(!extractionHandlerSource.includes("ctx.stateTransaction.get('resource.warehouse')"),
+  'an existing warehouse must be read without deep-cloning the full object');
+assert.ok(extractionHandlerSource.includes("if(!liveWarehouse){") &&
+  extractionHandlerSource.includes("ctx.stateTransaction.set('resource.warehouse',warehouse);") &&
+  extractionHandlerSource.includes("}else{"),
+  'a full warehouse write is permitted only once when creating a missing legacy warehouse');
+assert.ok(extractionHandlerSource.indexOf("if(!liveWarehouse){") <
+  extractionHandlerSource.indexOf("ctx.stateTransaction.set('resource.warehouse',warehouse);") &&
+  extractionHandlerSource.indexOf("ctx.stateTransaction.set('resource.warehouse',warehouse);") <
+  extractionHandlerSource.indexOf("}else{"),
+  'existing warehouses must use sparse writes, not whole-object replacement');
 assert.doesNotMatch(countryProductionSource,/for\(const row of currentLedger\)|currentLedger\.filter\(/,
   'mine candidate selection must not rescan the complete retained production ledger');
 assert.match(countryProductionSource,/for\(let stageIndex=stages\.length-1;stageIndex>=0;stageIndex--\)/);
