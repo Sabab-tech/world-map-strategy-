@@ -1829,7 +1829,7 @@
     };
   }
 
-  async function processWorldCountry(countryId, context, worldState, eventSummary) {
+  async function processWorldCountry(countryId, context, worldState, eventSummary, options = {}) {
     const countryProfile = runtime.worldProfilesByIso3.get(countryId);
     const financeProfile = findProfile(countryId);
     if (!countryProfile || !financeProfile) return { status: 'DEFERRED', countryId, reason: 'COUNTRY_PROFILE_JOIN_UNAVAILABLE' };
@@ -1843,7 +1843,7 @@
         stepDurationMs: context.stepDurationMs,
         playerCountryId: context.playerCountryId
       });
-      const industry = await processNpcIndustryCountry(countryId, context, turn);
+      const industry = options.skipIndustry === true ? null : await processNpcIndustryCountry(countryId, context, turn);
       if (industry && ['FAILED', 'DEFERRED'].includes(String(industry.status || '').toUpperCase())) {
         return {
           status: 'FAILED', countryId, turn,
@@ -2026,10 +2026,12 @@
     const turn = currentTurn(context);
     const worldState = getWorldMacroState(root, true);
     const persistedTurn = finite(worldState.lastProcessedTurn);
-    if ((persistedTurn !== null && persistedTurn >= turn) ||
+    const lastBatchTurn = finite(worldState.lastBatchTurn);
+    if ((lastBatchTurn !== null && lastBatchTurn >= turn) ||
+        (persistedTurn !== null && persistedTurn >= turn) ||
         (persistedTurn === null && finite(runtime.worldPassLastTurn) === turn)) {
-      return Object.assign({}, clone(worldState.lastResult || runtime.worldPassLastResult || {}),
-        { status: 'DUPLICATE', turn });
+      return Object.assign({}, clone(worldState.lastBatchResult || worldState.lastResult ||
+        runtime.worldPassLastResult || {}), { status: 'DUPLICATE', turn });
     }
     const playerId = playerCountryId(root);
     if (!playerId || !runtime.coreCountryIds.has(playerId)) {
@@ -2051,60 +2053,140 @@
     const candidates = candidateEvents(root, turn, runtime.worldProfilesByIso3);
     const activeEvents = reconcileWorldEvents(worldState, candidates, turn)
       .concat(worldState.commodityEvents.filter(event => event.status === 'ACTIVE'));
-    const results = { processed: 0, failed: 0, unavailable: 0, skippedPlayer: playerId ? 1 : 0 };
-    const failures = [];
-    let iteration = 0;
-    for (const countryId of runtime.coreCountryIds) {
-      if (countryId === playerId) continue;
+
+    // Daily NPC industry/output and population consumption are intentionally kept
+    // on every game day. They are the light aggregate economy path, not the
+    // expensive full macro evidence/checkpoint evaluation.
+    const npcCountryIds = [...runtime.coreCountryIds].filter(countryId => countryId !== playerId);
+    const daily = { processed: 0, failed: 0, deferred: 0 };
+    const dailyFailures = [];
+    let dailyIteration = 0;
+    for (const countryId of npcCountryIds) {
       try {
-        const result = await processWorldCountry(countryId, contextForTurn, worldState, { activeEvents });
-        if (result.status === 'COMPLETED' || result.status === 'ALREADY_CHECKPOINTED') {
-          results.processed += 1;
-          if (result.finance?.unavailable) results.unavailable += 1;
-          runtime.worldPassProcessedCountries += result.status === 'COMPLETED' ? 1 : 0;
+        const result = await processNpcIndustryCountry(countryId, contextForTurn, turn);
+        const status = String(result?.status || '').toUpperCase();
+        if (['FAILED', 'DEFERRED', 'SKIPPED'].includes(status)) {
+          daily.failed += 1;
+          if (status === 'DEFERRED') daily.deferred += 1;
+          dailyFailures.push({
+            countryId, status: status || 'FAILED',
+            reason: result?.reason || null,
+            stage: result?.stage || null
+          });
         } else {
-          results.failed += 1;
-          runtime.worldPassFailedCountries += 1;
-          failures.push({ countryId, status: result.status, reason: result.reason || null });
+          daily.processed += 1;
         }
       } catch (error) {
-        results.failed += 1;
-        runtime.worldPassFailedCountries += 1;
-        failures.push({ countryId, status: 'FAILED', reason: String(error?.message || error) });
+        daily.failed += 1;
+        dailyFailures.push({
+          countryId, status: 'FAILED',
+          reason: String(error?.message || error),
+          stage: 'NPC_DAILY_AGGREGATE'
+        });
       }
-      iteration += 1;
-      if (iteration % 24 === 0 && typeof g.setTimeout === 'function') {
+      dailyIteration += 1;
+      if (dailyIteration % 12 === 0 && typeof g.setTimeout === 'function') {
         await new Promise(resolve => g.setTimeout(resolve, 0));
       }
     }
-    const complete = results.failed === 0 && results.processed === runtime.coreCountryIds.size - results.skippedPlayer;
+
+    // Macro snapshots, decision evidence and Finance GDP writes are heavier than
+    // the daily aggregate supply/consumption loop. Advance them with a persisted
+    // round-robin cursor instead of evaluating all 196 NPCs in one finalizer.
+    const nav = g.navigator || {};
+    const userAgent = String(nav.userAgent || '');
+    const constrainedDevice = /Android|Mobile|iPhone|iPad/i.test(userAgent) ||
+      Number(nav.deviceMemory || 8) <= 4 || Number(nav.hardwareConcurrency || 8) <= 4;
+    const deviceLimit = constrainedDevice ? 4 : 8;
+    const configuredLimit = Math.max(1, Math.floor(finite(runtime.rules.worldMacro?.maxCountriesPerTurn) ?? deviceLimit));
+    const macroLimit = Math.min(deviceLimit, configuredLimit);
+    if (String(worldState.macroCursorPlayerCountryId || '') !== playerId) {
+      worldState.macroCursorPlayerCountryId = playerId;
+      worldState.macroCursorCountryId = npcCountryIds[0] || null;
+    }
+    let cursorIndex = npcCountryIds.indexOf(canonicalIso3(worldState.macroCursorCountryId));
+    if (cursorIndex < 0) cursorIndex = 0;
+    const cursorStartIndex = cursorIndex;
+    const batchCount = Math.min(macroLimit, npcCountryIds.length);
+    const macro = { processed: 0, failed: 0, unavailable: 0 };
+    const macroFailures = [];
+    for (let batchIndex = 0; batchIndex < batchCount; batchIndex += 1) {
+      const countryId = npcCountryIds[cursorIndex];
+      let result;
+      try {
+        result = await processWorldCountry(countryId, contextForTurn, worldState,
+          { activeEvents }, { skipIndustry: true });
+      } catch (error) {
+        result = { status: 'FAILED', reason: String(error?.message || error) };
+      }
+      if (result.status === 'COMPLETED' || result.status === 'ALREADY_CHECKPOINTED') {
+        macro.processed += 1;
+        if (result.finance?.unavailable) macro.unavailable += 1;
+        runtime.worldPassProcessedCountries += result.status === 'COMPLETED' ? 1 : 0;
+        cursorIndex = (cursorIndex + 1) % npcCountryIds.length;
+      } else {
+        macro.failed += 1;
+        runtime.worldPassFailedCountries += 1;
+        macroFailures.push({
+          countryId, status: result.status || 'FAILED',
+          reason: result.reason || null,
+          stage: result.stage || null
+        });
+        // Keep the cursor on the failing country so its checkpoint/Finance
+        // operation is retried first on the next committed day.
+        break;
+      }
+      if ((batchIndex + 1) % 4 === 0 && typeof g.setTimeout === 'function') {
+        await new Promise(resolve => g.setTimeout(resolve, 0));
+      }
+    }
+    const sweepComplete = npcCountryIds.length === 0 ||
+      (macro.failed === 0 && macro.processed > 0 && cursorIndex <= cursorStartIndex);
+    if (macro.failed === 0 && npcCountryIds.length > 0) {
+      worldState.macroCursorCountryId = npcCountryIds[cursorIndex] || npcCountryIds[0];
+    }
+    const failures = dailyFailures.concat(macroFailures);
     const summary = {
-      status: complete ? 'COMPLETED' : 'PARTIAL',
+      status: failures.length ? 'PARTIAL' : (sweepComplete ? 'COMPLETED' : 'IN_PROGRESS'),
       turn,
       countryCount: runtime.coreCountryIds.size,
-      processedCountries: results.processed,
-      failedCountries: results.failed,
-      unavailableGdpCountries: results.unavailable,
+      processedCountries: macro.processed,
+      failedCountries: failures.length,
+      unavailableGdpCountries: macro.unavailable,
       playerCountryId: playerId,
-      skippedPlayerCountry: results.skippedPlayer,
+      skippedPlayerCountry: 1,
       weightedIndicatorCoverage: clone(runtime.worldProfileMetadata?.indicatorCoverage || {}),
       eventCount: activeEvents.length,
       commoditySummary,
+      dailyEconomy: {
+        processedCountries: daily.processed,
+        failedCountries: daily.failed,
+        deferredCountries: daily.deferred
+      },
+      macroProgress: {
+        countriesPerTurn: macroLimit,
+        processedCountries: macro.processed,
+        totalNpcCountries: npcCountryIds.length,
+        cursorCountryId: npcCountryIds[cursorIndex] || null,
+        sweepComplete,
+        lastCompletedSweepTurn: sweepComplete ? turn : (finite(worldState.lastProcessedTurn) ?? null)
+      },
       failures: failures.slice(0, 32)
     };
-    // Country checkpoints are committed through the ministry transaction.
-    // Re-resolve the simulation container after those commits so a replaced
-    // simulation object cannot leave the global turn marker on a detached object.
-    const persistedWorldState = getWorldMacroState(root, true);
-    if (persistedWorldState !== worldState) Object.assign(persistedWorldState, clone(worldState));
-    if (complete) {
-      persistedWorldState.lastProcessedTurn = turn;
+
+    // The batch marker prevents same-turn replays from running either daily
+    // consumption or macro checkpoints twice. The sweep marker advances only
+    // after the round-robin macro cursor has visited the complete NPC roster.
+    worldState.lastBatchTurn = turn;
+    worldState.lastBatchResult = clone(summary);
+    if (sweepComplete) {
+      worldState.lastProcessedTurn = turn;
       runtime.worldPassLastTurn = turn;
       runtime.lastProcessedTurn = turn;
     }
-    persistedWorldState.lastResult = clone(summary);
+    worldState.lastResult = clone(summary);
     runtime.worldPassLastResult = clone(summary);
-    runtime.worldPassFailedCountries = results.failed;
+    runtime.worldPassFailedCountries = failures.length;
     return summary;
   }
 
@@ -2214,7 +2296,11 @@
       lastProgressionTurn: runtime.lastProgressionTurn,
       lastProgressionStatus: runtime.lastProgressionStatus,
       progressionModelVersion: runtime.rules?.modelVersion || null,
-      progressionMode: 'FULL_197_COUNTRY_GLOBAL_MACRO_PASS'
+      progressionMode: 'BOUNDED_ROUND_ROBIN_GLOBAL_MACRO_PASS',
+      maxMacroCountriesPerTurn: Math.min(
+        Number(g.navigator?.userAgent && /Android|Mobile|iPhone|iPad/i.test(g.navigator.userAgent) ? 4 : 8),
+        Math.max(1, Math.floor(finite(runtime.rules?.worldMacro?.maxCountriesPerTurn) ?? 8))
+      )
     };
   }
 
