@@ -810,6 +810,38 @@ test('macro refresh persists a public EOI without consuming the trade planner tu
   assert.equal(runtime.metrics.syncCalls,0);
 });
 
+test('macro EOI refresh reuses a committed post-consumption demand snapshot without recalculating demand', async () => {
+  const runtime = createRuntime({
+    demandRows:{
+      iron_ore:{
+        resourceId:'iron_ore', demandPerDay:10, productionPerDay:0,
+        spendableStockAfter:5, pendingImportQuantity:0, unresolvedImportRequestCount:0,
+        stockCoverageTargetDays:30, unit:'metric_tonne', priority:10
+      }
+    }
+  });
+  const api = runtime.context.Omega.AutonomousNationalTradeDecisionV1;
+  const snapshot = {
+    countryId:'AUS', turn:1, status:'ACTIVE',
+    profiles:[{
+      resourceId:'iron_ore', demandPerDay:10, productionPerDay:0,
+      spendableStockAfter:5, pendingImportQuantity:0, unresolvedImportRequestCount:0,
+      stockCoverageTargetDays:30, unit:'metric_tonne', priority:10
+    }]
+  };
+  const refreshed = api.refreshPublicIntents('AUS',{turn:1,demandSnapshot:snapshot});
+  assert.equal(refreshed.status,'REFRESHED');
+  assert.equal(refreshed.publicIntentCount,1);
+  assert.equal(refreshed.publicIntents[0].direction,'IMPORT');
+  assert.equal(runtime.metrics.demandCalls.AUS || 0,0,
+    'the already-committed national-demand rows must be reused instead of running evaluateDemand again');
+
+  const duplicate = api.refreshPublicIntents('AUS',{turn:1});
+  assert.equal(duplicate.status,'ALREADY_CURRENT');
+  assert.equal(runtime.metrics.demandCalls.AUS || 0,0,
+    'same-turn EOI replay must short-circuit before reading national demand');
+});
+
 test('keeps raw-resource national import/export intents visible separately from structural trade actions', async () => {
   const runtime = createRuntime({
     enablePhase2:true,
