@@ -847,7 +847,7 @@
       var status = String(sim.status || '').toUpperCase();
       var needsEngineWake = false;
       if (status === 'PAUSED') {
-        sim.resumeSession();
+        sim.resumeSession({ playerCountryId: country });
         needsEngineWake = true;
       } else if (status !== 'RUNNING' || explicitStart) {
         sim.startSession({ playerCountryId: country });
