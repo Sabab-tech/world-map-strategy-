@@ -1130,6 +1130,8 @@ const countryProductionStart=endowmentRuntimeSource.indexOf('async function star
 const countryProductionEnd=endowmentRuntimeSource.indexOf('function countryResourceState',countryProductionStart);
 const countryProductionSource=endowmentRuntimeSource.slice(countryProductionStart,countryProductionEnd);
 assert.match(countryProductionSource,/getMineProductionPeriodIndex\(currentLedger,productionPeriodId\)/);
+assert.match(countryProductionSource,/if\(n\(bucket\.lastExtractionTurn\)===t\)/,
+  'normal new-period mining must skip full historical mine output/path recovery scans');
 assert.doesNotMatch(countryProductionSource,/for\(const row of currentLedger\)|currentLedger\.filter\(/,
   'mine candidate selection must not rescan the complete retained production ledger');
 assert.match(countryProductionSource,/for\(let stageIndex=stages\.length-1;stageIndex>=0;stageIndex--\)/);
