@@ -816,28 +816,8 @@
       runtimeStats.deferred++;
       return { status:'DEFERRED', reason:'COUNTRY_RESOURCE_STATE_NOT_READY', countryId:countryId };
     }
-    var demandApi = g.Omega && g.Omega.ResourceNationalDemandRuntime || g.OmegaResourceNationalDemandRuntime;
-    if (!demandApi || typeof demandApi.evaluateDemand !== 'function') {
-      runtimeStats.deferred++;
-      runtimeStats.publicIntentRefreshFailures++;
-      return { status:'DEFERRED', reason:'NATIONAL_DEMAND_SNAPSHOT_UNAVAILABLE', countryId:countryId };
-    }
-    var snapshot = null;
-    try { snapshot = demandApi.evaluateDemand(countryId); }
-    catch (error) {
-      runtimeStats.deferred++;
-      runtimeStats.publicIntentRefreshFailures++;
-      return { status:'DEFERRED', reason:'NATIONAL_DEMAND_SNAPSHOT_FAILED',
-        detail:String(error && error.message || error), countryId:countryId };
-    }
-    if (!snapshot || !Array.isArray(snapshot.profiles) ||
-        !['ACTIVE','PARTIAL'].includes(String(snapshot.status || '').toUpperCase())) {
-      runtimeStats.deferred++;
-      runtimeStats.publicIntentRefreshFailures++;
-      return { status:'DEFERRED', reason:'NATIONAL_DEMAND_EVIDENCE_NOT_READY',
-        snapshotStatus:snapshot && snapshot.status || null, countryId:countryId };
-    }
-
+    // Check the already-published turn before building any national-demand
+    // snapshot. A same-turn replay has no new evidence to publish.
     var checkpoint = currentCheckpoint(countryId);
     var plan = checkpoint.plan;
     if (plan && typeof plan === 'object' &&
@@ -847,6 +827,43 @@
         publicIntentCount:Array.isArray(plan.publicIntents) ? plan.publicIntents.length : 0,
         plannerLastProcessedTurn:checkpoint.lastProcessedTurn };
     }
+
+    // The NPC daily pipeline can supply its already-committed post-consumption
+    // rows. They contain demandPerDay, spendableStockAfter and pending imports,
+    // so rebuilding evaluateDemand here would repeat the full resource-profile
+    // loop after inventory has already been reconciled.
+    var suppliedSnapshot = context && context.demandSnapshot || null;
+    if (suppliedSnapshot &&
+        (canonical(suppliedSnapshot.countryId) !== countryId ||
+         finite(suppliedSnapshot.turn) !== turnNumber ||
+         !Array.isArray(suppliedSnapshot.profiles) ||
+         !['ACTIVE','PARTIAL'].includes(String(suppliedSnapshot.status || '').toUpperCase()))) {
+      suppliedSnapshot = null;
+    }
+    var snapshot = suppliedSnapshot;
+    if (!snapshot) {
+      var demandApi = g.Omega && g.Omega.ResourceNationalDemandRuntime || g.OmegaResourceNationalDemandRuntime;
+      if (!demandApi || typeof demandApi.evaluateDemand !== 'function') {
+        runtimeStats.deferred++;
+        runtimeStats.publicIntentRefreshFailures++;
+        return { status:'DEFERRED', reason:'NATIONAL_DEMAND_SNAPSHOT_UNAVAILABLE', countryId:countryId };
+      }
+      try { snapshot = demandApi.evaluateDemand(countryId); }
+      catch (error) {
+        runtimeStats.deferred++;
+        runtimeStats.publicIntentRefreshFailures++;
+        return { status:'DEFERRED', reason:'NATIONAL_DEMAND_SNAPSHOT_FAILED',
+          detail:String(error && error.message || error), countryId:countryId };
+      }
+    }
+    if (!snapshot || !Array.isArray(snapshot.profiles) ||
+        !['ACTIVE','PARTIAL'].includes(String(snapshot.status || '').toUpperCase())) {
+      runtimeStats.deferred++;
+      runtimeStats.publicIntentRefreshFailures++;
+      return { status:'DEFERRED', reason:'NATIONAL_DEMAND_EVIDENCE_NOT_READY',
+        snapshotStatus:snapshot && snapshot.status || null, countryId:countryId };
+    }
+
     var publicIntents = buildPublicIntentCandidates(countryId, demandRows(countryId, snapshot));
     if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
       plan = { createdTurn:turnNumber, candidates:[] };
