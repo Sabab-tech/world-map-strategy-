@@ -2070,7 +2070,7 @@
           if (status === 'DEFERRED') daily.deferred += 1;
           dailyFailures.push({
             countryId, status: status || 'FAILED',
-            reason: result?.reason || null,
+            reason: 'NPC_AGGREGATE_INDUSTRY_BLOCKED:' + String(result?.reason || result?.status || 'FAILED'),
             stage: result?.stage || null
           });
         } else {
@@ -2107,7 +2107,7 @@
     let cursorIndex = npcCountryIds.indexOf(canonicalIso3(worldState.macroCursorCountryId));
     if (cursorIndex < 0) cursorIndex = 0;
     const cursorStartIndex = cursorIndex;
-    const batchCount = Math.min(macroLimit, npcCountryIds.length);
+    const batchCount = daily.failed === 0 ? Math.min(macroLimit, npcCountryIds.length) : 0;
     const macro = { processed: 0, failed: 0, unavailable: 0 };
     const macroFailures = [];
     for (let batchIndex = 0; batchIndex < batchCount; batchIndex += 1) {
@@ -2140,8 +2140,8 @@
         await new Promise(resolve => g.setTimeout(resolve, 0));
       }
     }
-    const sweepComplete = npcCountryIds.length === 0 ||
-      (macro.failed === 0 && macro.processed > 0 && cursorIndex <= cursorStartIndex);
+    const sweepComplete = daily.failed === 0 && macro.failed === 0 &&
+      (npcCountryIds.length === 0 || (macro.processed > 0 && cursorIndex <= cursorStartIndex));
     if (macro.failed === 0 && npcCountryIds.length > 0) {
       worldState.macroCursorCountryId = npcCountryIds[cursorIndex] || npcCountryIds[0];
     }
@@ -2177,7 +2177,7 @@
     // The batch marker prevents same-turn replays from running either daily
     // consumption or macro checkpoints twice. The sweep marker advances only
     // after the round-robin macro cursor has visited the complete NPC roster.
-    worldState.lastBatchTurn = turn;
+    if (failures.length === 0) worldState.lastBatchTurn = turn;
     worldState.lastBatchResult = clone(summary);
     if (sweepComplete) {
       worldState.lastProcessedTurn = turn;
