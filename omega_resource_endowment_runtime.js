@@ -2829,10 +2829,13 @@ function batchFromExtraction(x,record){
     ctx.stateTransaction.set('resource.production',production);
     ctx.stateTransaction.set('resource.inventory',inventory);
     ctx.stateTransaction.set('resource.reserves',reserves);
-    const strategicReserve=ctx.stateTransaction.get('resource.strategicReserve')||{
+    const liveStrategicReserve=readOnlyStatePath('resource.strategicReserve');
+    const strategicReserve=liveStrategicReserve||{
       warehouseId:'WH-'+c+'-SPR',countryId:c,type:'STRATEGIC_RESERVE_STOCKPILE',locationNodeKey:'WAREHOUSE:'+c+':SPR',status:'OPERATIONAL',availableByResource:{},storedBatchIds:[],receipts:[],transfers:[],lastTransferTurn:null
     };
-    ctx.stateTransaction.set('resource.strategicReserve',strategicReserve);
+    // This stage only reads the strategic stock balance. Do not clone and
+    // recommit the complete reserve/transfer ledger on every extraction slice.
+    if(!liveStrategicReserve)ctx.stateTransaction.set('resource.strategicReserve',strategicReserve);
     const tradeAvailability=computeTradeAvailability(inventory,strategicReserve.availableByResource);
     ctx.stateTransaction.set('resource.tradeAvailability',tradeAvailability);
     if(!extractionHistoryIndex)
