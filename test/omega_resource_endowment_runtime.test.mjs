@@ -1149,6 +1149,9 @@ assert.ok(extractionHandlerSource.includes("readOnlyStatePath('resource.warehous
   extractionHandlerSource.includes("writeKeyedResourceRows('resource.warehouse.availableByResource'") &&
   extractionHandlerSource.includes("ctx.stateTransaction.set('resource.warehouse.storedBatchIds.'+row.index"),
   'warehouse stock and growing stored-batch IDs must be committed sparsely');
+assert.ok(extractionHandlerSource.includes("readOnlyStatePath('resource.strategicReserve')") &&
+  extractionHandlerSource.includes("if(!liveStrategicReserve)ctx.stateTransaction.set('resource.strategicReserve',strategicReserve)"),
+  'read-only extraction must not clone and recommit an existing strategic-reserve transfer ledger');
 assert.ok(!extractionHandlerSource.includes("ctx.stateTransaction.get('resource.warehouse')"),
   'an existing warehouse must be read without deep-cloning the full object');
 assert.ok(extractionHandlerSource.includes("if(!liveWarehouse){") &&
@@ -1253,6 +1256,7 @@ const multiSliceMineStatesBefore=globalThis.Game.state.resource.BGD.mineStates;
 const multiSliceMineOutputTotalsBefore=globalThis.Game.state.resource.BGD.mineOutputTotals;
 const multiSliceWarehouseBefore=globalThis.Game.state.resource.BGD.warehouse;
 const multiSliceWarehouseBatchIdsBefore=globalThis.Game.state.resource.BGD.warehouse?.storedBatchIds;
+const multiSliceStrategicReserveBefore=globalThis.Game.state.resource.BGD.strategicReserve;
 const multiSliceStart=await runtime.startCountryProduction('BGD',multiSliceSiteIds,{skipHydrationIfReady:true});
 assert.equal(globalThis.Game.state.resource.BGD.mines,multiSliceMineRowsBefore,
   'multi-slice extraction must preserve mine-array identity and update only touched rows');
@@ -1264,6 +1268,8 @@ assert.equal(globalThis.Game.state.resource.BGD.warehouse,multiSliceWarehouseBef
   'multi-slice extraction must preserve an existing warehouse object identity');
 assert.equal(globalThis.Game.state.resource.BGD.warehouse?.storedBatchIds,multiSliceWarehouseBatchIdsBefore,
   'multi-slice extraction must append warehouse batch IDs sparsely without replacing the growing array');
+assert.equal(globalThis.Game.state.resource.BGD.strategicReserve,multiSliceStrategicReserveBefore,
+  'resource extraction must not replace the read-only strategic reserve and transfer ledger');
 const multiSliceIndexAfter=runtime.diagnostics().canonicalSiteExtractionIndex;
 assert.ok(multiSliceStart.extractionSliceCount>=2,
   'the regression fixture must exercise more than one extraction slice: '+JSON.stringify(multiSliceStart));
