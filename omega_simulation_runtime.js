@@ -1795,15 +1795,26 @@
       return this.diagnostics();
     }
 
-    resumeSession(){
+    resumeSession(options={}){
       const session=this.world.state.simulation?.session||{};
-      if(!session.playerCountryId)throw new Error('PLAYER_COUNTRY_REQUIRED');
+      const existing=String(session.playerCountryId||'').trim().toUpperCase();
+      const requested=String(options.playerCountryId||options.countryId||this.getPlayerCountryId()||'').trim().toUpperCase();
+      const invalidCountry=value=>!value||value==='GLOBAL'||value==='WORLD'||value==='[OBJECT OBJECT]';
+      // A valid saved session identity is authoritative and must never be
+      // replaced by a currently viewed foreign country. For legacy paused
+      // sessions without identity, accept the explicit lifecycle selection
+      // first, then fall back to the runtime's player-country resolver.
+      const resolved=invalidCountry(existing)?requested:existing;
+      if(invalidCountry(resolved))throw new Error('PLAYER_COUNTRY_REQUIRED');
+      if(invalidCountry(existing))session.playerCountryId=resolved;
       this.ensureSessionId(session);
       this.status='RUNNING';
       session.status='RUNNING';
       this.world.setSession(session);
       this.clock.resume();
-      this.events.emit('OMEGA_GAME_SESSION_RESUMED',{turn:this.clock.turn},this.clock.turn);
+      this.events.emit('OMEGA_GAME_SESSION_RESUMED',{
+        turn:this.clock.turn,playerCountryId:session.playerCountryId
+      },this.clock.turn);
       return this.diagnostics();
     }
 
