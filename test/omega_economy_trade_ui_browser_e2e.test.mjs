@@ -365,7 +365,7 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
               row.resourceId === 'aragonite' ? Object.assign({}, row, { quantityPerDelivery:25 }) : Object.assign({}, row));
             checkpoint.plan.publicIntentsUpdatedTurn = nextTurn;
             state.simulation.turn = nextTurn;
-            window.dispatchEvent(new CustomEvent('OMEGA_NPC_WORLD_MACRO_COMPLETED', {
+            window.dispatchEvent(new CustomEvent('OMEGA_NPC_WORLD_MACRO_REFRESH_READY', {
               detail:{turn:nextTurn,status:'COMPLETED',processedCountries:1,
                 tradeIntents:{refreshedCountries:1,rowsPublished:4}}
             }));
