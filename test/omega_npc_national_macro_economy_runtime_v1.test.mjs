@@ -988,9 +988,12 @@ test('estimated peer values remain visible but never affect weighted GDP growth 
   assert.equal(estimatedResult.indicators.inflationCurrencyStability.estimation.peerCountryCount, 5);
 });
 
-test('197-country NPC macro runs a 12-day stagger, preserves priority overrides, and catches up elapsed days over 100 game days', async () => {
+test('197-country NPC macro enforces a bounded per-device workload, preserves priority overrides, and catches up elapsed days over 100 game days', async () => {
   const h = createHarness({ rosterSize: 197, shiftDays: 12, maxPriorityCountriesPerTurn: 8 });
   const init = await h.context.Omega.NpcNationalMacroEconomy.init();
+  const expectedCycleDays = Math.max(12, Math.ceil((197 - 1) /
+    (rules.worldMacro.maxCountriesPerTurnStandard -
+      rules.worldMacro.maxPriorityCountriesPerTurnStandard)));
   assert.equal(init.coreCountryCount, 197);
   assert.equal(init.worldProfileCountryCount, 197);
   assert.equal(h.context.Omega.NpcNationalMacroEconomy.diagnostics().worldProfileMetricCalculations, 197,
@@ -999,11 +1002,11 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
   const playerId = h.state.simulation.session?.playerCountryId || h.profiles[0].iso3;
   const npcOrder = h.profiles.map(profile => profile.iso3).sort()
     .filter(countryId => countryId !== playerId);
-  const countryForShift = shift => npcOrder.find((countryId, index) => index % 12 === shift);
-  const friendCountry = countryForShift(11); // Shift 11: early priority must not move its scheduled day.
-  const tradeCountry = countryForShift(10);
-  const warCountry = countryForShift(9);
-  const activeCountry = countryForShift(8);
+  const countryForShift = shift => npcOrder.find((countryId, index) => index % expectedCycleDays === shift);
+  const friendCountry = countryForShift(expectedCycleDays - 1); // Last regular slot; early priority must not lose it.
+  const tradeCountry = countryForShift(expectedCycleDays - 2);
+  const warCountry = countryForShift(expectedCycleDays - 3);
+  const activeCountry = countryForShift(expectedCycleDays - 4);
   h.state.foreign[playerId] = { relations: {
     [friendCountry]: { overall: 82, friend: true, status: 'FRIEND' }
   } };
@@ -1043,24 +1046,27 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
     assert.equal(h.npcTradeIntentRefreshCalls.filter(row => row.turn === turn).length,
       result.processedCountries,
       'completion is not announced before this turn’s country EOI refreshes have all run');
-    if (turn === 11) {
+    if (turn === expectedCycleDays - 1) {
       const firstScheduledFriendRow = h.state.simulation.worldMacroEconomyV1.countrySchedule.countries[friendCountry];
-      assert.equal(firstScheduledFriendRow.lastScheduledTurn, 11,
-        'the original shift-11 slot must run even after earlier priority passes');
-      assert.equal(firstScheduledFriendRow.nextDueTurn, 23,
-        'the next regular pass remains twelve Game Days after the first scheduled day');
+      assert.equal(firstScheduledFriendRow.lastScheduledTurn, expectedCycleDays - 1,
+        'the original staggered slot must still run after earlier priority passes');
+      assert.equal(firstScheduledFriendRow.nextDueTurn, expectedCycleDays * 2 - 1,
+        'the next regular pass remains one full effective cycle after its scheduled day');
       firstScheduledFriendSlotVerified = true;
     }
     assert.equal(result.status, 'COMPLETED', JSON.stringify(result.failures.slice(0, 3)));
     assert.equal(result.countryCount, 197);
     assert.equal(result.totalNpcCountries, 196);
     assert.equal(result.skippedPlayerCountry, 1);
-    assert.equal(result.countryShiftDays, 12);
-    assert.ok(result.performance.scheduledCountries === 16 || result.performance.scheduledCountries === 17,
-      'the normal day processes only its assigned 16–17 NPC countries');
+    assert.equal(result.countryShiftDays, expectedCycleDays);
+    assert.ok(result.performance.scheduledCountries >= 3 && result.performance.scheduledCountries <= 4,
+      'the effective stagger assigns at most four regular NPC countries per standard-device day');
     assert.ok(result.processedCountries >= result.performance.scheduledCountries);
-    assert.ok(result.processedCountries <= result.performance.scheduledCountries + 8,
-      'priority work is bounded to at most eight extra countries per day');
+    assert.ok(result.processedCountries <= result.performance.maxCountriesPerTurn,
+      'scheduled and priority work must share one hard total-country budget');
+    assert.ok(result.performance.priorityCountries <= result.performance.maxPriorityCountriesPerTurn);
+    assert.equal(result.performance.deviceProfile, 'STANDARD');
+    assert.equal(result.performance.maxCountriesPerTurn, rules.worldMacro.maxCountriesPerTurnStandard);
     assert.equal(result.tradeIntents.refreshedCountries,result.processedCountries,
       'every processed NPC country must refresh its public Trade EOI during the same macro pass');
     assert.equal(result.tradeIntents.refreshFailures,0);
@@ -1079,16 +1085,17 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
   const firstFiveDays = dailyResults.slice(0,5);
   const firstFiveCountries = firstFiveDays.reduce((sum,row)=>sum+row.processedCountries,0);
   const firstFiveEoiRefreshes = firstFiveDays.reduce((sum,row)=>sum+row.tradeIntents.refreshedCountries,0);
-  assert.ok(firstFiveCountries >= 80,
-    'by the end of Game Day 5, at least eighty distinct NPC country passes must have been covered by the 12-day rotation');
+  assert.ok(firstFiveCountries >= 20 &&
+    firstFiveCountries <= 5 * rules.worldMacro.maxCountriesPerTurnStandard,
+    'the first five game days must cover at least five days of reserved regular work without exceeding the hard per-day country budget');
   assert.equal(firstFiveEoiRefreshes,firstFiveCountries,
     'each of those first-five-day NPC passes must publish or refresh its country Trade EOI in the same turn');
 
   const callCounts = new Map();
   for (const row of h.npcConsumptionCalls) callCounts.set(row.countryId, (callCounts.get(row.countryId) || 0) + 1);
   assert.equal(callCounts.size, 196, 'all 196 NPC countries must receive their scheduled passes');
-  assert.ok(Array.from(callCounts.values()).every(count => count >= 8),
-    'each country must complete all eight or nine scheduled passes in the 100-day window');
+  assert.ok(Array.from(callCounts.values()).every(count => count >= 2),
+    'each country must complete both scheduled passes in the 100-day window');
   assert.equal(h.npcIndustryCalls.length, h.npcConsumptionCalls.length,
     'each demand pass receives exactly one matching aggregate-industry pass');
   assert.equal(h.npcTradeIntentRefreshCalls.length, h.npcConsumptionCalls.length,
@@ -1100,9 +1107,19 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
     row.demandSnapshotCountryId === row.countryId &&
     row.demandSnapshotTurn === row.turn),
     'each NPC EOI refresh must reuse its committed same-country, same-turn demand rows');
-  assert.ok(h.npcIndustryCalls.some(row => row.countryId === friendCountry && row.turn === 0 &&
-    row.elapsedTurns === 1 && row.outputElapsedTurns === 5),
-    'factory-output catch-up uses its own resource checkpoint even when the demand cursor is newer');
+  const friendTurnZeroIndustry = h.npcIndustryCalls.find(row =>
+    row.countryId === friendCountry && row.turn === 0 &&
+    row.elapsedTurns === 1 && row.outputElapsedTurns === 5);
+  assert.ok(friendTurnZeroIndustry,
+    'factory-output catch-up uses its own resource checkpoint even when the demand cursor is newer: ' +
+    JSON.stringify({
+      friendCountry,
+      turnZeroIndustry: h.npcIndustryCalls.filter(row => row.turn === 0)
+        .map(row => ({ countryId: row.countryId, elapsedTurns: row.elapsedTurns,
+          outputElapsedTurns: row.outputElapsedTurns })),
+      turnZeroProcessed: Object.values(h.state.simulation.worldMacroEconomyV1.countrySchedule.countries)
+        .filter(row => row.lastProcessedTurn === 0).map(row => row.countryId)
+    }));
   assert.ok(h.npcConsumptionCalls.every(row => row.receivedPrecomputedIndustry));
   assert.ok(h.npcConsumptionCalls.every(row => Number.isInteger(row.elapsedTurns) && row.elapsedTurns >= 1));
 
@@ -1113,19 +1130,22 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
   const friendPasses = h.npcConsumptionCalls
     .filter(row => row.countryId === friendCountry)
     .sort((a, b) => a.turn - b.turn);
-  const firstScheduledFriendPass = friendPasses.find(row => row.turn === 11);
-  const priorFriendPass = friendPasses.filter(row => row.turn < 11).at(-1);
+  const scheduledFriendTurn = expectedCycleDays - 1;
+  const firstScheduledFriendPass = friendPasses.find(row => row.turn === scheduledFriendTurn);
+  const priorFriendPass = friendPasses.filter(row => row.turn < scheduledFriendTurn).at(-1);
   assert.ok(firstScheduledFriendPass && priorFriendPass,
-    'the friend-priority country must still receive its original shift-11 pass');
-  assert.equal(firstScheduledFriendPass.elapsedTurns, 11 - priorFriendPass.turn,
+    'the friend-priority country must still receive its original staggered scheduled pass');
+  assert.equal(firstScheduledFriendPass.elapsedTurns, scheduledFriendTurn - priorFriendPass.turn,
     'each catch-up interval starts at the last successful country pass, including earlier priority passes');
 
   const schedule = h.state.simulation.worldMacroEconomyV1.countrySchedule;
   assert.equal(firstScheduledFriendSlotVerified, true);
-  assert.equal(schedule.countries[friendCountry].lastScheduledTurn, 95,
-    'the shift-11 country completes each later 12-day slot through Day 96');
-  assert.equal(schedule.countries[friendCountry].nextDueTurn, 107,
-    'after the Day-96 slot, the next due day remains twelve days later');
+  assert.equal(schedule.countries[friendCountry].lastScheduledTurn,
+    scheduledFriendTurn + expectedCycleDays,
+    'the friend country completes the second effective stagger slot within the 100-day run');
+  assert.equal(schedule.countries[friendCountry].nextDueTurn,
+    scheduledFriendTurn + 2 * expectedCycleDays,
+    'the next due day remains one effective stagger cycle after the second scheduled pass');
   const npcRows = Object.values(schedule.countries).filter(row => row.countryId !== playerId);
   assert.equal(npcRows.length, 196);
   assert.ok(npcRows.every(row => row.lastScheduledTurn !== null && row.nextDueTurn > 99),
@@ -1138,6 +1158,62 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
   assert.ok(Number.isFinite(diagnostics.worldPassLastPerformance.maxCountryMs));
 });
 
+test('mobile NPC macro finalizer caps priority + scheduled passes and preserves overdue work across profile migration', async () => {
+  const h = createHarness({ rosterSize: 197, shiftDays: 12, maxPriorityCountriesPerTurn: 8 });
+  const init = await h.context.Omega.NpcNationalMacroEconomy.init();
+  assert.equal(init.coreCountryCount, 197);
+  const playerId = h.state.simulation.session.playerCountryId;
+  const npcIds = h.profiles.map(profile => profile.iso3).filter(countryId => countryId !== playerId);
+  const priorityCountries = npcIds.slice(-2);
+  h.state.simulation.worldSimulationScheduler = {
+    activeCountries: Object.fromEntries(priorityCountries.map(countryId => [countryId, {
+      priority: 90, reason: 'MOBILE_BUDGET_REGRESSION', expiresAtTurn: 20
+    }]))
+  };
+  const finalizer = h.finalizers.get('omega.world-macro-economy.v1');
+
+  // First create a standard-device schedule, then simulate an old cadence with
+  // an overdue country before switching to Android's stricter profile.
+  h.state.simulation.turn = 0;
+  const standardResult = await finalizer.handler({ turn: 0, stepDurationMs: 86400000, state: h.state });
+  assert.equal(standardResult.performance.deviceProfile, 'STANDARD');
+  assert.equal(standardResult.performance.maxCountriesPerTurn, rules.worldMacro.maxCountriesPerTurnStandard);
+  const schedule = h.state.simulation.worldMacroEconomyV1.countrySchedule;
+  const overdueCountry = npcIds[0];
+  assert.equal(schedule.countries[overdueCountry].lastProcessedTurn, 0,
+    'the selected first-slot country must be committed before the migration fixture');
+  schedule.cycleDays = 12;
+  schedule.countries[overdueCountry].nextDueTurn = 0;
+  h.context.navigator = { userAgent: 'Android 17 Mobile', deviceMemory: 4, hardwareConcurrency: 8 };
+
+  for (let turn = 1; turn < 8; turn += 1) {
+    h.state.simulation.turn = turn;
+    const result = await finalizer.handler({ turn, stepDurationMs: 86400000, state: h.state });
+    assert.equal(result.status, 'COMPLETED', JSON.stringify(result.failures.slice(0, 3)));
+    assert.equal(result.performance.deviceProfile, 'CONSTRAINED');
+    assert.equal(result.performance.maxCountriesPerTurn, rules.worldMacro.maxCountriesPerTurnMobile);
+    assert.equal(result.performance.maxPriorityCountriesPerTurn, rules.worldMacro.maxPriorityCountriesPerTurnMobile);
+    assert.ok(result.processedCountries <= 6,
+      'priority and regular country passes must share the same six-country mobile ceiling');
+    assert.ok(result.priorityCountries <= 2,
+      'mobile priority work must not consume more than its reserved share of the daily budget');
+    assert.equal(result.priorityCountries, 2,
+      'the two non-due priority countries are both selected without exceeding the total cap');
+    assert.equal(result.performance.regularCountryCapacity, 4);
+    assert.ok(result.performance.selectedScheduledCountries <= 4,
+      'regular overdue work must fit in the four remaining mobile slots');
+    assert.equal(result.performance.selectedCountries, result.processedCountries);
+    assert.ok(result.countryShiftDays >= 49,
+      'the mobile stagger must account for the four regular slots left after priority capacity');
+    assert.ok(result.performance.yields >= Math.floor(result.processedCountries / 2),
+      'mobile processing must yield at least every two completed country passes');
+    if (turn === 1) {
+      assert.equal(h.state.simulation.worldMacroEconomyV1.countrySchedule
+        .countries[overdueCountry].lastProcessedTurn, 1,
+        'the legacy overdue country must remain eligible after switching to the mobile cadence');
+    }
+  }
+});
 test('static shell, server bootstrap and offline cache load the same runtime/config',()=>{
   const staticIndex=indexHtml.indexOf('omega_npc_national_macro_economy_runtime_v1.js');
   const staticTrade=indexHtml.indexOf('omega_global_trade_system.js');

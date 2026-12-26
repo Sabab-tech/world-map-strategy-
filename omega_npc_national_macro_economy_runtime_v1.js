@@ -2178,16 +2178,54 @@
     };
   }
 
+  function constrainedWorldMacroDevice() {
+    const nav = g.navigator || {};
+    const userAgent = String(nav.userAgent || '');
+    const memory = finite(nav.deviceMemory);
+    const threads = finite(nav.hardwareConcurrency);
+    return /Android|iPhone|iPad|Mobile/i.test(userAgent) ||
+      (memory !== null && memory <= 4) ||
+      (threads !== null && threads <= 4);
+  }
+
+  function worldMacroPassLimits(npcCount) {
+    const config = runtime.rules?.worldMacro || {};
+    const constrained = constrainedWorldMacroDevice();
+    const profile = constrained ? 'CONSTRAINED' : 'STANDARD';
+    const maxCountriesPerTurn = Math.max(1, Math.min(32, Math.floor(
+      finite(constrained ? config.maxCountriesPerTurnMobile : config.maxCountriesPerTurnStandard) ??
+      (constrained ? 6 : 12))));
+    const profilePriorityLimit = finite(constrained
+      ? config.maxPriorityCountriesPerTurnMobile : config.maxPriorityCountriesPerTurnStandard);
+    const configuredPriorityLimit = finite(config.maxPriorityCountriesPerTurn);
+    const defaultPriorityLimit = constrained ? 2 : 4;
+    const maxPriorityCountriesPerTurn = Math.max(0, Math.min(maxCountriesPerTurn, Math.floor(
+      Math.min(profilePriorityLimit ?? defaultPriorityLimit,
+        configuredPriorityLimit ?? profilePriorityLimit ?? defaultPriorityLimit))));
+    const regularCountryCapacity = Math.max(1,
+      maxCountriesPerTurn - maxPriorityCountriesPerTurn);
+    const configuredCycleDays = Math.max(1, Math.min(365,
+      Math.floor(finite(config.countryShiftDays) ?? 12)));
+    const count = Math.max(1, Math.floor(finite(npcCount) ?? Math.max(1, runtime.coreCountryIds.size - 1)));
+    // Reserve enough regular slots for every NPC country to reach its scheduled
+    // macro pass without allowing priority work to increase the daily hard cap.
+    const cycleDays = Math.max(configuredCycleDays, Math.ceil(count / regularCountryCapacity));
+    return {
+      constrained, deviceProfile: profile, maxCountriesPerTurn,
+      maxPriorityCountriesPerTurn, regularCountryCapacity, cycleDays
+    };
+  }
+
   function worldMacroShiftDays() {
-    return Math.max(1, Math.min(12,
-      Math.floor(finite(runtime.rules?.worldMacro?.countryShiftDays) ?? 12)));
+    return worldMacroPassLimits(Math.max(1, runtime.coreCountryIds.size - 1)).cycleDays;
   }
 
   function ensureWorldCountrySchedule(worldState, turn, playerId) {
     const coreIds = Array.from(runtime.coreCountryIds);
     const npcIds = coreIds.filter(countryId => countryId !== playerId);
     const npcOrder = new Map(npcIds.map((countryId, index) => [countryId, index]));
-    const cycleDays = worldMacroShiftDays();
+    const passLimits = worldMacroPassLimits(npcIds.length);
+    const cycleDays = passLimits.cycleDays;
     const rosterSignature = npcIds.join('|');
     const prior = isObject(worldState.countrySchedule) ? worldState.countrySchedule : {};
     const priorCountries = isObject(prior.countries) ? prior.countries : {};
@@ -2203,8 +2241,14 @@
         ? Math.floor(savedShift) : defaultIndex % cycleDays;
       let nextDueTurn = finite(saved.nextDueTurn);
       if (cycleChanged || nextDueTurn === null) {
-        const phase = ((shift - (turn % cycleDays)) + cycleDays) % cycleDays;
-        nextDueTurn = turn + phase;
+        if (cycleChanged && nextDueTurn !== null && nextDueTurn <= turn) {
+          // A device-profile/cadence migration must not push overdue countries
+          // back into the future. Keep their work due under the new hard budget.
+          nextDueTurn = turn;
+        } else {
+          const phase = ((shift - (turn % cycleDays)) + cycleDays) % cycleDays;
+          nextDueTurn = turn + phase;
+        }
       }
       nextCountries[countryId] = {
         countryId,
@@ -2229,7 +2273,9 @@
       countries: nextCountries
     };
     worldState.countrySchedule = schedule;
-    return { schedule, npcIds, cycleDays, shiftIndex: turn % cycleDays };
+    return {
+      schedule, npcIds, ...passLimits, cycleDays, shiftIndex: turn % cycleDays
+    };
   }
 
   function worldMacroPriorityMap(root, playerId, turn, activeEvents, npcIds) {
@@ -2394,8 +2440,10 @@
     const priorities = worldMacroPriorityMap(root, playerId, turn, activeEvents, state.npcIds);
     const dueIds = state.npcIds.filter(countryId => {
       const row = state.schedule.countries[countryId];
+      // A country deferred by the hard per-turn budget stays due even after its
+      // original shift day. Never drop yesterday's unfinished macro work.
       return row && (row.retryAtTurn !== null && row.retryAtTurn <= turn ||
-        row.shift === state.shiftIndex && row.nextDueTurn <= turn);
+        row.nextDueTurn <= turn);
     });
     const prioritySpacing = priority => priority >= 90 ? 1 : (priority >= 75 ? 2 : 4);
     const priorityCandidates = Array.from(priorities.values()).filter(item => {
@@ -2411,17 +2459,17 @@
       (state.schedule.countries[a.countryId].nextDueTurn ?? turn) -
         (state.schedule.countries[b.countryId].nextDueTurn ?? turn) ||
       a.countryId.localeCompare(b.countryId));
-    const maxPriority = Math.max(0, Math.min(32,
-      Math.floor(finite(runtime.rules?.worldMacro?.maxPriorityCountriesPerTurn) ?? 8)));
+    const maxPriority = state.maxPriorityCountriesPerTurn;
     const priorityIds = priorityCandidates.slice(0, maxPriority).map(row => row.countryId);
     const prioritySet = new Set(priorityIds);
-    const selectedIds = priorityIds.concat(dueIds.filter(countryId => !prioritySet.has(countryId)));
+    const selectedIds = priorityIds.concat(
+      dueIds.filter(countryId => !prioritySet.has(countryId))
+    ).slice(0, state.maxCountriesPerTurn);
+    const dueSet = new Set(dueIds);
+    const selectedScheduledIds = selectedIds.filter(countryId => dueSet.has(countryId));
     return {
-      ...state, priorities, dueIds, priorityIds, prioritySet, selectedIds,
-      scheduledIds: dueIds.filter(countryId => {
-        const row = state.schedule.countries[countryId];
-        return row && row.shift === state.shiftIndex && row.nextDueTurn <= turn;
-      }),
+      ...state, priorities, dueIds, priorityIds, prioritySet, selectedIds, selectedScheduledIds,
+      scheduledIds: dueIds.slice(),
       retryIds: dueIds.filter(countryId => {
         const row = state.schedule.countries[countryId];
         return row && row.retryAtTurn !== null && row.retryAtTurn <= turn;
@@ -2483,8 +2531,10 @@
     let countryWorkMs = 0;
     let maxCountryMs = 0;
     let yieldCount = 0;
-    const countriesPerYield = Math.max(1, Math.floor(
+    const configuredCountriesPerYield = Math.max(1, Math.floor(
       finite(runtime.rules?.worldMacro?.cooperativeYieldEveryCountries) ?? 4));
+    const countriesPerYield = Math.max(1, Math.min(
+      constrainedWorldMacroDevice() ? 2 : 4, configuredCountriesPerYield));
     let sliceStartedAt = worldPassStartedAt;
     const commoditySummary = updateCommodityIndices(worldState, turn);
     const candidates = candidateEvents(root, turn, runtime.worldProfilesByIso3);
@@ -2564,7 +2614,7 @@
     const remainingDueCountries = batch.npcIds.filter(countryId => {
       const row = batch.schedule.countries[countryId];
       return row && (row.retryAtTurn !== null && row.retryAtTurn <= turn ||
-        row.shift === batch.shiftIndex && row.nextDueTurn <= turn);
+        row.nextDueTurn <= turn);
     }).length;
     const performanceMetrics = {
       durationMs: Number(worldPassDurationMs.toFixed(2)),
@@ -2575,6 +2625,13 @@
       targetCountriesPerSlice: countriesPerYield,
       countryShiftDays: batch.cycleDays,
       currentShiftIndex: batch.shiftIndex,
+      deviceProfile: batch.deviceProfile,
+      maxCountriesPerTurn: batch.maxCountriesPerTurn,
+      maxPriorityCountriesPerTurn: batch.maxPriorityCountriesPerTurn,
+      regularCountryCapacity: batch.regularCountryCapacity,
+      selectedCountries: batch.selectedIds.length,
+      selectedScheduledCountries: batch.selectedScheduledIds.length,
+      overdueCountries: batch.dueIds.length,
       scheduledCountries: batch.scheduledIds.length,
       priorityCountries: batch.priorityIds.length,
       priorityOnlyCountries: batch.priorityIds.filter(countryId => !batch.dueIds.includes(countryId)).length,
@@ -2603,6 +2660,11 @@
       skippedPlayerCountry: results.skippedPlayer,
       countryShiftDays: batch.cycleDays,
       currentShiftIndex: batch.shiftIndex,
+      deviceProfile: batch.deviceProfile,
+      maxCountriesPerTurn: batch.maxCountriesPerTurn,
+      maxPriorityCountriesPerTurn: batch.maxPriorityCountriesPerTurn,
+      selectedCountries: batch.selectedIds.length,
+      selectedScheduledCountries: batch.selectedScheduledIds.length,
       scheduledCountries: batch.scheduledIds.length,
       priorityCountries: batch.priorityIds.length,
       priorityOnlyCountries: performanceMetrics.priorityOnlyCountries,
@@ -2655,6 +2717,10 @@
               durationMs: summary.performance.durationMs,
               countriesProcessed: summary.performance.countriesProcessed,
               currentShiftIndex: summary.performance.currentShiftIndex,
+              deviceProfile: summary.performance.deviceProfile,
+              maxCountriesPerTurn: summary.performance.maxCountriesPerTurn,
+              maxPriorityCountriesPerTurn: summary.performance.maxPriorityCountriesPerTurn,
+              selectedCountries: summary.performance.selectedCountries,
               scheduledCountries: summary.performance.scheduledCountries,
               priorityCountries: summary.performance.priorityCountries,
               remainingDueCountries: summary.performance.remainingDueCountries
@@ -2780,7 +2846,8 @@
       lastProgressionStatus: runtime.lastProgressionStatus,
       progressionModelVersion: runtime.rules?.modelVersion || null,
       progressionMode: 'TWELVE_DAY_STAGGERED_COUNTRY_MACRO_SHIFTS',
-      countryShiftDays: worldMacroShiftDays()
+      countryShiftDays: worldMacroShiftDays(),
+      passLimits: worldMacroPassLimits(Math.max(1, runtime.coreCountryIds.size - 1))
     };
   }
 
