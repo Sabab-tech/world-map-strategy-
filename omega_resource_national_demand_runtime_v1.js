@@ -923,7 +923,7 @@
     return { accepted: true, status: policy.status, policy: clone(policy) };
   }
 
-  async function processCountry(countryId, completedFactoryRows) {
+  async function processCountry(countryId, completedFactoryRows, options = {}) {
     var demandPerfEnabled = g.__OMEGA_RESOURCE_ECON_PERF__ === true;
     function demandNow() {
       return typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -952,14 +952,17 @@
     }
     var npcIndustrySnapshot = null;
     if (cid !== currentPlayerCountry) {
-      var industryApi = g.Omega && g.Omega.AutonomousNpcIndustryRuntime || g.OmegaAutonomousNpcIndustryRuntime;
-      if (!industryApi || typeof industryApi.processCountry !== 'function') {
-        return { countryId: cid, turn: currentTurn(), status: 'WAITING_FOR_NPC_AGGREGATE_INDUSTRY',
-          stage: 'INDUSTRY_RUNTIME', reason: 'NPC_AGGREGATE_INDUSTRY_RUNTIME_UNAVAILABLE' };
+      var industryResult = options && options.precomputedNpcIndustryResult || null;
+      if (!industryResult) {
+        var industryApi = g.Omega && g.Omega.AutonomousNpcIndustryRuntime || g.OmegaAutonomousNpcIndustryRuntime;
+        if (!industryApi || typeof industryApi.processCountry !== 'function') {
+          return { countryId: cid, turn: currentTurn(), status: 'WAITING_FOR_NPC_AGGREGATE_INDUSTRY',
+            stage: 'INDUSTRY_RUNTIME', reason: 'NPC_AGGREGATE_INDUSTRY_RUNTIME_UNAVAILABLE' };
+        }
+        industryResult = await industryApi.processCountry(cid, {
+          turn: currentTurn(), playerCountryId: currentPlayerCountry
+        });
       }
-      var industryResult = await industryApi.processCountry(cid, {
-        turn: currentTurn(), playerCountryId: currentPlayerCountry
-      });
       if (!industryResult || industryResult.status === 'FAILED' || industryResult.status === 'DEFERRED') {
         return { countryId: cid, turn: currentTurn(), status: 'WAITING_FOR_NPC_AGGREGATE_INDUSTRY',
           stage: industryResult && industryResult.stage || 'INDUSTRY_AGGREGATION',
@@ -990,7 +993,13 @@
     }
     var inventory = object(resource.inventory);
     var runtime = clone(savedRuntime || {});
-    var turnDays = simulationTurnDays();
+    var savedDemandTurn = finite(savedRuntime && savedRuntime.lastTurn);
+    var elapsedTurns = savedDemandTurn !== null
+      ? Math.max(1, currentTurn() > savedDemandTurn ? currentTurn() - savedDemandTurn : 1)
+      : Math.max(1, Math.floor(finite(options && options.elapsedTurns) || 1));
+    var turnDays = simulationTurnDays() * elapsedTurns;
+    runtime.elapsedGameTurns = elapsedTurns;
+    runtime.elapsedGameDays = turnDays;
     if (!object(runtime.baselineByResource)) runtime.baselineByResource = {};
     if (!Array.isArray(runtime.history)) runtime.history = [];
     if (!Array.isArray(runtime.procurementDecisions)) runtime.procurementDecisions = [];
@@ -1497,6 +1506,7 @@
     summaries.forEach(function (row) { runtime.byResource[row.resourceId] = clone(row); });
     runtime.lastSummary = {
       turn: currentTurn(), status: runtime.status,
+      elapsedGameTurns: elapsedTurns, elapsedGameDays: turnDays,
       modeled: summaries.filter(function (x) { return x.demand !== null; }).length,
       unknown: summaries.filter(function (x) { return x.status === 'UNKNOWN'; }).length,
       shortages: summaries.filter(function (x) { return x.unmetDemand !== null && x.unmetDemand > 1e-9; }).length,
@@ -1638,6 +1648,7 @@
     return {
       countryId: cid, turn: currentTurn(),
       status: runtime.status, publishStatus: runtime.publishStatus || publishStatus,
+      elapsedGameTurns: elapsedTurns, elapsedGameDays: turnDays,
       resourceCount: summaries.length,
       modeled: runtime.lastSummary.modeled, unknown: runtime.lastSummary.unknown,
       shortages: runtime.lastSummary.shortages,

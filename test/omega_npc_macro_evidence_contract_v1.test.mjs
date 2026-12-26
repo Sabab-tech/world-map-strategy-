@@ -46,7 +46,7 @@ test('NPC macro runs one global 197-country finalizer while Finance alone writes
   assert.equal(Object.values(profiles.metadata.weights).reduce((sum, value) => sum + value, 0), 100);
   assert.match(runtime, /registerTurnFinalizer/);
   assert.doesNotMatch(runtime, /registerCountryHandler\s*\(/);
-  assert.match(runtime, /FULL_197_COUNTRY_GLOBAL_MACRO_PASS/);
+  assert.match(runtime, /TWELVE_DAY_STAGGERED_COUNTRY_MACRO_SHIFTS/);
   assert.match(runtime, /NPC_MACRO_WORLD_PROFILE_ROSTER_OR_WEIGHT_SCHEMA_MISMATCH/);
   assert.match(runtime, /UNOBSERVED/);
   assert.match(finance, /function applyNpcMacroGdp\(/);

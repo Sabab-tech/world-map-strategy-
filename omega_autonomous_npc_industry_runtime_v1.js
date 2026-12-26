@@ -950,7 +950,7 @@
       }
     } catch (_) {}
   }
-  function accrueAggregateOutput(countryId, checkpoint, turn) {
+  function accrueAggregateOutput(countryId, checkpoint, turn, context) {
     var mesh=g.Omega&&g.Omega.MinistryInteroperability||g.OmegaMinistryInteroperability;
     if(!mesh||typeof mesh.dispatchCommand!=='function'){
       stats.aggregateOutputAccrualFailures++;
@@ -987,11 +987,17 @@
         };})
       });
     });
+    var stepDurationMs=Math.max(1,finite(context&&context.stepDurationMs)||
+      finite(g.Omega&&g.Omega.Simulation&&g.Omega.Simulation.clock&&g.Omega.Simulation.clock.stepDurationMs)||86400000);
+    var elapsedTurns=Math.max(1,Math.floor(
+      finite(context&&context.outputElapsedTurns)??finite(context&&context.elapsedTurns)??1));
+    var elapsedDays=elapsedTurns*stepDurationMs/86400000;
     var payload={
       sourceAuthority:HANDLER_ID==='omega.autonomous-npc-industry.aggregate-country-runtime'
         ?'OMEGA_AUTONOMOUS_NPC_INDUSTRY_RUNTIME_V2':HANDLER_ID,
       schemaVersion:'1.0.0',inputFingerprint:String(checkpoint.inputFingerprint||''),
-      toTurn:turn,groups:groups,inputRequirements:requirements
+      toTurn:turn,elapsedTurns:elapsedTurns,elapsedDays:Number(elapsedDays.toFixed(9)),
+      groups:groups,inputRequirements:requirements
     };
     var commandId='NPC-AGGREGATE-OUTPUT:'+countryId+':'+turn+':'+payload.inputFingerprint;
     try{
@@ -1554,7 +1560,7 @@
       var signature = buildInputSignature(countryId, baseline, turn);
       var saved = checkpoint(countryId);
       if (saved && saved.inputFingerprint === signature) {
-        var cachedOutput=accrueAggregateOutput(countryId,saved,turn);
+        var cachedOutput=accrueAggregateOutput(countryId,saved,turn,context);
         var cachedDevelopment=evaluateIndustrialDevelopment(countryId,saved,baseline,turn,date);
         stats.cacheHits++;
         stats.lastCountryId = countryId;
@@ -1582,7 +1588,7 @@
       stats.lastTurn = turn;
       stats.lastResult = 'COMPLETED';
       emitUpdated(countryId, next);
-      var outputAccrual=accrueAggregateOutput(countryId,next,turn);
+      var outputAccrual=accrueAggregateOutput(countryId,next,turn,context);
       var development=evaluateIndustrialDevelopment(countryId,next,baseline,turn,date);
       return {
         status: 'COMPLETED', countryId: countryId, turn: turn,

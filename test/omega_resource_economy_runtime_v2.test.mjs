@@ -271,29 +271,38 @@ test('NPC aggregate factory output becomes real bounded inventory and only accru
   assert.equal(worldState.resource.NGA.inventory.processed_food,20,
     'same-turn replay must not create duplicate physical goods');
 
-  worldState.simulation.turn=2;
-  worldState.resource.NGA.inventory.iron_ore=100;
-  worldState.resource.NGA.warehouse.availableByResource.iron_ore=100;
-  const nextPayload={...payload,toTurn:2,inputFingerprint:'NPC-INDUSTRY-FINGERPRINT-2'};
-  const second=dispatch(2,nextPayload,'NGA-AGG-OUT-T2');
+  worldState.simulation.turn=4;
+  worldState.resource.NGA.inventory.iron_ore=300;
+  worldState.resource.NGA.warehouse.availableByResource.iron_ore=300;
+  const nextPayload={...payload,toTurn:4,elapsedTurns:3,elapsedDays:3,inputFingerprint:'NPC-INDUSTRY-FINGERPRINT-4'};
+  const second=dispatch(4,nextPayload,'NGA-AGG-OUT-T4');
   assert.equal(second.status,'APPLIED',JSON.stringify(second));
-  assert.equal(second.result.totalOutputQuantity,50);
-  assert.equal(worldState.resource.NGA.inventory.processed_food,70);
-  assert.equal(worldState.resource.NGA.processedWarehouse.availableByResource.processed_food,70);
+  assert.equal(second.result.elapsedTurns,3);
+  assert.equal(second.result.elapsedDays,3);
+  assert.equal(second.result.totalOutputQuantity,150,
+    'three missed game days must realize three days of output after proving three days of input stock');
+  assert.equal(worldState.resource.NGA.inventory.processed_food,170);
+  assert.equal(worldState.resource.NGA.processedWarehouse.availableByResource.processed_food,170);
   assert.equal(worldState.resource.NGA.batches.filter(row=>row.batchId===outputBatchId).length,1,
-    'daily production must update one stable aggregate batch instead of appending a batch for each day');
-  assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).quantity,70);
-  assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).remainingQuantity,70);
+    'multi-day catch-up must update one stable aggregate batch instead of appending daily batches');
+  assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).quantity,170);
+  assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).remainingQuantity,170);
   assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).status,'AVAILABLE',
-    'new daily goods must reopen the stable output batch for future export after prior inventory was sold or consumed');
+    'new multi-day goods must reopen the stable output batch for future export after prior inventory was sold or consumed');
   assert.equal(worldState.resource.NGA.batches.find(row=>row.batchId===outputBatchId).provenance.inputFingerprint,
-    'NPC-INDUSTRY-FINGERPRINT-2');
-  assert.equal(worldState.resource.NGA.npcAggregateOutputRuntime.lastAccruedTurn,2);
+    'NPC-INDUSTRY-FINGERPRINT-4');
+  assert.equal(worldState.resource.NGA.npcAggregateOutputRuntime.lastAccruedTurn,4);
+  assert.equal(worldState.resource.NGA.npcAggregateOutputRuntime.elapsedTurns,3);
   assert.equal(worldState.resource.NGA.inventoryLedger.filter(row=>
     row.type==='NPC_AGGREGATE_FACTORY_OUTPUT_ACCRUAL').length,2);
+  const catchupLedger=worldState.resource.NGA.inventoryLedger.filter(row=>
+    row.type==='NPC_AGGREGATE_FACTORY_OUTPUT_ACCRUAL').at(-1);
+  assert.equal(catchupLedger.fromTurn,1);
+  assert.equal(catchupLedger.toTurn,4);
+  assert.equal(catchupLedger.elapsedDays,3);
 
   const playerBefore=worldState.resource.BGD.inventory.iron_ore;
-  const playerAttempt=dispatch(2,{...nextPayload,toTurn:2},'PLAYER-AGG-OUT-MUST-BLOCK','BGD');
+  const playerAttempt=dispatch(4,{...nextPayload,toTurn:4},'PLAYER-AGG-OUT-MUST-BLOCK','BGD');
   assert.equal(playerAttempt.status,'FAILED');
   assert.equal(playerAttempt.result.reason,'PLAYER_COUNTRY_FACTORY_RUNTIME_PRESERVED');
   assert.equal(worldState.resource.BGD.inventory.iron_ore,playerBefore,
