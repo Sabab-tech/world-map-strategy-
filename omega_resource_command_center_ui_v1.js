@@ -3310,7 +3310,7 @@
 
 
     var marketRuntimeEvents = [
-      'OMEGA_SIMULATION_TURN_COMMITTED', 'OMEGA_NPC_WORLD_MACRO_COMPLETED',
+      'OMEGA_SIMULATION_TURN_COMMITTED', 'OMEGA_NPC_WORLD_MACRO_REFRESH_READY',
       'OMEGA_TRADE_SETTLEMENT_COMPLETED', 'OMEGA_TRADE_SETTLEMENT_FAILED',
       'OMEGA_TRADE_SETTLEMENT_WAITING_FOR_FUNDS', 'OMEGA_TRADE_REQUEST_CREATED', 'OMEGA_TRADE_REQUEST_ACCEPTED',
       'OMEGA_TRADE_REQUEST_REJECTED', 'OMEGA_TRADE_COUNTER_OFFERED', 'OMEGA_TRADE_SHIPMENT_CREATED',
@@ -3352,7 +3352,7 @@
       if (marketRefreshDisposed) return;
       if (root.isConnected === false) { cleanupMarketDashboardRefresh(); return; }
       if (g.__OMEGA_SIMULATION_PIPELINE_ACTIVE__ ||
-          (marketPendingEvents.OMEGA_NPC_WORLD_MACRO_COMPLETED &&
+          (marketPendingEvents.OMEGA_NPC_WORLD_MACRO_REFRESH_READY &&
             g.Omega?.Simulation?.stepInProgress === true)) {
         // The NPC completion event is dispatched inside the finalizer. Wait for
         // the rest of the authoritative turn (including later finalizers) before
