@@ -1835,7 +1835,25 @@
     return { result, commandId };
   }
 
-  function refreshNpcPublicTradeIntents(countryId, context, turn) {
+  function npcPublicTradeDemandSnapshot(countryId, turn, demandResult) {
+    if (!isObject(demandResult)) return null;
+    const rows = Array.isArray(demandResult.resources)
+      ? demandResult.resources
+      : (isObject(demandResult.byResource) ? Object.values(demandResult.byResource) : null);
+    if (!rows) return null;
+    const status = String(demandResult.status || '').toUpperCase() === 'ACTIVE'
+      ? 'ACTIVE' : 'PARTIAL';
+    return {
+      countryId,
+      turn,
+      status,
+      profiles: rows,
+      mode: 'POST_COMMIT_NATIONAL_DEMAND',
+      stateMutation: false
+    };
+  }
+
+  function refreshNpcPublicTradeIntents(countryId, context, turn, demandResult) {
     const trade = g.Omega?.AutonomousNationalTradeDecisionV1 || g.OmegaAutonomousNationalTradeDecisionV1;
     if (!trade || typeof trade.refreshPublicIntents !== 'function') {
       return { status:'UNAVAILABLE', reason:'AUTONOMOUS_NATIONAL_TRADE_RUNTIME_NOT_READY' };
@@ -1843,7 +1861,8 @@
     try {
       return trade.refreshPublicIntents(countryId, {
         turn,
-        playerCountryId:context?.playerCountryId || null
+        playerCountryId:context?.playerCountryId || null,
+        demandSnapshot:npcPublicTradeDemandSnapshot(countryId, turn, demandResult)
       });
     } catch (error) {
       return { status:'FAILED', reason:String(error?.message || error) };
@@ -1889,7 +1908,7 @@
           industry: industryReplay, consumption: clone(savedDemand)
         };
       }
-      const tradeIntents = refreshNpcPublicTradeIntents(countryId, context, turn);
+      const tradeIntents = refreshNpcPublicTradeIntents(countryId, context, turn, savedDemand);
       return {
         status: 'COMPLETED', countryId, turn, industry: industryReplay,
         consumption: { status: 'ALREADY_APPLIED_THIS_TURN', lastTurn: savedDemandTurn,
@@ -1965,7 +1984,7 @@
     // authoritative aggregate output and national-demand checkpoints have committed.
     // It does not create a bilateral proposal, reserve stock or advance the planner's
     // contract-decision cooldown/cursor.
-    const tradeIntents = refreshNpcPublicTradeIntents(countryId, context, turn);
+    const tradeIntents = refreshNpcPublicTradeIntents(countryId, context, turn, consumption);
     return {
       status: 'COMPLETED', countryId, turn, industry: industryResult,
       consumption: consumption,
