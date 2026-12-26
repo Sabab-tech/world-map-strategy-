@@ -1172,10 +1172,18 @@ test('static shell, server bootstrap and offline cache load the same runtime/con
 function staticRuntimeAfterTrade(runtimeIndex,tradeIndex){return runtimeIndex>tradeIndex&&runtimeIndex>=0&&tradeIndex>=0;}
 
 
-test('NPC macro trade planning has a read-only per-country resource-demand source', () => {
+test('NPC public Trade EOI reuses committed post-consumption demand rows with read-only fallback', () => {
   const macro = readFileSync('omega_npc_national_macro_economy_runtime_v1.js', 'utf8');
+  const trade = readFileSync('omega_autonomous_national_trade_decision_engine_v1.js', 'utf8');
   const demand = readFileSync('omega_resource_national_demand_runtime_v1.js', 'utf8');
-  assert.match(macro, /demandApi\.evaluateDemand\(countryId\)/);
+  assert.match(macro, /function npcPublicTradeDemandSnapshot\(/);
+  assert.match(macro, /demandSnapshot:npcPublicTradeDemandSnapshot\(countryId, turn, demandResult\)/);
+  assert.match(macro, /refreshNpcPublicTradeIntents\(countryId, context, turn, savedDemand\)/);
+  assert.match(macro, /refreshNpcPublicTradeIntents\(countryId, context, turn, consumption\)/);
+  assert.match(trade, /context && context\.demandSnapshot/);
+  assert.match(trade, /demandApi\.evaluateDemand\(countryId\)/,
+    'external or legacy callers retain the read-only national-demand fallback');
+  assert.match(trade, /plan\.publicIntentsUpdatedTurn/);
   assert.match(demand, /evaluateDemand:\s*evaluateDemand/);
   const start = demand.indexOf('function evaluateDemand(countryId)');
   const end = demand.indexOf('function diagnostics()', start);
