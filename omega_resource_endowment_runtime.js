@@ -2069,7 +2069,8 @@ function batchFromExtraction(x,record){
       committedProductionByOccurrence:mineProductionPeriodIndex.committedProductionByOccurrence,
       existingBatchById,extractionRecordByIdAndOccurrence,canonicalRows,canonicalSiteExtractionIndex,
       canonicalTotalWindowCapacityByResource,
-      mineSiteControllers,controllerKeyBySiteId,siteIdByOccurrence,mineIndexByOccurrence});
+      mineSiteControllers,controllerKeyBySiteId,siteIdByOccurrence,
+      mines:countryMines,mineIndexByOccurrence});
     extractionHistoryIndexCacheBuildCount++;
     while(extractionHistoryIndexCaches.size>8)
       extractionHistoryIndexCaches.delete(extractionHistoryIndexCaches.keys().next().value);
@@ -2291,7 +2292,12 @@ function batchFromExtraction(x,record){
     const blocked=[];
     const pendingFiscalRecords=[];
     const mineSiteControllers=extractionHistoryIndex?.mineSiteControllers||readOnlyStatePath('resource.mineSiteControllers')||{};
-    const mines=ctx.stateTransaction.get('resource.mines')||[];
+    // Do not clone the complete country mine register for every tiny extraction
+    // slice. Read the stable array without mutation and stage only changed rows.
+    const liveMines=readOnlyStatePath('resource.mines');
+    const mines=Array.isArray(liveMines)?liveMines:[];
+    const mineRecordWrites=new Map();
+    const mineRecordAt=index=>mineRecordWrites.has(index)?mineRecordWrites.get(index):mines[index];
     // Capacity and demand are both expressed as rates per day, while extraction
     // commits one simulation-step quantity. Keep production and consumption on
     // the same time window; legacy harnesses without a clock retain a daily tick.
@@ -2635,11 +2641,14 @@ function batchFromExtraction(x,record){
         batchId:batch.batchId,purity:batch.purity,grade:batch.grade,quality:batch.quality,qualityState:clone(batch.qualityState),
         unit:batch.unit,warehouseId:batch.warehouseId,outputCumulative:mineOutputTotals[x.occurrenceKey].cumulativeQuantity
       });
-      const cachedMineIndex=extractionHistoryIndex?.mineIndexByOccurrence?.get(String(x.occurrenceKey));
-      const mineIndex=Number.isInteger(cachedMineIndex)&&String(mines[cachedMineIndex]?.occurrenceKey)===String(x.occurrenceKey)
-        ?cachedMineIndex:mines.findIndex(m=>String(m.occurrenceKey)===String(x.occurrenceKey));
+      const cachedMineIndex=extractionHistoryIndex?.mines===mines
+        ?extractionHistoryIndex?.mineIndexByOccurrence?.get(String(x.occurrenceKey)):null;
+      const mineIndex=Number.isInteger(cachedMineIndex)&&
+        String(mineRecordAt(cachedMineIndex)?.occurrenceKey)===String(x.occurrenceKey)
+        ?cachedMineIndex:mines.findIndex(m=>String(m?.occurrenceKey)===String(x.occurrenceKey));
       if(mineIndex>=0){
-        const updatedMine={...mines[mineIndex],
+        const previousMine=mineRecordAt(mineIndex)||{};
+        const updatedMine={...previousMine,
           reserveState:clone(result.reserveAfter.toJSON?.()||result.reserveAfter),operationalStatus:result.reserveAfter.operationalStatus,
           residualQuantity:n(result.reserveAfter.residualQuantity)||0,lastOutputQuantity:q,lastOutputTurn:productionPeriodTurn,
           lastBatchId:batch.batchId,purity:batch.purity,gradePercent:batch.grade,qualityState:clone(batch.qualityState),warehouseId:batch.warehouseId
@@ -2658,7 +2667,7 @@ function batchFromExtraction(x,record){
           warehouseId:batch.warehouseId,
           extractionExecutable:true
         })||updatedMine.resourceAsset;
-        mines[mineIndex]=updatedMine;
+        mineRecordWrites.set(mineIndex,updatedMine);
       }
       warehouse.availableByResource[resource]=(n(warehouse.availableByResource[resource])||0)+q;
       warehouse.storedBatchIds=Array.isArray(warehouse.storedBatchIds)?warehouse.storedBatchIds:[];
@@ -2750,8 +2759,15 @@ function batchFromExtraction(x,record){
     }
     writeKeyedResourceRows('resource.inventoryLots',existingInventoryLots,inventoryLotWrites);
     writeKeyedResourceRows('resource.minePaths',existingMinePaths,minePathWrites);
+    // Sparse child-path writes keep transaction copy/fingerprint cost proportional
+    // to the mine rows changed by this extraction slice, not the full register.
+    for(const [index,mineRow] of mineRecordWrites){
+      if(Number.isSafeInteger(index)&&index>=0&&index<mines.length)
+        ctx.stateTransaction.set('resource.mines.'+index,mineRow);
+    }
+    // Preserve the legacy empty-array shape when no mine register exists yet.
+    if(!Array.isArray(liveMines))ctx.stateTransaction.set('resource.mines',[]);
     ctx.stateTransaction.set('resource.warehouse',warehouse);
-    ctx.stateTransaction.set('resource.mines',mines);
     ctx.stateTransaction.set('resource.production',production);
     ctx.stateTransaction.set('resource.inventory',inventory);
     ctx.stateTransaction.set('resource.reserves',reserves);
@@ -2901,33 +2917,39 @@ function batchFromExtraction(x,record){
       const key=String(row.occurrenceKey||row.mineId||'').trim();
       if(key)successfulOccurrences.add(key);
     }
-    for(const [key,row] of Object.entries(outputs)){
-      if(!samePeriod(row))continue;
-      attempted.add(String(key));
-      const quantity=n(row?.producedQuantity??row?.approvedQuantity??row?.quantity)||0;
-      if(quantity>0){
-        successfulOccurrences.add(String(key));
-        const siteId=String(row.siteReferenceKey||row.siteId||'');
-        if(siteId)currentSiteIds.add(siteId);
-      }else if(String(row?.status||'').toUpperCase().startsWith('BLOCK')||row?.blockReason)retryableBlocked.add(String(key));
-    }
-    for(const [key,path] of Object.entries(paths)){
-      const stages=Array.isArray(path?.stages)?path.stages:[];
-      let scanned=false;
-      // Stages are appended in game-period order. Only inspect today's tail and
-      // stop as soon as the first prior-day stage is reached.
-      for(let stageIndex=stages.length-1;stageIndex>=0;stageIndex--){
-        const stage=stages[stageIndex];
-        const stagePeriodId=stage?.productionPeriodId?String(stage.productionPeriodId):
-          (n(stage?.turn)!==null?'GAME_DAY_'+n(stage.turn):'');
-        if(stagePeriodId!==productionPeriodId)break;
-        if(['EXTRACTION_SCAN','EXTRACTION_BLOCKED'].includes(String(stage?.stage||''))){
-          scanned=true;break;
-        }
-      }
-      if(scanned){
+    // A fresh extraction period cannot already contain output/path attempt
+    // rows: the handler stamps lastExtractionTurn before committing its first
+    // attempt. Avoid enumerating retained history on every normal production
+    // period; keep the full scan for a same-period retry or partial recovery.
+    if(n(bucket.lastExtractionTurn)===t){
+      for(const [key,row] of Object.entries(outputs)){
+        if(!samePeriod(row))continue;
         attempted.add(String(key));
-        if(String(path?.status||'').toUpperCase()==='BLOCKED')retryableBlocked.add(String(key));
+        const quantity=n(row?.producedQuantity??row?.approvedQuantity??row?.quantity)||0;
+        if(quantity>0){
+          successfulOccurrences.add(String(key));
+          const siteId=String(row.siteReferenceKey||row.siteId||'');
+          if(siteId)currentSiteIds.add(siteId);
+        }else if(String(row?.status||'').toUpperCase().startsWith('BLOCK')||row?.blockReason)retryableBlocked.add(String(key));
+      }
+      for(const [key,path] of Object.entries(paths)){
+        const stages=Array.isArray(path?.stages)?path.stages:[];
+        let scanned=false;
+        // Stages are appended in game-period order. Only inspect today's tail and
+        // stop as soon as the first prior-day stage is reached.
+        for(let stageIndex=stages.length-1;stageIndex>=0;stageIndex--){
+          const stage=stages[stageIndex];
+          const stagePeriodId=stage?.productionPeriodId?String(stage.productionPeriodId):
+            (n(stage?.turn)!==null?'GAME_DAY_'+n(stage.turn):'');
+          if(stagePeriodId!==productionPeriodId)break;
+          if(['EXTRACTION_SCAN','EXTRACTION_BLOCKED'].includes(String(stage?.stage||''))){
+            scanned=true;break;
+          }
+        }
+        if(scanned){
+          attempted.add(String(key));
+          if(String(path?.status||'').toUpperCase()==='BLOCKED')retryableBlocked.add(String(key));
+        }
       }
     }
     const siteByOccurrence=new Map();
