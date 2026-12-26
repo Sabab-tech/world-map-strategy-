@@ -768,6 +768,48 @@ test('explicit read-only mode saves a ranked plan without syncing market data or
 });
 
 
+test('macro refresh persists a public EOI without consuming the trade planner turn or its contract cooldown', async () => {
+  const runtime = createRuntime({
+    demandRows:{
+      iron_ore:{
+        resourceId:'iron_ore', demandPerDay:10, productionPerDay:0,
+        spendableStockAfter:5, pendingImportQuantity:0, unresolvedImportRequestCount:0,
+        stockCoverageTargetDays:30, unit:'metric_tonne', priority:10
+      }
+    }
+  });
+  const api = runtime.context.Omega.AutonomousNationalTradeDecisionV1;
+
+  const refreshed = api.refreshPublicIntents('AUS',{turn:1});
+  assert.equal(refreshed.status,'REFRESHED');
+  assert.equal(refreshed.publicIntentCount,1);
+  assert.equal(refreshed.publicIntents[0].direction,'IMPORT');
+
+  const checkpoint = runtime.state.trade.AUS.autonomousNationalTradeDecision;
+  assert.equal(checkpoint.lastProcessedTurn,-1,
+    'the macro EOI projection must not mark the autonomous contract planner as processed');
+  assert.equal(checkpoint.phase,'PLAN');
+  assert.deepEqual(checkpoint.plan.candidates,[],
+    'public EOI refresh must not create or replace the structural contract/proposal queue');
+  assert.equal(checkpoint.plan.publicIntentsUpdatedTurn,1);
+  assert.equal(checkpoint.plan.publicIntents[0].resourceId,'iron_ore');
+  assert.equal(runtime.metrics.proposalCalls,0);
+  assert.equal(runtime.metrics.syncCalls,0);
+
+  const duplicate = api.refreshPublicIntents('AUS',{turn:1});
+  assert.equal(duplicate.status,'ALREADY_CURRENT',
+    'replaying the same macro turn must not write another public EOI checkpoint');
+  assert.equal(runtime.state.trade.AUS.autonomousNationalTradeDecision.lastProcessedTurn,-1);
+
+  const planner = await runtime.process('AUS',1);
+  assert.equal(planner.status,'PLANNED_READ_ONLY',
+    'the independent Trade planner must still get its own turn visit after the macro EOI projection');
+  assert.equal(runtime.state.trade.AUS.autonomousNationalTradeDecision.lastProcessedTurn,1);
+  assert.ok(runtime.state.trade.AUS.autonomousNationalTradeDecision.plan.candidates.length > 0);
+  assert.equal(runtime.metrics.proposalCalls,0);
+  assert.equal(runtime.metrics.syncCalls,0);
+});
+
 test('keeps raw-resource national import/export intents visible separately from structural trade actions', async () => {
   const runtime = createRuntime({
     enablePhase2:true,
