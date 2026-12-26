@@ -8,7 +8,7 @@ This layer coordinates the existing OMEGA simulation engine. It does not add ano
 
 - **Player country:** existing detailed country systems remain authoritative. The scheduler runs player-scoped lifecycle handlers but does not run opponent AI for the player.
 - **Active countries:** countries involved in trade, diplomacy, war, sanctions, treaties, active projects, or military training are promoted temporarily. Up to four active countries are evaluated per committed game day on standard devices and two on constrained mobile.
-- **Global macro countries:** remaining canonical country identities are evaluated in deterministic round-robin batches of up to two per committed game day on both standard and constrained devices. The opponent engine's existing FULL/STANDARD/BACKGROUND scheduler retains its 1/3/7-turn cadence and evidence-aware decision depth.
+- **Global macro countries:** remaining canonical country identities are evaluated in deterministic round-robin batches of up to three per committed game day on standard devices and two on constrained mobile. The opponent engine's existing FULL/STANDARD/BACKGROUND scheduler retains its 1/3/7-turn cadence and evidence-aware decision depth.
 
 ## Runtime contract
 
@@ -22,7 +22,7 @@ Country identity resolution uses the canonical country runtime/identity bridge. 
 | --- | ---: |
 | Player lifecycle handlers | 1 player country |
 | Active opponent countries | Up to 4 standard; 2 constrained mobile |
-| Global macro countries | Up to 2 |
+| Global macro countries | Up to 3 standard; 2 constrained mobile |
 | Combined opponent AI evaluations | Up to 6 standard; 4 constrained mobile |
 | Queued scheduler events | Up to 16 processed |
 | Active country set | Maximum 48 |
@@ -149,7 +149,7 @@ The World Simulation Scheduler and NPC National Macro finalizer execute sequenti
 | Device profile | World Scheduler | NPC Macro finalizer | Combined ceiling |
 | --- | ---: | ---: | ---: |
 | Constrained mobile / Android | Up to 4 (2 active + 2 macro) | Up to 4 (1 priority + 3 regular) | 8 country passes |
-| Standard | Up to 6 (4 active + 2 macro) | Up to 12 (8 priority + 4 regular) | 18 country passes |
+| Standard | Up to 7 (4 active + 3 macro) | Up to 12 (8 priority + 4 regular) | 19 country passes |
 
 The finalizer reads the current turn's completed scheduler country IDs from WorldSimulationScheduler.diagnostics(). If those diagnostics are unavailable or stale, it conservatively reserves the scheduler's full configured share rather than spending the same budget twice. Unfinished macro countries remain due and keep their elapsed-turn catch-up; reducing the daily batch does not discard economic, industrial, inventory or trade work. The finalizer publishes the combined-work count and source in its performance diagnostics.
 
