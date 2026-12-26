@@ -2764,6 +2764,8 @@ function batchFromExtraction(x,record){
       if(Number.isSafeInteger(index)&&index>=0&&index<mines.length)
         ctx.stateTransaction.set('resource.mines.'+index,mineRow);
     }
+    // Preserve the legacy empty-array shape without replacing an existing register.
+    if(!Array.isArray(liveMines))ctx.stateTransaction.set('resource.mines',[]);
     ctx.stateTransaction.set('resource.warehouse',warehouse);
     ctx.stateTransaction.set('resource.production',production);
     ctx.stateTransaction.set('resource.inventory',inventory);
