@@ -377,7 +377,8 @@ function createHarness(options = {}) {
       const report = npcConsumptionResultOverride
         ? JSON.parse(JSON.stringify(npcConsumptionResultOverride))
         : { status: 'WAITING_FOR_INVENTORY',
-            consumedResourceCount: 0, reason: 'TEST_COUNTRY_HAS_NO_OPENING_INVENTORY' };
+            consumedResourceCount: 0, resources: [],
+            reason: 'TEST_COUNTRY_HAS_NO_OPENING_INVENTORY' };
       report.countryId = countryId;
       report.turn = turn;
       const byResource = {};
