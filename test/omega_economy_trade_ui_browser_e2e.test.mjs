@@ -354,6 +354,34 @@ test('real Chromium keeps all seven Trade & Commerce destinations available on e
             await intentions.locator('[data-market-intent-response]').count() === 4 &&
             await intentions.locator('[data-intent-resource="copper_ore"]').count() === 0 &&
             await intentions.locator('[data-intent-resource="nickel"]').count() === 0);
+          const postMacroRefresh = await page.evaluate(countryId => {
+            const state = (window.Game && window.Game.state) || window.gameState;
+            const checkpoint = state.trade?.[countryId]?.autonomousNationalTradeDecision;
+            if (!checkpoint?.plan || !Array.isArray(checkpoint.plan.candidates)) {
+              throw new Error('NPC_EOI_CHECKPOINT_UNAVAILABLE_FOR_REFRESH_E2E');
+            }
+            const nextTurn = (Number(state.simulation?.turn) || 0) + 1;
+            checkpoint.plan.publicIntents = checkpoint.plan.candidates.map(row =>
+              row.resourceId === 'aragonite' ? Object.assign({}, row, { quantityPerDelivery:25 }) : Object.assign({}, row));
+            checkpoint.plan.publicIntentsUpdatedTurn = nextTurn;
+            state.simulation.turn = nextTurn;
+            window.dispatchEvent(new CustomEvent('OMEGA_NPC_WORLD_MACRO_COMPLETED', {
+              detail:{turn:nextTurn,status:'COMPLETED',processedCountries:1,
+                tradeIntents:{refreshedCountries:1,rowsPublished:4}}
+            }));
+            return {countryId,turn:nextTurn};
+          }, seededIntent.npcIds[1]);
+          await page.waitForFunction(({countryId,turn}) => {
+            const panel = document.querySelector('[data-market-intentions="true"]');
+            const turnLabel = panel?.querySelector('.omega-market-intentions-turn')?.textContent || '';
+            const row = panel?.querySelector('[data-intent-country="' + countryId +
+              '"][data-intent-resource="aragonite"]');
+            return turnLabel.includes('TURN ' + turn) && !!row && /25/.test(row.textContent || '');
+          }, postMacroRefresh, {timeout:10000});
+          check('open Country Intentions re-renders the new saved EOI after NPC macro completion',
+            (await intentions.innerText()).includes('TURN ' + postMacroRefresh.turn) &&
+            /25/.test(await intentions.locator('[data-intent-country="' + seededIntent.npcIds[1] +
+              '"][data-intent-resource="aragonite"]').innerText()));
           check('three independent filters are present and resource choices come only from public EOI rows',
             await intentions.locator('[data-market-intent-filter="country"]').count() === 1 &&
             await intentions.locator('[data-market-intent-filter="resource"]').count() === 1 &&
