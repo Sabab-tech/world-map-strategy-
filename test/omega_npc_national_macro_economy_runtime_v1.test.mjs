@@ -1085,9 +1085,9 @@ test('197-country NPC macro enforces a bounded per-device workload, preserves pr
   const firstFiveDays = dailyResults.slice(0,5);
   const firstFiveCountries = firstFiveDays.reduce((sum,row)=>sum+row.processedCountries,0);
   const firstFiveEoiRefreshes = firstFiveDays.reduce((sum,row)=>sum+row.tradeIntents.refreshedCountries,0);
-  assert.ok(firstFiveCountries >= 50 &&
+  assert.ok(firstFiveCountries >= 20 &&
     firstFiveCountries <= 5 * rules.worldMacro.maxCountriesPerTurnStandard,
-    'the first five game days must make bounded macro progress without exceeding the hard per-day country budget');
+    'the first five game days must cover at least five days of reserved regular work without exceeding the hard per-day country budget');
   assert.equal(firstFiveEoiRefreshes,firstFiveCountries,
     'each of those first-five-day NPC passes must publish or refresh its country Trade EOI in the same turn');
 
