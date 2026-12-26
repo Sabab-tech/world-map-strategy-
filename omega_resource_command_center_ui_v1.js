@@ -1860,10 +1860,12 @@
       if (!checkpoint || typeof checkpoint !== 'object' ||
           normaliseCountry(checkpoint.countryId || countryId) !== countryId) return;
       const plan = checkpoint.plan;
-      if (!plan || !Array.isArray(plan.candidates)) return;
-      const checkedTurn = Number(plan.createdTurn ?? checkpoint.lastProcessedTurn ?? checkpoint.updatedTurn);
+      if (!plan || (!Array.isArray(plan.publicIntents) && !Array.isArray(plan.candidates))) return;
+      const intentCandidates = Array.isArray(plan.publicIntents) ? plan.publicIntents : plan.candidates;
+      const checkedTurn = Number(plan.publicIntentsUpdatedTurn ?? plan.createdTurn ??
+        checkpoint.lastProcessedTurn ?? checkpoint.updatedTurn);
       if (!Number.isFinite(checkedTurn)) return;
-      plan.candidates.forEach(function (candidate) {
+      intentCandidates.forEach(function (candidate) {
         if (!candidate || typeof candidate !== 'object') return;
         const publicationEvidence = candidate.evidence && typeof candidate.evidence === 'object'
           ? candidate.evidence : {};

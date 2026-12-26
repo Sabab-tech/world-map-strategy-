@@ -768,6 +768,118 @@ test('explicit read-only mode saves a ranked plan without syncing market data or
 });
 
 
+test('keeps raw-resource national import/export intents visible separately from structural trade actions', async () => {
+  const runtime = createRuntime({
+    enablePhase2:true,
+    structuralResources:true,
+    noRelations:true,
+    demandRows:{
+      iron_ore:{
+        resourceId:'iron_ore', demandPerDay:10, productionPerDay:0,
+        spendableStockAfter:5, pendingImportQuantity:0, unresolvedImportRequestCount:0,
+        stockCoverageTargetDays:30, unit:'metric_tonne', priority:10
+      },
+      gypsum:{
+        resourceId:'gypsum', demandPerDay:0, productionPerDay:10,
+        spendableStockAfter:150, pendingImportQuantity:0, unresolvedImportRequestCount:0,
+        stockCoverageTargetDays:30, unit:'metric_tonne', priority:8
+      }
+    }
+  });
+
+  const result = await runtime.process('AUS',1);
+  assert.notEqual(result.status,'FAILED');
+  const checkpoint = runtime.state.trade.AUS.autonomousNationalTradeDecision;
+  assert.ok(checkpoint && checkpoint.plan, 'the NPC trade review must persist its plan');
+  const publicIntents = checkpoint.plan.publicIntents;
+  assert.ok(Array.isArray(publicIntents), 'the checkpoint must persist a separate public-intent projection');
+  assert.deepEqual(publicIntents.map(row=>row.direction).sort(),['EXPORT','IMPORT']);
+  assert.ok(publicIntents.every(row =>
+    row.source === 'NATIONAL_DEMAND_RUNTIME' &&
+    row.evidence?.publication === 'READ_ONLY_NATIONAL_INTENT' &&
+    row.targetCountryId === null &&
+    !row.contractPurpose && !row.contractId && !row.proposalId
+  ), 'public intents must remain read-only, destination-open statements rather than structural contracts');
+  assert.equal(publicIntents.find(row=>row.resourceId==='iron_ore')?.direction,'IMPORT');
+  assert.equal(publicIntents.find(row=>row.resourceId==='gypsum')?.direction,'EXPORT');
+  assert.equal(publicIntents.find(row=>row.resourceId==='gypsum')?.evidence?.demand,'KNOWN_ZERO',
+    'a known zero-demand resource with observed spendable stock must publish an export offer');
+  assert.equal(runtime.metrics.proposalCalls,0, 'publishing an EOI must not send a bilateral proposal');
+  assert.equal(runtime.metrics.syncCalls,0, 'publishing an EOI must not trigger market-intelligence sync');
+
+  const exposed = runtime.context.Omega.AutonomousNationalTradeDecisionV1.getDecisionPlan('AUS');
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(exposed.publicIntents)),
+    JSON.parse(JSON.stringify(publicIntents)),
+    'the read-only diagnostic API must expose the exact persisted public intent list');
+});
+
+test('refreshes public national import/export intents on every country visit without resetting the proposal cooldown', async () => {
+  const runtime = createRuntime({
+    demandRows:{
+      iron_ore:{
+        resourceId:'iron_ore', demandPerDay:10, productionPerDay:0,
+        spendableStockAfter:5, pendingImportQuantity:0, unresolvedImportRequestCount:0,
+        stockCoverageTargetDays:30, unit:'metric_tonne', priority:10
+      }
+    }
+  });
+
+  await runtime.process('AUS',1);
+  const first = runtime.state.trade.AUS.autonomousNationalTradeDecision;
+  assert.equal(first.plan.publicIntentsUpdatedTurn,1);
+  assert.equal(first.plan.publicIntents[0]?.direction,'IMPORT');
+  const originalPlanTurn = first.plan.createdTurn;
+  const originalCooldown = first.nextDecisionTurn;
+
+  runtime.state.resource.AUS.demandRuntime.byResource.iron_ore.spendableStockAfter = 1000;
+  const result = await runtime.process('AUS',2);
+  const refreshed = runtime.state.trade.AUS.autonomousNationalTradeDecision;
+
+  assert.equal(result.status,'HOLD',
+    'the existing national contract decision remains on cooldown');
+  assert.equal(refreshed.plan.createdTurn,originalPlanTurn,
+    'refreshing the public EOI must not rebuild or restart the authoritative contract plan');
+  assert.equal(refreshed.nextDecisionTurn,originalCooldown,
+    'public EOI refresh must not reset the 25-turn proposal/contract cooldown');
+  assert.equal(refreshed.plan.publicIntentsUpdatedTurn,2);
+  assert.equal(refreshed.plan.publicIntents[0]?.direction,'EXPORT',
+    'the Market EOI must reflect the newly observed domestic stock surplus on Day 2');
+  assert.equal(runtime.metrics.proposalCalls,0);
+  assert.equal(runtime.metrics.syncCalls,0);
+});
+
+test('backfills public import/export intents into an existing Day 5 checkpoint without rebuilding its contract queue', async () => {
+  const runtime = createRuntime({ structuralResources:true });
+  const savedStructuralCandidate = {
+    direction:'IMPORT', targetCountryId:'CAN', resourceId:'iron_ore',
+    quantityPerDelivery:450, unitPrice:100, source:'SUSTAINABLE_NATURAL_RESOURCE_PRODUCTION',
+    contractPurpose:'STRUCTURAL_RESOURCE_SUPPLY', contractId:'STRUCTURAL-AUS-IRON'
+  };
+  runtime.state.trade.AUS.autonomousNationalTradeDecision = {
+    schemaVersion:'1.0.0', countryId:'AUS', revision:7, lastProcessedTurn:5,
+    phase:'VALIDATE',
+    plan:{createdTurn:5,candidates:[structuredClone(savedStructuralCandidate)]},
+    candidateIndex:0, nextDecisionTurn:0, counterofferRetryById:{},
+    partnerExperience:{}, history:[], lastDecision:{turn:5,status:'WAITING',reason:'LEGACY_STRUCTURAL_VALIDATION'}
+  };
+
+  const result = await runtime.process('AUS',5);
+  assert.equal(result.status,'PUBLIC_INTENTS_MIGRATED',
+    'a saved plan already processed this turn must still persist the missing UI projection');
+  const migrated = runtime.state.trade.AUS.autonomousNationalTradeDecision;
+  assert.ok(Array.isArray(migrated.plan.publicIntents));
+  assert.ok(migrated.plan.publicIntents.some(row =>
+    row.resourceId === 'iron_ore' && row.direction === 'IMPORT' &&
+    row.evidence?.publication === 'READ_ONLY_NATIONAL_INTENT'
+  ), 'the existing country demand snapshot must backfill an import request immediately');
+  assert.deepEqual(migrated.plan.candidates,[savedStructuralCandidate],
+    'the structural contract queue and its authority fields must remain untouched');
+  assert.equal(runtime.metrics.proposalCalls,0);
+  assert.equal(runtime.metrics.syncCalls,0);
+  assert.ok(migrated.revision > 7, 'the backfill must be persisted through the Trade Ministry checkpoint');
+});
+
 test('migrates pending autonomous checkpoints to preserved player-facing national intents', async () => {
   const runtime = createRuntime();
   const savedCandidates = [{

@@ -184,7 +184,10 @@ test('Trade & Commerce hosts the full commodity market dashboard with separate l
   assert.match(intentionsPanel, /byIntent\.set\(intentKey, row\)/);
   assert.match(intentionsPanel, /data-market-intent-response/);
   assert.match(intentionsPanel, /data-market-intent-quantity/);
-  assert.match(intentionsPanel, /plan\.createdTurn/);
+  assert.match(intentionsPanel, /plan\.publicIntentsUpdatedTurn \?\? plan\.createdTurn/,
+    'the EOI age must use the last national-intent refresh, not the contract-planner creation turn');
+  assert.match(intentionsPanel, /Array\.isArray\(plan\.publicIntents\) \? plan\.publicIntents : plan\.candidates/,
+    'the EOI screen must prefer the dedicated public-intent projection and retain legacy-save compatibility');
   assert.ok(intentionsPanel.includes('<small>Quantity</small>'));
   assert.ok(intentionsPanel.includes('<small>Total amount</small>'));
   assert.doesNotMatch(intentionsPanel, /Willing to pay · unit price|Asking price · unit price|Total offered per delivery|Total asking value per delivery/,
