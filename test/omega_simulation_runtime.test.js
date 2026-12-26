@@ -358,6 +358,63 @@ test('legacy save snapshots remain loadable but are explicitly marked unverified
 });
 
 
+test('resume repairs a missing player-country identity without replacing a valid saved country',()=>{
+  const {sandbox,state}=makeSandbox();
+  sandbox.Game.currentActiveCountry=null;
+  sandbox.Game.playerCountryId=null;
+  sandbox.Game.playerCountryCode=null;
+  sandbox.CountryIOS={activeCountry:null};
+  sandbox.currentPlayerCountry=null;
+  sandbox.OMEGA_PLAYER_COUNTRY_ID=null;
+  loadScript('omega_simulation_runtime.js',sandbox);
+  const sim=sandbox.Omega.Simulation;
+  sim.configure({state});
+
+  state.simulation.session={
+    sessionId:'LEGACY-PAUSED-WITHOUT-COUNTRY',
+    status:'PAUSED',
+    playerCountryId:null
+  };
+  sim.status='PAUSED';
+  sim.clock.pause();
+  assert.throws(()=>sim.resumeSession(),/PLAYER_COUNTRY_REQUIRED/,
+    'resume must remain blocked when no authoritative player identity exists');
+
+  sim.resumeSession({playerCountryId:'BANGLADESH'});
+  assert.equal(state.simulation.session.playerCountryId,'BANGLADESH',
+    'the selected player country supplied by Lifecycle must repair a legacy paused session');
+  assert.equal(state.simulation.session.status,'RUNNING');
+  assert.equal(sim.status,'RUNNING');
+
+  sim.pauseSession();
+  state.simulation.session.playerCountryId='USA';
+  sim.resumeSession({playerCountryId:'BANGLADESH'});
+  assert.equal(state.simulation.session.playerCountryId,'USA',
+    'a valid saved session identity must not be overwritten by a selected/viewed country');
+
+  const fallbackHarness=makeSandbox();
+  fallbackHarness.sandbox.Game.currentActiveCountry='BANGLADESH';
+  loadScript('omega_simulation_runtime.js',fallbackHarness.sandbox);
+  const fallbackSim=fallbackHarness.sandbox.Omega.Simulation;
+  fallbackSim.configure({state:fallbackHarness.state});
+  fallbackHarness.state.simulation.session={
+    sessionId:'LEGACY-PAUSED-RESOLVABLE',
+    status:'PAUSED',
+    playerCountryId:null
+  };
+  fallbackSim.status='PAUSED';
+  fallbackSim.clock.pause();
+  fallbackSim.resumeSession();
+  assert.equal(fallbackHarness.state.simulation.session.playerCountryId,'BANGLADESH',
+    'legacy callers without options must still resolve the authoritative selected player country');
+});
+
+test('game lifecycle passes the resolved player country into paused-session resume',()=>{
+  const lifecycle=fs.readFileSync(new URL('../omega_game_lifecycle_runtime_v1.js',import.meta.url),'utf8');
+  assert.match(lifecycle,/sim\.resumeSession\(\{\s*playerCountryId:\s*country\s*\}\)/,
+    'Lifecycle must forward its already-resolved player identity instead of resuming an identity-less session');
+});
+
 test('legacy sessions without an ID are migrated before daily economy execution',()=>{
   const {sandbox,state}=makeSandbox();
   loadScript('omega_simulation_runtime.js',sandbox);
