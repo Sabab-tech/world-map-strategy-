@@ -812,9 +812,9 @@
       return { status:'SKIPPED', reason:!player ? 'PLAYER_COUNTRY_NOT_SELECTED' : 'PLAYER_COUNTRY_AUTOMATION_DISABLED',
         countryId:countryId, playerCountryId:player };
     }
-    if (!bucket(countryId, 'trade') || !bucket(countryId, 'resource')) {
+    if (!bucket(countryId, 'resource')) {
       runtimeStats.deferred++;
-      return { status:'DEFERRED', reason:'COUNTRY_ECONOMIC_STATE_NOT_READY', countryId:countryId };
+      return { status:'DEFERRED', reason:'COUNTRY_RESOURCE_STATE_NOT_READY', countryId:countryId };
     }
     var demandApi = g.Omega && g.Omega.ResourceNationalDemandRuntime || g.OmegaResourceNationalDemandRuntime;
     if (!demandApi || typeof demandApi.evaluateDemand !== 'function') {
