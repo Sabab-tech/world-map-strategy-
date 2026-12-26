@@ -1030,6 +1030,12 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
     assert.ok(result.processedCountries >= result.performance.scheduledCountries);
     assert.ok(result.processedCountries <= result.performance.scheduledCountries + 8,
       'priority work is bounded to at most eight extra countries per day');
+    assert.equal(result.tradeIntents.refreshedCountries,result.processedCountries,
+      'every processed NPC country must refresh its public Trade EOI during the same macro pass');
+    assert.equal(result.tradeIntents.refreshFailures,0);
+    assert.equal(result.tradeIntents.rowsPublished,result.processedCountries,
+      'the synthetic demand fixture publishes one independently checked EOI row per processed country');
+    assert.equal(result.performance.publicTradeIntentRefreshes,result.processedCountries);
     assert.ok(result.performance.yields >= Math.floor(result.processedCountries / 4),
       'large batches cooperatively yield at least every four country checkpoints');
     assert.equal(result.performance.worldProfileMetricCalculations, 197,
