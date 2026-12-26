@@ -496,9 +496,9 @@
 
   function demandRows(countryId, suppliedSnapshot) {
     var api = g.Omega && g.Omega.ResourceNationalDemandRuntime || g.OmegaResourceNationalDemandRuntime;
-    if (!api || typeof api.evaluateDemand !== 'function') return [];
     var snapshot = suppliedSnapshot || null;
     if (!snapshot) {
+      if (!api || typeof api.evaluateDemand !== 'function') return [];
       try { snapshot = api.evaluateDemand(countryId); } catch (_) { return []; }
     }
     if (!snapshot || !Array.isArray(snapshot.profiles) ||
@@ -816,28 +816,7 @@
       runtimeStats.deferred++;
       return { status:'DEFERRED', reason:'COUNTRY_RESOURCE_STATE_NOT_READY', countryId:countryId };
     }
-    var demandApi = g.Omega && g.Omega.ResourceNationalDemandRuntime || g.OmegaResourceNationalDemandRuntime;
-    if (!demandApi || typeof demandApi.evaluateDemand !== 'function') {
-      runtimeStats.deferred++;
-      runtimeStats.publicIntentRefreshFailures++;
-      return { status:'DEFERRED', reason:'NATIONAL_DEMAND_SNAPSHOT_UNAVAILABLE', countryId:countryId };
-    }
-    var snapshot = null;
-    try { snapshot = demandApi.evaluateDemand(countryId); }
-    catch (error) {
-      runtimeStats.deferred++;
-      runtimeStats.publicIntentRefreshFailures++;
-      return { status:'DEFERRED', reason:'NATIONAL_DEMAND_SNAPSHOT_FAILED',
-        detail:String(error && error.message || error), countryId:countryId };
-    }
-    if (!snapshot || !Array.isArray(snapshot.profiles) ||
-        !['ACTIVE','PARTIAL'].includes(String(snapshot.status || '').toUpperCase())) {
-      runtimeStats.deferred++;
-      runtimeStats.publicIntentRefreshFailures++;
-      return { status:'DEFERRED', reason:'NATIONAL_DEMAND_EVIDENCE_NOT_READY',
-        snapshotStatus:snapshot && snapshot.status || null, countryId:countryId };
-    }
-
+    // Avoid rebuilding national demand for a same-turn public-intent replay.
     var checkpoint = currentCheckpoint(countryId);
     var plan = checkpoint.plan;
     if (plan && typeof plan === 'object' &&
@@ -846,6 +825,39 @@
       return { status:'ALREADY_CURRENT', countryId:countryId, turn:turnNumber,
         publicIntentCount:Array.isArray(plan.publicIntents) ? plan.publicIntents.length : 0,
         plannerLastProcessedTurn:checkpoint.lastProcessedTurn };
+    }
+
+    // NPC finalization already calculates demand, commits inventory debits and
+    // records post-debit spendable stock. Reuse those exact rows for EOI.
+    var snapshot = context && context.demandSnapshot || null;
+    if (snapshot && (
+      canonical(snapshot.countryId) !== countryId ||
+      finite(snapshot.turn) !== turnNumber ||
+      !Array.isArray(snapshot.profiles) ||
+      !['ACTIVE','PARTIAL'].includes(String(snapshot.status || '').toUpperCase())
+    )) snapshot = null;
+
+    if (!snapshot) {
+      var demandApi = g.Omega && g.Omega.ResourceNationalDemandRuntime || g.OmegaResourceNationalDemandRuntime;
+      if (!demandApi || typeof demandApi.evaluateDemand !== 'function') {
+        runtimeStats.deferred++;
+        runtimeStats.publicIntentRefreshFailures++;
+        return { status:'DEFERRED', reason:'NATIONAL_DEMAND_SNAPSHOT_UNAVAILABLE', countryId:countryId };
+      }
+      try { snapshot = demandApi.evaluateDemand(countryId); }
+      catch (error) {
+        runtimeStats.deferred++;
+        runtimeStats.publicIntentRefreshFailures++;
+        return { status:'DEFERRED', reason:'NATIONAL_DEMAND_SNAPSHOT_FAILED',
+          detail:String(error && error.message || error), countryId:countryId };
+      }
+    }
+    if (!snapshot || !Array.isArray(snapshot.profiles) ||
+        !['ACTIVE','PARTIAL'].includes(String(snapshot.status || '').toUpperCase())) {
+      runtimeStats.deferred++;
+      runtimeStats.publicIntentRefreshFailures++;
+      return { status:'DEFERRED', reason:'NATIONAL_DEMAND_EVIDENCE_NOT_READY',
+        snapshotStatus:snapshot && snapshot.status || null, countryId:countryId };
     }
     var publicIntents = buildPublicIntentCandidates(countryId, demandRows(countryId, snapshot));
     if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {

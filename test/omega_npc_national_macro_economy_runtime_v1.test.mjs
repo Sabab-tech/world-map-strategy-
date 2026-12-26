@@ -377,7 +377,8 @@ function createHarness(options = {}) {
       const report = npcConsumptionResultOverride
         ? JSON.parse(JSON.stringify(npcConsumptionResultOverride))
         : { status: 'WAITING_FOR_INVENTORY',
-            consumedResourceCount: 0, reason: 'TEST_COUNTRY_HAS_NO_OPENING_INVENTORY' };
+            consumedResourceCount: 0, resources: [],
+            reason: 'TEST_COUNTRY_HAS_NO_OPENING_INVENTORY' };
       report.countryId = countryId;
       report.turn = turn;
       const byResource = {};
@@ -393,7 +394,12 @@ function createHarness(options = {}) {
   };
   context.Omega.AutonomousNationalTradeDecisionV1 = {
     refreshPublicIntents(countryId, options = {}) {
-      const row = { countryId, turn: options.turn, playerCountryId: options.playerCountryId || null };
+      const row = { countryId, turn: options.turn, playerCountryId: options.playerCountryId || null,
+        demandSnapshotProvided: !!options.demandSnapshot,
+        demandSnapshotCountryId: options.demandSnapshot?.countryId || null,
+        demandSnapshotTurn: options.demandSnapshot?.turn ?? null,
+        demandSnapshotProfileCount: Array.isArray(options.demandSnapshot?.profiles)
+          ? options.demandSnapshot.profiles.length : null };
       npcTradeIntentRefreshCalls.push(row);
       return { status:'REFRESHED', countryId, turn:options.turn, publicIntentCount:1 };
     }
@@ -1089,6 +1095,11 @@ test('197-country NPC macro runs a 12-day stagger, preserves priority overrides,
     'every successfully completed NPC macro/demand pass must refresh its public Trade EOI without a separate full AI scheduler visit');
   assert.ok(h.npcTradeIntentRefreshCalls.every(row => row.playerCountryId === playerId),
     'the public Trade EOI refresh must retain the selected player-country boundary');
+  assert.ok(h.npcTradeIntentRefreshCalls.every(row =>
+    row.demandSnapshotProvided &&
+    row.demandSnapshotCountryId === row.countryId &&
+    row.demandSnapshotTurn === row.turn),
+    'each NPC EOI refresh must reuse its committed same-country, same-turn demand rows');
   assert.ok(h.npcIndustryCalls.some(row => row.countryId === friendCountry && row.turn === 0 &&
     row.elapsedTurns === 1 && row.outputElapsedTurns === 5),
     'factory-output catch-up uses its own resource checkpoint even when the demand cursor is newer');
@@ -1162,10 +1173,19 @@ test('static shell, server bootstrap and offline cache load the same runtime/con
 function staticRuntimeAfterTrade(runtimeIndex,tradeIndex){return runtimeIndex>tradeIndex&&runtimeIndex>=0&&tradeIndex>=0;}
 
 
-test('NPC macro trade planning has a read-only per-country resource-demand source', () => {
+test('NPC public Trade EOI reuses committed post-consumption demand rows with read-only fallback', () => {
   const macro = readFileSync('omega_npc_national_macro_economy_runtime_v1.js', 'utf8');
+  const trade = readFileSync('omega_autonomous_national_trade_decision_engine_v1.js', 'utf8');
   const demand = readFileSync('omega_resource_national_demand_runtime_v1.js', 'utf8');
-  assert.match(macro, /demandApi\.evaluateDemand\(countryId\)/);
+  assert.match(macro, /function npcPublicTradeDemandSnapshot\(/);
+  assert.match(macro, /demandSnapshot:npcPublicTradeDemandSnapshot\(countryId, turn, demandResult\)/);
+  assert.ok(macro.includes("refreshNpcPublicTradeIntents(countryId, context, turn, savedDemand)"),
+    'same-turn replay must reuse the persisted demand checkpoint');
+  assert.ok(macro.includes("refreshNpcPublicTradeIntents(countryId, context, turn, consumption)"),
+    'fresh country pass must reuse the committed post-consumption rows');
+  assert.match(trade, /context && context\.demandSnapshot/);
+  assert.match(trade, /demandApi\.evaluateDemand\(countryId\)/);
+  assert.match(trade, /plan\.publicIntentsUpdatedTurn/);
   assert.match(demand, /evaluateDemand:\s*evaluateDemand/);
   const start = demand.indexOf('function evaluateDemand(countryId)');
   const end = demand.indexOf('function diagnostics()', start);

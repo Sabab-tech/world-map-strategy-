@@ -1130,6 +1130,41 @@ const countryProductionStart=endowmentRuntimeSource.indexOf('async function star
 const countryProductionEnd=endowmentRuntimeSource.indexOf('function countryResourceState',countryProductionStart);
 const countryProductionSource=endowmentRuntimeSource.slice(countryProductionStart,countryProductionEnd);
 assert.match(countryProductionSource,/getMineProductionPeriodIndex\(currentLedger,productionPeriodId\)/);
+assert.match(countryProductionSource,/if\(n\(bucket\.lastExtractionTurn\)===t\)/,
+  'fresh resource periods must bypass retained mine output/path attempt scans');
+assert.ok(extractionHandlerSource.includes("readOnlyStatePath('resource.mines')"),
+  'mine rows must be read without deep-cloning the whole country mine array');
+assert.ok(extractionHandlerSource.includes("ctx.stateTransaction.set('resource.mines.'+index"),
+  'changed mines must be committed using sparse numeric child-path writes');
+assert.ok(!extractionHandlerSource.includes("ctx.stateTransaction.get('resource.mines')") &&
+  !extractionHandlerSource.includes("ctx.stateTransaction.set('resource.mines',mines)"),
+  'extraction must not copy and recommit the full mine register for each slice');
+assert.ok(extractionHandlerSource.includes("readOnlyStatePath('resource.mineStates')") &&
+  extractionHandlerSource.includes("writeKeyedResourceRows('resource.mineStates',current,mineStateWrites)"),
+  'mine reserve state must use sparse writes instead of cloning and recommitting the full occurrence map');
+assert.ok(extractionHandlerSource.includes("readOnlyStatePath('resource.mineOutputTotals')") &&
+  extractionHandlerSource.includes("writeKeyedResourceRows('resource.mineOutputTotals',mineOutputTotals,mineOutputTotalWrites)"),
+  'cumulative output totals must use sparse writes instead of cloning and recommitting the full occurrence map');
+assert.ok(extractionHandlerSource.includes("readOnlyStatePath('resource.warehouse')") &&
+  extractionHandlerSource.includes("writeKeyedResourceRows('resource.warehouse.availableByResource'") &&
+  extractionHandlerSource.includes("ctx.stateTransaction.set('resource.warehouse.storedBatchIds.'+row.index"),
+  'warehouse stock and growing stored-batch IDs must be committed sparsely');
+assert.ok(extractionHandlerSource.includes("readOnlyStatePath('resource.strategicReserve')") &&
+  extractionHandlerSource.includes("if(!liveStrategicReserve)ctx.stateTransaction.set('resource.strategicReserve',strategicReserve)"),
+  'read-only extraction must not clone and recommit an existing strategic-reserve transfer ledger');
+assert.ok(!extractionHandlerSource.includes("ctx.stateTransaction.get('resource.warehouse')"),
+  'an existing warehouse must be read without deep-cloning the full object');
+assert.ok(extractionHandlerSource.includes("if(!liveWarehouse){") &&
+  extractionHandlerSource.includes("ctx.stateTransaction.set('resource.warehouse',warehouse);") &&
+  extractionHandlerSource.includes("}else{"),
+  'a full warehouse write is permitted only once when creating a missing legacy warehouse');
+const warehouseCreateGuardIndex=extractionHandlerSource.indexOf("if(!liveWarehouse){");
+const warehouseInitialWriteIndex=extractionHandlerSource.indexOf("ctx.stateTransaction.set('resource.warehouse',warehouse);");
+const warehouseExistingBranchIndex=extractionHandlerSource.indexOf("}else{",warehouseCreateGuardIndex);
+assert.ok(warehouseCreateGuardIndex>=0 &&
+  warehouseInitialWriteIndex>warehouseCreateGuardIndex &&
+  warehouseExistingBranchIndex>warehouseInitialWriteIndex,
+  'whole warehouse write must be confined to the one-time missing-warehouse creation branch');
 assert.doesNotMatch(countryProductionSource,/for\(const row of currentLedger\)|currentLedger\.filter\(/,
   'mine candidate selection must not rescan the complete retained production ledger');
 assert.match(countryProductionSource,/for\(let stageIndex=stages\.length-1;stageIndex>=0;stageIndex--\)/);
@@ -1218,7 +1253,25 @@ for(let index=0;index<9;index++){
 const multiSliceHydration=await runtime.hydrateCountry('BGD');
 assert.equal(multiSliceHydration.status,'APPLIED',JSON.stringify(multiSliceHydration));
 const multiSliceIndexBefore=runtime.diagnostics().canonicalSiteExtractionIndex;
+const multiSliceMineRowsBefore=globalThis.Game.state.resource.BGD.mines;
+const multiSliceMineStatesBefore=globalThis.Game.state.resource.BGD.mineStates;
+const multiSliceMineOutputTotalsBefore=globalThis.Game.state.resource.BGD.mineOutputTotals;
+const multiSliceWarehouseBefore=globalThis.Game.state.resource.BGD.warehouse;
+const multiSliceWarehouseBatchIdsBefore=globalThis.Game.state.resource.BGD.warehouse?.storedBatchIds;
+const multiSliceStrategicReserveBefore=globalThis.Game.state.resource.BGD.strategicReserve;
 const multiSliceStart=await runtime.startCountryProduction('BGD',multiSliceSiteIds,{skipHydrationIfReady:true});
+assert.equal(globalThis.Game.state.resource.BGD.mines,multiSliceMineRowsBefore,
+  'multi-slice extraction must preserve mine-array identity and update only touched rows');
+assert.equal(globalThis.Game.state.resource.BGD.mineStates,multiSliceMineStatesBefore,
+  'multi-slice extraction must preserve mine-state map identity and update only touched occurrences');
+assert.equal(globalThis.Game.state.resource.BGD.mineOutputTotals,multiSliceMineOutputTotalsBefore,
+  'multi-slice extraction must preserve cumulative mine-output map identity and update only touched occurrences');
+assert.equal(globalThis.Game.state.resource.BGD.warehouse,multiSliceWarehouseBefore,
+  'multi-slice extraction must preserve an existing warehouse object identity');
+assert.equal(globalThis.Game.state.resource.BGD.warehouse?.storedBatchIds,multiSliceWarehouseBatchIdsBefore,
+  'multi-slice extraction must append warehouse batch IDs sparsely without replacing the growing array');
+assert.equal(globalThis.Game.state.resource.BGD.strategicReserve,multiSliceStrategicReserveBefore,
+  'resource extraction must not replace the read-only strategic reserve and transfer ledger');
 const multiSliceIndexAfter=runtime.diagnostics().canonicalSiteExtractionIndex;
 assert.ok(multiSliceStart.extractionSliceCount>=2,
   'the regression fixture must exercise more than one extraction slice: '+JSON.stringify(multiSliceStart));
