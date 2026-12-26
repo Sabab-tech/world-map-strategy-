@@ -3,9 +3,9 @@
     "schemaVersion": "1.1.0",
     "datasetId": "OMEGA_COUNTRY_SECTOR_PROFILES_V1",
     "title": "OMEGA Country Sector Profiles",
-    "generatedAt": "2026-12-26T05:54:27.329Z",
+    "generatedAt": "2026-12-26T05:59:27.178Z",
     "generatedFrom": "/home/runner/work/world-map-strategy-/world-map-strategy-/country_general_data_registry_v1.json",
-    "sourceRegistryGeneratedAt": "2026-12-26T05:54:21.741Z",
+    "sourceRegistryGeneratedAt": "2026-12-26T05:59:22.549Z",
     "countryAndTerritoryCount": 249,
     "uniqueIso3Count": 249,
     "duplicateIdentityCount": 0,
@@ -78,10 +78,10 @@
         "loaded": true,
         "error": null,
         "refreshRequested": true,
-        "snapshotFallback": false,
-        "sourceLoadStatus": "LIVE_REFRESH_OK",
-        "liveRefreshError": null,
-        "sourceId": "TI_CPI_2025_MIRRORED_FULL_RESULTS",
+        "snapshotFallback": true,
+        "sourceLoadStatus": "SNAPSHOT_FALLBACK_AFTER_LIVE_REFRESH_FAILURE",
+        "liveRefreshError": "Error: HTTP_503 from https://raw.githubusercontent.com/loupeat/ti-cpi/main/docs/ti/CPI2025_GlobalResultsTrends.csv",
+        "sourceId": "TI_CPI_2025_CHECKED_IN_SNAPSHOT",
         "sourceUrl": "https://raw.githubusercontent.com/loupeat/ti-cpi/main/docs/ti/CPI2025_GlobalResultsTrends.csv",
         "publisherUrl": "https://www.transparency.org/en/cpi/2025",
         "observationYear": 2025,
@@ -210,8 +210,8 @@
           "status": "FRESH_OBSERVATIONS_RECEIVED"
         }
       },
-      "restCountriesLoaded": true,
-      "restCountriesError": null,
+      "restCountriesLoaded": false,
+      "restCountriesError": "Error: REST_COUNTRIES_API: Error: EMPTY_OR_UNEXPECTED_COUNTRY_RESPONSE | REST_COUNTRIES_GITHUB_MIRROR: Error: HTTP_503 from https://raw.githubusercontent.com/mledoze/countries/master/countries.json",
       "policy": "A refreshed observation replaces a legacy value only when the World Bank API returns a numeric observation. When a refresh is unavailable, previously stored World Bank observations are preserved."
     },
     "dataQualityPolicy": {
