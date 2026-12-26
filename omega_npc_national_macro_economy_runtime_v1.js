@@ -2617,6 +2617,38 @@
     persistedWorldState.lastResult = clone(summary);
     runtime.worldPassLastResult = clone(summary);
     runtime.worldPassFailedCountries = results.failed;
+    // This is intentionally published by the world-macro finalizer, after every
+    // processed country's industry, demand and public EOI checkpoint has settled.
+    // The Trade dashboard uses this post-finalizer signal instead of treating the
+    // earlier simulation-turn commit as proof that NPC EOI data is already ready.
+    try {
+      if (typeof g.dispatchEvent === 'function' && typeof g.CustomEvent === 'function') {
+        g.dispatchEvent(new g.CustomEvent('OMEGA_NPC_WORLD_MACRO_COMPLETED', {
+          detail: {
+            schemaVersion: 1,
+            source: 'OMEGA_NPC_NATIONAL_MACRO_ECONOMY_RUNTIME_V1',
+            turn: summary.turn,
+            status: summary.status,
+            playerCountryId: summary.playerCountryId,
+            totalNpcCountries: summary.totalNpcCountries,
+            processedCountries: summary.processedCountries,
+            failedCountries: summary.failedCountries,
+            tradeIntents: clone(summary.tradeIntents),
+            performance: {
+              durationMs: summary.performance.durationMs,
+              countriesProcessed: summary.performance.countriesProcessed,
+              currentShiftIndex: summary.performance.currentShiftIndex,
+              scheduledCountries: summary.performance.scheduledCountries,
+              priorityCountries: summary.performance.priorityCountries,
+              remainingDueCountries: summary.performance.remainingDueCountries
+            }
+          }
+        }));
+      }
+    } catch (_) {
+      // Notification is a UI integration only; a subscriber failure must never
+      // roll back or fail the authoritative NPC macro checkpoint.
+    }
     return summary;
   }
 
