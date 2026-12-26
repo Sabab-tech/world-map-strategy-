@@ -2191,7 +2191,7 @@
   function worldSchedulerCountryUsage(config, constrained, turn) {
     const fallbackCapacity = Math.max(0, Math.floor(finite(constrained
       ? config.worldSchedulerMaxCountriesPerTurnMobile
-      : config.worldSchedulerMaxCountriesPerTurnStandard) ?? (constrained ? 4 : 6)));
+      : config.worldSchedulerMaxCountriesPerTurnStandard) ?? (constrained ? 4 : 7)));
     const scheduler = g.Omega?.WorldSimulationScheduler || g.OmegaWorldSimulationScheduler;
     const requestedTurn = Math.floor(finite(turn) ?? -1);
     try {
@@ -2227,7 +2227,7 @@
       (constrained ? 4 : 12))));
     const maxCombinedCountriesPerTurn = Math.max(1, Math.min(32, Math.floor(
       finite(constrained ? config.maxCombinedCountriesPerTurnMobile : config.maxCombinedCountriesPerTurnStandard) ??
-      (constrained ? 8 : 18))));
+      (constrained ? 8 : 19))));
     const schedulerUsage = worldSchedulerCountryUsage(config, constrained, turn);
     const remainingCombinedCapacity = Math.max(0,
       maxCombinedCountriesPerTurn - schedulerUsage.countryCount);
