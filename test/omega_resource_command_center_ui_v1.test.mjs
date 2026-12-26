@@ -299,8 +299,12 @@ test('Trade & Commerce exposes a read-only NPC Industry view for factory, input,
 test('global commodity market uses the user artwork in the offline shell cache', () => {
   const serviceWorker = fs.readFileSync('omega-offline-map-sw.js', 'utf8');
   const shellCacheMatch = serviceWorker.match(/CACHE_NAME = "omega-offline-atlas-shell-v([0-9]+)"/);
-  assert.ok(shellCacheMatch && Number(shellCacheMatch[1]) > 129,
-    'commodity market artwork must be stored in a current shell cache');
+  assert.ok(shellCacheMatch && Number(shellCacheMatch[1]) >= 200,
+    'Trade EOI post-finalizer refresh must ship through a new versioned shell cache');
+  assert.match(serviceWorker, /"\.\/omega_npc_national_macro_economy_runtime_v1\.js"/,
+    'the refreshed shell must install the NPC macro finalizer that publishes EOI refresh-ready');
+  assert.match(serviceWorker, /"\.\/omega_resource_command_center_ui_v1\.js"/,
+    'the refreshed shell must install the Trade dashboard subscriber');
   for (const asset of [
     'omega_autonomous_national_trade_decision_engine_v1.js',
     'omega_autonomous_national_trade_decision_rules_v1.json',
