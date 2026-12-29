@@ -773,7 +773,8 @@ test('IndexedDB saves fall back to a streamed plain Blob when gzip creation fail
   assert.equal(saved.storage,'INDEXEDDB');
   assert.equal(saved.compression,'NONE_BLOB',
     'gzip failure must retry the same canonical state through a new plain JSON stream');
-  assert.match(saved.compressionError,/SIMULATED_GZIP_FAILURE/);
+  assert.equal(saved.compressionMs,0,
+    'the plain-Blob recovery path must not report a completed gzip operation');
   assert.ok(saved.serializationYields>=1,
     'the fallback must yield while serializing the large world snapshot');
   const stored=records.get(saved.key);
