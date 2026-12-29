@@ -360,6 +360,7 @@ function createHarness(options = {}) {
   // Production boot loads the aggregate industry runtime before the macro
   // finalizer. Macro-only tests use this explicit completed aggregate fixture;
   // tests for a missing runtime remove it and assert fail-closed behavior.
+  const unobservedResourceEvidenceCountries = new Set(options.resourceEvidenceUnavailableCountries || []);
   context.Omega.AutonomousNpcIndustryRuntime = {
     processCountry: async (countryId, options = {}) => {
       npcIndustryCalls.push({ countryId, turn: options.turn, elapsedTurns: options.elapsedTurns,
@@ -373,7 +374,7 @@ function createHarness(options = {}) {
       npcConsumptionCalls.push({ countryId, turn, elapsedTurns: options.elapsedTurns,
         completedFactoryRowCount: Array.isArray(completedFactoryRows) ? completedFactoryRows.length : null,
         receivedPrecomputedIndustry: options?.precomputedNpcIndustryResult?.status === 'COMPLETED' });
-      if (options.resourceEvidenceUnavailableCountries?.includes(countryId) && !state.resource[countryId]) {
+      if (unobservedResourceEvidenceCountries.has(countryId) && !state.resource[countryId]) {
         return { status:'WAITING_FOR_EVIDENCE', countryId, turn,
           reason:'RESOURCE_STATE_NOT_OBSERVED', stateMutation:false };
       }
