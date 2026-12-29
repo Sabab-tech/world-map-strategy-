@@ -715,13 +715,20 @@ async function loadCatalog(){
       // Bound both the network response and JSON decoding. Boot and factory
       // baseline callers share this promise, so a single stalled catalog fetch
       // must reject for every caller and release the slot for a later retry.
-      const request=Promise.resolve().then(async()=>{
+      const loadCatalogJson=async()=>{
         const options={cache:'no-store'};
         if(requestController)options.signal=requestController.signal;
         const r=await g.fetch(CATALOG_URL,options);
         if(!r?.ok)throw new Error('INDUSTRIAL_CATALOG_FETCH_FAILED');
         return await r.json();
-      });
+      };
+      // The same immutable catalog is also consumed by the country factory
+      // baseline and new-game resource baseline. Share the parsed object so the
+      // browser downloads and decodes this 229 KB file only once per session.
+      const sharedLoader=g.OmegaSharedJsonAssetLoader;
+      const request=sharedLoader&&typeof sharedLoader.loadWith==='function'
+        ? sharedLoader.loadWith(CATALOG_URL,loadCatalogJson)
+        : Promise.resolve().then(loadCatalogJson);
       const timeout=new Promise((_,reject)=>{
         timer=scheduleTimeout(()=>{
           try{if(requestController)requestController.abort()}catch(_){}
