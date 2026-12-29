@@ -169,7 +169,7 @@ test('diagnostics identify the awaited turn participant while its promise is pen
   assert.equal(sim.diagnostics().activeTurnParticipant,null);
 });
 
-test('automatic real-time frames wait 15 seconds after each completed day workload',async()=>{
+test('automatic real-time frames preserve a 15-second day-start cadence',async()=>{
   const {sandbox,state,events}=makeSandbox();
   loadScript('omega_simulation_runtime.js',sandbox);
   sandbox.Omega.Simulation.configure({state,worldEngine:{setAuthoritativeState(){},processSimulationTick(){return {advanced:true};}}});
@@ -182,7 +182,7 @@ test('automatic real-time frames wait 15 seconds after each completed day worklo
   assert.equal(sim.clock.turn,1);
   assert.equal(sim.clock.accumulatorMs,0,'the following day starts its timer only after current work completes');
   const waiting=await sim.frame(14999);
-  assert.equal(waiting.steps,0,'a second day cannot begin before its fresh 15-second interval');
+  assert.equal(waiting.steps,0,'a second day cannot begin before its next 15-second start slot');
   assert.equal(sim.clock.accumulatorMs,14999);
   const second=await sim.frame(1);
   assert.equal(second.steps,1);
@@ -274,7 +274,7 @@ test('save and load restores the canonical session without creating a second sta
   assert.equal(sandbox.Omega.GameSession.diagnostics().lastLoadIntegrity,'VERIFIED');
 });
 
-test('slow in-flight frames retain all elapsed time and drain it one day at a time',async()=>{
+test('slow in-flight frames retain only cadence progress and drop missed start slots',async()=>{
   const {sandbox,state}=makeSandbox();
   loadScript('omega_simulation_runtime.js',sandbox);
   let engineSteps=0,releaseFirstTurn,notifyTurnStarted;
@@ -296,18 +296,22 @@ test('slow in-flight frames retain all elapsed time and drain it one day at a ti
   sandbox.Omega.GameSession.startSession({playerCountryId:'BANGLADESH'});
   const activeFrame=sandbox.Omega.Simulation.frame(15000);
   await turnStarted;
-  for(let i=0;i<50;i++){
-    const pending=sandbox.Omega.Simulation.frame(15000);
-    assert.equal((await pending).busy,true,'overlapping frames must not start another turn or add clock debt');
+  for(let i=0;i<5;i++){
+    const pending=sandbox.Omega.Simulation.frame(5000);
+    assert.equal((await pending).busy,true,'overlapping frames must never start a second turn');
   }
+  assert.equal(sandbox.Omega.Simulation.pendingRealDeltaMs,10000,
+    '25 seconds of work advances the next 15-second slot by its 10-second remainder');
   releaseFirstTurn();
   await activeFrame;
-  assert.equal(sandbox.Omega.Simulation.pendingRealDeltaMs,0,
-    'poll time during the active day must not count toward the next day');
-  assert.equal(sandbox.Omega.Simulation.clock.accumulatorMs,0);
-  assert.equal(sandbox.Omega.Simulation.clock.droppedScaledTimeMs,0);
-  const premature=await sandbox.Omega.Simulation.frame(14999);
-  assert.equal(premature.steps,0,'a complete 15-second post-work interval is still required');
+  assert.equal(sandbox.Omega.Simulation.pendingRealDeltaMs,0);
+  assert.equal(sandbox.Omega.Simulation.clock.accumulatorMs,10000,
+    'the cadence remainder must survive the end of the active day');
+  assert.equal(sandbox.Omega.Simulation.clock.droppedScaledTimeMs,15000,
+    'one missed wall-clock slot is recorded rather than replayed as another game day');
+  const premature=await sandbox.Omega.Simulation.frame(4999);
+  assert.equal(premature.steps,0,'the next day still waits for the remaining five seconds');
+  assert.equal(sandbox.Omega.Simulation.clock.accumulatorMs,14999);
   assert.equal(sandbox.Omega.Simulation.clock.turn,1);
   const resumed=await sandbox.Omega.Simulation.frame(1);
   assert.equal(resumed.steps,1);
@@ -716,6 +720,73 @@ test('IndexedDB stores streamed plain Blob saves when compression streams are un
   assert.equal(state.resource.BGD.saveMarker,'PLAIN-STREAMED-BLOB');
 });
 
+test('IndexedDB saves fall back to a streamed plain Blob when gzip creation fails',async()=>{
+  const {sandbox,state}=makeSandbox();
+  const records=new Map();
+  const database={
+    objectStoreNames:{contains(){return true;}},close(){},
+    transaction(){
+      const transaction={};
+      transaction.objectStore=()=>({
+        put(value,key){
+          const request={};
+          queueMicrotask(()=>{
+            records.set(String(key),value);request.result=String(key);
+            request.onsuccess?.();transaction.oncomplete?.();
+          });
+          return request;
+        },
+        get(key){
+          const request={};
+          queueMicrotask(()=>{
+            request.result=records.get(String(key))??null;
+            request.onsuccess?.();transaction.oncomplete?.();
+          });
+          return request;
+        }
+      });
+      return transaction;
+    }
+  };
+  sandbox.indexedDB={open(){
+    const request={};
+    queueMicrotask(()=>{request.result=database;request.onsuccess?.();});
+    return request;
+  }};
+  class FailingCompressionStream {
+    constructor(){throw new Error('SIMULATED_GZIP_FAILURE');}
+  }
+  Object.assign(sandbox,{
+    Blob:globalThis.Blob,Response:globalThis.Response,
+    ReadableStream:globalThis.ReadableStream,TextEncoder:globalThis.TextEncoder,
+    CompressionStream:FailingCompressionStream,
+    DecompressionStream:globalThis.DecompressionStream,
+    setTimeout:(callback,delay)=>setTimeout(callback,delay)
+  });
+  loadScript('omega_simulation_runtime.js',sandbox);
+  const runtime=sandbox.Omega.Simulation;
+  const audit=('MOBILE-COMPRESSION-FALLBACK|').repeat(18000);
+  state.resource={BGD:{inventory:{coal:50},auditLog:audit}};
+  const saved=await runtime.saveSlot('gzip-failure-stream-fallback',{detachedSnapshot:true});
+  assert.equal(saved.ok,true);
+  assert.equal(saved.storage,'INDEXEDDB');
+  assert.equal(saved.compression,'NONE_BLOB',
+    'gzip failure must retry the same canonical state through a new plain JSON stream');
+  assert.match(saved.compressionError,/SIMULATED_GZIP_FAILURE/);
+  assert.ok(saved.serializationYields>=1,
+    'the fallback must yield while serializing the large world snapshot');
+  const stored=records.get(saved.key);
+  assert.ok(stored instanceof globalThis.Blob,
+    'the fallback must keep a structured-clone Blob instead of a large synchronous JSON string');
+  const raw=await stored.text();
+  assert.ok(raw.includes('MOBILE-COMPRESSION-FALLBACK|'));
+  state.resource.BGD.inventory.coal=999;
+  const restored=await runtime.loadSlot('gzip-failure-stream-fallback');
+  assert.equal(restored.lastLoadIntegrity,'VERIFIED');
+  assert.equal(state.resource.BGD.inventory.coal,50);
+  assert.equal(state.resource.BGD.auditLog,audit);
+});
+
 test('legacy WebView save fallback yields during one-pass serialization',async()=>{
   const {sandbox,state}=makeSandbox();
   const records=new Map();
@@ -1089,9 +1160,9 @@ test('pausing during a slow turn discards pending real-time frames before resume
   sim.startSession({ playerCountryId:'BANGLADESH' });
   const inFlight = sim.frame(15000);
   await started;
-  await sim.frame(15000);
-  assert.equal(sim.pendingRealDeltaMs, 0,
-    'time polled while the active day is processing must not count toward the next day');
+  await sim.frame(5000);
+  assert.equal(sim.pendingRealDeltaMs, 5000,
+    'active work contributes to the next cadence slot until Pause is requested');
   sim.pauseSession();
   assert.equal(sim.pendingRealDeltaMs, 0, 'pause must leave no elapsed time queued behind an active turn');
   release();
