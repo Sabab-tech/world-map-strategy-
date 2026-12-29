@@ -411,13 +411,19 @@
     totalEvaluated+=activeResults.length+macroResults.length;
     totalQueued+=activeResults.reduce((sum,row)=>sum+num(row.result?.queued),0)+macroResults.reduce((sum,row)=>sum+num(row.result?.queued),0);
     persistEventState(meta);
-    lastBatch={turn,playerCountryId:player,rosterCount:ids.length,activeCountryIds:activeResults.map(row=>row.countryId),
+    const playerHandlerResults=playerHandlers.map(row=>({
+      id:row.id,status:row.status,durationMs:row.durationMs,
+      mainThreadBlockingMs:row.mainThreadBlockingMs??null,
+      longTaskCount:row.longTaskCount??null,maxLongTaskMs:row.maxLongTaskMs??null,error:row.error||null
+    }));
+    lastBatch={turn,playerCountryId:player,rosterCount:ids.length,playerHandlerResults,
+      activeCountryIds:activeResults.map(row=>row.countryId),
       macroCountryIds:macroResults.map(row=>row.countryId),eventCount:events.length,pendingEvents:eventQueue.length,
       errors:activeResults.concat(macroResults).filter(row=>row.result?.status==='ERROR').length,
       budgetMs:turnBudgetMs,elapsedMs:Number((clockNow()-turnStartedAt).toFixed(2)),budgetExhausted,
       deviceProfile:constrained?'CONSTRAINED':'STANDARD',adaptiveLimits:clone(adaptiveLimits)};
     return{status:'COMPLETED',turn,playerCountryId:player,rosterCount:ids.length,
-      player:{countryId:player,handlers:playerHandlers.length},
+      player:{countryId:player,handlers:playerHandlers.length,handlerResults:playerHandlerResults},
       active:{selected:activeResults.length,results:activeResults},
       macro:{selected:macroResults.length,results:macroResults,cursor:meta.macroCursor},
       events:{processed:events.length,pending:eventQueue.length},
