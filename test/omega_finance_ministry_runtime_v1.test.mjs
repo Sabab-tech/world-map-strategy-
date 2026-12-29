@@ -119,7 +119,7 @@ test('Finance root state cache avoids rescanning the full 249-country economy re
   context.Omega.Simulation.world.state=replacement;
   context.Game.state=replacement;
   context.gameState=replacement;
-  finance.diagnostics();
+  finance.getFinanceState('BGD');
   assert.ok(replacement.finance.BGD.omegaFinance,
     'state replacement must invalidate the cached root and initialize finance in the new authoritative state');
 });
