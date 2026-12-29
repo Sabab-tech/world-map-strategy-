@@ -112,6 +112,8 @@ vm.runInNewContext(resourceBridgeSource, sandbox, { filename: 'omega_resource_se
 
   const bridgeDiag = resourceBridge.diagnostics();
   assert.equal(bridgeDiag.ready, true, JSON.stringify(bridgeDiag));
+  assert.ok(bridgeDiag.canonicalCountrySnapshotSyncCount <= 2,
+    `canonical 249-country snapshot was rebuilt ${bridgeDiag.canonicalCountrySnapshotSyncCount} times during semantic initialization`);
   assert.ok(bridgeDiag.countries > 0, 'Resource bridge country registry is empty');
   assert.ok(bridgeDiag.resources > 0, 'Resource bridge registry is empty');
   assert.equal(bridgeDiag.countries, 249, `Resource bridge must mirror all 249 canonical country IDs, got ${bridgeDiag.countries}`);
