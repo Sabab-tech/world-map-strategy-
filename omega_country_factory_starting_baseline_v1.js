@@ -88,41 +88,48 @@
     } catch (_) {}
   }
   function fetchJson(path, requestController) {
-    if (typeof g.fetch !== 'function') {
-      return Promise.reject(new Error('COUNTRY_FACTORY_STARTING_BASELINE_FETCH_UNAVAILABLE:' + path));
-    }
-    var scheduleTimeout = typeof g.setTimeout === 'function' ? g.setTimeout.bind(g) :
-      (typeof setTimeout === 'function' ? setTimeout : null);
-    var cancelTimeout = typeof g.clearTimeout === 'function' ? g.clearTimeout.bind(g) :
-      (typeof clearTimeout === 'function' ? clearTimeout : null);
-    if (!scheduleTimeout) {
-      return Promise.reject(new Error('COUNTRY_FACTORY_STARTING_BASELINE_TIMEOUT_UNAVAILABLE:' + path));
-    }
-    var timer = null;
-    // The timeout covers both the network response and JSON parsing. A single
-    // controller is shared by all four source requests, so one stalled file
-    // cancels its siblings instead of leaving background requests running.
-    var request = Promise.resolve().then(function () {
-      var options = { cache: 'default' };
-      if (requestController) options.signal = requestController.signal;
-      return g.fetch(path, options);
-    }).then(function (response) {
-      if (!response || response.ok === false) {
-        throw new Error('COUNTRY_FACTORY_STARTING_BASELINE_FETCH_FAILED:' + path);
+    var shared = g.OmegaSharedJsonAssetLoader;
+    var normalizedPath = String(path).split(/[?#]/, 1)[0].replace(/^\.\//, '');
+    var sharedAsset = /^(?:country_factory_starting_baseline_v1|resource_industrial_catalog_v1|resource_country_resource_context_index|economy_global_profiles_v1)\.json$/i.test(normalizedPath);
+    var load = function () {
+      if (typeof g.fetch !== 'function') {
+        return Promise.reject(new Error('COUNTRY_FACTORY_STARTING_BASELINE_FETCH_UNAVAILABLE:' + path));
       }
-      return response.json();
-    });
-    var timeout = new Promise(function (_, reject) {
-      timer = scheduleTimeout(function () {
-        try { if (requestController) requestController.abort(); } catch (_) {}
-        reject(new Error('COUNTRY_FACTORY_STARTING_BASELINE_FETCH_TIMEOUT:' + path));
-      }, 15000);
-    });
-    return Promise.race([request, timeout]).finally(function () {
-      if (timer !== null && cancelTimeout) {
-        try { cancelTimeout(timer); } catch (_) {}
+      var scheduleTimeout = typeof g.setTimeout === 'function' ? g.setTimeout.bind(g) :
+        (typeof setTimeout === 'function' ? setTimeout : null);
+      var cancelTimeout = typeof g.clearTimeout === 'function' ? g.clearTimeout.bind(g) :
+        (typeof clearTimeout === 'function' ? g.clearTimeout.bind(g) : null);
+      if (!scheduleTimeout) {
+        return Promise.reject(new Error('COUNTRY_FACTORY_STARTING_BASELINE_TIMEOUT_UNAVAILABLE:' + path));
       }
-    });
+      // Timeout still covers both fetch and JSON decoding. Shared consumers join
+      // this one request instead of parsing another copy of the same dataset.
+      var request = Promise.resolve().then(function () {
+        var options = { cache: 'default' };
+        if (requestController) options.signal = requestController.signal;
+        return g.fetch(path, options);
+      }).then(function (response) {
+        if (!response || response.ok === false) {
+          throw new Error('COUNTRY_FACTORY_STARTING_BASELINE_FETCH_FAILED:' + path);
+        }
+        return response.json();
+      });
+      var timeout = new Promise(function (_, reject) {
+        timer = scheduleTimeout(function () {
+          try { if (requestController) requestController.abort(); } catch (_) {}
+          reject(new Error('COUNTRY_FACTORY_STARTING_BASELINE_FETCH_TIMEOUT:' + path));
+        }, 15000);
+      });
+      var timer = null;
+      return Promise.race([request, timeout]).finally(function () {
+        if (timer !== null && cancelTimeout) {
+          try { cancelTimeout(timer); } catch (_) {}
+        }
+      });
+    };
+    return sharedAsset && shared && typeof shared.loadWith === 'function'
+      ? shared.loadWith(path, load)
+      : load();
   }
   function validateSources(values) {
     var baseline = values[0];
