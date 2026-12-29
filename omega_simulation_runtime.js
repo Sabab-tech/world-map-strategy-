@@ -780,8 +780,9 @@
         this.accumulatorMs=projected;
         return 0;
       }
-      // Commit at most one day per frame. Wall-time overshoot is not carried
-      // into another day: its countdown begins only after the current workload ends.
+      // Commit at most one day per frame. The trigger establishes the next
+      // cadence boundary; only elapsed time observed during this day's work
+      // advances the following slot. Poll overshoot never becomes catch-up debt.
       this.accumulatorMs=0;
       return MAX_STEPS_PER_FRAME;
     }
@@ -1810,7 +1811,9 @@
 
     pauseSession(){
       this.clock.pause();
-      // Time collected while a slow turn was active must not replay after resume.
+      // A partial interval accumulated by an in-flight turn is discarded on
+      // pause. A normal between-turn pause still preserves the saved remainder.
+      if(this.frameInProgress)this.clock.accumulatorMs=0;
       this.pendingRealDeltaMs=0;
       this.scheduler?.cancelUiRenders?.();
       this.status='PAUSED';
@@ -1861,21 +1864,22 @@
       const delta=Math.max(0,finite(realDeltaMs,0));
       if(this.manualAdvanceInProgress)return {steps:0,turn:this.clock.turn,status:this.status,busy:true,reason:'MANUAL_ADVANCE_IN_PROGRESS'};
       if(this.frameInProgress){
-        // Keep the 15-second start-to-start cadence while the current day is
-        // executing. Work advances the next slot; full missed slots are dropped
-        // so a slow turn never launches a catch-up burst.
+        // Keep the 15-second start-to-start cadence on the authoritative clock
+        // while the current day is executing. Autosaves therefore preserve the
+        // same fractional progress that the live clock displays.
         if(this.status==='RUNNING'&&this.clock.running&&!this.clock.paused){
-          const accumulated=this.pendingRealDeltaMs+delta*this.clock.speed;
+          const accumulated=this.clock.accumulatorMs+delta*this.clock.speed;
           const missedIntervals=Math.floor(accumulated/STEP_MS);
-          this.pendingRealDeltaMs=accumulated%STEP_MS;
+          this.clock.accumulatorMs=accumulated%STEP_MS;
           if(missedIntervals>0){
             const dropped=missedIntervals*STEP_MS;
             this.clock.droppedScaledTimeMs+=dropped;
             this.recordDroppedScaledTime(dropped,'CLOCK_DAY_WORK_OVERRUN');
           }
         }else{
-          this.pendingRealDeltaMs=0;
+          this.clock.accumulatorMs=0;
         }
+        this.pendingRealDeltaMs=0;
         return {steps:0,turn:this.clock.turn,status:this.status,busy:true};
       }
       if(this.status!=='RUNNING')return {steps:0,turn:this.clock.turn,status:this.status};
@@ -1896,10 +1900,10 @@
             if(last&&last.skipped)break;
             completedSteps+=1;
           }finally{
-            // Retain only the fractional cadence progress collected during this
-            // day's work. Paused or failed sessions resume from a clean boundary.
-            this.clock.accumulatorMs=this.status==='RUNNING'&&this.clock.running&&!this.clock.paused
-              ?this.pendingRealDeltaMs:0;
+            // The in-flight poll already advanced the authoritative accumulator.
+            // Keep it only while the session remains live; failed/paused days reset it.
+            if(this.status!=='RUNNING'||!this.clock.running||this.clock.paused)
+              this.clock.accumulatorMs=0;
             this.pendingRealDeltaMs=0;
           }
         }
