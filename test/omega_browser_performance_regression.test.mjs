@@ -297,10 +297,10 @@ test('slow simulation frames and data-heavy ministry panels bound repeated UI wo
   const simulation = read('omega_simulation_runtime.js');
   assert.doesNotMatch(simulation, /MAX_PENDING_REAL_DELTA_MS|IN_FLIGHT_FRAME_QUEUE_CAP/,
     'in-flight day work must not introduce a separate backlog cap');
-  assert.match(simulation, /const accumulated=this\.pendingRealDeltaMs\+delta\*this\.clock\.speed/,
-    'in-flight work time must advance the next fixed cadence slot');
-  assert.match(simulation, /this\.pendingRealDeltaMs=accumulated%STEP_MS/,
-    'only a fractional remainder is retained while a day is processing');
+  assert.match(simulation, /const accumulated=this\.clock\.accumulatorMs\+delta\*this\.clock\.speed/,
+    'in-flight work time must advance the authoritative fixed cadence slot');
+  assert.match(simulation, /this\.clock\.accumulatorMs=accumulated%STEP_MS/,
+    'only a fractional remainder is retained inside the saved clock while a day is processing');
   assert.match(simulation, /CLOCK_DAY_WORK_OVERRUN/,
     'missed real-time slots must be counted without replaying game days');
   assert.match(simulation, /const combinedDelta=delta\+this\.pendingRealDeltaMs/,
