@@ -18,6 +18,7 @@ const canonicalRegistry=sandbox.OmegaCanonicalIdentityRegistry;const originalExp
 vm.runInNewContext(resourceBridge,sandbox,{filename:'omega_resource_semantic_bridge.js'});
 const resourceInitStarted=Date.now();while(!sandbox.OmegaResourceSemanticBridge?.diagnostics?.().ready&&Date.now()-resourceInitStarted<15000)await new Promise(r=>setTimeout(r,10));
 sandbox.OmegaResourceSemanticBridge.install();
+assert.equal(sandbox.OmegaResourceSemanticBridge.VERSION,'4.1.1-PRODUCTION','the optimized resource semantic bridge version must be active');
 assert.equal(fullRosterExports,0,'resource bridge initialization and country lookups must not export and clone the entire country/city registry');
 const api=sandbox.OmegaSemanticRuntimeV32;assert.ok(api);assert.equal(api.diagnostics().ready,true);assert.ok(api.diagnostics().resources>=Object.keys(read('resource_ontology.json').COMMODITY_ONTOLOGIES||{}).length);
 const countryDiag=sandbox.OmegaCountrySemanticBridge.diagnostics();assert.equal(countryDiag.ready,true);assert.ok(countryDiag.countries>=195,`canonical country bridge has only ${countryDiag.countries}`);
