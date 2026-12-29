@@ -326,37 +326,46 @@
   }
   async function fetchJson(url) {
     if (typeof g.fetch !== 'function') throw new Error('STARTUP_BASELINE_FETCH_UNAVAILABLE:' + url);
-    const shared=g.OmegaSharedJsonAssetLoader;
-    if(String(url).toLowerCase().split(/[?#]/,1)[0].endsWith('resource_site_reserve_simulation_v1.json')&&
-       shared&&typeof shared.load==='function')return shared.load(url);
-    var controller = typeof g.AbortController === 'function' ? new g.AbortController() : null;
-    var timer = null;
-    var scheduleTimeout = typeof g.setTimeout === 'function' ? g.setTimeout.bind(g) :
-      (typeof setTimeout === 'function' ? setTimeout : null);
-    var cancelTimeout = typeof g.clearTimeout === 'function' ? g.clearTimeout.bind(g) :
-      (typeof clearTimeout === 'function' ? clearTimeout : null);
-    var request = Promise.resolve().then(function () {
-      var options = { cache: 'default' };
-      if (controller) options.signal = controller.signal;
-      return g.fetch(url, options);
-    }).then(function (response) {
-      if (!response || response.ok === false) throw new Error('STARTUP_BASELINE_FETCH_FAILED:' + url);
-      return response.json();
-    });
-    if (!scheduleTimeout) return request;
-    var timeout = new Promise(function (_, reject) {
-      timer = scheduleTimeout(function () {
-        try { if (controller) controller.abort(); } catch (_) {}
-        reject(new Error('STARTUP_BASELINE_FETCH_TIMEOUT:' + url));
-      }, 15000);
-    });
-    try {
-      return await Promise.race([request, timeout]);
-    } finally {
-      if (timer !== null && cancelTimeout) {
-        try { cancelTimeout(timer); } catch (_) {}
+    const shared = g.OmegaSharedJsonAssetLoader;
+    const normalizedPath = String(url).split(/[?#]/, 1)[0].replace(/^\.\//, '');
+    if (/^resource_site_reserve_simulation_v1\.json$/i.test(normalizedPath) &&
+        shared && typeof shared.load === 'function') return shared.load(url);
+    const sharedAsset = /^(?:resource_industrial_catalog_v1|economy_global_profiles_v1)\.json$/i.test(normalizedPath);
+    const load = async function () {
+      var controller = typeof g.AbortController === 'function' ? new g.AbortController() : null;
+      var timer = null;
+      var scheduleTimeout = typeof g.setTimeout === 'function' ? g.setTimeout.bind(g) :
+        (typeof setTimeout === 'function' ? setTimeout : null);
+      var cancelTimeout = typeof g.clearTimeout === 'function' ? g.clearTimeout.bind(g) :
+        (typeof clearTimeout === 'function' ? clearTimeout : null);
+      var request = Promise.resolve().then(function () {
+        var options = { cache: 'default' };
+        if (controller) options.signal = controller.signal;
+        return g.fetch(url, options);
+      }).then(function (response) {
+        if (!response || response.ok === false) throw new Error('STARTUP_BASELINE_FETCH_FAILED:' + url);
+        return response.json();
+      });
+      if (!scheduleTimeout) return request;
+      var timeout = new Promise(function (_, reject) {
+        timer = scheduleTimeout(function () {
+          try { if (controller) controller.abort(); } catch (_) {}
+          reject(new Error('STARTUP_BASELINE_FETCH_TIMEOUT:' + url));
+        }, 15000);
+      });
+      try {
+        return await Promise.race([request, timeout]);
+      } finally {
+        if (timer !== null && cancelTimeout) {
+          try { cancelTimeout(timer); } catch (_) {}
+        }
       }
-    }
+    };
+    // Catalog and country economic profiles are immutable session assets also
+    // used by other Resource runtimes. Reuse their parsed objects when present.
+    return sharedAsset && shared && typeof shared.loadWith === 'function'
+      ? shared.loadWith(url, load)
+      : load();
   }
   function loadSources() {
     if (loadPromise) return loadPromise;

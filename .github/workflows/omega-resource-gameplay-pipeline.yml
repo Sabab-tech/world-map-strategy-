@@ -11,6 +11,7 @@ on:
       - 'server.js'
       - 'server_bootstrap.js'
       - 'resource_ministry_engine.js'
+      - 'omega_resource_semantic_bridge.js'
       - 'omega_resource_gameplay_binding_v1.js'
       - 'test/omega_resource_site_data_completeness.test.mjs'
       - 'omega_resource_ai_decision_service.js'

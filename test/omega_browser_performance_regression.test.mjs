@@ -269,6 +269,19 @@ test('large world GeoJSON is rendered incrementally rather than monopolizing the
   assert.match(renderer, /Game\.countryLabels\.length = 0/);
 });
 
+ 
+test('resource deposit markers do not run continuous GPU-heavy pulse animations', () => {
+  const source = read('map-engine-2.js');
+  assert.equal(source.includes('animation: resMarkerPulse 1.8s infinite ease-in-out;'), false,
+    'massive resource markers must not run a continuous pulse animation');
+  assert.equal(source.includes('animation: resMarkerPulse 2.5s infinite ease-in-out;'), false,
+    'high-yield resource markers must not run a continuous pulse animation');
+  assert.ok(source.includes('border: 1.5px solid ${color};'),
+    'the static resource-tier ring remains visible without a pulse animation');
+  assert.ok(source.includes('box-shadow: ${glowStyle};'),
+    'the resource marker keeps a static tier glow');
+});
+
 
 test('production shell fully disconnects legacy UI scripts and caches the isolated UI v2 shell', () => {
   const html = read('index.html');
