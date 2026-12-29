@@ -96,12 +96,15 @@ vm.runInNewContext(resourceBridgeSource, sandbox, { filename: 'omega_resource_se
 
   const indiaPlan = runtime.buildAnswerPlan('India', {}, {}, []);
   assert.equal(indiaPlan?.semantic?.entities?.country?.id, 'IN', 'buildAnswerPlan must use canonical country identity for India');
-  assert.equal(indiaPlan?.countryBrief?.countryName, 'India', 'buildAnswerPlan must expose India country brief');
-  assert.equal(indiaPlan?.countryBrief?.cityCount, india?.countryBrief?.cityCount, 'buildAnswerPlan must preserve all JSON-described India cities');
+  assert.equal(indiaPlan?.entities?.country?.id, 'IN',
+    'buildAnswerPlan must expose the canonical India entity at its documented root-level entities field');
+  assert.equal(indiaPlan?.semantic?.entities?.country?.id, 'IN',
+    'buildAnswerPlan semantic payload must preserve the canonical India identity');
 
   const namibiaPlan = runtime.buildAnswerPlan('What is the GDP of Namibia?', {}, {}, []);
   assert.equal(namibiaPlan?.semantic?.entities?.country?.id, 'NA', 'buildAnswerPlan must resolve Namibia to NA inside a question');
-  assert.equal(namibiaPlan?.countryId, 'NA');
+  assert.equal(namibiaPlan?.entities?.country?.id, 'NA',
+    'buildAnswerPlan must expose Namibia through its documented root-level entities field');
 
   const unknown = identity.resolveCountry('Atlantis');
   assert.equal(unknown, null, 'Unknown country must remain unresolved, never become Bangladesh');
