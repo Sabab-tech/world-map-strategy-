@@ -124,6 +124,23 @@ test('automatic days keep a 15-second start cadence through slow work without ca
   assert.deepEqual(worldTurns, [1, 2], 'each serial day must execute exactly once');
 });
 
+test('one delayed browser poll commits one day and reports missed cadence slots', async () => {
+  const { simulation, worldTurns } = createSimulation();
+  simulation.startSession({ playerCountryId: 'BGD' });
+
+  const result = await simulation.frame(STEP_MS * 3 + 250);
+  assert.equal(result.steps, 1, 'one delayed browser poll must never replay multiple game days');
+  assert.equal(simulation.clock.turn, 1);
+  assert.equal(simulation.clock.accumulatorMs, 0,
+    'a new day starts its own interval when the delayed poll finally runs');
+  assert.equal(simulation.clock.droppedScaledTimeMs, STEP_MS * 2,
+    'two complete missed wall-clock slots must be visible in clock diagnostics');
+  const diagnostics = simulation.diagnostics();
+  assert.equal(diagnostics.timeDiscards.last.source, 'CLOCK_MAX_STEPS_PER_FRAME');
+  assert.equal(diagnostics.timeDiscards.last.droppedScaledMs, STEP_MS * 2);
+  assert.deepEqual(worldTurns, [1]);
+});
+
 test('cumulative day-work timing measures every completed turn and persists its lifetime average', async () => {
   const { simulation, state } = createSimulation();
   simulation.registerTurnParticipant('test.timed-day-work', async () => {
