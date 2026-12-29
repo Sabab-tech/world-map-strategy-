@@ -2299,7 +2299,8 @@
           snapshotMs,
           serializationMs:Number.isFinite(stored.serializationMs)?stored.serializationMs:null,
           serializationYields:Number.isFinite(stored.serializationYields)?stored.serializationYields:0,
-          compressionMs:Number.isFinite(stored.compressionMs)?stored.compressionMs:null
+          compressionMs:Number.isFinite(stored.compressionMs)?stored.compressionMs:null,
+          compressionError:stored.compressionError?String(stored.compressionError).slice(0,500):null
         };
         if(global.indexedDB&&typeof global.indexedDB.open==='function'){
           return indexedDbSaveRequest(global.indexedDB,'put',key,stored.value).then(() => ({
