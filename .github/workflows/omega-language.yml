@@ -128,6 +128,11 @@ jobs:
             echo 'Empty dataset/context injection remains in a production Deep Core call path.'
             exit 1
           fi
+      - name: Resource semantic bridge snapshot-cache regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/test_semantic_runtime_v4.cjs
       - name: Canonical chain validation
         shell: bash
         run: |
