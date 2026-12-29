@@ -106,6 +106,7 @@ test('fresh Chromium session commits eight consecutive authoritative game days w
         target.push(value);
         if (target.length > limit) target.splice(0, target.length - limit);
       };
+      telemetry.committedTurnDiagnostics = [];
       try {
         const observer = new PerformanceObserver(list => {
           for (const entry of list.getEntries()) retain(telemetry.longTasks, {
@@ -228,7 +229,22 @@ test('fresh Chromium session commits eight consecutive authoritative game days w
           configurable: true,
           get() { return latestResourceEconomyProfile; },
           set(value) {
-            if (latestResourceEconomyProfile) resourceEconomyProfiles.push(latestResourceEconomyProfile);
+            if (latestResourceEconomyProfile) {
+              const worldScheduler = g.Omega?.WorldSimulationScheduler || g.OmegaWorldSimulationScheduler;
+              const dailyScheduler = g.Omega?.DailyWorkloadScheduler || g.OmegaDailyWorkloadScheduler;
+              let worldDiagnostics = null, dailyDiagnostics = null;
+              try { worldDiagnostics = worldScheduler?.diagnostics?.() || null; } catch (_) {}
+              try { dailyDiagnostics = dailyScheduler?.diagnostics?.() || null; } catch (_) {}
+              latestResourceEconomyProfile.turnDiagnostics = {
+                turn: Number(latestResourceEconomyProfile.turn) || 0,
+                worldScheduler: worldDiagnostics ? {
+                  lastBatch: worldDiagnostics.lastBatch || null,
+                  activeTask: worldDiagnostics.activeTask || null
+                } : null,
+                dailyWorkloadScheduler: dailyDiagnostics?.lastPlan || null
+              };
+              resourceEconomyProfiles.push(latestResourceEconomyProfile);
+            }
             latestResourceEconomyProfile = value;
           }
         });
@@ -242,7 +258,22 @@ test('fresh Chromium session commits eight consecutive authoritative game days w
         advanceError = String(error?.stack || error?.message || error);
       }
       const elapsedMs = Math.max(0, performance.now() - startedAt);
-      if (latestResourceEconomyProfile) resourceEconomyProfiles.push(latestResourceEconomyProfile);
+      if (latestResourceEconomyProfile) {
+        const worldScheduler = g.Omega?.WorldSimulationScheduler || g.OmegaWorldSimulationScheduler;
+        const dailyScheduler = g.Omega?.DailyWorkloadScheduler || g.OmegaDailyWorkloadScheduler;
+        let worldDiagnostics = null, dailyDiagnostics = null;
+        try { worldDiagnostics = worldScheduler?.diagnostics?.() || null; } catch (_) {}
+        try { dailyDiagnostics = dailyScheduler?.diagnostics?.() || null; } catch (_) {}
+        latestResourceEconomyProfile.turnDiagnostics = {
+          turn: Number(latestResourceEconomyProfile.turn) || 0,
+          worldScheduler: worldDiagnostics ? {
+            lastBatch: worldDiagnostics.lastBatch || null,
+            activeTask: worldDiagnostics.activeTask || null
+          } : null,
+          dailyWorkloadScheduler: dailyDiagnostics?.lastPlan || null
+        };
+        resourceEconomyProfiles.push(latestResourceEconomyProfile);
+      }
       resourceEconomyProfiles.sort((a, b) => Number(a?.turn || 0) - Number(b?.turn || 0));
       const root = g.Game?.state || {};
       const session = root.simulation?.session || {};
