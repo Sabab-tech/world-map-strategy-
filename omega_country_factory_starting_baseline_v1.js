@@ -114,13 +114,13 @@
         }
         return response.json();
       });
+      var timer = null;
       var timeout = new Promise(function (_, reject) {
         timer = scheduleTimeout(function () {
           try { if (requestController) requestController.abort(); } catch (_) {}
           reject(new Error('COUNTRY_FACTORY_STARTING_BASELINE_FETCH_TIMEOUT:' + path));
         }, 15000);
       });
-      var timer = null;
       return Promise.race([request, timeout]).finally(function () {
         if (timer !== null && cancelTimeout) {
           try { cancelTimeout(timer); } catch (_) {}
