@@ -186,6 +186,13 @@ test('world scheduler exposes per-country-handler duration and main-thread block
   turn:1,countryId:'AA',playerCountryId:'AA',state:h.state,simulation:h.simulation,stepDurationMs:10000
  });
  assert.equal(result.player.handlers,2,'both registered player handlers should execute');
+ assert.equal(result.player.handlerResults.length,2,'the turn result must retain both player handler timing records');
+ const measuredPlayer=result.player.handlerResults.find(row=>row.id==='test.perf.player-handler');
+ assert.ok(measuredPlayer,'the player handler timing must be named in the result');
+ assert.equal(measuredPlayer.durationMs,2.5);
+ assert.equal(measuredPlayer.mainThreadBlockingMs,4);
+ assert.equal(h.scheduler.diagnostics().lastBatch.playerHandlerResults.length,2,
+  'the last-batch diagnostic must retain per-player handler timing');
  const handler=h.scheduler.diagnostics().domainTimings.find(row=>row.id==='world-scheduler.handler.PLAYER.test.perf.player-handler');
  assert.ok(handler,'the per-domain timing sample should be visible in diagnostics');
  assert.equal(handler.lastDurationMs,2.5);
