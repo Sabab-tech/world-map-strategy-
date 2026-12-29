@@ -303,19 +303,19 @@ test('optional semantic bootstrap stays idle until explicitly requested', () => 
   const end = source.indexOf('bootstrapLegacySemanticGraph() {', start);
   assert.ok(start >= 0 && end > start, 'the Resource Ministry init implementation must exist');
   const init = source.slice(start, end);
-  assert.match(init, /this\\.isReady = true;/,
+  assert.ok(init.includes('this.isReady = true;'),
     'canonical resource data must become ready independently of the legacy graph');
-  assert.match(init, /status: 'NOT_REQUESTED'/,
+  assert.ok(init.includes("status: 'NOT_REQUESTED'"),
     'normal game startup must leave the duplicate legacy graph unbuilt');
-  assert.doesNotMatch(init, /semanticEngine\\.bootstrap\\(semanticInput\\)/,
+  assert.equal(init.includes('semanticEngine.bootstrap(semanticInput)'), false,
     'normal initialization must not execute the duplicate graph');
   const methodEnd = source.indexOf('_mergeRuntimeDeposits(rows, sourceDatasetId)', end);
   const lazyBootstrap = source.slice(end, methodEnd);
-  assert.match(lazyBootstrap, /semanticEngine\\.bootstrap\\(semanticInput\\)/,
+  assert.ok(lazyBootstrap.includes('semanticEngine.bootstrap(semanticInput)'),
     'the legacy graph remains available through an explicit method');
-  assert.match(lazyBootstrap, /requestIdleCallback\\(resolve, \\{ timeout: 5000 \\}\\)/,
+  assert.ok(lazyBootstrap.includes('requestIdleCallback(resolve, { timeout: 5000 })'),
     'an explicit graph request must yield to idle time where supported');
-  assert.match(lazyBootstrap, /GSRSK_MASTER_ENGINE_BOOTSTRAP_COMPLETE/,
+  assert.ok(lazyBootstrap.includes('GSRSK_MASTER_ENGINE_BOOTSTRAP_COMPLETE'),
     'dependent integrations can observe explicit bootstrap completion');
 });
 
