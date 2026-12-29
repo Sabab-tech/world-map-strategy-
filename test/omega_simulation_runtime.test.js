@@ -300,8 +300,9 @@ test('slow in-flight frames retain only cadence progress and drop missed start s
     const pending=sandbox.Omega.Simulation.frame(5000);
     assert.equal((await pending).busy,true,'overlapping frames must never start a second turn');
   }
-  assert.equal(sandbox.Omega.Simulation.pendingRealDeltaMs,10000,
-    '25 seconds of work advances the next 15-second slot by its 10-second remainder');
+  assert.equal(sandbox.Omega.Simulation.pendingRealDeltaMs,0);
+  assert.equal(sandbox.Omega.Simulation.clock.accumulatorMs,10000,
+    '25 seconds of work advances the authoritative clock by the next slot 10-second remainder');
   releaseFirstTurn();
   await activeFrame;
   assert.equal(sandbox.Omega.Simulation.pendingRealDeltaMs,0);
@@ -1161,10 +1162,11 @@ test('pausing during a slow turn discards pending real-time frames before resume
   const inFlight = sim.frame(15000);
   await started;
   await sim.frame(5000);
-  assert.equal(sim.pendingRealDeltaMs, 5000,
-    'active work contributes to the next cadence slot until Pause is requested');
+  assert.equal(sim.clock.accumulatorMs, 5000,
+    'active work contributes directly to the authoritative next cadence slot until Pause is requested');
   sim.pauseSession();
   assert.equal(sim.pendingRealDeltaMs, 0, 'pause must leave no elapsed time queued behind an active turn');
+  assert.equal(sim.clock.accumulatorMs, 0, 'pause during active work must clear its in-flight cadence progress');
   release();
   await inFlight;
   assert.equal(sim.status, 'PAUSED');
