@@ -8543,6 +8543,7 @@ _globalScope.GSRSK_DataFoundation = (() => {
             };
             this.isLoading = false;
             this._initializationPromise = null;
+            this._legacySemanticBootstrapPromise = null;
             this.activeSurveys = new Set(['lithium', 'rare_earth']);
             this.facilityUpgrades = {};
             this.strategicReserves = {};
@@ -8628,53 +8629,13 @@ _globalScope.GSRSK_DataFoundation = (() => {
                     // Never let that auxiliary graph invalidate loaded resource records or keep
                     // the first Ministry screen waiting on a synchronous bootstrap.
                     this.isReady = true;
+                    // The legacy semantic graph duplicates the canonical resource records.
+                    // It is not required by the playable Resource Ministry, so keep it off the
+                    // normal startup path and build it only when a caller explicitly requests it.
                     const semanticEngine = global.GSRSK_MasterEngine;
-                    if (semanticEngine && typeof semanticEngine.bootstrap === 'function') {
-                        const semanticInput = {
-                            countries: Object.keys(this.countryProfiles),
-                            resourceTypes: this.resourceTypes,
-                            deposits: this.deposits
-                        };
-                        this.dataLoadReport.semanticBootstrap = { status: 'SCHEDULED', authority: 'OPTIONAL_LEGACY_SEMANTIC_GRAPH' };
-                        const runSemanticBootstrap = () => {
-                            let semanticResult = null;
-                            try {
-                                semanticResult = semanticEngine.bootstrap(semanticInput);
-                                this.dataLoadReport.semanticBootstrap = {
-                                    status: 'READY',
-                                    authority: 'OPTIONAL_LEGACY_SEMANTIC_GRAPH'
-                                };
-                            } catch (semanticError) {
-                                const detail = String(semanticError && (semanticError.message || semanticError) || 'SEMANTIC_BOOTSTRAP_FAILED');
-                                this.dataLoadReport.semanticBootstrap = {
-                                    status: 'FAILED',
-                                    authority: 'OPTIONAL_LEGACY_SEMANTIC_GRAPH',
-                                    error: detail
-                                };
-                                console.warn('[GSRSK] Optional semantic bootstrap failed; canonical Resource Ministry data remains ready.', detail);
-                            }
-                            try {
-                                if (typeof global.dispatchEvent === 'function' && typeof global.CustomEvent === 'function') {
-                                    global.dispatchEvent(new global.CustomEvent('GSRSK_MASTER_ENGINE_BOOTSTRAP_COMPLETE', {
-                                        detail: { status: this.dataLoadReport.semanticBootstrap.status, result: semanticResult }
-                                    }));
-                                }
-                            } catch (_) {}
-                        };
-                        try {
-                            if (typeof global.requestIdleCallback === 'function') {
-                                global.requestIdleCallback(runSemanticBootstrap, { timeout: 5000 });
-                            } else if (typeof global.setTimeout === 'function') {
-                                global.setTimeout(runSemanticBootstrap, 0);
-                            } else {
-                                runSemanticBootstrap();
-                            }
-                        } catch (_) {
-                            runSemanticBootstrap();
-                        }
-                    } else {
-                        this.dataLoadReport.semanticBootstrap = { status: 'NOT_AVAILABLE', authority: 'OPTIONAL_LEGACY_SEMANTIC_GRAPH' };
-                    }
+                    this.dataLoadReport.semanticBootstrap = semanticEngine && typeof semanticEngine.bootstrap === 'function'
+                        ? { status: 'NOT_REQUESTED', authority: 'OPTIONAL_LEGACY_SEMANTIC_GRAPH' }
+                        : { status: 'NOT_AVAILABLE', authority: 'OPTIONAL_LEGACY_SEMANTIC_GRAPH' };
                     console.log('[GSRSK] Resource Ministry Engine ready from JSON: ' + this.dataLoadReport.countryProfileCount + ' country profiles, ' + this.deposits.length + ' runtime deposits, ' + this.resourceTypes.length + ' commodities. status=' + this.dataLoadReport.status);
                     if (typeof window !== 'undefined') {
                         window.dispatchEvent(new CustomEvent('RESOURCE_STATE_UPDATED', { detail: { engine: this } }));
@@ -8697,6 +8658,83 @@ _globalScope.GSRSK_DataFoundation = (() => {
 
             return this._initializationPromise;
         }
+        bootstrapLegacySemanticGraph() {
+            if (this._legacySemanticBootstrapPromise) return this._legacySemanticBootstrapPromise;
+            if (!this.isReady) {
+                const pending = this._initializationPromise || this.init();
+                return Promise.resolve(pending).then(() => this.isReady
+                    ? this.bootstrapLegacySemanticGraph()
+                    : { status: 'BLOCKED', reason: 'RESOURCE_JSON_NOT_READY' });
+            }
+
+            const semanticEngine = global.GSRSK_MasterEngine;
+            if (!semanticEngine || typeof semanticEngine.bootstrap !== 'function') {
+                const report = { status: 'NOT_AVAILABLE', authority: 'OPTIONAL_LEGACY_SEMANTIC_GRAPH' };
+                this.dataLoadReport.semanticBootstrap = report;
+                return Promise.resolve(report);
+            }
+            if (this.dataLoadReport.semanticBootstrap && this.dataLoadReport.semanticBootstrap.status === 'READY') {
+                return Promise.resolve(this.dataLoadReport.semanticBootstrap);
+            }
+
+            const semanticInput = {
+                countries: Object.keys(this.countryProfiles),
+                resourceTypes: this.resourceTypes,
+                deposits: this.deposits
+            };
+            this.dataLoadReport.semanticBootstrap = {
+                status: 'SCHEDULED', authority: 'OPTIONAL_LEGACY_SEMANTIC_GRAPH'
+            };
+
+            const runSemanticBootstrap = () => {
+                let semanticResult;
+                try {
+                    semanticResult = semanticEngine.bootstrap(semanticInput);
+                } catch (semanticError) {
+                    semanticResult = Promise.reject(semanticError);
+                }
+                return Promise.resolve(semanticResult).then(result => {
+                    this.dataLoadReport.semanticBootstrap = {
+                        status: 'READY', authority: 'OPTIONAL_LEGACY_SEMANTIC_GRAPH'
+                    };
+                    return result;
+                }).catch(semanticError => {
+                    const detail = String(semanticError && (semanticError.message || semanticError) ||
+                        'SEMANTIC_BOOTSTRAP_FAILED');
+                    this.dataLoadReport.semanticBootstrap = {
+                        status: 'FAILED', authority: 'OPTIONAL_LEGACY_SEMANTIC_GRAPH', error: detail
+                    };
+                    console.warn('[GSRSK] Optional semantic bootstrap failed; canonical Resource Ministry data remains ready.', detail);
+                    return null;
+                }).then(result => {
+                    const report = this.dataLoadReport.semanticBootstrap;
+                    try {
+                        if (typeof global.dispatchEvent === 'function' && typeof global.CustomEvent === 'function') {
+                            global.dispatchEvent(new global.CustomEvent('GSRSK_MASTER_ENGINE_BOOTSTRAP_COMPLETE', {
+                                detail: { status: report.status, result: result }
+                            }));
+                        }
+                    } catch (_) {}
+                    return report;
+                });
+            };
+
+            this._legacySemanticBootstrapPromise = new Promise(resolve => {
+                try {
+                    if (typeof global.requestIdleCallback === 'function') {
+                        global.requestIdleCallback(resolve, { timeout: 5000 });
+                    } else if (typeof global.setTimeout === 'function') {
+                        global.setTimeout(resolve, 0);
+                    } else {
+                        resolve();
+                    }
+                } catch (_) { resolve(); }
+            }).then(runSemanticBootstrap).finally(() => {
+                this._legacySemanticBootstrapPromise = null;
+            });
+            return this._legacySemanticBootstrapPromise;
+        }
+
         _mergeRuntimeDeposits(rows, sourceDatasetId) {
             if (!Array.isArray(rows)) return;
             const existing = new Map(this.deposits.map(row => [String(row.id || '').trim().toUpperCase(), row]));
