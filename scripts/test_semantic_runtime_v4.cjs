@@ -135,6 +135,10 @@ vm.runInNewContext(resourceBridgeSource, sandbox, { filename: 'omega_resource_se
   const q1 = runtime.parse('How many iron mines are in Bangladesh?');
   assert.equal(q1.entities.country.id, 'BD', 'Bangladesh must resolve to its current canonical ISO-2 registry ID');
   assert.equal(q1.entities.resource.id, 'IRON_ORE');
+  assert.equal(resourceBridge.resolveResource('iron')?.id, 'IRON_ORE',
+    'a unique canonical ontology term must resolve its resource');
+  assert.equal(resourceBridge.resolveResource('ore')?.id || null, null,
+    'a term shared by multiple resource types must remain unresolved');
   assert.equal(q1.assetClass, 'MINE');
   assert.equal(q1.question.type, 'how_many');
   assert.equal(q1.operation, 'COUNT');
