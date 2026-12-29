@@ -220,6 +220,20 @@ test('fresh Chromium session commits eight consecutive authoritative game days w
       if (!sim || typeof sim.advance !== 'function') throw new Error('AUTHORITATIVE_SIMULATION_ADVANCE_UNAVAILABLE');
       const initialTurn = Number(sim.clock?.turn);
       const initialStepCount = Number(sim.stepCount);
+      const initialHeapUsedBytes = Number(g.performance?.memory?.usedJSHeapSize) || null;
+      const resourceEconomyProfiles = [];
+      let latestResourceEconomyProfile = null;
+      try {
+        Object.defineProperty(g, '__OMEGA_RESOURCE_ECONOMY_LAST_TURN_PROFILE', {
+          configurable: true,
+          get() { return latestResourceEconomyProfile; },
+          set(value) {
+            if (latestResourceEconomyProfile) resourceEconomyProfiles.push(latestResourceEconomyProfile);
+            latestResourceEconomyProfile = value;
+          }
+        });
+        g.__OMEGA_RESOURCE_ECONOMY_PERF__ = true;
+      } catch (_) {}
       const startedAt = performance.now();
       let result = null, advanceError = null;
       try {
@@ -228,6 +242,8 @@ test('fresh Chromium session commits eight consecutive authoritative game days w
         advanceError = String(error?.stack || error?.message || error);
       }
       const elapsedMs = Math.max(0, performance.now() - startedAt);
+      if (latestResourceEconomyProfile) resourceEconomyProfiles.push(latestResourceEconomyProfile);
+      resourceEconomyProfiles.sort((a, b) => Number(a?.turn || 0) - Number(b?.turn || 0));
       const root = g.Game?.state || {};
       const session = root.simulation?.session || {};
       const diagnostics = typeof sim.diagnostics === 'function' ? sim.diagnostics() : {};
@@ -259,6 +275,7 @@ test('fresh Chromium session commits eight consecutive authoritative game days w
         initialTurn,
         initialStepCount,
         elapsedMs: Number(elapsedMs.toFixed(2)),
+        initialHeapUsedBytes,
         advanceError,
         advanceResult: result,
         finalClockTurn: Number(sim.clock?.turn),
@@ -275,6 +292,7 @@ test('fresh Chromium session commits eight consecutive authoritative game days w
         activeTurnFinalizer: diagnostics.activeTurnFinalizer || null,
         dayPerformance: diagnostics.dayPerformance || null,
         recentTurns: turns,
+        resourceEconomyProfiles,
         scheduler: scheduler ? {
           lastTurn: scheduler.lastTurn ?? null,
           lastBatch: scheduler.lastBatch || null,
@@ -298,7 +316,9 @@ test('fresh Chromium session commits eight consecutive authoritative game days w
           maxBlockingDurationMs: max(telemetry.longAnimationFrames, 'blockingDuration'),
           runtimeErrors: telemetry.runtimeErrors || [],
           rejections: telemetry.rejections || [],
-          heapUsedBytes: Number(g.performance?.memory?.usedJSHeapSize) || null
+          heapUsedBytes: Number(g.performance?.memory?.usedJSHeapSize) || null,
+          heapGrowthBytes: initialHeapUsedBytes === null
+            ? null : Math.max(0, (Number(g.performance?.memory?.usedJSHeapSize) || initialHeapUsedBytes) - initialHeapUsedBytes)
         }
       };
     }, TARGET_DAYS);
@@ -333,6 +353,22 @@ test('fresh Chromium session commits eight consecutive authoritative game days w
       'The browser recorded an uncaught runtime error: ' + JSON.stringify(run.telemetry.runtimeErrors));
     assert.equal(run.telemetry.rejections.length, 0,
       'The browser recorded an unhandled rejection: ' + JSON.stringify(run.telemetry.rejections));
+    assert.ok(run.telemetry.maxLongTaskMs <= 250,
+      'A single browser Long Task exceeded the 250 ms responsiveness budget: ' + run.telemetry.maxLongTaskMs + ' ms');
+    assert.ok(run.telemetry.maxBlockingDurationMs <= 250,
+      'A browser frame exceeded the 250 ms blocking budget: ' + run.telemetry.maxBlockingDurationMs + ' ms');
+    assert.ok(run.telemetry.heapUsedBytes === null || run.telemetry.heapUsedBytes <= 512 * 1024 * 1024,
+      'JavaScript heap exceeded the 512 MiB browser safety budget: ' + run.telemetry.heapUsedBytes + ' bytes');
+    assert.ok(run.dayPerformance?.maxWorkDurationMs <= 15000,
+      'A single game day exceeded the 15-second authoritative cadence: ' + run.dayPerformance?.maxWorkDurationMs + ' ms');
+    assert.ok(run.resourceEconomyProfiles.length >= TARGET_DAYS,
+      'Expected per-day Resource Economy stage profiles: ' + run.resourceEconomyProfiles.length);
+    const slowResourceStages = run.resourceEconomyProfiles.flatMap(profile =>
+      (Array.isArray(profile?.phases) ? profile.phases : []).map(stage => ({
+        turn: profile.turn, label: stage.label, durationMs: Number(stage.durationMs) || 0
+      })).filter(stage => stage.durationMs > 250));
+    assert.equal(slowResourceStages.length, 0,
+      'Resource Economy stages exceeded 250 ms: ' + JSON.stringify(slowResourceStages));
     assert.equal(pageErrors.length, 0,
       'Chromium page errors or a renderer crash were recorded: ' + JSON.stringify(pageErrors));
   } finally {
