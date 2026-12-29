@@ -96,8 +96,9 @@ test('automatic days keep a 15-second start cadence through slow work without ca
     assert.equal(queued.busy, true, 'a poll during a turn must never start another day');
     assert.equal(queued.steps, 0);
   }
-  assert.equal(simulation.pendingRealDeltaMs, 10000,
-    '25 seconds of active work retains the 10-second remainder of the next cadence slot');
+  assert.equal(simulation.pendingRealDeltaMs, 0);
+  assert.equal(simulation.clock.accumulatorMs, 10000,
+    '25 seconds of active work retains the 10-second remainder on the authoritative clock');
   assert.equal(simulation.clock.droppedScaledTimeMs, STEP_MS,
     'one missed wall-clock slot is measured instead of becoming a catch-up day');
 
@@ -106,7 +107,7 @@ test('automatic days keep a 15-second start cadence through slow work without ca
   assert.equal(completedFirstFrame.steps, 1);
   assert.equal(simulation.clock.turn, 1);
   assert.equal(simulation.clock.accumulatorMs, 10000,
-    'work elapsed time must carry forward to the next fixed start slot');
+    'work elapsed time must carry forward on the authoritative clock to the next fixed start slot');
   assert.equal(simulation.pendingRealDeltaMs, 0);
   assert.deepEqual(worldTurns, [1]);
 
@@ -177,10 +178,10 @@ test('coordinator accounts for in-flight work and drops whole missed cadence slo
   assert.ok(start >= 0 && stop > start, 'the coordinator in-flight frame guard must remain present');
   const branch = simulationSource.slice(start, stop);
 
-  assert.match(branch, /const accumulated=this\.pendingRealDeltaMs\+delta\*this\.clock\.speed/,
-    'elapsed time during an active day must advance the next cadence slot at the selected speed');
-  assert.match(branch, /this\.pendingRealDeltaMs=accumulated%STEP_MS/,
-    'only the fractional part of a missed cadence slot may carry forward');
+  assert.match(branch, /const accumulated=this\.clock\.accumulatorMs\+delta\*this\.clock\.speed/,
+    'elapsed time during an active day must advance the authoritative clock at the selected speed');
+  assert.match(branch, /this\.clock\.accumulatorMs=accumulated%STEP_MS/,
+    'only the fractional part of a missed cadence slot may carry forward in the saved clock');
   assert.match(branch, /CLOCK_DAY_WORK_OVERRUN/,
     'whole missed cadence slots must be recorded and never replayed');
 });
