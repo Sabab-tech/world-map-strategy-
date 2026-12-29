@@ -5017,6 +5017,44 @@
           totalCatchUpElapsedMs:Number(totalCatchUpElapsedMs.toFixed(2)),
           totalCatchUpPasses:totalCatchUpPasses,totalCatchUpYields:totalCatchUpYields});
       }
+      if(perfProfile&&workloadPlan){
+        var workloadRows=Array.isArray(workloadPlan.results)?workloadPlan.results:[];
+        perfProfile.dailyWorkload={
+          status:workloadPlan.status||null,
+          processedSlices:Number(workloadPlan.processedSlices)||0,
+          elapsedMs:Number(workloadPlan.elapsedMs)||0,
+          budgetMs:Number(workloadPlan.budgetMs)||0,
+          maxSlices:Number(workloadPlan.maxSlices)||0,
+          catchUpWindows:catchUpWindows,
+          catchUpPasses:totalCatchUpPasses,
+          catchUpYields:totalCatchUpYields,
+          totalCatchUpElapsedMs:Number(totalCatchUpElapsedMs.toFixed(2)),
+          pending:(Array.isArray(workloadPlan.pending)?workloadPlan.pending:[]).map(function(row){return{
+            id:row.id||null,lastProcessedTurn:Number(row.lastProcessedTurn)||0,
+            pendingDays:Number(row.pendingDays)||0,status:row.status||null
+          };}),
+          results:workloadRows.map(function(row){
+            var result=row&&row.result||{};
+            return{
+              id:row.id||null,pageId:row.pageId||null,periodTurn:Number(row.periodTurn)||0,
+              workKind:row.workKind||null,status:row.status||null,durationMs:Number(row.durationMs)||0,
+              mainThreadBlockingMs:Number.isFinite(Number(row.mainThreadBlockingMs))?Number(row.mainThreadBlockingMs):null,
+              longTaskCount:Number.isFinite(Number(row.longTaskCount))?Number(row.longTaskCount):null,
+              maxLongTaskMs:Number.isFinite(Number(row.maxLongTaskMs))?Number(row.maxLongTaskMs):null,
+              longAnimationFrameCount:Number.isFinite(Number(row.longAnimationFrameCount))?Number(row.longAnimationFrameCount):null,
+              resultStatus:result.status||null,resultReason:result.reason||null,
+              processedPeriods:Number(result.processedPeriods)||null,
+              extractedRecordCount:Number(result.extractedRecordCount)||null,
+              processedOccurrenceCount:Number(result.processedOccurrenceCount)||null,
+              startedSiteCount:Number(result.startedSiteCount)||null
+            };
+          }),
+          domains:(Array.isArray(workloadPlan.domains)?workloadPlan.domains:[]).map(function(row){return{
+            id:row.id||null,label:row.label||null,lastProcessedTurn:Number(row.lastProcessedTurn)||0,
+            pendingDays:Number(row.pendingDays)||0,status:row.status||null
+          };})
+        };
+      }
       if(workloadPlan){
         var resultRows=Array.isArray(workloadPlan.results)?workloadPlan.results:[],
           resourceWork=resultRows.filter(function(row){return row.id==='resources';}).pop()||null,
