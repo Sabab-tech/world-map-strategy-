@@ -4846,7 +4846,7 @@
       Number(schedulerLimits.DESKTOP_BUDGET_MS)||2400;
     var catchUpStartedAt=typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
     var planInput={countryId:cid,sessionId,targetTurn};
-    var domainResults={resources:null,industrial:null,food:null},report=null,catchUpPasses=0,catchUpYields=0;
+    var domainResults={resources:null,industrial:null,food:null},domainSliceHistory=[],report=null,catchUpPasses=0,catchUpYields=0;
     function catchUpNow(){return typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();}
     function remainingCatchUpBudget(){return Math.max(0,catchUpBudgetMs-(catchUpNow()-catchUpStartedAt));}
     function boundedPlanInput(){
@@ -4855,8 +4855,17 @@
     function rememberDomainResults(plan){
       var rows=Array.isArray(plan?.results)?plan.results:[];
       for(var i=0;i<rows.length;i++){
-        var row=rows[i]||{},id=String(row.id||'');
-        if(id==='resources'||id==='industrial'||id==='food')domainResults[id]=row.result||null;
+        var row=rows[i]||{},id=String(row.id||''),result=row.result||{};
+        if(id==='resources'||id==='industrial'||id==='food')domainResults[id]=result;
+        if(id==='resources'||id==='industrial'||id==='food')domainSliceHistory.push({
+          id:id,periodTurn:Number(row.periodTurn)||0,workKind:row.workKind||null,
+          status:row.status||null,durationMs:Number(row.durationMs)||0,
+          mainThreadBlockingMs:Number.isFinite(Number(row.mainThreadBlockingMs))?Number(row.mainThreadBlockingMs):null,
+          longTaskCount:Number.isFinite(Number(row.longTaskCount))?Number(row.longTaskCount):null,
+          maxLongTaskMs:Number.isFinite(Number(row.maxLongTaskMs))?Number(row.maxLongTaskMs):null,
+          longAnimationFrameCount:Number.isFinite(Number(row.longAnimationFrameCount))?Number(row.longAnimationFrameCount):null,
+          resultStatus:result.status||null,resultReason:result.reason||null
+        });
       }
     }
     function pendingKey(rows){
@@ -4895,6 +4904,7 @@
       report=Object.assign({},report,{catchUpPasses:catchUpPasses,catchUpYields:catchUpYields,
         catchUpBudgetMs:catchUpBudgetMs,catchUpElapsedMs:Number((catchUpNow()-catchUpStartedAt).toFixed(2)),
         catchUpBudgetExhausted:report.catchUpBudgetExhausted===true,domainResults:domainResults,
+        domainSliceHistory:domainSliceHistory,
         industrialHandled:resourcesReady&&industrialReady,foodHandled:foodReady,
         rotation:{enabled:true,cadenceTurns:3,cycle:['MINING','INDUSTRY','FOOD'],
           activeSector:targetTurn%3===1?'MINING':targetTurn%3===2?'INDUSTRY':'FOOD'}});
@@ -5018,7 +5028,8 @@
           totalCatchUpPasses:totalCatchUpPasses,totalCatchUpYields:totalCatchUpYields});
       }
       if(perfProfile&&workloadPlan){
-        var workloadRows=Array.isArray(workloadPlan.results)?workloadPlan.results:[];
+        var workloadRows=Array.isArray(workloadPlan.domainSliceHistory)&&workloadPlan.domainSliceHistory.length
+          ?workloadPlan.domainSliceHistory:(Array.isArray(workloadPlan.results)?workloadPlan.results:[]);
         perfProfile.dailyWorkload={
           status:workloadPlan.status||null,
           processedSlices:Number(workloadPlan.processedSlices)||0,
