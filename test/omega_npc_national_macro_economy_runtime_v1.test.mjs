@@ -373,6 +373,10 @@ function createHarness(options = {}) {
       npcConsumptionCalls.push({ countryId, turn, elapsedTurns: options.elapsedTurns,
         completedFactoryRowCount: Array.isArray(completedFactoryRows) ? completedFactoryRows.length : null,
         receivedPrecomputedIndustry: options?.precomputedNpcIndustryResult?.status === 'COMPLETED' });
+      if (options.resourceEvidenceUnavailableCountries?.includes(countryId) && !state.resource[countryId]) {
+        return { status:'WAITING_FOR_EVIDENCE', countryId, turn,
+          reason:'RESOURCE_STATE_NOT_OBSERVED', stateMutation:false };
+      }
       const resource = state.resource[countryId] || (state.resource[countryId] = { inventory: {} });
       const report = npcConsumptionResultOverride
         ? JSON.parse(JSON.stringify(npcConsumptionResultOverride))
@@ -804,6 +808,29 @@ test('NPC population consumption runs once per country turn through the existing
     'static country indicators are calculated once at initialization, not once per turn');
   assert.ok(perf.countryRecordIndexHits > 0,
     'country state lookups should reuse their domain indexes');
+});
+
+test('world macro completes aggregate industry when an NPC has no observed Resource state without fabricating demand or stock',async()=>{
+  const h=createHarness({resourceEvidenceUnavailableCountries:['DDD']});
+  await h.context.Omega.NpcNationalMacroEconomy.init();
+  const finalizer=h.finalizers.get('omega.world-macro-economy.v1');
+  assert.ok(finalizer);
+  const result=await finalizer.handler({turn:3,stepDurationMs:86400000,state:h.state});
+  assert.equal(result.status,'COMPLETED',JSON.stringify(result));
+  assert.equal(result.failedCountries,0);
+  assert.equal(result.processedCountries,3);
+  assert.equal(h.state.economy.DDD.npcMacroEconomy.lastProcessedTurn,3,
+    'the evidence-backed macro/industry checkpoint may progress independently of an unavailable Resource ledger');
+  assert.equal(h.state.finance.DDD.available,900,
+    'the NPC macro update must not change Treasury');
+  assert.equal(h.state.resource.DDD,undefined,
+    'unobserved Resource state must not be replaced by a synthetic empty inventory');
+  const call=h.npcConsumptionCalls.find(row=>row.countryId==='DDD');
+  assert.ok(call,'the existing national-demand adapter must report the resource evidence gap');
+  assert.equal(h.npcTradeIntentRefreshCalls.some(row=>row.countryId==='DDD'),false,
+    'no public trade intent may be generated without observed national resource demand');
+  const industryOnly=h.state.economy.DDD.npcMacroEconomy;
+  assert.equal(industryOnly.progression.lastProcessedTurn,undefined);
 });
 
 test('NPC inventory debit failures stop the world day and remain failures on a same-turn retry', async () => {
