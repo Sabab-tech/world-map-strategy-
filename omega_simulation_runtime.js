@@ -22,8 +22,8 @@
   const SESSION_VERSION=1;
   const DAY_MS=86400000;
   const STEP_MS=15000;
-  // One automatic game day is paced after the previous day's complete workload.
-  // In-flight processing time is not counted toward the next 15-second interval.
+  // Automatic game days use a 15-second start-to-start cadence at 1x.
+  // Work time advances the next slot; missed slots are dropped, never replayed.
   const MAX_STEPS_PER_FRAME=1;
   const MAX_PARTICIPANTS_PER_SLICE=4;
   const MAX_EVENT_HISTORY=2000;
@@ -504,11 +504,38 @@
           compressionMs
         };
       }catch(error){
-        // Preserve compatibility if a browser exposes stream APIs but cannot
-        // complete gzip. The legacy serializer is used only on this fallback.
-        const legacy=encodeStoredSave(serializeSaveSnapshot(snapshot));
-        const stored=legacy&&typeof legacy.then==='function'?await legacy:legacy;
-        return{...stored,compressionError:String(error&&error.message||error)};
+        // Compression is optional. Retry with a fresh plain-JSON stream so a
+        // failed gzip implementation never forces a synchronous whole-world
+        // serialization on the mobile renderer's main thread.
+        let compressionError=String(error&&error.message||error);
+        const plainSource=createSaveJsonStream(snapshot);
+        if(plainSource){
+          try{
+            const plainBlob=await new global.Response(plainSource.stream).blob();
+            return{
+              value:plainBlob,compression:'NONE_BLOB',
+              originalBytes:plainSource.originalBytes,storedBytes:plainBlob.size,
+              serializationMs:plainSource.serializationMs,
+              serializationYields:plainSource.yieldCount,
+              compressionMs:0,compressionError
+            };
+          }catch(streamError){
+            compressionError+=';PLAIN_STREAM_FAILED:'+String(streamError&&streamError.message||streamError);
+          }
+        }
+        // Old stream implementations may fail on both gzip and plain Blob
+        // conversion. Keep the final fallback cooperative rather than invoking
+        // serializeSaveSnapshot() synchronously on the full 197-country state.
+        const profile=await serializeSaveSnapshotCooperatively(snapshot);
+        const originalBytes=typeof global.Blob==='function'
+          ?new global.Blob([profile.serialized]).size:profile.serialized.length;
+        return{
+          value:profile.serialized,compression:'NONE',originalBytes,
+          storedBytes:profile.serialized.length,
+          serializationMs:profile.serializationMs,
+          serializationYields:profile.serializationYields,
+          compressionMs:0,compressionError
+        };
       }
     })();
   }
@@ -753,8 +780,9 @@
         this.accumulatorMs=projected;
         return 0;
       }
-      // Commit at most one day per frame. Wall-time overshoot is not carried
-      // into another day: its countdown begins only after the current workload ends.
+      // Commit at most one day per poll. Full wall-clock slots missed while
+      // the browser/main thread was unavailable are reported, never replayed.
+      if(dueDays>1)this.droppedScaledTimeMs+=(dueDays-1)*STEP_MS;
       this.accumulatorMs=0;
       return MAX_STEPS_PER_FRAME;
     }
@@ -1783,7 +1811,9 @@
 
     pauseSession(){
       this.clock.pause();
-      // Time collected while a slow turn was active must not replay after resume.
+      // A partial interval accumulated by an in-flight turn is discarded on
+      // pause. A normal between-turn pause still preserves the saved remainder.
+      if(this.frameInProgress)this.clock.accumulatorMs=0;
       this.pendingRealDeltaMs=0;
       this.scheduler?.cancelUiRenders?.();
       this.status='PAUSED';
@@ -1834,8 +1864,21 @@
       const delta=Math.max(0,finite(realDeltaMs,0));
       if(this.manualAdvanceInProgress)return {steps:0,turn:this.clock.turn,status:this.status,busy:true,reason:'MANUAL_ADVANCE_IN_PROGRESS'};
       if(this.frameInProgress){
-        // Ignore elapsed time while a day is still running; the next interval
-        // begins only after its workload and finalizers have completed.
+        // Keep the 15-second start-to-start cadence on the authoritative clock
+        // while the current day is executing. Autosaves therefore preserve the
+        // same fractional progress that the live clock displays.
+        if(this.status==='RUNNING'&&this.clock.running&&!this.clock.paused){
+          const accumulated=this.clock.accumulatorMs+delta*this.clock.speed;
+          const missedIntervals=Math.floor(accumulated/STEP_MS);
+          this.clock.accumulatorMs=accumulated%STEP_MS;
+          if(missedIntervals>0){
+            const dropped=missedIntervals*STEP_MS;
+            this.clock.droppedScaledTimeMs+=dropped;
+            this.recordDroppedScaledTime(dropped,'CLOCK_DAY_WORK_OVERRUN');
+          }
+        }else{
+          this.clock.accumulatorMs=0;
+        }
         this.pendingRealDeltaMs=0;
         return {steps:0,turn:this.clock.turn,status:this.status,busy:true};
       }
@@ -1857,8 +1900,10 @@
             if(last&&last.skipped)break;
             completedSteps+=1;
           }finally{
-            // Begin a fresh full interval after the entire prior-day pipeline.
-            this.clock.accumulatorMs=0;
+            // The in-flight poll already advanced the authoritative accumulator.
+            // Keep it only while the session remains live; failed/paused days reset it.
+            if(this.status!=='RUNNING'||!this.clock.running||this.clock.paused)
+              this.clock.accumulatorMs=0;
             this.pendingRealDeltaMs=0;
           }
         }
@@ -2254,7 +2299,8 @@
           snapshotMs,
           serializationMs:Number.isFinite(stored.serializationMs)?stored.serializationMs:null,
           serializationYields:Number.isFinite(stored.serializationYields)?stored.serializationYields:0,
-          compressionMs:Number.isFinite(stored.compressionMs)?stored.compressionMs:null
+          compressionMs:Number.isFinite(stored.compressionMs)?stored.compressionMs:null,
+          compressionError:stored.compressionError?String(stored.compressionError).slice(0,500):null
         };
         if(global.indexedDB&&typeof global.indexedDB.open==='function'){
           return indexedDbSaveRequest(global.indexedDB,'put',key,stored.value).then(() => ({
@@ -2402,11 +2448,12 @@
         lastTurnPerformance:clone(this.lastTurnPerformance),
         dayPerformance:{
           ...clone(this.dayPerformanceStats),
-          minimumPostWorkWaitMsAt1x:STEP_MS,
+          targetStartToStartIntervalMsAt1x:STEP_MS,
+          minimumPostWorkWaitMsAt1x:0,
           estimatedAverageDayCycleMsAt1x:this.dayPerformanceStats.completedDays
-            ?Number((STEP_MS+this.dayPerformanceStats.averageWorkDurationMs).toFixed(2)):null,
+            ?Math.max(1,Math.ceil(this.dayPerformanceStats.averageWorkDurationMs/STEP_MS))*STEP_MS:null,
           estimatedAverageDayCycleSecondsAt1x:this.dayPerformanceStats.completedDays
-            ?Number(((STEP_MS+this.dayPerformanceStats.averageWorkDurationMs)/1000).toFixed(3)):null
+            ?Number((Math.max(1,Math.ceil(this.dayPerformanceStats.averageWorkDurationMs/STEP_MS))*STEP_MS/1000).toFixed(3)):null
         },
         lastTurnDomainResults:clone(this.lastTurnDomainResults),
         domainTimings:global.OmegaBootPerformanceMonitor?.getSpanDiagnostics?.('simulation.domain.')||[],

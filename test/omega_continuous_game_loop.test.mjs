@@ -70,7 +70,7 @@ function createSimulation() {
   return { simulation, state, events, worldTurns };
 }
 
-test('each new automatic day waits a full 15 seconds after prior workload completes', async () => {
+test('automatic days keep a 15-second start cadence through slow work without catch-up bursts', async () => {
   const { simulation, worldTurns } = createSimulation();
   let signalStarted;
   const firstTurnStarted = new Promise(resolve => { signalStarted = resolve; });
@@ -93,24 +93,27 @@ test('each new automatic day waits a full 15 seconds after prior workload comple
 
   for (let index = 0; index < 5; index += 1) {
     const queued = await simulation.frame(5000);
-    assert.equal(queued.busy, true, 'a poll during a turn must enqueue time, not start another turn');
+    assert.equal(queued.busy, true, 'a poll during a turn must never start another day');
     assert.equal(queued.steps, 0);
   }
-  assert.equal(simulation.pendingRealDeltaMs, 0,
-    'polling during a day must not credit time toward the following day');
-  assert.equal(simulation.clock.droppedScaledTimeMs, 0);
+  assert.equal(simulation.pendingRealDeltaMs, 0);
+  assert.equal(simulation.clock.accumulatorMs, 10000,
+    '25 seconds of active work retains the 10-second remainder on the authoritative clock');
+  assert.equal(simulation.clock.droppedScaledTimeMs, STEP_MS,
+    'one missed wall-clock slot is measured instead of becoming a catch-up day');
 
   releaseFirstTurn();
   const completedFirstFrame = await firstFrame;
   assert.equal(completedFirstFrame.steps, 1);
   assert.equal(simulation.clock.turn, 1);
-  assert.equal(simulation.clock.accumulatorMs, 0,
-    'the next day countdown starts from zero after the first day is complete');
+  assert.equal(simulation.clock.accumulatorMs, 10000,
+    'work elapsed time must carry forward on the authoritative clock to the next fixed start slot');
+  assert.equal(simulation.pendingRealDeltaMs, 0);
   assert.deepEqual(worldTurns, [1]);
 
-  const waitingFrame = await simulation.frame(STEP_MS - 1);
+  const waitingFrame = await simulation.frame(STEP_MS - 10001);
   assert.equal(waitingFrame.steps, 0,
-    'the next day must not begin before a fresh full 15-second interval');
+    'the next day must wait only for the remaining part of its 15-second start slot');
   assert.equal(simulation.clock.accumulatorMs, STEP_MS - 1);
 
   const nextDayFrame = await simulation.frame(1);
@@ -119,6 +122,23 @@ test('each new automatic day waits a full 15 seconds after prior workload comple
   assert.equal(simulation.clock.accumulatorMs, 0);
   assert.equal(simulation.pendingRealDeltaMs, 0);
   assert.deepEqual(worldTurns, [1, 2], 'each serial day must execute exactly once');
+});
+
+test('one delayed browser poll commits one day and reports missed cadence slots', async () => {
+  const { simulation, worldTurns } = createSimulation();
+  simulation.startSession({ playerCountryId: 'BGD' });
+
+  const result = await simulation.frame(STEP_MS * 3 + 250);
+  assert.equal(result.steps, 1, 'one delayed browser poll must never replay multiple game days');
+  assert.equal(simulation.clock.turn, 1);
+  assert.equal(simulation.clock.accumulatorMs, 0,
+    'a new day starts its own interval when the delayed poll finally runs');
+  assert.equal(simulation.clock.droppedScaledTimeMs, STEP_MS * 2,
+    'two complete missed wall-clock slots must be visible in clock diagnostics');
+  const diagnostics = simulation.diagnostics();
+  assert.equal(diagnostics.timeDiscards.last.source, 'CLOCK_MAX_STEPS_PER_FRAME');
+  assert.equal(diagnostics.timeDiscards.last.droppedScaledMs, STEP_MS * 2);
+  assert.deepEqual(worldTurns, [1]);
 });
 
 test('cumulative day-work timing measures every completed turn and persists its lifetime average', async () => {
@@ -135,16 +155,17 @@ test('cumulative day-work timing measures every completed turn and persists its 
   assert.ok(diagnostics.totalWorkDurationMs > 0);
   assert.equal(diagnostics.averageWorkDurationMs,
     Number((diagnostics.totalWorkDurationMs / diagnostics.completedDays).toFixed(2)));
-  assert.equal(diagnostics.minimumPostWorkWaitMsAt1x, STEP_MS);
+  assert.equal(diagnostics.targetStartToStartIntervalMsAt1x, STEP_MS);
+  assert.equal(diagnostics.minimumPostWorkWaitMsAt1x, 0);
   assert.equal(diagnostics.estimatedAverageDayCycleMsAt1x,
-    Number((STEP_MS + diagnostics.averageWorkDurationMs).toFixed(2)));
+    Math.max(STEP_MS, Math.ceil(diagnostics.averageWorkDurationMs / STEP_MS) * STEP_MS));
   const persisted = state.simulation.performanceMetricsV1.dailyWork;
   assert.equal(persisted.completedDays, 3);
   assert.equal(persisted.lastCompletedTurn, 3);
   assert.equal(persisted.averageWorkDurationMs, diagnostics.averageWorkDurationMs);
 });
 
-test('browser clock driver remains live and resets its baseline after a completed day', () => {
+test('browser clock driver remains live and keeps one wall-clock cadence across completed days', () => {
   const start = compositionSource.indexOf('                function engineLoop() {');
   const stop = compositionSource.indexOf('                function cancelEngineTimer()', start);
   assert.ok(start >= 0 && stop > start, 'the browser engine loop must remain discoverable');
@@ -154,8 +175,10 @@ test('browser clock driver remains live and resets its baseline after a complete
     'the browser poll loop must not await asynchronous daily work');
   assert.match(engineLoop, /const frameWork = simulation\.frame\(dt\);/,
     'each poll must submit elapsed time to the canonical Simulation Coordinator');
-  assert.match(engineLoop, /Promise\.resolve\(frameWork\)\.then\(result => \{/,
-    'the browser clock must reset its real-time baseline after an actual completed day');
+  assert.match(engineLoop, /Promise\.resolve\(frameWork\)\.catch\(reportSimulationFailure\)/,
+    'asynchronous turn failures must be observed without changing the cadence baseline');
+  assert.doesNotMatch(engineLoop, /lastTime\s*=\s*performance\.now\(\)/,
+    'completed day work must not reset the 15-second start-to-start clock');
   assert.match(engineLoop, /\.catch\(reportSimulationFailure\)/,
     'asynchronous turn failures must be observed rather than becoming unhandled rejections');
   assert.match(engineLoop, /scheduleUiRender\("engine-clock-tick", dispatchUiClockTick\)/,
@@ -166,14 +189,16 @@ test('browser clock driver remains live and resets its baseline after a complete
     'the Play/Resume lifecycle must have an explicit wake-up path to the browser clock driver');
 });
 
-test('coordinator ignores in-flight poll time until the current day pipeline completes', () => {
+test('coordinator accounts for in-flight work and drops whole missed cadence slots', () => {
   const start = simulationSource.indexOf('if(this.frameInProgress){');
   const stop = simulationSource.indexOf("if(this.status!=='RUNNING')", start);
   assert.ok(start >= 0 && stop > start, 'the coordinator in-flight frame guard must remain present');
   const branch = simulationSource.slice(start, stop);
 
-  assert.match(branch, /this\.pendingRealDeltaMs=0/,
-    'in-flight polls must not reduce the next post-work day interval');
-  assert.doesNotMatch(branch, /this\.pendingRealDeltaMs\+=delta/,
-    'elapsed time during an active day must not become catch-up debt');
+  assert.match(branch, /const accumulated=this\.clock\.accumulatorMs\+delta\*this\.clock\.speed/,
+    'elapsed time during an active day must advance the authoritative clock at the selected speed');
+  assert.match(branch, /this\.clock\.accumulatorMs=accumulated%STEP_MS/,
+    'only the fractional part of a missed cadence slot may carry forward in the saved clock');
+  assert.match(branch, /CLOCK_DAY_WORK_OVERRUN/,
+    'whole missed cadence slots must be recorded and never replayed');
 });

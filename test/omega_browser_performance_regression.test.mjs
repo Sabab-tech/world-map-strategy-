@@ -297,14 +297,18 @@ test('slow simulation frames and data-heavy ministry panels bound repeated UI wo
   const simulation = read('omega_simulation_runtime.js');
   assert.doesNotMatch(simulation, /MAX_PENDING_REAL_DELTA_MS|IN_FLIGHT_FRAME_QUEUE_CAP/,
     'in-flight day work must not introduce a separate backlog cap');
-  assert.doesNotMatch(simulation, /this\.pendingRealDeltaMs\+=delta/,
-    'poll time during day work must not shorten the next post-work interval');
-  assert.match(simulation, /this\.pendingRealDeltaMs=0/,
-    'the queued interval must stay empty while a day is processing');
+  assert.match(simulation, /const accumulated=this\.clock\.accumulatorMs\+delta\*this\.clock\.speed/,
+    'in-flight work time must advance the authoritative fixed cadence slot');
+  assert.match(simulation, /this\.clock\.accumulatorMs=accumulated%STEP_MS/,
+    'only a fractional remainder is retained inside the saved clock while a day is processing');
+  assert.match(simulation, /CLOCK_DAY_WORK_OVERRUN/,
+    'missed real-time slots must be counted without replaying game days');
   assert.match(simulation, /const combinedDelta=delta\+this\.pendingRealDeltaMs/,
     'the complete pending interval must be passed into the canonical clock');
   assert.match(simulation, /recordDroppedScaledTime\(newlyDropped,'CLOCK_MAX_STEPS_PER_FRAME'\)/,
-    'only the explicit clock step budget may be reported as dropped scaled time');
+    'oversized clock frames must still report their dropped scaled time');
+  assert.match(simulation, /recordDroppedScaledTime\(dropped,'CLOCK_DAY_WORK_OVERRUN'\)/,
+    'long-running days must report missed cadence slots separately from frame overflow');
   assert.match(simulation, /this\.pendingRealDeltaMs=0;/,
     'pending time is cleared only when consumed or explicitly discarded by Pause');
 
@@ -356,10 +360,10 @@ test('simulation coordinator throttles asynchronous work and pauses cleanly in t
   assert.match(root, /function engineLoop\(\)/);
   assert.match(root, /const frameWork = simulation\.frame\(dt\)/,
     'the paced driver must submit work without awaiting a potentially long daily transaction');
-  assert.match(root, /Promise\.resolve\(frameWork\)\.then\(result => \{/,
-    'the clock baseline must reset after a completed day without awaiting its workload');
-  assert.match(root, /if \(Number\(result\?\.steps \|\| 0\) > 0\) lastTime = performance\.now\(\)/,
-    'processing time must not count toward the next automatic day interval');
+  assert.match(root, /Promise\.resolve\(frameWork\)\.catch\(reportSimulationFailure\)/,
+    'the asynchronous day promise must be observed without blocking the polling heartbeat');
+  assert.doesNotMatch(root, /if \(Number\(result\?\.steps \|\| 0\) > 0\) lastTime = performance\.now\(\)/,
+    'the browser loop must not restart the clock interval after day processing');
   assert.match(root, /\.catch\(reportSimulationFailure\)/,
     'asynchronous turn failures must be reported without blocking the clock heartbeat');
   assert.doesNotMatch(root, /await simulation\.frame\(dt\)/,
