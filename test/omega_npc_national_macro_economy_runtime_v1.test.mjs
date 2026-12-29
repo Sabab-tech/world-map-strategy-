@@ -820,8 +820,14 @@ test('world macro completes aggregate industry when an NPC has no observed Resou
   assert.equal(result.status,'COMPLETED',JSON.stringify(result));
   assert.equal(result.failedCountries,0);
   assert.equal(result.processedCountries,3);
-  assert.equal(h.state.economy.DDD.npcMacroEconomy.lastProcessedTurn,3,
-    'the evidence-backed macro/industry checkpoint may progress independently of an unavailable Resource ledger');
+  const deltaSnapshot=h.context.Omega.NpcNationalMacroEconomy.getSnapshot('DDD');
+  const persistedDeltaRows=Object.entries(h.state.economy).filter(([,row])=>
+    row?.npcMacroEconomy?.countryId==='DDD');
+  assert.ok(deltaSnapshot, 'the macro checkpoint must be readable through its canonical snapshot API: '+JSON.stringify({result,economyKeys:Object.keys(h.state.economy),economyRows:Object.fromEntries(Object.entries(h.state.economy).map(([key,row])=>[key,Object.keys(row||{})]))}));
+  assert.equal(deltaSnapshot.lastProcessedTurn,3,
+    'the evidence-backed macro checkpoint may progress independently of an unavailable Resource ledger');
+  assert.equal(persistedDeltaRows.length,1,
+    'the authoritative Finance/economy state must contain exactly one canonical DDD checkpoint');
   assert.equal(h.state.finance.DDD.available,900,
     'the NPC macro update must not change Treasury');
   assert.equal(h.state.resource.DDD,undefined,
@@ -830,8 +836,8 @@ test('world macro completes aggregate industry when an NPC has no observed Resou
   assert.ok(call,'the existing national-demand adapter must report the resource evidence gap');
   assert.equal(h.npcTradeIntentRefreshCalls.some(row=>row.countryId==='DDD'),false,
     'no public trade intent may be generated without observed national resource demand');
-  const industryOnly=h.state.economy.DDD.npcMacroEconomy;
-  assert.equal(industryOnly.progression.lastProcessedTurn,undefined);
+  assert.equal(h.npcIndustryCalls.filter(row=>row.countryId==='DDD').length,1,
+    'aggregate industry is processed once even when Resource evidence is unavailable');
 });
 
 test('NPC inventory debit failures stop the world day and remain failures on a same-turn retry', async () => {
