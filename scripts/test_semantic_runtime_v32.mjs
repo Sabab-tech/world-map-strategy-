@@ -13,7 +13,7 @@ sandbox.globalThis=sandbox;
 vm.runInNewContext(source,sandbox,{filename:'omega_semantic_runtime_v32.js'});
 vm.runInNewContext(countryBridge,sandbox,{filename:'omega_country_semantic_bridge.js'});
 await new Promise(r=>setTimeout(r,20));
-await sandbox.OmegaCountrySemanticBridge.init();sandbox.OmegaCountrySemanticBridge.install();
+await sandbox.OmegaCountrySemanticBridge.init();
 const canonicalRegistry=sandbox.OmegaCanonicalIdentityRegistry;const originalExportData=canonicalRegistry.exportData;let fullRosterExports=0;canonicalRegistry.exportData=function(...args){fullRosterExports++;return originalExportData.apply(this,args);};
 vm.runInNewContext(resourceBridge,sandbox,{filename:'omega_resource_semantic_bridge.js'});
 const resourceInitStarted=Date.now();while(!sandbox.OmegaResourceSemanticBridge?.diagnostics?.().ready&&Date.now()-resourceInitStarted<15000)await new Promise(r=>setTimeout(r,10));
