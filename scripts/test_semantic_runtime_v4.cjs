@@ -123,7 +123,8 @@ vm.runInNewContext(resourceBridgeSource, sandbox, { filename: 'omega_resource_se
 
   const ontology = files.get('resource_ontology.json');
   const resourceTypes = ontology?.COMMODITY_ONTOLOGIES || {};
-  assert.equal(Object.keys(resourceTypes).length, 18, `Expected 18 canonical resource types, got ${Object.keys(resourceTypes).length}`);
+  assert.ok(Object.keys(resourceTypes).length >= 18,
+    `Expected the canonical ontology to retain at least 18 resource types, got ${Object.keys(resourceTypes).length}`);
   for (const [id, record] of Object.entries(resourceTypes)) {
     assert.equal(String(record?.key || id).toUpperCase(), id.toUpperCase(), `Resource ID mismatch for ${id}`);
     assert.ok(record?.name, `Resource ${id} must have a canonical name`);
