@@ -229,11 +229,10 @@
                         const simulation = window.Omega?.Simulation;
                         if (simulation && typeof simulation.frame === "function") {
                             const frameWork = simulation.frame(dt);
-                            // Keep the clock/UI heartbeat live; completed work resets
-                            // the baseline so processing time cannot shorten next day's wait.
-                            Promise.resolve(frameWork).then(result => {
-                                if (Number(result?.steps || 0) > 0) lastTime = performance.now();
-                            }).catch(reportSimulationFailure);
+                            // Keep the clock/UI heartbeat live. The coordinator counts
+                            // in-flight work toward the next cadence slot; it drops only
+                            // whole missed slots and never replays them as a burst.
+                            Promise.resolve(frameWork).catch(reportSimulationFailure);
 
                             if (simulation.clock) {
                                 const dispatchUiClockTick = () => {
