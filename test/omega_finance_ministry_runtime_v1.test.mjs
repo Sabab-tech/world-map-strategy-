@@ -57,7 +57,12 @@ function createRuntime(options={}){
   const session={sessionId:'OMEGA-FINANCE-TEST-SESSION',playerCountryId:'BGD',
     status:'READY',createdTurn:1,lastCommittedTurn:1};
   const state={economy:{BANGLADESH:economy},finance:{BGD:{available:4000000000,reserves:456}},population:{BGD:{population_2015:profile.indicators.population2015}},simulation:{turn:1,session}};
-  const context={console,document,Intl,Math,Number,String,Object,Array,Map,Set,Promise,Date,JSON,WeakMap,WeakSet,
+  let economyKeyScans=0;
+  const instrumentedObject=new Proxy(Object,{get(target,key,receiver){
+    if(key==='keys')return value=>{if(value===state.economy)economyKeyScans+=1;return Reflect.apply(target.keys,target,[value]);};
+    return Reflect.get(target,key,receiver);
+  }});
+  const context={console,document,Intl,Math,Number,String,Object:instrumentedObject,Array,Map,Set,Promise,Date,JSON,WeakMap,WeakSet,
     CustomEvent:class CustomEvent{constructor(type,options={}){this.type=type;this.detail=options.detail;}},
     addEventListener(type,fn){handlers.set(type,[...(handlers.get(type)||[]),fn]);},
     dispatchEvent(event){for(const fn of handlers.get(event.type)||[])fn(event);return true;},
@@ -92,8 +97,33 @@ function createRuntime(options={}){
     state.simulation.session.status='RUNNING';
     state.simulation.session.startedTurn=1;
   }
-  return {context,state,document,elements,schedulerHandlers,handlers};
+  return {context,state,document,elements,schedulerHandlers,handlers,getEconomyKeyScans:()=>economyKeyScans};
 }
+test('Finance root state cache avoids rescanning the full 249-country economy registry on repeated reads',async()=>{
+  const {context,state,getEconomyKeyScans}=createRuntime();
+  await context.OmegaFinanceMinistry.init();
+  const scansAfterInitialization=getEconomyKeyScans();
+  assert.ok(scansAfterInitialization>=1,'initial root resolution must establish the canonical economy root');
+  const finance=context.OmegaFinanceMinistry;
+  for(let index=0;index<40;index++){
+    finance.diagnostics();
+    finance.getFinanceState('BGD');
+    finance.getIndicators('BGD');
+    finance.getBudgetSnapshot('BGD');
+  }
+  assert.equal(getEconomyKeyScans(),scansAfterInitialization,
+    'repeated Finance reads must reuse the same canonical state/economy object without Object.keys over all country profiles');
+  const replacement={economy:{BANGLADESH:JSON.parse(JSON.stringify(state.economy.BANGLADESH))},
+    finance:{BGD:{available:4000000000,reserves:456}},population:state.population,
+    simulation:JSON.parse(JSON.stringify(state.simulation))};
+  context.Omega.Simulation.world.state=replacement;
+  context.Game.state=replacement;
+  context.gameState=replacement;
+  finance.getFinanceState('BGD');
+  assert.ok(replacement.finance.BGD.omegaFinance,
+    'state replacement must invalidate the cached root and initialize finance in the new authoritative state');
+});
+
 test('initial fiscal period index uses the live Simulation clock duration',async()=>{
   const {context,state}=createRuntime();
   state.simulation.turn=8760;

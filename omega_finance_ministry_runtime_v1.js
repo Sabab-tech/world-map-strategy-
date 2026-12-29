@@ -29,6 +29,7 @@
   let unregisterSchedulerHandler=null;
   let simulationEventUnsubscribe=null,pendingGameSessionCreatedEvent=null,trustedNewGameSession=null;
   const pristineFinanceModels=new WeakSet();
+  let cachedRootState=null,cachedRootEconomy=null;
   const isObject=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
   const own=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
   function finite(v){if(typeof v==='number'&&Number.isFinite(v))return v;if(typeof v==='string'&&v.trim()!==''&&Number.isFinite(Number(v)))return Number(v);return null;}
@@ -102,9 +103,24 @@
     const out=[];for(const s of raw)if(isObject(s)&&!out.includes(s))out.push(s);return out;
   }
   function rootState(){
-    const candidates=stateCandidates();const primary=candidates.find(s=>isObject(s.economy)&&Object.keys(s.economy).length>0);
-    if(primary)return primary;if(candidates.length)return candidates[0];
-    global.gameState=global.gameState||{economy:{},population:{},finance:{},simulation:{turn:0}};return global.gameState;
+    const candidates=stateCandidates();
+    if(cachedRootState){
+      const cachedIndex=candidates.indexOf(cachedRootState);
+      if(cachedIndex>=0&&isObject(cachedRootState.economy)&&cachedRootState.economy===cachedRootEconomy){
+        for(let index=0;index<cachedIndex;index++){
+          const candidate=candidates[index];
+          if(isObject(candidate.economy)&&Object.keys(candidate.economy).length>0){
+            cachedRootState=candidate;cachedRootEconomy=candidate.economy;return candidate;
+          }
+        }
+        return cachedRootState;
+      }
+    }
+    const primary=candidates.find(s=>isObject(s.economy)&&Object.keys(s.economy).length>0);
+    let root=primary||candidates[0]||null;
+    if(!root){global.gameState=global.gameState||{economy:{},population:{},finance:{},simulation:{turn:0}};root=global.gameState;}
+    cachedRootState=root;cachedRootEconomy=isObject(root.economy)?root.economy:null;
+    return root;
   }
   async function fetchJSON(path){
     if(typeof global.fetchResilient==='function'){const d=await global.fetchResilient(path);if(d&&typeof d==='object')return d;}
