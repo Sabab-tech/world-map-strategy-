@@ -1958,6 +1958,22 @@
         reason: String(error?.message || error), industry: industryResult };
     }
     const consumptionStatus = String(consumption && consumption.status || '').toUpperCase();
+    // NPC countries with no authoritative Resource state have no observable stock,
+    // household consumption ledger or import book to debit. Preserve that evidence
+    // gap explicitly, while allowing the already-reconciled aggregate Industry and
+    // macro/GDP work to complete. Never synthesize inventory, consumption or EOI.
+    if (consumptionStatus === 'WAITING_FOR_EVIDENCE' &&
+        String(consumption?.reason || '') === 'RESOURCE_STATE_NOT_OBSERVED') {
+      return {
+        status: 'COMPLETED', countryId, turn, industry: industryResult,
+        consumption: {
+          status: 'UNOBSERVED', reason: 'RESOURCE_STATE_NOT_OBSERVED',
+          authority: 'EXISTING_RESOURCE_STATE_ONLY', stateMutation: false,
+          demandDebitCount: 0, procurementPublication: 'NOT_PUBLISHED'
+        },
+        tradeIntents: { status: 'SKIPPED', reason: 'RESOURCE_DEMAND_UNOBSERVED' }
+      };
+    }
     if (!consumption || !['ACTIVE', 'WAITING_FOR_INVENTORY'].includes(consumptionStatus) ||
         (consumption.publishStatus && consumption.publishStatus !== 'APPLIED')) {
       return {
