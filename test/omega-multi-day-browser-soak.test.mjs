@@ -318,7 +318,9 @@ test('fresh Chromium session commits eight consecutive authoritative game days w
           rejections: telemetry.rejections || [],
           heapUsedBytes: Number(g.performance?.memory?.usedJSHeapSize) || null,
           heapGrowthBytes: initialHeapUsedBytes === null
-            ? null : Math.max(0, (Number(g.performance?.memory?.usedJSHeapSize) || initialHeapUsedBytes) - initialHeapUsedBytes)
+            ? null : Math.max(0, (Number(g.performance?.memory?.usedJSHeapSize) || initialHeapUsedBytes) - initialHeapUsedBytes),
+          longTasks: [...(telemetry.longTasks || [])].sort((a,b)=>Number(b.duration||0)-Number(a.duration||0)).slice(0,30),
+          longAnimationFrames: [...(telemetry.longAnimationFrames || [])].sort((a,b)=>Number(b.duration||0)-Number(a.duration||0)).slice(0,30)
         }
       };
     }, TARGET_DAYS);
