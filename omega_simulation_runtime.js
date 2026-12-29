@@ -780,9 +780,9 @@
         this.accumulatorMs=projected;
         return 0;
       }
-      // Commit at most one day per frame. The trigger establishes the next
-      // cadence boundary; only elapsed time observed during this day's work
-      // advances the following slot. Poll overshoot never becomes catch-up debt.
+      // Commit at most one day per poll. Full wall-clock slots missed while
+      // the browser/main thread was unavailable are reported, never replayed.
+      if(dueDays>1)this.droppedScaledTimeMs+=(dueDays-1)*STEP_MS;
       this.accumulatorMs=0;
       return MAX_STEPS_PER_FRAME;
     }
