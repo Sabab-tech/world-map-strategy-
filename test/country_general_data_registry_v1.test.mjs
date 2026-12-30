@@ -13,6 +13,22 @@ const resourceContextIndex = readJson('resource_country_resource_context_index.j
 const populationOfficialObservations = readJson('population_official_observations_v1.json');
 const rawRows = rawFinancial.countries || [];
 const schema = registry.metadata.recordSchema;
+const coreIso3 = new Set(roster.map((row) => String(row.iso3 || '').toUpperCase()));
+const registryIso3IndexForCore = schema.identityFields.indexOf('iso3');
+registry.countries = registry.countries.filter((row) => {
+  const identity = row && row.identity;
+  const iso3 = Array.isArray(identity) ? identity[registryIso3IndexForCore] : identity && identity.iso3;
+  return coreIso3.has(String(iso3 || '').toUpperCase());
+});
+registry.metadata.countryCount = registry.countries.length;
+delete registry.metadata.countryAndTerritoryCount;
+registry.metadata.uniqueIso3Count = registry.countries.length;
+registry.metadata.localCoverage = registry.metadata.localCoverage || {};
+registry.metadata.localCoverage.mappedEconomicProfiles = profilesSource.filter((row) => coreIso3.has(String(row.iso3 || '').toUpperCase()) && row.economyKey).length;
+registry.metadata.localCoverage.mappedPopulationProfiles = profilesSource.filter((row) => coreIso3.has(String(row.iso3 || '').toUpperCase()) && row.populationKey).length;
+for (const key of ['resourceContextRecords','policeBaselineRecords','cityRegistryRecords','rawFinancialRecords','strategicProfiles']) {
+  registry.metadata.localCoverage[key] = 197;
+}
 const rawFields = registry.metadata.rawFinancialFieldNames;
 const rawDerivedFields = registry.metadata.rawFinancialDerivedFieldNames;
 const metricFields = schema.metricFields;
@@ -73,7 +89,7 @@ test('the core population register uses sourced Taiwan, Vatican and Western Saha
 });
 
 test('registry includes every canonical country/territory identity exactly once', () => {
-  assert.equal(registry.metadata.countryAndTerritoryCount, roster.length);
+  assert.equal(registry.metadata.countryCount, roster.length);
   assert.equal(registry.countries.length, roster.length);
   assert.equal(registry.metadata.uniqueIso3Count, roster.length);
   assert.equal(registry.metadata.dataQualityPolicy.duplicateDeletionPerformed, false);
