@@ -20,7 +20,7 @@ test('canonical static JSON variants share one in-flight request and parsed sess
   sandbox.globalThis=sandbox;
   vm.runInNewContext(source,sandbox,{filename:'omega_shared_json_asset_loader_v1.js'});
   const loader=sandbox.OmegaSharedJsonAssetLoader;
-  assert.equal(loader.VERSION,'1.1.0');
+  assert.equal(loader.VERSION,'1.2.0');
 
   const [resourceA,resourceB,resourceC]=await Promise.all([
     loader.load('resources.json'),
@@ -145,4 +145,36 @@ test('legacy resilient JSON callers share the complete immutable country and eco
     'resource_site_reserve_simulation_v1','omega_ui_photo_asset_catalog_v1'
   ])assert.ok(resilient.includes(file),'legacy consumers should share '+file+'.json');
   assert.match(resilient,/sharedJsonLoader\.load\(cleanName\)/);
+});
+
+test('large JSON text and buffers use the lazy worker parser when Worker is available',async()=>{
+  const workerUrls=[];
+  const messages=[];
+  class FakeWorker {
+    constructor(url){this.url=url;workerUrls.push(String(url));}
+    postMessage(message){
+      const value=typeof message.text==='string'?JSON.parse(message.text):
+        JSON.parse(new TextDecoder('utf-8').decode(message.bytes));
+      queueMicrotask(()=>this.onmessage({data:{id:message.id,value}}));
+    }
+    terminate(){}
+  }
+  const sandbox={
+    URL,ArrayBuffer,TextDecoder,Worker:FakeWorker,
+    location:{href:'https://omega.test/game/index.html'},
+    document:{currentScript:{src:'https://omega.test/game/omega_shared_json_asset_loader_v1.js'}}
+  };
+  sandbox.globalThis=sandbox;
+  vm.runInNewContext(source,sandbox,{filename:'omega_shared_json_asset_loader_v1.js'});
+  const loader=sandbox.OmegaSharedJsonAssetLoader;
+  const text=JSON.stringify({label:'worker-text',payload:'x'.repeat(120000)});
+  const parsed=await loader.parseJsonText(text,'large-test.json');
+  assert.equal(parsed.label,'worker-text');
+  assert.equal(parsed.payload.length,120000);
+  const bytes=new TextEncoder().encode(JSON.stringify({label:'worker-bytes',rows:Array(20000).fill('row')})).buffer;
+  const parsedBytes=await loader.parseJsonBuffer(bytes,'large-bytes.json');
+  assert.equal(parsedBytes.label,'worker-bytes');
+  assert.equal(parsedBytes.rows.length,20000);
+  assert.equal(workerUrls.length,1,'the parser worker should be created lazily and reused');
+  assert.equal(workerUrls[0],'https://omega.test/game/omega_json_parse_worker_v1.js');
 });
