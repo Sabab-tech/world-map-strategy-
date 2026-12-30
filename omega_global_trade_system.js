@@ -2308,13 +2308,13 @@ function captureStockFlowPeriod(stateTransaction) {
     const currentTurn = turn();
     const requestedLimit = Math.floor(num(options.limit) || 48);
     const requestedPerCountry = Math.floor(num(options.perCountry) || 12);
-    const limit = Math.max(1, Math.min(249, requestedLimit));
+    const limit = Math.max(1, Math.min(197, requestedLimit));
     const perCountry = Math.max(1, Math.min(16, requestedPerCountry));
     if (!options.refresh && worldActivityCache && worldActivityCache.root === root &&
         worldActivityCache.turn === currentTurn && worldActivityCache.limit === limit &&
         worldActivityCache.perCountry === perCountry) return clone(worldActivityCache.value);
 
-    const countryIds = ids().slice(0, 249);
+    const countryIds = ids().slice(0, 197);
     const summaries = [], records = [];
     let totalRequests = 0, totalDecisions = 0, totalSettlements = 0, countriesWithActivity = 0;
     for (const countryId of countryIds) {
