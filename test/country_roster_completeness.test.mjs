@@ -6,7 +6,6 @@ import '../omega_ai_context_bridge.js';
 
 const rows = JSON.parse(await fs.readFile(new URL('../countries.json', import.meta.url), 'utf8'));
 const serverSource = await fs.readFile(new URL('../server.js', import.meta.url), 'utf8');
-const serverSource = await fs.readFile(new URL('../server.js', import.meta.url), 'utf8');
 assert.ok(Array.isArray(rows), 'countries.json must be an array');
 assert.equal(rows.length, 197, 'canonical roster must contain the 197-country canonical OMEGA roster');
 assert.equal(new Set(rows.map(x => x.code)).size, 197, 'country alpha-2 codes must be unique');
@@ -36,9 +35,6 @@ for (const row of rows) {
   if (failures.length > 10) break;
 }
 assert.deepEqual(failures, [], 'every canonical country must resolve consistently');
-assert.match(serverSource, /CORE_COUNTRY_LOOKUPS/);
-assert.equal((serverSource.match(/COUNTRY_NOT_IN_CORE_ROSTER/g) || []).length, 3,
-  'country, general-data and sector-profile APIs must reject non-core territory lookups');
 assert.match(serverSource, /CORE_COUNTRY_LOOKUPS/);
 assert.equal((serverSource.match(/COUNTRY_NOT_IN_CORE_ROSTER/g) || []).length, 3,
   'country, general-data and sector-profile APIs must reject non-core territory lookups');
