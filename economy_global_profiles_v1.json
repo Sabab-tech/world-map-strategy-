@@ -7,9 +7,9 @@
     "economicBaselineSource": "economy.json",
     "populationBaselineSource": "population.json",
     "countryCount": 197,
-    "mappedEconomicProfiles": 230,
-    "mappedPopulationProfiles": 195,
-    "profilesWithGDP": 230,
+    "mappedEconomicProfiles": 197,
+    "mappedPopulationProfiles": 181,
+    "profilesWithGDP": 197,
     "dataPolicy": "Existing game values are preserved and mapped. Derived values are calculated only from fields present in this repository. Unknown observed values remain null; no missing national statistics are invented.",
     "provenanceWarning": "The existing economy.json baseline has not been independently revalidated against official external statistical sources in this change.",
     "indexMethodology": {

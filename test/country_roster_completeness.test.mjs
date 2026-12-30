@@ -5,10 +5,11 @@ import '../omega_country_semantic_bridge.js';
 import '../omega_ai_context_bridge.js';
 
 const rows = JSON.parse(await fs.readFile(new URL('../countries.json', import.meta.url), 'utf8'));
+const serverSource = await fs.readFile(new URL('../server.js', import.meta.url), 'utf8');
 assert.ok(Array.isArray(rows), 'countries.json must be an array');
-assert.equal(rows.length, 197, 'canonical roster must contain the 197-country core roster');
-assert.equal(new Set(rows.map(x => x.code)).size, 197, 'country alpha-2 codes must be unique');
-assert.equal(new Set(rows.map(x => x.iso3)).size, 197, 'country alpha-3 codes must be unique');
+assert.equal(rows.length, 249, 'canonical roster must contain the complete ISO 3166-1 alpha-2 set');
+assert.equal(new Set(rows.map(x => x.code)).size, 249, 'country alpha-2 codes must be unique');
+assert.equal(new Set(rows.map(x => x.iso3)).size, 249, 'country alpha-3 codes must be unique');
 assert.ok(rows.every(x => /^[A-Z]{2}$/.test(String(x.code))), 'every country needs a valid alpha-2 code');
 assert.ok(rows.every(x => /^[A-Z]{3}$/.test(String(x.iso3))), 'every country needs a valid alpha-3 code');
 
@@ -34,9 +35,12 @@ for (const row of rows) {
   if (failures.length > 10) break;
 }
 assert.deepEqual(failures, [], 'every canonical country must resolve consistently');
+assert.match(serverSource, /CORE_COUNTRY_LOOKUPS/);
+assert.equal((serverSource.match(/COUNTRY_NOT_IN_CORE_ROSTER/g) || []).length, 3,
+  'country, general-data and sector-profile APIs must reject non-core territory lookups');
 
 const canonical = globalThis.OmegaCanonicalIdentityRegistry.diagnostics();
-assert.equal(canonical.countryCount, 197, 'canonical country registry must expose all 197 identities');
+assert.equal(canonical.countryCount, 249, 'canonical country registry must expose all 249 identities');
 
 console.log('OMEGA CANONICAL COUNTRY ROSTER TEST: PASS');
 console.log('Canonical ISO 3166-1 identities:', rows.length);
