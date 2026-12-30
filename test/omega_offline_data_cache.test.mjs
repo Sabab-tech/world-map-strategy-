@@ -115,6 +115,8 @@ test('offline install precaches the shell but not the large resource registry sh
     'the autonomous NPC industry runtime must be available offline');
   assert.ok(requested.some(path=>path.endsWith('/omega_autonomous_npc_industry_rules_v1.json')),
     'the autonomous NPC industry rules must be available offline');
+  assert.ok(requested.some(path=>path.endsWith('/omega_json_parse_worker_v1.js')),
+    'the worker used for large JSON parsing must be precached for offline startup');
   const commercialBaselineFiles = [
     'omega_global_commercial_baseline_v1.json',
     ...Array.from({ length: 9 }, (_, index) =>
