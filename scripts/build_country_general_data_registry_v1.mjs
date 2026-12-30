@@ -1735,10 +1735,12 @@ async function main() {
   const populationOfficialObservations = readJson('population_official_observations_v1.json');
   const previousData = existsSync(OUTPUT) ? JSON.parse(readFileSync(OUTPUT, 'utf8')) : null;
 
-  const profileRows = economyProfiles.countries || [];
-  const policeRows = policeBaseline.countries || [];
-  const cityRows = Array.isArray(cityData.countries) ? cityData.countries : [];
-  const rawFinancialRows = rawFinancial.countries || [];
+  const coreIso3 = new Set(countries.map((row) => String(row.iso3 || '').toUpperCase()).filter(Boolean));
+  if (countries.length !== 197 || coreIso3.size !== 197) throw new Error('CORE_COUNTRY_ROSTER_MUST_BE_197');
+  const profileRows = (economyProfiles.countries || []).filter((row) => coreIso3.has(String(row.iso3 || '').toUpperCase()));
+  const policeRows = (policeBaseline.countries || []).filter((row) => coreIso3.has(String(row.iso3 || '').toUpperCase()));
+  const cityRows = (Array.isArray(cityData.countries) ? cityData.countries : []).filter((row) => countries.some((country) => norm(country.name) === norm(row.name)));
+  const rawFinancialRows = (rawFinancial.countries || []).filter((row) => coreIso3.has(String(row.iso3 || '').toUpperCase()));
   const resourceRows = resourceIndex.countries || {};
   const rawFinancialIndicatorKeys = Object.keys(rawFinancialRows[0]?.rawIndicators || {});
   const rawFinancialDerivedKeys = Object.keys(rawFinancialRows[0]?.derivedIndicators || {});
@@ -1911,7 +1913,7 @@ async function main() {
     title: 'OMEGA Unified Country General Data Registry',
     description: 'Canonical common-schema registry aggregating identity, basic facts, economy, demographics, general indexes, resource context, public-safety summary and a source-aware strategic country profile for every identity in countries.json.',
     generatedAt: GENERATED_AT,
-    countryAndTerritoryCount: rows.length,
+    countryCount: rows.length,
     uniqueIso3Count: uniqueCodes.size,
     populationCoverage,
     baselineYear: economyProfiles.metadata?.baselineYear ?? 2015,
@@ -1993,7 +1995,7 @@ async function main() {
     },
     dataQualityPolicy: {
       nullMeans: 'unknown, unavailable, not imported, or not comparable; never zero',
-      countryScope: 'all country and territory identities in countries.json, not only UN member states',
+      countryScope: 'exactly the 197 canonical OMEGA country identities; territory-only and map-only identities are excluded',
       legacyBaselineExternallyRevalidated: false,
       gameDerivedIndexesAreOfficial: false,
       modelledPoliceValuesAreObservedStatistics: false,
@@ -2011,7 +2013,7 @@ async function main() {
     metadata,
     fieldCatalogue: METRIC_CATALOGUE,
     sources: [
-      { id: 'countries.json', role: 'canonical country/territory identity, ISO codes and regional classification', authority: 'repository canonical identity registry', coverage: rows.length, externallyVerifiedInThisBuild: false },
+      { id: 'countries.json', role: 'canonical 197-country identity, ISO codes and regional classification', authority: 'repository canonical identity registry', coverage: rows.length, externallyVerifiedInThisBuild: false },
       { id: 'economy.json', role: 'legacy financial baseline', baselineYear: 2015, coverage: metadata.localCoverage.mappedEconomicProfiles, status: 'NOT_EXTERNALLY_REVALIDATED' },
       { id: 'population.json', role: 'legacy demographic baseline', baselineYear: 2015, coverage: metadata.localCoverage.mappedPopulationProfiles, status: 'NOT_EXTERNALLY_REVALIDATED' },
       { id: 'economy_global_profiles_v1.json', role: 'legacy economic profile and derived game ratios', coverage: profileRows.length, status: 'NOT_EXTERNALLY_REVALIDATED' },
@@ -2217,7 +2219,7 @@ async function main() {
     metricCoverage
   };
   console.log(JSON.stringify(summary, null, 2));
-  if (rows.length !== 249 || uniqueCodes.size !== rows.length) {
+  if (rows.length !== 197 || uniqueCodes.size !== 197) {
     throw new Error('COUNTRY_REGISTRY_IDENTITY_INTEGRITY_FAILED');
   }
   if (rawFinancialIndicatorKeys.length !== Number(rawFinancial.metadata?.rawFieldCount)) {
