@@ -370,7 +370,7 @@
     return profile&&isPlayableCountry(profile.iso3||profile.countryCode)?profile:null;
   }
   function diagnostics() {
-    return {version:'1.1.0',ready:state.ready,settled:state.settled,error:state.error,profileCount:state.profiles.length,countryIdentityCount:state.byCode.size+state.extras.size,playableCountryCount:listProfiles().length,geographicIdentityCount:listGeographicProfiles().length,flagCount:state.profiles.concat(Array.from(state.extras.values())).filter(p=>!!flagFor(p)).length,capitalCount:state.cities.size,profilesWithEconomy:state.profiles.filter(p=>p.sourceValues&&typeof p.sourceValues==='object').length,profilesWithPopulation:state.profiles.filter(p=>p.populationValues&&typeof p.populationValues==='object').length,legacyEconomyRecords:Object.keys(state.legacyEconomy).length,legacyPopulationRecords:Object.keys(state.legacyPopulation).length,strategicProfiles:state.strategicProfileDiagnostics};
+    return {version:'1.1.0',ready:state.ready,settled:state.settled,error:state.error,profileCount:state.profiles.length,countryIdentityCount:state.byCode.size,playableCountryCount:listProfiles().length,geographicIdentityCount:listGeographicProfiles().length,flagCount:state.profiles.filter(p=>!!flagFor(p)).length,capitalCount:state.cities.size,profilesWithEconomy:state.profiles.filter(p=>p.sourceValues&&typeof p.sourceValues==='object').length,profilesWithPopulation:state.profiles.filter(p=>p.populationValues&&typeof p.populationValues==='object').length,legacyEconomyRecords:Object.keys(state.legacyEconomy).length,legacyPopulationRecords:Object.keys(state.legacyPopulation).length,strategicProfiles:state.strategicProfileDiagnostics};
   }
   const CORE_DATA_FETCH_ATTEMPTS=3,CORE_DATA_FETCH_TIMEOUT_MS=3500;
   const scheduleTimer=(callback,ms)=>{
@@ -438,14 +438,17 @@
         if(Number(manifest?.counts?.countryEntities)!==CORE_COUNTRY_COUNT||
            rosterIds.length!==CORE_COUNTRY_COUNT||rosterIds.some(code=>!/^[A-Z]{3}$/.test(code)))
           throw new Error('MINISTER_COUNTRY_ROSTER_MANIFEST_INVALID');
-        buildProfiles(data.countries);
+        const playableIds=new Set(rosterIds);
+        const coreProfiles=data.countries.filter(profile=>playableIds.has(s(profile?.iso3).toUpperCase()));
+        if(coreProfiles.length!==CORE_COUNTRY_COUNT)throw new Error('CORE_COUNTRY_PROFILE_COUNT_INVALID:'+coreProfiles.length);
+        buildProfiles(coreProfiles);
         for(const iso3 of rosterIds){
           const expectedIso2=s(manifestCountries[iso3]?.iso2).toUpperCase(),profile=state.byIso3.get(iso3);
           if(!profile||!expectedIso2||s(profile.countryCode).toUpperCase()!==expectedIso2)
             throw new Error('MINISTER_COUNTRY_ROSTER_GEOGRAPHY_MAPPING_INVALID:'+iso3);
         }
         state.countryRosterManifest=manifest;
-        addSupplementalIdentities();
+        state.extras.clear();
         state.datasets.clear();state.datasets.set('economy_global_profiles_v1.json',data);
         state.datasets.set('minister_country_roster_manifest_v1.json',manifest);
         state.cities.clear();state.countryRecords.clear();state.countryLoads.clear();
@@ -460,8 +463,8 @@
   function getSourceDataset(id){return state.datasets.get(String(id||'').trim())||null;}
   function diagnostics(){
     return{version:'1.4.0',ready:state.ready,settled:state.settled,error:state.error,profileCount:state.profiles.length,
-      countryIdentityCount:state.byCode.size+state.extras.size,playableCountryCount:listProfiles().length,geographicIdentityCount:listGeographicProfiles().length,
-      flagCount:state.profiles.concat(Array.from(state.extras.values())).filter(p=>!!flagFor(p)).length,
+      countryIdentityCount:state.byCode.size,playableCountryCount:listProfiles().length,geographicIdentityCount:listGeographicProfiles().length,
+      flagCount:state.profiles.filter(p=>!!flagFor(p)).length,
       capitalCount:state.cities.size,profilesWithEconomy:state.profiles.filter(p=>p.sourceValues&&typeof p.sourceValues==='object').length,
       profilesWithPopulation:state.profiles.filter(p=>p.populationValues&&typeof p.populationValues==='object').length,
       legacyEconomyRecords:0,legacyPopulationRecords:0,retainedCountryRecords:state.countryRecords.size,

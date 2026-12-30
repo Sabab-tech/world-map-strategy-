@@ -33,8 +33,8 @@ async function createRuntime() {
 test('all canonical country identities have an ISO-2-derived flag', async () => {
   const { api } = await createRuntime();
   const profiles = JSON.parse(read('economy_global_profiles_v1.json')).countries;
-  assert.equal(api.diagnostics().profileCount, 249);
-  assert.ok(api.diagnostics().flagCount >= 249, 'every canonical profile should have a derived flag');
+  assert.equal(api.diagnostics().profileCount, 197);
+  assert.equal(api.diagnostics().flagCount, 197, 'only the 197 core countries receive country flags');
   for (const row of profiles) {
     assert.equal(api.resolveCountry(row.countryCode)?.countryCode, row.countryCode, 'resolves ' + row.name);
     assert.ok(api.flagFor(row.countryCode), 'flag exists for ' + row.name);
@@ -50,15 +50,14 @@ test('playable country selector exposes exactly 197 identities while geography l
   const { api } = await createRuntime();
   assert.equal(api.listProfiles().length, 197);
   assert.equal(api.listPlayableProfiles().length, 197);
-  assert.ok(api.listGeographicProfiles().length >= 249, 'geography identities remain preserved for map polygons and legacy lookup');
+  assert.equal(api.listGeographicProfiles().length, 197, 'the country identity bridge retains only the canonical 197 countries');
   assert.equal(api.isPlayableCountry('BGD'), true);
   assert.equal(api.isPlayableCountry('BD'), true);
   assert.equal(api.isPlayableCountry('XKX'), false);
   assert.equal(api.resolvePlayableCountry('XKX'), null);
-  assert.equal(api.resolveCountry('XKX')?.countryCode, 'XK',
-    'Kosovo remains resolvable for geography and legacy source records');
+  assert.equal(api.resolveCountry('XKX'), null, 'territory and non-core identities are not registered as game countries');
   assert.equal(api.diagnostics().playableCountryCount, 197);
-  assert.ok(api.diagnostics().geographicIdentityCount >= 249);
+  assert.equal(api.diagnostics().geographicIdentityCount, 197);
 });
 
 test('country aliases resolve to the same canonical profile and source records', async () => {
@@ -66,15 +65,12 @@ test('country aliases resolve to the same canonical profile and source records',
   assert.equal(api.resolveCountry('USA')?.countryCode, 'US');
   assert.equal(api.resolveCountry('United States of America')?.countryCode, 'US');
   assert.equal(api.resolveCountry('North Korea')?.countryCode, 'KP');
-  assert.equal(api.resolveCountry('Macau')?.countryCode, 'MO');
+  assert.equal(api.resolveCountry('Macau'), null);
   assert.equal(api.resolveCountry('Democratic Republic of the Congo')?.countryCode, 'CD');
-  assert.equal(api.resolveCountry('Kosovo')?.countryCode, 'XK');
-  assert.equal(api.flagFor('Kosovo'), '🇽🇰');
-  assert.equal(api.getCapital('Kosovo'), null, 'city records are lazy before country selection');
-  await api.loadCountryData('Kosovo', ['cities','economy','population']);
-  assert.equal(api.getCapital('Kosovo'), 'Pristina');
-  assert.ok(api.getRecord('economy', 'Kosovo')?.gdp != null);
-  assert.ok(api.getRecord('population', 'Kosovo')?.population_2015 != null);
+  assert.equal(api.resolveCountry('Kosovo'), null);
+  assert.equal(api.flagFor('Kosovo'), null);
+  assert.equal(api.getCapital('Kosovo'), null, 'non-core identity data is not registered');
+  assert.equal((await api.loadCountryData('Kosovo', ['cities','economy','population'])).status, 'COUNTRY_NOT_RESOLVED');
   const bangladesh = api.getProfile('Bangladesh');
   assert.equal(bangladesh?.countryCode, 'BD');
   assert.equal(api.getRecord('economy', 'Bangladesh')?.gdp, bangladesh.sourceValues.gdp);
@@ -104,7 +100,7 @@ test('live runtime records override baseline values without losing unrelated sou
 test('unavailable observations stay unavailable instead of receiving generic fake data', async () => {
   const { api } = await createRuntime();
   const aland = api.getProfile('AX');
-  assert.equal(aland?.profileStatus, 'UNAVAILABLE');
+  assert.equal(aland, null, 'territory-only identities are not part of the runtime country registry');
   assert.equal(api.getRecord('economy', 'AX'), null);
   assert.equal(api.getRecord('population', 'Åland Islands'), null);
   assert.equal(api.getCapital('Åland Islands'), null);
@@ -155,7 +151,7 @@ test('concurrent country requests share one parsed source file',async()=>{
   assert.deepEqual(requests,['./economy_global_profiles_v1.json','./minister_country_roster_manifest_v1.json'],
     'the economy profile cache and canonical 197-country Banking roster are each loaded once');
   const results=await Promise.all([api.loadCountryData('Bangladesh',['cities']),api.loadCountryData('Kosovo',['cities'])]);
-  assert.equal(results[0].status,'READY');assert.equal(results[1].status,'READY');
+  assert.equal(results[0].status,'READY');assert.equal(results[1].status,'COUNTRY_NOT_RESOLVED');
   assert.equal(requests.filter(path=>path==='./cities.json').length,1);
   assert.equal(api.diagnostics().retainedCountryRecords,2);
 });
