@@ -5,7 +5,7 @@ import vm from 'node:vm';
 const source=readFileSync('omega_finance_analytics_runtime_v1.js','utf8');
 function context(){
  const listeners=new Map();
- const profiles=Array.from({length:249},(_,i)=>({
+ const profiles=Array.from({length:197},(_,i)=>({
   countryCode:String(i+1).padStart(3,'0'),iso3:i===0?'BGD':'X'+String(i).padStart(2,'0'),
   name:i===0?'Bangladesh':'Test country '+i,profileStatus:'ACTIVE',
   sourceValues:{gdp:10000000000+i*1000000,gdp_growth:5,inflation:3.5,unemployment_rate:5.2,debt:4000000000,budget_balance:-200000000,trade_balance:100000000,reserves:800000000},
@@ -30,7 +30,7 @@ function context(){
 }
 test('creates a distinct 30-day model preview for every country without enabling live charts',async()=>{
  const {ctx,profiles}=context(),d=await ctx.OmegaFinanceAnalyticsRuntime.init();
- assert.equal(d.countryCount,249);assert.equal(d.previewCountries,249);assert.equal(d.previewPointsPerMetric,31);
+ assert.equal(d.countryCount,197);assert.equal(d.previewCountries,197);assert.equal(d.previewPointsPerMetric,31);
  assert.equal(d.previewHorizonDays,30);assert.equal(d.liveStarted,false);assert.equal(d.gameStarted,false);
  const chart=ctx.OmegaFinanceAnalyticsRuntime.getCountrySeries('BGD','gdp');
  assert.equal(chart.mode,'MODEL_PREVIEW');assert.equal(chart.points.length,31);assert.equal(chart.points[0].label,'Baseline');assert.equal(chart.points[30].label,'Day 30');
@@ -40,10 +40,10 @@ test('creates a distinct 30-day model preview for every country without enabling
 });
 test('switches to live data on committed turns, ignores duplicate turns and caps live graph history',async()=>{
  const {ctx}=context();await ctx.OmegaFinanceAnalyticsRuntime.init();
- let out=ctx.OmegaFinanceAnalyticsRuntime.handleTurn({turn:1});assert.equal(out.ok,true);assert.equal(out.updated,249);assert.equal(out.mode,'LIVE_TURNS');
+ let out=ctx.OmegaFinanceAnalyticsRuntime.handleTurn({turn:1});assert.equal(out.ok,true);assert.equal(out.updated,197);assert.equal(out.mode,'LIVE_TURNS');
  let rows=ctx.OmegaFinanceAnalyticsRuntime.getCountrySeries('BGD','gdp');assert.equal(rows.mode,'LIVE_TURNS');assert.equal(rows.points.length,1);assert.equal(rows.points[0].kind,'LIVE_TURN');
  assert.equal(ctx.OmegaFinanceAnalyticsRuntime.handleTurn({turn:1}).duplicate,true);
  for(let i=2;i<=40;i++)ctx.OmegaFinanceAnalyticsRuntime.handleTurn({turn:i});
  rows=ctx.OmegaFinanceAnalyticsRuntime.getCountrySeries('BGD','gdp');assert.equal(rows.points.length,31);assert.equal(rows.points[0].label,'Turn 10');assert.equal(rows.points[30].label,'Turn 40');
- assert.equal(ctx.OmegaFinanceAnalyticsRuntime.diagnostics().liveCountryCount,249);
+ assert.equal(ctx.OmegaFinanceAnalyticsRuntime.diagnostics().liveCountryCount,197);
 });
