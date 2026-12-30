@@ -35,7 +35,6 @@ permissions:
 
 jobs:
   geographic-region-data:
-    if: github.event_name != 'pull_request' || github.event.pull_request.number != 743
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:

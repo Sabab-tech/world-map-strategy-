@@ -67,7 +67,6 @@ on:
       - '.github/workflows/omega-resource-mine-management.yml'
 jobs:
   resource-mine-management:
-    if: github.event_name != 'pull_request' || github.event.pull_request.number != 743
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

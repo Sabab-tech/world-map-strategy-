@@ -35,14 +35,11 @@ permissions:
 jobs:
   import-licensed-photos:
     if: >-
-      (github.event_name != 'pull_request' || github.event.pull_request.number != 743) &&
-      (
-        (github.event_name == 'push' &&
-        github.ref == 'refs/heads/feat/omega-ui-licensed-photo-assets-v1') ||
-        (github.event_name == 'pull_request' &&
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        github.event.pull_request.head.ref == 'feat/omega-ui-licensed-photo-assets-v1')
-      )
+      (github.event_name == 'push' &&
+       github.ref == 'refs/heads/feat/omega-ui-licensed-photo-assets-v1') ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.head.ref == 'feat/omega-ui-licensed-photo-assets-v1')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -93,14 +90,11 @@ jobs:
   verify-pull-request:
     needs: import-licensed-photos
     if: >-
-      (github.event_name != 'pull_request' || github.event.pull_request.number != 743) &&
-      (
-        always() &&
-        github.event_name == 'pull_request' &&
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        (needs['import-licensed-photos'].result == 'success' ||
-        needs['import-licensed-photos'].result == 'skipped')
-      )
+      always() &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (needs['import-licensed-photos'].result == 'success' ||
+       needs['import-licensed-photos'].result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: read

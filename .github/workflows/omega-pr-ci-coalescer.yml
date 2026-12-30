@@ -8,7 +8,7 @@ permissions:
 concurrency:
   group: omega-pr-ci-coalescer-${{ github.event.pull_request.number }}
   # Serialize cleanup runs; delayed synchronize events must not cancel the latest-head cleanup.
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   cancel-superseded-runs:
     if: github.event.pull_request.head.repo.full_name == github.repository

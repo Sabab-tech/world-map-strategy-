@@ -1,7 +1,4 @@
 name: OMEGA Commercial Baseline
-concurrency:
-  group: omega-pr-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
   pull_request:
@@ -66,7 +63,6 @@ permissions:
 
 jobs:
   commercial-baseline:
-    if: github.event_name != 'pull_request' || github.event.pull_request.number != 743
     name: Phase 6 shipment evidence and commercial role contracts
     runs-on: ubuntu-latest
     timeout-minutes: 15

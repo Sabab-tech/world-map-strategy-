@@ -34,7 +34,6 @@ permissions:
 
 jobs:
   chromium-startup-profile:
-    if: github.event_name != 'pull_request' || github.event.pull_request.number != 743
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
