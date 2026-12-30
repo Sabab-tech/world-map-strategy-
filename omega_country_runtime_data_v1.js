@@ -398,7 +398,10 @@
               error.status=response&&response.status||0;
               throw error;
             }
-            return await response.json();
+            const sharedParser=root.OmegaSharedJsonAssetLoader;
+            return sharedParser&&typeof sharedParser.parseResponse==='function'
+              ?await sharedParser.parseResponse(response,path)
+              :await response.json();
           })();
           const timeout=new Promise((resolve,reject)=>{
             timer=scheduleTimer(()=>{

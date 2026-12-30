@@ -1465,7 +1465,7 @@
       ]
     },
     {
-      "name": "North Korea",
+      "name": "Korea, Democratic People's Republic of",
       "capital": {
         "name": "Pyongyang",
         "type": "political",
@@ -1523,7 +1523,8 @@
           "type": "military",
           "description": "Naval base"
         }
-      ]
+      ],
+      "legacyName": "North Korea"
     },
     {
       "name": "Mongolia",
@@ -1662,7 +1663,7 @@
       ]
     },
     {
-      "name": "Taiwan",
+      "name": "Taiwan, Province of China",
       "capital": {
         "name": "Taipei",
         "type": "political",
@@ -1734,7 +1735,8 @@
           "type": "military",
           "description": "Strategic defense area"
         }
-      ]
+      ],
+      "legacyName": "Taiwan"
     },
     {
       "name": "Cambodia",
@@ -1798,7 +1800,7 @@
       ]
     },
     {
-      "name": "Laos",
+      "name": "Lao People's Democratic Republic",
       "capital": {
         "name": "Vientiane",
         "type": "political",
@@ -1856,10 +1858,11 @@
           "type": "military",
           "description": "Strategic southern zone"
         }
-      ]
+      ],
+      "legacyName": "Laos"
     },
     {
-      "name": "Brunei",
+      "name": "Brunei Darussalam",
       "capital": {
         "name": "Bandar Seri Begawan",
         "type": "political",
@@ -1917,7 +1920,8 @@
           "type": "military",
           "description": "Naval facility"
         }
-      ]
+      ],
+      "legacyName": "Brunei"
     },
     {
       "name": "Timor-Leste",
@@ -4767,11 +4771,11 @@
       ]
     },
     {
-      "name": "Czech Republic",
+      "name": "Czechia",
       "capital": {
         "name": "Prague",
         "type": "political",
-        "description": "National capital and major central European economic core",
+        "description": "National capital and major Central European core",
         "lat": 50.0755,
         "lon": 14.4378
       },
@@ -4785,16 +4789,16 @@
       ],
       "military": [
         {
-          "name": "Caslav Air Base",
-          "description": "Primary tactical air defense base and fighter jet wing",
+          "name": "Caslav Tactical Base",
+          "description": "Primary tactical air defense base and jet fighter wing",
           "lat": 49.9142,
           "lon": 15.3855
         }
       ],
       "secret": [
         {
-          "name": "Temelin Energy Zone",
-          "description": "High-security nuclear installation and power grid node",
+          "name": "Temelin Energy Grid",
+          "description": "High-security nuclear facility and national power grid command",
           "lat": 49.1801,
           "lon": 14.3777,
           "status": "locked"
@@ -4807,7 +4811,7 @@
           "lng": 14.4378,
           "role": "CAPITAL",
           "type": "political",
-          "description": "National capital and major central European economic core"
+          "description": "National capital and major Central European core"
         },
         {
           "name": "Brno",
@@ -4818,12 +4822,12 @@
           "description": "Central industrial, technology and manufacturing hub"
         },
         {
-          "name": "Caslav Air Base",
+          "name": "Caslav Tactical Base",
           "lat": 49.9142,
           "lng": 15.3855,
           "role": "MILITARY",
           "type": "military",
-          "description": "Primary tactical air defense base and fighter jet wing"
+          "description": "Primary tactical air defense base and jet fighter wing"
         }
       ]
     },
@@ -5926,7 +5930,7 @@
       ]
     },
     {
-      "name": "Moldova",
+      "name": "Moldova, Republic of",
       "capital": {
         "name": "Chisinau",
         "type": "political",
@@ -5984,7 +5988,8 @@
           "type": "military",
           "description": "Tactical air force command and logistics airfield"
         }
-      ]
+      ],
+      "legacyName": "Moldova"
     },
     {
       "name": "Malta",
@@ -6048,67 +6053,6 @@
       ]
     },
     {
-      "name": "Kosovo",
-      "capital": {
-        "name": "Pristina",
-        "type": "political",
-        "description": "National capital and central administrative hub",
-        "lat": 42.6629,
-        "lon": 21.1655
-      },
-      "economic": [
-        {
-          "name": "Mitrovica",
-          "description": "Northern industrial core and vital mineral mining hub",
-          "lat": 42.8901,
-          "lon": 20.8656
-        }
-      ],
-      "military": [
-        {
-          "name": "Film City Command",
-          "description": "Strategic KFOR international military command headquarters",
-          "lat": 42.65,
-          "lon": 21.14
-        }
-      ],
-      "secret": [
-        {
-          "name": "Gazivoda Lake Grid",
-          "description": "Highly guarded critical water and infrastructure defense perimeter",
-          "lat": 42.92,
-          "lon": 20.65,
-          "status": "locked"
-        }
-      ],
-      "cities": [
-        {
-          "name": "Pristina",
-          "lat": 42.6629,
-          "lng": 21.1655,
-          "role": "CAPITAL",
-          "type": "political",
-          "description": "National capital and central administrative hub"
-        },
-        {
-          "name": "Mitrovica",
-          "lat": 42.8901,
-          "lng": 20.8656,
-          "role": "ECONOMIC",
-          "type": "economic",
-          "description": "Northern industrial core and vital mineral mining hub"
-        },
-        {
-          "name": "Film City Command",
-          "lat": 42.65,
-          "lng": 21.14,
-          "role": "MILITARY",
-          "type": "military",
-          "description": "Strategic KFOR international military command headquarters"
-        }
-      ]
-    },
-    {
       "name": "Liechtenstein",
       "capital": {
         "name": "Vaduz",
@@ -6166,67 +6110,6 @@
           "role": "MILITARY",
           "type": "military",
           "description": "Southern gateway border and security coordination post"
-        }
-      ]
-    },
-    {
-      "name": "Czechia",
-      "capital": {
-        "name": "Prague",
-        "type": "political",
-        "description": "National capital and major Central European core",
-        "lat": 50.0755,
-        "lon": 14.4378
-      },
-      "economic": [
-        {
-          "name": "Brno",
-          "description": "Central industrial, technology and manufacturing hub",
-          "lat": 49.1951,
-          "lon": 16.6068
-        }
-      ],
-      "military": [
-        {
-          "name": "Caslav Tactical Base",
-          "description": "Primary tactical air defense base and jet fighter wing",
-          "lat": 49.9142,
-          "lon": 15.3855
-        }
-      ],
-      "secret": [
-        {
-          "name": "Temelin Energy Grid",
-          "description": "High-security nuclear facility and national power grid command",
-          "lat": 49.1801,
-          "lon": 14.3777,
-          "status": "locked"
-        }
-      ],
-      "cities": [
-        {
-          "name": "Prague",
-          "lat": 50.0755,
-          "lng": 14.4378,
-          "role": "CAPITAL",
-          "type": "political",
-          "description": "National capital and major Central European core"
-        },
-        {
-          "name": "Brno",
-          "lat": 49.1951,
-          "lng": 16.6068,
-          "role": "ECONOMIC",
-          "type": "economic",
-          "description": "Central industrial, technology and manufacturing hub"
-        },
-        {
-          "name": "Caslav Tactical Base",
-          "lat": 49.9142,
-          "lng": 15.3855,
-          "role": "MILITARY",
-          "type": "military",
-          "description": "Primary tactical air defense base and jet fighter wing"
         }
       ]
     },
@@ -7080,7 +6963,7 @@
       ]
     },
     {
-      "name": "Democratic Republic of the Congo",
+      "name": "DR Congo",
       "capital": {
         "name": "Kinshasa",
         "type": "political",
@@ -7138,7 +7021,8 @@
           "type": "military",
           "description": "Vast strategic military airfield and aerospace depot"
         }
-      ]
+      ],
+      "legacyName": "Democratic Republic of the Congo"
     },
     {
       "name": "Angola",
@@ -8741,7 +8625,7 @@
       ]
     },
     {
-      "name": "Republic of the Congo",
+      "name": "Congo Republic",
       "capital": {
         "name": "Brazzaville",
         "type": "political",
@@ -8799,7 +8683,8 @@
           "type": "military",
           "description": "Primary tactical air defense and aviation airfield"
         }
-      ]
+      ],
+      "legacyName": "Republic of the Congo"
     },
     {
       "name": "Equatorial Guinea",
@@ -9473,7 +9358,7 @@
       ]
     },
     {
-      "name": "Swaziland",
+      "name": "Eswatini",
       "capital": {
         "name": "Mbabane",
         "type": "political",
@@ -9531,7 +9416,8 @@
           "type": "military",
           "description": "Strategic military airfield and aviation defense command"
         }
-      ]
+      ],
+      "legacyName": "Swaziland"
     },
     {
       "name": "Western Sahara",
@@ -9778,7 +9664,7 @@
       ]
     },
     {
-      "name": "Cape Verde",
+      "name": "Cabo Verde",
       "capital": {
         "name": "Praia",
         "type": "political",
@@ -9836,7 +9722,8 @@
           "type": "military",
           "description": "Strategic mid-Atlantic defense military airfield command"
         }
-      ]
+      ],
+      "legacyName": "Cape Verde"
     },
     {
       "name": "Sao Tome and Principe",
@@ -10463,7 +10350,7 @@
       ]
     },
     {
-      "name": "Micronesia",
+      "name": "Micronesia, Federated States of",
       "capital": {
         "name": "Palikir",
         "type": "political",
@@ -10521,7 +10408,8 @@
           "type": "military",
           "description": "Strategic coastal patrol vessel base and maritime command"
         }
-      ]
+      ],
+      "legacyName": "Micronesia"
     },
     {
       "name": "Marshall Islands",
@@ -10768,7 +10656,7 @@
       ]
     },
     {
-      "name": "United States of America",
+      "name": "United States",
       "capital": {
         "name": "Washington D.C.",
         "type": "political",
@@ -10840,7 +10728,8 @@
           "type": "military",
           "description": "World's largest naval station and Atlantic fleet headquarters"
         }
-      ]
+      ],
+      "legacyName": "United States of America"
     },
     {
       "name": "Canada",
@@ -12682,7 +12571,7 @@
       ]
     },
     {
-      "name": "Bolivia",
+      "name": "Bolivia, Plurinational State of",
       "capital": {
         "name": "La Paz",
         "type": "political",
@@ -12740,7 +12629,8 @@
           "type": "military",
           "description": "Primary northern river fleet command and border guard post"
         }
-      ]
+      ],
+      "legacyName": "Bolivia"
     },
     {
       "name": "Paraguay",

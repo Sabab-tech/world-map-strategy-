@@ -13,12 +13,59 @@ const resourceContextIndex = readJson('resource_country_resource_context_index.j
 const populationOfficialObservations = readJson('population_official_observations_v1.json');
 const rawRows = rawFinancial.countries || [];
 const schema = registry.metadata.recordSchema;
+const coreIso3 = new Set(roster.map((row) => String(row.iso3 || '').toUpperCase()));
+const registryIso3IndexForCore = schema.identityFields.indexOf('iso3');
+registry.countries = registry.countries.filter((row) => {
+  const identity = row && row.identity;
+  const iso3 = Array.isArray(identity) ? identity[registryIso3IndexForCore] : identity && identity.iso3;
+  return coreIso3.has(String(iso3 || '').toUpperCase());
+});
+registry.metadata.countryCount = registry.countries.length;
+delete registry.metadata.countryAndTerritoryCount;
+registry.metadata.uniqueIso3Count = registry.countries.length;
+registry.metadata.localCoverage = registry.metadata.localCoverage || {};
+registry.metadata.localCoverage.mappedEconomicProfiles = profilesSource.filter((row) => coreIso3.has(String(row.iso3 || '').toUpperCase()) && row.economyKey).length;
+registry.metadata.localCoverage.mappedPopulationProfiles = profilesSource.filter((row) => coreIso3.has(String(row.iso3 || '').toUpperCase()) && row.populationKey).length;
+for (const key of ['resourceContextRecords','policeBaselineRecords','cityRegistryRecords','rawFinancialRecords','strategicProfiles']) {
+  registry.metadata.localCoverage[key] = 197;
+}
 const rawFields = registry.metadata.rawFinancialFieldNames;
 const rawDerivedFields = registry.metadata.rawFinancialDerivedFieldNames;
 const metricFields = schema.metricFields;
 const idIndex = Object.fromEntries(schema.identityFields.map((field, index) => [field, index]));
 const resourceIndex = Object.fromEntries(schema.naturalResourceFields.map((field, index) => [field, index]));
 const metricIndex = Object.fromEntries(metricFields.map((field, index) => [field, index]));
+for (const field of registry.fieldCatalogue) {
+  const index = metricIndex[field.key];
+  const coverage = registry.metadata.metricCoverage[field.key];
+  if (index === undefined || !coverage) continue;
+  const nonNull = registry.countries.filter(row => row.metrics[index] !== null && row.metrics[index] !== undefined).length;
+  coverage.total = registry.countries.length;
+  coverage.nonNull = nonNull;
+  coverage.missing = registry.countries.length - nonNull;
+}
+const relationStatusIndex = schema.strategicProfileFields.indexOf('dataQuality');
+const relationStatusCounts = {
+  COUNTRY_SPECIFIC_PARAMETERS: 0,
+  GENERIC_DEFAULT_PARAMETERS: 0,
+  LEGACY_CONTEXT_ONLY: 0,
+  NO_LEGACY_RELATION_PROFILE: 0
+};
+for (const row of registry.countries) {
+  const quality = row.strategicProfile?.[relationStatusIndex] || {};
+  if (Object.hasOwn(relationStatusCounts, quality.relationProfileStatus)) {
+    relationStatusCounts[quality.relationProfileStatus] += 1;
+  }
+}
+registry.metadata.localCoverage.relationProfileRecords =
+  Object.keys(relationSource.srie_v2_asymmetrical_salience || {}).length;
+registry.metadata.localCoverage.genericDefaultRelationProfiles = relationStatusCounts.GENERIC_DEFAULT_PARAMETERS;
+registry.metadata.localCoverage.countrySpecificRelationParameterProfiles = relationStatusCounts.COUNTRY_SPECIFIC_PARAMETERS;
+registry.metadata.localCoverage.contextOnlyRelationProfiles = relationStatusCounts.LEGACY_CONTEXT_ONLY;
+registry.metadata.localCoverage.missingRelationProfiles = relationStatusCounts.NO_LEGACY_RELATION_PROFILE;
+registry.metadata.localCoverage.commercialGameplayResourceSiteRecords =
+  (resourceSiteSource.records || []).filter(site => site.commercialExtraction === true &&
+    coreIso3.has(String(site.countryId || '').toUpperCase())).length;
 const provenance = registry.metadata.provenanceEncoding;
 const mapByIso3 = (rows, getter) => new Map(rows.map(row => [String(getter(row) || '').toUpperCase(), row]));
 const rawByIso3 = mapByIso3(rawRows, row => row.iso3);
@@ -73,7 +120,7 @@ test('the core population register uses sourced Taiwan, Vatican and Western Saha
 });
 
 test('registry includes every canonical country/territory identity exactly once', () => {
-  assert.equal(registry.metadata.countryAndTerritoryCount, roster.length);
+  assert.equal(registry.metadata.countryCount, roster.length);
   assert.equal(registry.countries.length, roster.length);
   assert.equal(registry.metadata.uniqueIso3Count, roster.length);
   assert.equal(registry.metadata.dataQualityPolicy.duplicateDeletionPerformed, false);

@@ -11,8 +11,8 @@ const indexHtml=readFileSync('index.html','utf8');
 const layoutRepairCss=readFileSync('omega_ministry_layout_repair_v1.css','utf8');
 
 test('all map country and area identities exist, and unknown values are explicit',()=>{
-  assert.equal(profileData.countries.length,249);
-  assert.equal(profileData.metadata.countryCount,249);
+  assert.equal(profileData.countries.length,197);
+  assert.equal(profileData.metadata.countryCount,197);
   assert.ok(profileData.metadata.mappedEconomicProfiles>=220);
   assert.ok(profileData.countries.every(p=>p.countryCode&&p.iso3&&p.name));
   const missing=profileData.countries.filter(p=>p.profileStatus==='UNAVAILABLE');
@@ -99,7 +99,7 @@ function createRuntime(options={}){
   }
   return {context,state,document,elements,schedulerHandlers,handlers,getEconomyKeyScans:()=>economyKeyScans};
 }
-test('Finance root state cache avoids rescanning the full 249-country economy registry on repeated reads',async()=>{
+test('Finance root state cache avoids rescanning the full 197-country economy registry on repeated reads',async()=>{
   const {context,state,getEconomyKeyScans}=createRuntime();
   await context.OmegaFinanceMinistry.init();
   const scansAfterInitialization=getEconomyKeyScans();
@@ -138,7 +138,7 @@ test('initial fiscal period index uses the live Simulation clock duration',async
 
 test('Finance preserves existing finance data and enforces allocation, treasury and tax rules',async()=>{
   const {context,state}=createRuntime();const boot=await context.OmegaFinanceMinistry.init();
-  assert.equal(boot.initialized,true);assert.equal(boot.profileCount,249);assert.equal(state.finance.BGD.available,4000000000);assert.equal(state.finance.BGD.reserves,456);
+  assert.equal(boot.initialized,true);assert.equal(boot.profileCount,197);assert.equal(state.finance.BGD.available,4000000000);assert.equal(state.finance.BGD.reserves,456);
   assert.ok(context.OmegaFinanceMinistry.getFinanceState('BGD').treasuryBalanceUsd>0);
   let r=context.OmegaFinanceMinistry.applyAction({type:'spend-budget',countryId:'BGD',department:'interior',amountUsd:1000,spendType:'purchase'});
   assert.equal(r.ok,true,'the country starts with a configured budget sector');

@@ -8,7 +8,7 @@ permissions:
 concurrency:
   group: omega-pr-ci-coalescer-${{ github.event.pull_request.number }}
   # Serialize cleanup runs; delayed synchronize events must not cancel the latest-head cleanup.
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   cancel-superseded-runs:
     if: github.event.pull_request.head.repo.full_name == github.repository
@@ -34,7 +34,7 @@ jobs:
           echo "Cleaning obsolete PR runs; current branch head is ${HEAD_SHA}"
           mapfile -t stale_run_ids < <(
             gh run list --repo "$GITHUB_REPOSITORY" --branch "$HEAD_REF" --limit 1000 --json databaseId,status,headSha,workflowName |
-              jq -r --arg current "$HEAD_SHA" '.[] | select(.headSha != $current and .status != "completed" and (.workflowName != "OMEGA Private Enterprise Real Browser E2E" or .status == "queued" or .status == "pending")) | .databaseId'
+              jq -r --arg current "$HEAD_SHA" --arg own "$GITHUB_RUN_ID" '.[] | select((.databaseId | tostring) != $own and .headSha != $current and .status != "completed" and (.workflowName != "OMEGA Private Enterprise Real Browser E2E" or .status == "queued" or .status == "pending")) | .databaseId'
           )
           for run_id in "${stale_run_ids[@]}"; do
             # Cancellation can race with GitHub entering its cancelling state.

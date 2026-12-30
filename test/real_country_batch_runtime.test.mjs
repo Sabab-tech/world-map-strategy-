@@ -10,9 +10,9 @@ assert.ok(opponent?.instance, 'Opponent country runtime must load');
 
 const countries = JSON.parse(await fs.readFile(new URL('../countries.json', import.meta.url), 'utf8'));
 assert.ok(Array.isArray(countries));
-assert.equal(countries.length, 249);
+assert.equal(countries.length, 197);
 const unique = new Set(countries.map(x => x.code));
-assert.equal(unique.size, 249);
+assert.equal(unique.size, 197);
 const coreCountryContext=JSON.parse(await fs.readFile(new URL('../resource_country_resource_context_index.json',import.meta.url),'utf8'));
 assert.equal(coreCountryContext.countryCount,197);
 

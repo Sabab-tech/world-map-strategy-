@@ -215,7 +215,7 @@ test('fresh session seeds opening stock and starting factories for the player co
   const { context, api, emittedEvents, emitSimulationEvent } = makeHarness(state);
   const ready = await api.ready;
   assert.equal(ready.status, 'READY');
-  assert.equal(ready.countryCount, 249);
+  assert.equal(ready.countryCount, 197);
   assert.equal(ready.resourceProfileCount, 41);
   assert.equal(ready.factoryProfileCount, 21);
   assert.equal(ready.factoryInputCountryCount, 197);
@@ -484,7 +484,7 @@ test('mid-game existing save receives one additive player-country inventory reco
   assert.ok(originalFactoryIds.every(id => state.economy.BGD.productionAssets.some(row => row.id === id)),
     'all existing factory assets are preserved');
   assert.equal(Object.keys(state.resource).length, 1,
-    'recovery activates only the selected player country rather than materializing all 249 country buckets');
+    'recovery activates only the selected player country rather than materializing any non-player country buckets');
   const inventoryAfterRecovery = JSON.stringify(state.resource.BGD.inventory);
   const factoryIdsAfterRecovery = JSON.stringify(state.economy.BGD.productionAssets.map(row => row.id).sort());
   const repeated = await api.initializeForSession(state.simulation.session);

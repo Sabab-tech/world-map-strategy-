@@ -61,9 +61,9 @@ test('country identity lookup preserves 197 core countries and all geographic id
   assert.equal(await bridge.init(), true);
   const diagnostics = bridge.diagnostics();
   assert.equal(diagnostics.ready, true);
-  assert.equal(diagnostics.countryCount, countries.length,
-    'the geography identity bridge must retain all 249 country/territory records');
-  assert.equal(diagnostics.canonicalRosterCount, countries.length);
+  assert.equal(diagnostics.countryCount, 197,
+    'the identity bridge must retain only the 197 canonical country identities');
+  assert.equal(diagnostics.canonicalRosterCount, 197);
   assert.equal(diagnostics.complete, true);
 
   const germany = countries.find(row => String(row.name).toLowerCase() === 'germany');

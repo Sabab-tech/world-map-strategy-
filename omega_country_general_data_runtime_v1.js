@@ -90,7 +90,10 @@ async function fetchCountryPayload(requestKey){
       const error=Error('COUNTRY_GENERAL_DATA_FETCH_FAILED'+(response&&response.status?':'+response.status:''));
       error.status=response&&response.status||0;throw error;
      }
-     return await response.json();
+     const parser=root.OmegaSharedJsonAssetLoader;
+     return parser&&typeof parser.parseResponse==='function'
+       ?await parser.parseResponse(response,path)
+       :await response.json();
     })();
     const timeout=new Promise((resolve,reject)=>{
      timer=scheduleTimer(()=>{

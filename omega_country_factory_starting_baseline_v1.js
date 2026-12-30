@@ -112,7 +112,9 @@
         if (!response || response.ok === false) {
           throw new Error('COUNTRY_FACTORY_STARTING_BASELINE_FETCH_FAILED:' + path);
         }
-        return response.json();
+        var parser=g.OmegaSharedJsonAssetLoader;
+        return parser&&typeof parser.parseResponse==='function'
+          ?parser.parseResponse(response,path):response.json();
       });
       var timer = null;
       var timeout = new Promise(function (_, reject) {

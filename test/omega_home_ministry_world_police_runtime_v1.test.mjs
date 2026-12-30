@@ -103,7 +103,7 @@ beforeEach(() => {
 
 test('world police baseline covers the full country registry with provenance-separated population and homicide rows', () => {
   assert.equal(baselineData.schemaVersion, '1.0.0');
-  assert.equal(baselineData.countries.length, 249);
+  assert.equal(baselineData.countries.length, 197);
   assert.equal(vehicleTypes.length, 15);
   assert.ok(populationRows.length >= 210);
   assert.ok(observedHomicideRows.length >= 180);
@@ -144,10 +144,10 @@ test('country-aware modeled fleet baseline has diverse country mixes and transpa
 test('baseline bootstrap seeds every country once, preserves a country opening fleet and produces a baseline crime index of 100', () => {
   const result = engine.bootstrapCountryPoliceBaselines(baselineData.countries);
   assert.equal(result.ok, true);
-  assert.equal(result.countryCount, 249);
+  assert.equal(result.countryCount, 197);
   assert.ok(result.seededCountries >= 240);
   assert.equal(globalThis.Game.state.interior.BD.police.baselineVersion, 1);
-  assert.equal(Object.keys(globalThis.Game.state.interior).length >= 249, true);
+  assert.equal(Object.keys(globalThis.Game.state.interior).length >= 197, true);
   const bangladesh = baselineData.countries.find(row => row.iso3 === 'BGD');
   const s = engine.getState('BD');
   assert.equal(s.policeCount, bangladesh.baselinePolice.activePersonnel);

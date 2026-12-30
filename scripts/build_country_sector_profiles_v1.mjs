@@ -34,6 +34,17 @@ const recordSchema = registry.metadata && registry.metadata.recordSchema;
 if (!Array.isArray(registry.countries) || !recordSchema || recordSchema.encoding !== 'ORDERED_VALUE_ARRAYS_V1') {
   throw new Error('COUNTRY_GENERAL_REGISTRY_SCHEMA_UNSUPPORTED');
 }
+const coreCountryContext = readJson(resolve(ROOT, 'resource_country_resource_context_index.json'));
+const coreIso3 = new Set(Object.keys(coreCountryContext.countries || {}).map((code) => String(code).toUpperCase()));
+const identityIso3Index = recordSchema.identityFields.indexOf('iso3');
+registry.countries = registry.countries.filter((row) => {
+  const identity = row && row.identity;
+  const iso3 = Array.isArray(identity) ? identity[identityIso3Index] : identity && identity.iso3;
+  return coreIso3.has(String(iso3 || '').toUpperCase());
+});
+registry.metadata.countryCount = registry.countries.length;
+if (registry.countries.length !== 197 || coreIso3.size !== 197) throw new Error('CORE_COUNTRY_REGISTRY_MUST_BE_197');
+delete registry.metadata.countryAndTerritoryCount;
 if (!Array.isArray(schema.sectors) || !Array.isArray(schema.derivedMetrics) || !Array.isArray(schema.calculationModels)) {
   throw new Error('COUNTRY_SECTOR_SCHEMA_INVALID');
 }
@@ -382,9 +393,8 @@ for (const profile of profiles) {
 
 const iso3 = profiles.map((profile) => profile.identity.iso3);
 const duplicateIds = iso3.filter((code, index) => iso3.indexOf(code) !== index);
-if (profiles.length !== registry.metadata.countryAndTerritoryCount || duplicateIds.length) {
-  throw new Error('PROFILE_ROSTER_INTEGRITY_FAILED: rows=' + profiles.length + ', expected=' +
-    registry.metadata.countryAndTerritoryCount + ', duplicateIso3=' + duplicateIds.join(','));
+if (profiles.length !== 197 || duplicateIds.length) {
+  throw new Error('PROFILE_ROSTER_INTEGRITY_FAILED: rows=' + profiles.length + ', expected=197, duplicateIso3=' + duplicateIds.join(','));
 }
 const sectorCoverage = Object.fromEntries(schema.sectors.map((sector) => [sector.id, {
   total: profiles.length,
@@ -404,7 +414,7 @@ const metadata = {
   generatedAt: new Date().toISOString(),
   generatedFrom: INPUT,
   sourceRegistryGeneratedAt: registry.metadata.generatedAt || null,
-  countryAndTerritoryCount: profiles.length,
+  countryCount: profiles.length,
   uniqueIso3Count: new Set(iso3).size,
   duplicateIdentityCount: duplicateIds.length,
   sourceRegistryBaselineYear: registry.metadata.baselineYear ?? null,

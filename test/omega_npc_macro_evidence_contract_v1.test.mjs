@@ -8,10 +8,10 @@ const readText = path => readFile(new URL('../' + path, import.meta.url), 'utf8'
 test('economic baseline coverage is explicitly historical and incomplete', async () => {
   const registry = await readJson('economy_global_profiles_v1.json');
   assert.equal(registry.metadata.baselineYear, 2015);
-  assert.equal(registry.metadata.countryCount, 249);
-  assert.equal(registry.metadata.mappedEconomicProfiles, 230);
-  assert.equal(registry.metadata.mappedPopulationProfiles, 195);
-  assert.equal(registry.metadata.coverage.missingEconomicProfileCount, 19);
+  assert.equal(registry.metadata.countryCount, 197);
+  assert.equal(registry.metadata.mappedEconomicProfiles, 197);
+  assert.equal(registry.metadata.mappedPopulationProfiles, 181);
+  assert.equal(registry.metadata.coverage.missingEconomicProfileCount, 0);
   assert.match(registry.metadata.provenanceWarning, /not been independently revalidated/i);
   assert.equal(registry.metadata.dataPolicy.includes('no missing national statistics are invented'), true);
 });

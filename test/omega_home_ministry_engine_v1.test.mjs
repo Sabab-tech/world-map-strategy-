@@ -484,9 +484,9 @@ test('world fleet registry includes every baseline country and ties vehicle orde
   assert.equal(boot.ok, true, JSON.stringify(boot));
   const registry = api.getWorldFleetSnapshot();
   assert.equal(registry.available, true);
-  assert.equal(registry.countryCount, 249);
-  assert.equal(registry.countries.length, 249);
-  assert.equal(new Set(registry.countries.map(row => row.countryCode)).size, 249);
+  assert.equal(registry.countryCount, 197);
+  assert.equal(registry.countries.length, 197);
+  assert.equal(new Set(registry.countries.map(row => row.countryCode)).size, 197);
   assert.equal(registry.totalBaselineUnits, rows.reduce((sum, row) => sum + row.baselineFleet.totalUnits, 0));
   assert.ok(registry.countries.every(row => Object.keys(row.ownedCountsByTier).length === api.VEHICLES.length));
   const baseline = rows.find(row => row.code === 'BD');

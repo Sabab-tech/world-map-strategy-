@@ -36,7 +36,7 @@
           typeof e.bootstrapCountryPoliceBaselinesCooperatively !== 'function')) {
         throw new Error('HOME_MINISTRY_BASELINE_API_UNAVAILABLE');
       }
-      if (!payload || payload.schemaVersion !== '1.0.0' || !Array.isArray(payload.countries) || payload.countries.length < 200)
+      if (!payload || payload.schemaVersion !== '1.0.0' || !Array.isArray(payload.countries) || payload.countries.length !== 197)
         throw new Error('POLICE_BASELINE_DATA_INVALID');
       var bootstrap = typeof e.bootstrapCountryPoliceBaselinesCooperatively === 'function'
         ? e.bootstrapCountryPoliceBaselinesCooperatively(payload.countries, { chunkSize: 1 })
@@ -69,7 +69,7 @@
   if (g.document) {
     var start = function () {
       // Do not compete with the first map/cabinet paint. Bootstrap still runs
-      // automatically, but its 249-country writes are yielded in small slices.
+      // automatically, but its 197-country writes are yielded in small slices.
       if (typeof g.requestIdleCallback === 'function') {
         g.requestIdleCallback(function () { init(); }, { timeout: 1200 });
       } else if (typeof g.setTimeout === 'function') {

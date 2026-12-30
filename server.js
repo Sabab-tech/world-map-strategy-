@@ -32,6 +32,32 @@ const COUNTRY_DOMAIN_FILES = Object.freeze({
 });
 const normalizeCountryLookup = value => String(value ?? '').normalize('NFKD')
   .replace(/[\u0300-\u036f]/g, '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '');
+const CORE_COUNTRY_LOOKUPS = new Set();
+try {
+  const coreRows = JSON.parse(fs.readFileSync(path.join(__dirname, 'countries.json'), 'utf8'));
+  const coreIso3 = new Set(coreRows.map(row => String(row.iso3 || '').toUpperCase()));
+  const addCoreLookup = value => {
+    const key = normalizeCountryLookup(value);
+    if (key) CORE_COUNTRY_LOOKUPS.add(key);
+  };
+  for (const row of coreRows) {
+    for (const value of [row.code,row.iso2,row.iso3,row.numericCode,row.name,row.officialName,row.shortName,row.displayName,
+      ...(Array.isArray(row.aliases)?row.aliases:[])]) addCoreLookup(value);
+  }
+  // Economy and population APIs may address a country by its canonical profile key.
+  const profiles = JSON.parse(fs.readFileSync(path.join(__dirname, 'economy_global_profiles_v1.json'), 'utf8')).countries || [];
+  for (const profile of profiles) {
+    if (!coreIso3.has(String(profile.iso3 || '').toUpperCase())) continue;
+    for (const value of [profile.countryCode,profile.iso3,profile.numericCode,profile.name,profile.officialName,
+      profile.economyKey,profile.populationKey]) addCoreLookup(value);
+  }
+  if (coreIso3.size !== 197) throw new Error('CORE_COUNTRY_ROSTER_MUST_BE_197');
+} catch (error) {
+  console.warn('[Country Data API] Core 197-country allowlist unavailable:', error?.message || error);
+}
+function isCoreCountryLookup(lookup) {
+  return CORE_COUNTRY_LOOKUPS.has(String(lookup || ''));
+}
 function countryRowMatches(row, identityFields, lookup) {
   if (!row || !row.identity) return false;
   const pairs = Array.isArray(row.identity)
@@ -272,6 +298,7 @@ app.get('/api/omega/country-domain/:domain/:countryKey', async (req,res) => {
   const filePath=COUNTRY_DOMAIN_FILES[domain];
   const lookup=normalizeCountryLookup(req.params.countryKey);
   if(!filePath||!lookup)return res.status(400).json({ok:false,error:'COUNTRY_DOMAIN_REQUEST_INVALID'});
+  if(!isCoreCountryLookup(lookup))return res.status(404).json({ok:false,error:'COUNTRY_NOT_IN_CORE_ROSTER'});
   try {
     const data=await readTransientCountryDataset(filePath);
     let record=null;
@@ -295,6 +322,7 @@ app.get('/api/omega/country-domain/:domain/:countryKey', async (req,res) => {
 app.get('/api/omega/country-general-data/:countryId', async (req,res) => {
   const lookup=normalizeCountryLookup(req.params.countryId);
   if(!lookup)return res.status(400).json({ok:false,error:'COUNTRY_ID_REQUIRED'});
+  if(!isCoreCountryLookup(lookup))return res.status(404).json({ok:false,error:'COUNTRY_NOT_IN_CORE_ROSTER'});
   try {
     const found=await countryScopedDataset(COUNTRY_GENERAL_REGISTRY_PATH,lookup,
       data=>data?.metadata?.recordSchema?.identityFields||[]);
@@ -316,6 +344,7 @@ app.get('/api/omega/country-general-data/:countryId', async (req,res) => {
 app.get('/api/omega/country-sector-profile/:countryId', async (req,res) => {
   const lookup=normalizeCountryLookup(req.params.countryId);
   if(!lookup)return res.status(400).json({ok:false,error:'COUNTRY_ID_REQUIRED'});
+  if(!isCoreCountryLookup(lookup))return res.status(404).json({ok:false,error:'COUNTRY_NOT_IN_CORE_ROSTER'});
   try {
     const found=await countryScopedDataset(COUNTRY_SECTOR_PROFILES_PATH,lookup,()=>[]);
     if(!found.row)return res.status(404).json({ok:false,error:'COUNTRY_SECTOR_PROFILE_NOT_FOUND'});

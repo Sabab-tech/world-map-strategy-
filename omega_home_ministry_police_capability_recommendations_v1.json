@@ -4,7 +4,7 @@
   "modelVersion": "POLICE-CAPABILITY-RECOMMENDATION-1",
   "baselineSource": "omega_home_ministry_country_police_baseline_v1.json",
   "description": "Country-by-country game recommendations for police training and recruitment capability levels. These are derived model recommendations, not a claim about any country's official police academy, recruitment rank, staffing roster, or legal requirements.",
-  "countryCount": 249,
+  "countryCount": 197,
   "methodology": {
     "training": "round(1 + 0.035×economyCapacityIndex + 0.02×urbanComplexityIndex + 0.01×remoteCoverageIndex + 0.8×min(cybercrimeRatePer100k/100,1)); clamp 1–10.",
     "recruitment": "round(1 + 4×modeledStaffingGap + 0.025×economyCapacityIndex + 2.5×populationScale + 0.01×urbanComplexityIndex); clamp 1–10. Population scale is log-normalized to [0,1].",
@@ -65,31 +65,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "AX",
-      "iso2": "AX",
-      "iso3": "ALA",
-      "name": "Åland Islands",
-      "region": "Northern Europe",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "AL",
       "iso2": "AL",
       "iso3": "ALB",
@@ -133,31 +108,6 @@
         "cybercrimeRatePer100k": 72.7,
         "modeledStaffingRatePer100k": 139.3,
         "gameTargetStaffingRatePer100k": 153.2,
-        "modeledStaffingGapPct": 9.1
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "AS",
-      "iso2": "AS",
-      "iso3": "ASM",
-      "name": "American Samoa",
-      "region": "Polynesia",
-      "recommendedTrainingLevel": 6,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 6,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": 46029,
-        "populationYear": 2025,
-        "economyCapacityIndex": 75,
-        "urbanComplexityIndex": 53.9,
-        "remoteCoverageIndex": 22.2,
-        "cybercrimeRatePer100k": 80.7,
-        "modeledStaffingRatePer100k": 151.8,
-        "gameTargetStaffingRatePer100k": 167,
         "modeledStaffingGapPct": 9.1
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
@@ -211,56 +161,6 @@
         "modeledStaffingGapPct": 22.8
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "AI",
-      "iso2": "AI",
-      "iso3": "AIA",
-      "name": "Anguilla",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "AQ",
-      "iso2": "AQ",
-      "iso3": "ATA",
-      "name": "Antarctica",
-      "region": "Antarctica",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
       "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
@@ -337,31 +237,6 @@
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "AW",
-      "iso2": "AW",
-      "iso3": "ABW",
-      "name": "Aruba",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 3,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 1,
-      "modelInputs": {
-        "population": 108785,
-        "populationYear": 2025,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
@@ -640,31 +515,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "BM",
-      "iso2": "BM",
-      "iso3": "BMU",
-      "name": "Bermuda",
-      "region": "Northern America",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 3,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 1,
-      "modelInputs": {
-        "population": 64555,
-        "populationYear": 2025,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "BT",
       "iso2": "BT",
       "iso3": "BTN",
@@ -712,31 +562,6 @@
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "BQ",
-      "iso2": "BQ",
-      "iso3": "BES",
-      "name": "Bonaire, Sint Eustatius and Saba",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
@@ -790,31 +615,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "BV",
-      "iso2": "BV",
-      "iso3": "BVT",
-      "name": "Bouvet Island",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "BR",
       "iso2": "BR",
       "iso3": "BRA",
@@ -837,31 +637,6 @@
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "IO",
-      "iso2": "IO",
-      "iso3": "IOT",
-      "name": "British Indian Ocean Territory",
-      "region": "Sub-Saharan Africa",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
@@ -1065,31 +840,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "KY",
-      "iso2": "KY",
-      "iso3": "CYM",
-      "name": "Cayman Islands",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 3,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 1,
-      "modelInputs": {
-        "population": 75844,
-        "populationYear": 2025,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.7,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "CF",
       "iso2": "CF",
       "iso3": "CAF",
@@ -1187,56 +937,6 @@
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "CX",
-      "iso2": "CX",
-      "iso3": "CXR",
-      "name": "Christmas Island",
-      "region": "Australia and New Zealand",
-      "recommendedTrainingLevel": 7,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 7,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": 2000,
-        "populationYear": 2015,
-        "economyCapacityIndex": 100,
-        "urbanComplexityIndex": 62,
-        "remoteCoverageIndex": 15,
-        "cybercrimeRatePer100k": 93.1,
-        "modeledStaffingRatePer100k": 167.1,
-        "gameTargetStaffingRatePer100k": 183.8,
-        "modeledStaffingGapPct": 9.1
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "Higher modeled training target reflects institutional capacity and operational complexity inputs.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "CC",
-      "iso2": "CC",
-      "iso3": "CCK",
-      "name": "Cocos (Keeling) Islands",
-      "region": "Australia and New Zealand",
-      "recommendedTrainingLevel": 7,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 7,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": 600,
-        "populationYear": 2015,
-        "economyCapacityIndex": 100,
-        "urbanComplexityIndex": 62,
-        "remoteCoverageIndex": 15,
-        "cybercrimeRatePer100k": 93.1,
-        "modeledStaffingRatePer100k": 167.1,
-        "gameTargetStaffingRatePer100k": 183.8,
-        "modeledStaffingGapPct": 9.1
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "Higher modeled training target reflects institutional capacity and operational complexity inputs.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
@@ -1340,31 +1040,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "CK",
-      "iso2": "CK",
-      "iso3": "COK",
-      "name": "Cook Islands",
-      "region": "Polynesia",
-      "recommendedTrainingLevel": 6,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 6,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": 18000,
-        "populationYear": 2015,
-        "economyCapacityIndex": 82,
-        "urbanComplexityIndex": 46.5,
-        "remoteCoverageIndex": 28.8,
-        "cybercrimeRatePer100k": 81,
-        "modeledStaffingRatePer100k": 150.2,
-        "gameTargetStaffingRatePer100k": 165.2,
-        "modeledStaffingGapPct": 9.1
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "CR",
       "iso2": "CR",
       "iso3": "CRI",
@@ -1462,31 +1137,6 @@
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "CW",
-      "iso2": "CW",
-      "iso3": "CUW",
-      "name": "Curaçao",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": 156263,
-        "populationYear": 2025,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.5,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
@@ -1840,56 +1490,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "FK",
-      "iso2": "FK",
-      "iso3": "FLK",
-      "name": "Falkland Islands (Malvinas)",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.8,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "FO",
-      "iso2": "FO",
-      "iso3": "FRO",
-      "name": "Faroe Islands",
-      "region": "Northern Europe",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 3,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 1,
-      "modelInputs": {
-        "population": 54900,
-        "populationYear": 2025,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.8,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "FJ",
       "iso2": "FJ",
       "iso3": "FJI",
@@ -1962,81 +1562,6 @@
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "GF",
-      "iso2": "GF",
-      "iso3": "GUF",
-      "name": "French Guiana",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.2,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "PF",
-      "iso2": "PF",
-      "iso3": "PYF",
-      "name": "French Polynesia",
-      "region": "Polynesia",
-      "recommendedTrainingLevel": 6,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 6,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": 282465,
-        "populationYear": 2025,
-        "economyCapacityIndex": 85,
-        "urbanComplexityIndex": 39.7,
-        "remoteCoverageIndex": 34.8,
-        "cybercrimeRatePer100k": 78.7,
-        "modeledStaffingRatePer100k": 147.6,
-        "gameTargetStaffingRatePer100k": 162.4,
-        "modeledStaffingGapPct": 9.1
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "TF",
-      "iso2": "TF",
-      "iso3": "ATF",
-      "name": "French Southern Territories",
-      "region": "Sub-Saharan Africa",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
@@ -2165,31 +1690,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "GI",
-      "iso2": "GI",
-      "iso3": "GIB",
-      "name": "Gibraltar",
-      "region": "Southern Europe",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 3,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 1,
-      "modelInputs": {
-        "population": 40126,
-        "populationYear": 2025,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.8,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "GR",
       "iso2": "GR",
       "iso3": "GRC",
@@ -2212,31 +1712,6 @@
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "GL",
-      "iso2": "GL",
-      "iso3": "GRL",
-      "name": "Greenland",
-      "region": "Northern America",
-      "recommendedTrainingLevel": 7,
-      "recommendedRecruitmentLevel": 5,
-      "recommendedAcademyLevel": 7,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": 56831,
-        "populationYear": 2025,
-        "economyCapacityIndex": 100,
-        "urbanComplexityIndex": 53.9,
-        "remoteCoverageIndex": 22.2,
-        "cybercrimeRatePer100k": 88.4,
-        "modeledStaffingRatePer100k": 161.4,
-        "gameTargetStaffingRatePer100k": 177.5,
-        "modeledStaffingGapPct": 9.1
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "Higher modeled training target reflects institutional capacity and operational complexity inputs.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
@@ -2265,56 +1740,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "GP",
-      "iso2": "GP",
-      "iso3": "GLP",
-      "name": "Guadeloupe",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.2,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "GU",
-      "iso2": "GU",
-      "iso3": "GUM",
-      "name": "Guam",
-      "region": "Micronesia",
-      "recommendedTrainingLevel": 6,
-      "recommendedRecruitmentLevel": 5,
-      "recommendedAcademyLevel": 6,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": 168999,
-        "populationYear": 2025,
-        "economyCapacityIndex": 96,
-        "urbanComplexityIndex": 58.3,
-        "remoteCoverageIndex": 18.3,
-        "cybercrimeRatePer100k": 89,
-        "modeledStaffingRatePer100k": 162,
-        "gameTargetStaffingRatePer100k": 178.2,
-        "modeledStaffingGapPct": 9.1
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "GT",
       "iso2": "GT",
       "iso3": "GTM",
@@ -2336,31 +1761,6 @@
         "modeledStaffingGapPct": 22.8
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "GG",
-      "iso2": "GG",
-      "iso3": "GGY",
-      "name": "Guernsey",
-      "region": "Northern Europe",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
       "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
@@ -2465,31 +1865,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "HM",
-      "iso2": "HM",
-      "iso3": "HMD",
-      "name": "Heard Island and McDonald Islands",
-      "region": "Australia and New Zealand",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "VA",
       "iso2": "VA",
       "iso3": "VAT",
@@ -2537,31 +1912,6 @@
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "HK",
-      "iso2": "HK",
-      "iso3": "HKG",
-      "name": "Hong Kong",
-      "region": "Eastern Asia",
-      "recommendedTrainingLevel": 7,
-      "recommendedRecruitmentLevel": 6,
-      "recommendedAcademyLevel": 7,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": 7498900,
-        "populationYear": 2025,
-        "economyCapacityIndex": 100,
-        "urbanComplexityIndex": 62,
-        "remoteCoverageIndex": 15,
-        "cybercrimeRatePer100k": 92,
-        "modeledStaffingRatePer100k": 165.9,
-        "gameTargetStaffingRatePer100k": 182.5,
-        "modeledStaffingGapPct": 9.1
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "Higher modeled training target reflects institutional capacity and operational complexity inputs.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
@@ -2740,31 +2090,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "IM",
-      "iso2": "IM",
-      "iso3": "IMN",
-      "name": "Isle of Man",
-      "region": "Northern Europe",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 3,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 1,
-      "modelInputs": {
-        "population": 84118,
-        "populationYear": 2025,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "IL",
       "iso2": "IL",
       "iso3": "ISR",
@@ -2862,31 +2187,6 @@
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Higher modeled training target reflects institutional capacity and operational complexity inputs.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "JE",
-      "iso2": "JE",
-      "iso3": "JEY",
-      "name": "Jersey",
-      "region": "Northern Europe",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
@@ -3315,31 +2615,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "MO",
-      "iso2": "MO",
-      "iso3": "MAC",
-      "name": "Macao",
-      "region": "Eastern Asia",
-      "recommendedTrainingLevel": 7,
-      "recommendedRecruitmentLevel": 5,
-      "recommendedAcademyLevel": 7,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": 685900,
-        "populationYear": 2025,
-        "economyCapacityIndex": 100,
-        "urbanComplexityIndex": 62,
-        "remoteCoverageIndex": 15,
-        "cybercrimeRatePer100k": 94.8,
-        "modeledStaffingRatePer100k": 169.8,
-        "gameTargetStaffingRatePer100k": 186.8,
-        "modeledStaffingGapPct": 9.1
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "Higher modeled training target reflects institutional capacity and operational complexity inputs.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "MG",
       "iso2": "MG",
       "iso3": "MDG",
@@ -3515,31 +2790,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "MQ",
-      "iso2": "MQ",
-      "iso3": "MTQ",
-      "name": "Martinique",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.3,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "MR",
       "iso2": "MR",
       "iso3": "MRT",
@@ -3587,31 +2837,6 @@
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "YT",
-      "iso2": "YT",
-      "iso3": "MYT",
-      "name": "Mayotte",
-      "region": "Sub-Saharan Africa",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
@@ -3762,31 +2987,6 @@
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "MS",
-      "iso2": "MS",
-      "iso3": "MSR",
-      "name": "Montserrat",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.7,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
@@ -3965,31 +3165,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "NC",
-      "iso2": "NC",
-      "iso3": "NCL",
-      "name": "New Caledonia",
-      "region": "Melanesia",
-      "recommendedTrainingLevel": 6,
-      "recommendedRecruitmentLevel": 5,
-      "recommendedAcademyLevel": 6,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": 295333,
-        "populationYear": 2025,
-        "economyCapacityIndex": 96,
-        "urbanComplexityIndex": 44.6,
-        "remoteCoverageIndex": 30.4,
-        "cybercrimeRatePer100k": 83.2,
-        "modeledStaffingRatePer100k": 154.3,
-        "gameTargetStaffingRatePer100k": 169.7,
-        "modeledStaffingGapPct": 9.1
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "NZ",
       "iso2": "NZ",
       "iso3": "NZL",
@@ -4090,56 +3265,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "NU",
-      "iso2": "NU",
-      "iso3": "NIU",
-      "name": "Niue",
-      "region": "Polynesia",
-      "recommendedTrainingLevel": 5,
-      "recommendedRecruitmentLevel": 3,
-      "recommendedAcademyLevel": 5,
-      "recommendedPoliceDepartmentLevel": 1,
-      "modelInputs": {
-        "population": 1600,
-        "populationYear": 2015,
-        "economyCapacityIndex": 62,
-        "urbanComplexityIndex": 43.4,
-        "remoteCoverageIndex": 31.5,
-        "cybercrimeRatePer100k": 75,
-        "modeledStaffingRatePer100k": 141.2,
-        "gameTargetStaffingRatePer100k": 155.3,
-        "modeledStaffingGapPct": 9.1
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "NF",
-      "iso2": "NF",
-      "iso3": "NFK",
-      "name": "Norfolk Island",
-      "region": "Australia and New Zealand",
-      "recommendedTrainingLevel": 6,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 6,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": 2200,
-        "populationYear": 2015,
-        "economyCapacityIndex": 95,
-        "urbanComplexityIndex": 62,
-        "remoteCoverageIndex": 15,
-        "cybercrimeRatePer100k": 90.8,
-        "modeledStaffingRatePer100k": 163.7,
-        "gameTargetStaffingRatePer100k": 180.1,
-        "modeledStaffingGapPct": 9.1
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "MK",
       "iso2": "MK",
       "iso3": "MKD",
@@ -4162,31 +3287,6 @@
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "MP",
-      "iso2": "MP",
-      "iso3": "MNP",
-      "name": "Northern Mariana Islands",
-      "region": "Micronesia",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 3,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 1,
-      "modelInputs": {
-        "population": 43541,
-        "populationYear": 2025,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.5,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
@@ -4440,31 +3540,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "PN",
-      "iso2": "PN",
-      "iso3": "PCN",
-      "name": "Pitcairn",
-      "region": "Polynesia",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.9,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "PL",
       "iso2": "PL",
       "iso3": "POL",
@@ -4515,31 +3590,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "PR",
-      "iso2": "PR",
-      "iso3": "PRI",
-      "name": "Puerto Rico",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": 3184835,
-        "populationYear": 2025,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.5,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "QA",
       "iso2": "QA",
       "iso3": "QAT",
@@ -4562,31 +3612,6 @@
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Higher modeled training target reflects institutional capacity and operational complexity inputs.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "RE",
-      "iso2": "RE",
-      "iso3": "REU",
-      "name": "Réunion",
-      "region": "Sub-Saharan Africa",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
@@ -4665,56 +3690,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "BL",
-      "iso2": "BL",
-      "iso3": "BLM",
-      "name": "Saint Barthélemy",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "SH",
-      "iso2": "SH",
-      "iso3": "SHN",
-      "name": "Saint Helena, Ascension and Tristan da Cunha",
-      "region": "Sub-Saharan Africa",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "KN",
       "iso2": "KN",
       "iso3": "KNA",
@@ -4761,56 +3736,6 @@
         "modeledStaffingGapPct": 22.8
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "MF",
-      "iso2": "MF",
-      "iso3": "MAF",
-      "name": "Saint Martin (French part)",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 3,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 1,
-      "modelInputs": {
-        "population": 24941,
-        "populationYear": 2025,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "PM",
-      "iso2": "PM",
-      "iso3": "SPM",
-      "name": "Saint Pierre and Miquelon",
-      "region": "Northern America",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
       "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
@@ -5065,31 +3990,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "SX",
-      "iso2": "SX",
-      "iso3": "SXM",
-      "name": "Sint Maarten (Dutch part)",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 3,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 1,
-      "modelInputs": {
-        "population": 43923,
-        "populationYear": 2025,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "SK",
       "iso2": "SK",
       "iso3": "SVK",
@@ -5215,31 +4115,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "GS",
-      "iso2": "GS",
-      "iso3": "SGS",
-      "name": "South Georgia and the South Sandwich Islands",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "SS",
       "iso2": "SS",
       "iso3": "SSD",
@@ -5362,31 +4237,6 @@
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "SJ",
-      "iso2": "SJ",
-      "iso3": "SJM",
-      "name": "Svalbard and Jan Mayen",
-      "region": "Northern Europe",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
@@ -5615,31 +4465,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "TK",
-      "iso2": "TK",
-      "iso3": "TKL",
-      "name": "Tokelau",
-      "region": "Polynesia",
-      "recommendedTrainingLevel": 5,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 5,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": 1400,
-        "populationYear": 2015,
-        "economyCapacityIndex": 64,
-        "urbanComplexityIndex": 62,
-        "remoteCoverageIndex": 15,
-        "cybercrimeRatePer100k": 82.8,
-        "modeledStaffingRatePer100k": 152.7,
-        "gameTargetStaffingRatePer100k": 168,
-        "modeledStaffingGapPct": 9.1
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "TO",
       "iso2": "TO",
       "iso3": "TON",
@@ -5762,31 +4587,6 @@
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "TC",
-      "iso2": "TC",
-      "iso3": "TCA",
-      "name": "Turks and Caicos Islands",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 3,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 1,
-      "modelInputs": {
-        "population": 46855,
-        "populationYear": 2025,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.7,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
@@ -5940,31 +4740,6 @@
       "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
     },
     {
-      "code": "UM",
-      "iso2": "UM",
-      "iso3": "UMI",
-      "name": "United States Minor Outlying Islands",
-      "region": "Micronesia",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 4,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 2,
-      "modelInputs": {
-        "population": null,
-        "populationYear": null,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.6,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "LIMITED",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
       "code": "UY",
       "iso2": "UY",
       "iso3": "URY",
@@ -6084,81 +4859,6 @@
         "modeledStaffingRatePer100k": 120.5,
         "gameTargetStaffingRatePer100k": 150,
         "modeledStaffingGapPct": 19.7
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "VG",
-      "iso2": "VG",
-      "iso3": "VGB",
-      "name": "Virgin Islands (British)",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 3,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 1,
-      "modelInputs": {
-        "population": 39732,
-        "populationYear": 2025,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.8,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "VI",
-      "iso2": "VI",
-      "iso3": "VIR",
-      "name": "Virgin Islands (U.S.)",
-      "region": "Latin America and the Caribbean",
-      "recommendedTrainingLevel": 3,
-      "recommendedRecruitmentLevel": 3,
-      "recommendedAcademyLevel": 3,
-      "recommendedPoliceDepartmentLevel": 1,
-      "modelInputs": {
-        "population": 103792,
-        "populationYear": 2025,
-        "economyCapacityIndex": 35,
-        "urbanComplexityIndex": 27.9,
-        "remoteCoverageIndex": 45.3,
-        "cybercrimeRatePer100k": 23.5,
-        "modeledStaffingRatePer100k": 115.8,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 22.8
-      },
-      "confidence": "MODEL_INPUTS_AVAILABLE",
-      "rationale": "A lower initial target reflects constrained modeled capacity; basic human-rights, ethics and accountability training remains essential at every level.",
-      "methodology": "GAME_MODEL_ESTIMATE_NOT_OFFICIAL_COUNTRY_TRAINING_OR_RECRUITMENT_LEVEL"
-    },
-    {
-      "code": "WF",
-      "iso2": "WF",
-      "iso3": "WLF",
-      "name": "Wallis and Futuna",
-      "region": "Polynesia",
-      "recommendedTrainingLevel": 5,
-      "recommendedRecruitmentLevel": 3,
-      "recommendedAcademyLevel": 5,
-      "recommendedPoliceDepartmentLevel": 1,
-      "modelInputs": {
-        "population": 11000,
-        "populationYear": 2015,
-        "economyCapacityIndex": 59,
-        "urbanComplexityIndex": 31,
-        "remoteCoverageIndex": 42.5,
-        "cybercrimeRatePer100k": 69.1,
-        "modeledStaffingRatePer100k": 133.2,
-        "gameTargetStaffingRatePer100k": 150,
-        "modeledStaffingGapPct": 11.2
       },
       "confidence": "MODEL_INPUTS_AVAILABLE",
       "rationale": "Mid-range training target balances institutional capacity, geographic coverage and operational complexity.",

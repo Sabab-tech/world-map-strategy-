@@ -344,7 +344,9 @@
         return g.fetch(url, options);
       }).then(function (response) {
         if (!response || response.ok === false) throw new Error('STARTUP_BASELINE_FETCH_FAILED:' + url);
-        return response.json();
+        var parser=g.OmegaSharedJsonAssetLoader;
+        return parser&&typeof parser.parseResponse==='function'
+          ?parser.parseResponse(response,url):response.json();
       });
       if (!scheduleTimeout) return request;
       var timeout = new Promise(function (_, reject) {

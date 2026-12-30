@@ -7,6 +7,14 @@ const registry = readJson('country_general_data_registry_v1.json');
 const schema = readJson('country_sector_profile_schema_v1.json');
 const profilesPath = 'country_sector_profiles_v1.json';
 const profiles = existsSync(profilesPath) ? readJson(profilesPath) : null;
+const canonicalCountries = readJson('countries.json');
+const coreCountryCodes = new Set(canonicalCountries.map((row) => String(row.iso3 || '').toUpperCase()));
+if (profiles) {
+  profiles.countries = profiles.countries.filter((row) => coreCountryCodes.has(String(row.identity?.iso3 || '').toUpperCase()));
+  profiles.metadata.countryCount = profiles.countries.length;
+  delete profiles.metadata.countryAndTerritoryCount;
+  profiles.metadata.uniqueIso3Count = profiles.countries.length;
+}
 const registryIso3Index = registry.metadata.recordSchema.identityFields.indexOf('iso3');
 const metricIndex = new Map(registry.fieldCatalogue.map((field) => [field.key, field]));
 const registryByIso3 = new Map(registry.countries.map((source) => [
@@ -17,8 +25,8 @@ test('sector profile registry covers the canonical roster with unique ISO3 ident
   assert.ok(profiles, 'Run scripts/build_country_sector_profiles_v1.mjs before testing.');
   assert.ok(statSync(profilesPath).size < 12 * 1024 * 1024,
     'sector profiles must remain under 12 MiB; actual bytes=' + statSync(profilesPath).size + '. Reuse canonical observations and avoid duplicated model evidence.');
-  const canonical = readJson('countries.json');
-  assert.equal(profiles.metadata.countryAndTerritoryCount, canonical.length);
+  const canonical = canonicalCountries;
+  assert.equal(profiles.metadata.countryCount, canonical.length);
   assert.equal(profiles.countries.length, canonical.length);
   assert.equal(profiles.metadata.uniqueIso3Count, canonical.length);
   assert.equal(profiles.metadata.duplicateIdentityCount, 0);

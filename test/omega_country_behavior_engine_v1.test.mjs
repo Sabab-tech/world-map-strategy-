@@ -83,17 +83,13 @@ test('gameplay country selection exposes exactly 197 manifest identities while g
   const rows = runtime.listProfiles();
   const geography = runtime.listGeographicProfiles();
   assert.equal(rows.length, 197, 'gameplay country selection must use the single authoritative 197-country manifest');
-  assert.ok(geography.length >= 249, 'geographic identities remain available for map geometry and legacy alias lookup');
+  assert.equal(geography.length, 197, 'only canonical country identities remain available to map and country lookup');
   const codes = rows.map(row => row.countryCode);
   assert.equal(new Set(codes).size, codes.length, 'playable country list must deduplicate ISO-2 country identity');
   assert.ok(rows.some(row => row.countryCode === 'BD' && row.iso3 === 'BGD'), 'Bangladesh should expose the canonical codes');
   assert.ok(rows.some(row => row.countryCode === 'US' && row.iso3 === 'USA'), 'United States should expose the canonical codes');
-  const extra = geography.find(row => !runtime.isPlayableCountry(row.iso3 || row.countryCode));
-  assert.ok(extra, 'at least one non-playable geography identity remains available');
-  assert.equal(runtime.resolveCountry(extra.iso3 || extra.countryCode)?.countryCode, extra.countryCode,
-    'map geometry can still resolve the preserved geographic identity');
-  assert.equal(runtime.resolvePlayableCountry(extra.iso3 || extra.countryCode), null,
-    'the same geographic identity must not become a gameplay actor');
+  assert.equal(runtime.resolveCountry('XKX'), null, 'territory-only identities must not be registered');
+  assert.equal(runtime.resolveCountry('Macau'), null, 'territory aliases must not resolve as game countries');
 });
 
 test('AI country behaviour engine refuses country and territory identities outside the 197-country roster', async () => {
@@ -212,8 +208,8 @@ test('all 197 playable country identities build profiles and feed country-specif
   const { runtime, behavior, adaptive } = await loadCountryEngines();
   const countries = runtime.listProfiles();
   assert.equal(countries.length, 197, 'the AI gameplay roster must contain exactly the 197 manifest countries');
-  assert.ok(runtime.listGeographicProfiles().length >= 249,
-    'territory and legacy geography records remain available separately for map lookups');
+  assert.equal(runtime.listGeographicProfiles().length, 197,
+    'the game keeps a single 197-country identity registry for gameplay and map lookup');
   const signatures = new Set();
   const failures = [];
   const scoredCountries = new Set();
