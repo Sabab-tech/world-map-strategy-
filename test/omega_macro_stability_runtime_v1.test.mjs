@@ -10,9 +10,9 @@ const profileData=JSON.parse(readFileSync('economy_global_profiles_v1.json','utf
 const financeRuntime=readFileSync('omega_finance_ministry_runtime_v1.js','utf8');
 const macroRuntime=readFileSync('omega_macro_stability_runtime_v1.js','utf8');
 
-test('raw financial registry has all 249 country profiles, common fields and explicit missing observations',()=>{
- assert.equal(raw.countries.length,249);
- assert.equal(raw.metadata.countryAndTerritoryCount,249);
+test('raw financial registry has all 197 country profiles, common fields and explicit missing observations',()=>{
+ assert.equal(raw.countries.length,197);
+ assert.equal(raw.metadata.countryCount,197);
  assert.equal(raw.metadata.rawFieldCount,Object.keys(raw.metadata.fieldCatalogue).length);
  const keys=Object.keys(raw.countries[0].rawIndicators).sort();
  assert.ok(raw.countries.every(c=>Object.keys(c.rawIndicators).sort().join('|')===keys.join('|')));
@@ -57,7 +57,7 @@ test('macro runtime resolves the source roster lazily and registers with the bou
  await context.OmegaFinanceMinistry.init();
  vm.runInNewContext(macroRuntime,context,{filename:'omega_macro_stability_runtime_v1.js'});
  const diag=await context.OmegaMacroStabilityRuntime.init();
- assert.equal(diag.initialized,true);assert.equal(diag.countryCount,249);assert.ok(diag.profilesWithGDP>=220);
+ assert.equal(diag.initialized,true);assert.equal(diag.countryCount,197);assert.ok(diag.profilesWithGDP>=220);
  assert.equal(diag.rawFieldCount,Object.keys(raw.metadata.fieldCatalogue).length);
  assert.equal(context.OmegaMacroStabilityRuntime.getRawProfile('BGD').iso3,'BGD');
  assert.ok(context.OmegaMacroStabilityRuntime.getIndicators('BGD').gdpUsd>0);

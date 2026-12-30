@@ -118,16 +118,18 @@ window.fetchResilient = async function(filename, options) {
             try {
                 const response = await fetch(url + cacheBuster, signal ? { signal:signal } : undefined);
                 if (!response.ok) continue;
-                if (!onProgress || !response.body || typeof response.body.getReader !== 'function' ||
+                if (!response.body || typeof response.body.getReader !== 'function' ||
                     typeof TextDecoder === 'undefined') {
-                    const data = await response.json();
+                    const parser = window.OmegaSharedJsonAssetLoader;
+                    const data = parser && typeof parser.parseResponse === 'function'
+                        ? await parser.parseResponse(response, filename)
+                        : await response.json();
                     if (onProgress) onProgress(1, 1, 1);
                     return data;
                 }
 
                 const total = Number(response.headers && response.headers.get('content-length')) || 0;
                 const reader = response.body.getReader();
-                let lastProgressAt = 0;
                 const chunks = [];
                 let received = 0;
                 let completed = false;
@@ -146,11 +148,7 @@ window.fetchResilient = async function(filename, options) {
                         if (part.value) {
                             chunks.push(part.value);
                             received += part.value.byteLength;
-                            const now = Date.now();
-                            if (now - lastProgressAt >= 100 || (total > 0 && received >= total)) {
-                                lastProgressAt = now;
-                                onProgress(total > 0 ? Math.min(1, received / total) : null, received, total);
-                            }
+                            onProgress(total > 0 ? Math.min(1, received / total) : null, received, total);
                         }
                     }
                 } catch (readError) {
@@ -164,10 +162,8 @@ window.fetchResilient = async function(filename, options) {
                     bytes.set(chunk, offset);
                     offset += chunk.byteLength;
                 });
-                const parser = window.OmegaSharedJsonAssetLoader;
-                const data = parser && typeof parser.parseJsonBuffer === 'function'
-                    ? await parser.parseJsonBuffer(bytes.buffer, filename)
-                    : JSON.parse(new TextDecoder('utf-8').decode(bytes));
+                const text = new TextDecoder('utf-8').decode(bytes);
+                const data = JSON.parse(text);
                 onProgress(1, received, total || received);
                 return data;
             } catch (e) {
