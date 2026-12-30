@@ -7,7 +7,6 @@
   if (global.OMEGAGeographicRegionSystem) return;
   const continentColors = {
     "Africa": "#ffb454",
-    "Antarctica": "#b6e8ff",
     "Asia": "#ff5f7e",
     "Europe": "#79dfb0",
     "North America": "#58a6ff",
@@ -29,14 +28,13 @@
     styleQueue: [], styleFrame: null, styleGeneration: 0,
     selected: null, pendingGeoData: null, initialized: false, ready: false
   };
-  const continentOrder = ["Africa","Antarctica","Asia","Europe","North America","Oceania","South America"];
+  const continentOrder = ["Africa","Asia","Europe","North America","Oceania","South America"];
   const oceanOrder = [
     ["ARCTIC","Arctic Ocean"],["ATLANTIC","Atlantic Ocean"],["INDIAN","Indian Ocean"],
     ["PACIFIC","Pacific Ocean"],["SOUTHERN","Southern Ocean"]
   ];
   const regionFocus = {
     "continent:Africa": [2, 20, 3],
-    "continent:Antarctica": [-82, 0, 2],
     "continent:Asia": [34, 88, 2],
     "continent:Europe": [52, 15, 3],
     "continent:North America": [45, -100, 2],
@@ -50,7 +48,6 @@
   };
   const continentAliases = {
     "Africa": ["Africa", "African continent", "আফ্রিকা", "আফ্রিকা মহাদেশ"],
-    "Antarctica": ["Antarctica", "Antarctic continent", "অ্যান্টার্কটিকা", "অ্যান্টার্কটিকা মহাদেশ"],
     "Asia": ["Asia", "Asian continent", "এশিয়া", "এশিয়া", "এশিয়া মহাদেশ", "এশিয়া মহাদেশ"],
     "Europe": ["Europe", "European continent", "ইউরোপ", "ইউরোপ মহাদেশ"],
     "North America": ["North America", "উত্তর আমেরিকা", "উত্তর আমেরিকা মহাদেশ"],
@@ -147,27 +144,7 @@
   }
   function featureMember(feature, memberCodes) {
     const row = rowForFeature(feature);
-    if (row) return memberCodes.has(row.iso3);
-    const p = feature && feature.properties || {};
-    const name = normalize(p.ADMIN || p.name || p.NAME || "");
-    // Keep the three intentional map-only boundaries in regional selection too.
-    // They remain separate map features and are not fabricated as ISO roster rows.
-    const mapOnlyContinents = {
-      "KOSOVO": ["Europe"],
-      "NORTHERN CYPRUS": ["Asia", "Europe"],
-      "SOMALILAND": ["Africa"]
-    };
-    const mapOnlyOceans = {
-      "NORTHERN CYPRUS": ["ATLANTIC"],
-      "SOMALILAND": ["INDIAN"]
-    };
-    if (state.selected && state.selected.kind === "continent") {
-      return (mapOnlyContinents[name] || []).includes(state.selected.key);
-    }
-    if (state.selected && state.selected.kind === "ocean") {
-      return (mapOnlyOceans[name] || []).includes(state.selected.key);
-    }
-    return false;
+    return !!row && memberCodes.has(row.iso3);
   }
   function setBoundaryGlow(layer, enabled, color, kind) {
     const element = layer && (typeof layer.getElement === "function" ? layer.getElement() : layer._path);

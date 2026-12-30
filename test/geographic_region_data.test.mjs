@@ -10,11 +10,11 @@ const html = await fs.readFile(new URL('../index.html', import.meta.url), 'utf8'
 const css = await fs.readFile(new URL('../style.css', import.meta.url), 'utf8');
 const searchRuntime = await fs.readFile(new URL('../map-engine-1.js', import.meta.url), 'utf8');
 
-const continents = new Set(['Africa','Antarctica','Asia','Europe','North America','Oceania','South America']);
+const continents = new Set(['Africa','Asia','Europe','North America','Oceania','South America']);
 const oceanIds = new Set(['ARCTIC','ATLANTIC','INDIAN','PACIFIC','SOUTHERN']);
-assert.equal(countries.length, 249, 'Do not change the canonical ISO roster size.');
-assert.equal(new Set(countries.map(c => c.code)).size, 249, 'ISO alpha-2 codes must be unique.');
-assert.equal(new Set(countries.map(c => c.iso3)).size, 249, 'ISO alpha-3 codes must be unique.');
+assert.equal(countries.length, 197, 'The active country roster must contain only the canonical 197 identities.');
+assert.equal(new Set(countries.map(c => c.code)).size, 197, 'ISO alpha-2 codes must be unique.');
+assert.equal(new Set(countries.map(c => c.iso3)).size, 197, 'ISO alpha-3 codes must be unique.');
 assert.ok(countries.every(c => /^[A-Z]{2}$/.test(String(c.code))), 'Every record needs a valid ISO alpha-2 code.');
 assert.ok(countries.every(c => /^[A-Z]{3}$/.test(String(c.iso3))), 'Every record needs a valid ISO alpha-3 code.');
 
@@ -34,37 +34,27 @@ for (const c of countries) {
 for (const continent of continents) assert.ok(countries.some(c => c.continents.includes(continent)), 'No rows assigned to ' + continent);
 
 assert.equal(world.type, 'FeatureCollection');
-assert.equal(world.features.length, 252, 'Expected 249 canonical ISO polygons plus the 3 retained map-only features.');
+assert.equal(world.features.length, 197, 'The active world map must contain exactly one polygon for each of the 197 canonical countries.');
 const codeCounts = new Map();
 for (const f of world.features) {
   assert.ok(f.geometry && ['Polygon','MultiPolygon'].includes(f.geometry.type), 'Every land feature must have polygon geometry.');
   const code = String(f.properties?.ISO_A3 || f.properties?.iso_a3 || (/^[A-Z]{3}$/.test(String(f.id)) ? f.id : '')).toUpperCase();
   if (countries.some(c => c.iso3 === code)) codeCounts.set(code, (codeCounts.get(code)||0)+1);
 }
-assert.equal(codeCounts.size, 249, 'Every canonical country/area must have a polygon.');
+assert.equal(codeCounts.size, 197, 'Every canonical country must have a polygon.');
 for (const c of countries) assert.equal(codeCounts.get(c.iso3), 1, c.name + ': expected exactly one polygon keyed by ISO3.');
-assert.ok(world.features.some(f => f.properties?.name === 'Kosovo' || f.id === 'CS-KM'), 'Existing Kosovo map feature must be preserved.');
-assert.ok(world.features.some(f => f.properties?.name === 'Northern Cyprus'), 'Existing Northern Cyprus map feature must be preserved.');
-assert.ok(world.features.some(f => f.properties?.name === 'Somaliland'), 'Existing Somaliland map feature must be preserved.');
+assert.ok(world.features.every(f => countries.some(c => c.iso3 === String(f.properties?.ISO_A3 || f.properties?.iso_a3 || f.id || '').toUpperCase())), 'No territory or map-only disputed identity may remain in the active map.');
 
 assert.ok(!countries.find(c => c.code === 'LU').oceanAccess.length, 'Luxembourg must remain landlocked');
-assert.ok(countries.find(c => c.code === 'HM').oceanAccess.includes('INDIAN'), 'Heard and McDonald Islands should be associated with the Indian Ocean');
-assert.ok(countries.find(c => c.code === 'AX').oceanAccess.includes('ATLANTIC'), 'Aland Islands belong to the connected Atlantic basin');
-assert.ok(countries.find(c => c.code === 'BV').oceanAccess.includes('ATLANTIC'), 'Bouvet Island belongs to the South Atlantic');
-assert.ok(countries.find(c => c.code === 'IO').oceanAccess.includes('INDIAN'), 'British Indian Ocean Territory must be in the Indian Ocean');
-assert.ok(countries.find(c => c.code === 'HK').oceanAccess.includes('PACIFIC'), 'Hong Kong belongs to the Pacific basin');
-assert.ok(countries.find(c => c.code === 'MO').oceanAccess.includes('PACIFIC'), 'Macao belongs to the Pacific basin');
-assert.ok(countries.find(c => c.code === 'NF').oceanAccess.includes('PACIFIC'), 'Norfolk Island belongs to the Pacific');
+
 assert.ok(countries.find(c => c.code === 'JO').oceanAccess.includes('INDIAN'), 'Jordan has a Red Sea/Gulf of Aqaba connection');
 assert.ok(countries.find(c => c.code === 'MC').oceanAccess.includes('ATLANTIC'), 'Monaco belongs to the connected Mediterranean/Atlantic basin');
-assert.ok(countries.find(c => c.code === 'GS').oceanAccess.includes('ATLANTIC'), 'South Georgia and the South Sandwich Islands belong to the South Atlantic');
 assert.ok(countries.find(c => c.code === 'GE').oceanAccess.includes('ATLANTIC'), 'Georgia has Black Sea access connected to the Atlantic basin');
-assert.equal(countries.find(c => c.code === 'GS').continent, 'South America', 'South Georgia should not be grouped with North America');
 assert.equal(oceans.type, 'FeatureCollection');
 assert.equal(oceans.features.length, 5, 'Exactly five ocean basin geometries are required.');
 assert.equal(new Set(oceans.features.map(f => f.properties?.oceanId)).size, 5, 'Ocean IDs must be unique.');
 for (const oceanId of oceanIds) {
-  assert.ok(countries.some(c => c.oceanAccess.includes(oceanId)), 'Every ocean must have at least one assigned country/area: ' + oceanId);
+  assert.ok(countries.some(c => c.oceanAccess.includes(oceanId)), 'Every ocean must have at least one country assigned: ' + oceanId);
 }
 for (const f of oceans.features) {
   assert.ok(oceanIds.has(f.properties.oceanId), 'Unsupported ocean: ' + f.properties.oceanId);
@@ -76,16 +66,13 @@ assert.ok(runtime.includes('function scheduleStyleOperations('), 'Region highlig
 assert.ok(runtime.includes('cache:"default"'), 'Versioned geographic assets must be browser-cacheable.');
 assert.ok(!runtime.includes('Promise.all([countriesPromise,oceansPromise])'), 'Base map startup must not wait for heavy ocean geometry.');
 assert.ok(runtime.includes('featureMember'), 'Region selection must update actual polygon layers.');
-assert.ok(runtime.includes('"NORTHERN CYPRUS": ["Asia", "Europe"]'), 'Northern Cyprus must remain included in geographic group highlighting.');
-assert.ok(runtime.includes('"SOMALILAND": ["Africa"]'), 'Somaliland must remain included in Africa group highlighting.');
-assert.ok(runtime.includes('"SOMALILAND": ["INDIAN"]'), 'Somaliland must remain included in the Indian Ocean group where appropriate.');
 
 assert.ok(runtime.includes('zoomToCountry'), 'Country list entries must navigate to the map polygon.');
 assert.ok(html.includes('id="btn-quick-layers"'), 'The satellite/layer quick-tool must remain available.');
 assert.ok(html.includes('id="layers-drawer"'), 'The existing map layer drawer must remain available.');
 assert.ok(html.includes('id="omega-geographic-region-selector"'), 'The region selector must be embedded in the map layer drawer.');
 assert.ok(html.includes('id="omega-region-select"'), 'The region dropdown must be present in the layer drawer markup.');
-for (const value of ['continent:Africa','continent:Antarctica','continent:Asia','continent:Europe','continent:North America','continent:Oceania','continent:South America','ocean:ARCTIC','ocean:ATLANTIC','ocean:INDIAN','ocean:PACIFIC','ocean:SOUTHERN']) {
+for (const value of ['continent:Africa','continent:Asia','continent:Europe','continent:North America','continent:Oceania','continent:South America','ocean:ARCTIC','ocean:ATLANTIC','ocean:INDIAN','ocean:PACIFIC','ocean:SOUTHERN']) {
   assert.ok(html.includes('value="' + value + '"'), 'Missing drawer region option: ' + value);
 }
 assert.ok(runtime.includes('document.getElementById("omega-region-select")'), 'Runtime must bind the embedded drawer dropdown.');
