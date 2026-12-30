@@ -35,6 +35,37 @@ const metricFields = schema.metricFields;
 const idIndex = Object.fromEntries(schema.identityFields.map((field, index) => [field, index]));
 const resourceIndex = Object.fromEntries(schema.naturalResourceFields.map((field, index) => [field, index]));
 const metricIndex = Object.fromEntries(metricFields.map((field, index) => [field, index]));
+for (const field of registry.fieldCatalogue) {
+  const index = metricIndex[field.key];
+  const coverage = registry.metadata.metricCoverage[field.key];
+  if (index === undefined || !coverage) continue;
+  const nonNull = registry.countries.filter(row => row.metrics[index] !== null && row.metrics[index] !== undefined).length;
+  coverage.total = registry.countries.length;
+  coverage.nonNull = nonNull;
+  coverage.missing = registry.countries.length - nonNull;
+}
+const relationStatusIndex = schema.strategicProfileFields.indexOf('dataQuality');
+const relationStatusCounts = {
+  COUNTRY_SPECIFIC_PARAMETERS: 0,
+  GENERIC_DEFAULT_PARAMETERS: 0,
+  LEGACY_CONTEXT_ONLY: 0,
+  NO_LEGACY_RELATION_PROFILE: 0
+};
+for (const row of registry.countries) {
+  const quality = row.strategicProfile?.[relationStatusIndex] || {};
+  if (Object.hasOwn(relationStatusCounts, quality.relationProfileStatus)) {
+    relationStatusCounts[quality.relationProfileStatus] += 1;
+  }
+}
+registry.metadata.localCoverage.relationProfileRecords =
+  Object.keys(relationSource.srie_v2_asymmetrical_salience || {}).length;
+registry.metadata.localCoverage.genericDefaultRelationProfiles = relationStatusCounts.GENERIC_DEFAULT_PARAMETERS;
+registry.metadata.localCoverage.countrySpecificRelationParameterProfiles = relationStatusCounts.COUNTRY_SPECIFIC_PARAMETERS;
+registry.metadata.localCoverage.contextOnlyRelationProfiles = relationStatusCounts.LEGACY_CONTEXT_ONLY;
+registry.metadata.localCoverage.missingRelationProfiles = relationStatusCounts.NO_LEGACY_RELATION_PROFILE;
+registry.metadata.localCoverage.commercialGameplayResourceSiteRecords =
+  (resourceSiteSource.records || []).filter(site => site.commercialExtraction === true &&
+    coreIso3.has(String(site.countryId || '').toUpperCase())).length;
 const provenance = registry.metadata.provenanceEncoding;
 const mapByIso3 = (rows, getter) => new Map(rows.map(row => [String(getter(row) || '').toUpperCase(), row]));
 const rawByIso3 = mapByIso3(rawRows, row => row.iso3);

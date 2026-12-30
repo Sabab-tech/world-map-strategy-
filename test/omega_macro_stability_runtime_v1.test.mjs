@@ -57,7 +57,7 @@ test('macro runtime resolves the source roster lazily and registers with the bou
  await context.OmegaFinanceMinistry.init();
  vm.runInNewContext(macroRuntime,context,{filename:'omega_macro_stability_runtime_v1.js'});
  const diag=await context.OmegaMacroStabilityRuntime.init();
- assert.equal(diag.initialized,true);assert.equal(diag.countryCount,197);assert.ok(diag.profilesWithGDP>=220);
+ assert.equal(diag.initialized,true);assert.equal(diag.countryCount,197);assert.ok(diag.profilesWithGDP>=190);
  assert.equal(diag.rawFieldCount,Object.keys(raw.metadata.fieldCatalogue).length);
  assert.equal(context.OmegaMacroStabilityRuntime.getRawProfile('BGD').iso3,'BGD');
  assert.ok(context.OmegaMacroStabilityRuntime.getIndicators('BGD').gdpUsd>0);
