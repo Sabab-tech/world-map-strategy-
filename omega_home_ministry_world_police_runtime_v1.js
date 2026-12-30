@@ -69,7 +69,7 @@
   if (g.document) {
     var start = function () {
       // Do not compete with the first map/cabinet paint. Bootstrap still runs
-      // automatically, but its 249-country writes are yielded in small slices.
+      // automatically, but its 197-country writes are yielded in small slices.
       if (typeof g.requestIdleCallback === 'function') {
         g.requestIdleCallback(function () { init(); }, { timeout: 1200 });
       } else if (typeof g.setTimeout === 'function') {

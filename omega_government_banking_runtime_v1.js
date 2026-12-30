@@ -4704,7 +4704,7 @@ function renderBilateralSentRequests(){
       bank.referenceDataPolicy = 'OFFICIAL_REFERENCE_RATES_ARE_QUOTES_ONLY';
       profiles.forEach(p => {
         // Create only identities/empty account catalogues at boot; existing Treasury balances
-        // are seeded lazily as USD at first use so boot does not build 249 heavy dashboards.
+        // are seeded lazily as USD at first use so boot does not build 197 heavy dashboards.
         ensurePolicy(p);
       });
       initialized = true;
