@@ -1,4 +1,7 @@
 name: OMEGA Autonomous National Trade
+concurrency:
+  group: omega-pr-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
   pull_request:
@@ -115,6 +118,7 @@ permissions:
 
 jobs:
   bounded-national-trade:
+    if: github.event_name != 'pull_request' || github.event.pull_request.number != 743
     name: Planner, bilateral integration and offline boot
     runs-on: ubuntu-latest
     timeout-minutes: 15

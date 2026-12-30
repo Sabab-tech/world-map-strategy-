@@ -1,0 +1,136 @@
+name: OMEGA PR 743 Serial Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/omega-pr-743-serial-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omega-pr-743-serial-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    if: github.event.pull_request.number == 743
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 22
+
+      - name: Install runtime test dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      - name: Syntax-check changed runtime, API and builder entry points
+        run: |
+          set -euo pipefail
+          node --check server.js
+          node --check design-tokens.js
+          node --check omega_shared_json_asset_loader_v1.js
+          node --check omega_json_parse_worker_v1.js
+          node --check omega_country_runtime_data_v1.js
+          node --check omega_country_general_data_runtime_v1.js
+          node --check omega_geographic_region_system_v1.js
+          node --check omega_home_ministry_world_police_runtime_v1.js
+          node --check omega_resource_startup_baseline_v1.js
+          node --check omega_global_trade_system.js
+          node --check omega_government_banking_runtime_v1.js
+          node --check scripts/build_country_general_data_registry_v1.mjs
+          node --check scripts/build_country_sector_profiles_v1.mjs
+
+      - name: Rebuild canonical 197-country derived registries in the runner workspace
+        run: |
+          set -euo pipefail
+          node scripts/build_country_general_data_registry_v1.mjs
+          node scripts/build_omega_world_macro_country_profiles_v1.mjs
+          node scripts/build_npc_national_macro_economy_inputs_v1.mjs
+          node scripts/build_country_sector_profiles_v1.mjs
+          node scripts/enrich_country_factory_starting_baseline_v1.mjs
+
+      - name: Assert canonical dataset row counts and map identity coverage
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const read = (path) => JSON.parse(fs.readFileSync(path, 'utf8'));
+          const countries = read('countries.json');
+          const world = read('world.json');
+          const cities = read('cities.json');
+          const economy = read('economy_global_profiles_v1.json');
+          const financial = read('economy_raw_financial_data_v2.json');
+          const police = read('omega_home_ministry_country_police_baseline_v1.json');
+          const recommendations = read('omega_home_ministry_police_capability_recommendations_v1.json');
+          const roster = new Set(countries.map(row => row.iso3));
+          assert.equal(countries.length, 197);
+          assert.equal(roster.size, 197);
+          assert.equal(world.features.length, 197);
+          assert.equal(cities.countries.length, 197);
+          assert.equal(economy.countries.length, 197);
+          assert.equal(financial.countries.length, 197);
+          assert.equal(police.countries.length, 197);
+          assert.equal(recommendations.countries.length, 197);
+          for (const feature of world.features) {
+            assert.ok(roster.has(feature.properties?.ISO_A3 || feature.properties?.iso_a3),
+              'map polygon must resolve to a canonical country');
+          }
+          console.log('197-country identity, map, city, economy, finance and police datasets: PASS');
+          NODE
+
+      - name: Verify country identity, geography, data APIs and sector registry
+        run: |
+          set -euo pipefail
+          npm run test:country-roster
+          npm run test:geographic-regions
+          npm run test:country-runtime
+          npm run test:country-general-runtime
+          npm run test:country-behavior
+          node --test --test-concurrency=1 test/country_general_data_registry_v1.test.mjs test/country_sector_profiles_v1.test.mjs test/omega_country_sector_profile_ui_v1.test.mjs test/omega_country_data_gateway_v1.test.mjs
+
+      - name: Verify JSON worker, shared loader, browser startup and performance regressions
+        run: |
+          set -euo pipefail
+          npm run test:browser-startup
+          npm run test:browser-performance
+          node --test --test-concurrency=1 test/omega_offline_data_cache.test.mjs test/omega_browser_startup_performance.test.mjs
+
+      - name: Verify resource startup, mine pipeline and factory baselines
+        run: |
+          set -euo pipefail
+          node --test --test-concurrency=1 test/omega_resource_startup_baseline_v1.test.mjs test/omega_country_factory_starting_baseline_v1.test.mjs test/omega_country_factory_count_scaling_v1.test.mjs test/omega_resource_mine_management_v1.test.mjs test/omega_country_inventory_runtime_v1.test.mjs test/omega_resource_true_e2e_pipeline.test.mjs
+          node scripts/build_country_factory_input_inventory_baseline_v1.mjs --check
+
+      - name: Verify finance, banking, police and national economy regressions
+        run: |
+          set -euo pipefail
+          npm run test:finance
+          npm run test:finance-banking
+          npm run test:finance-fx
+          npm run test:home-ministry
+          npm run test:police-capability
+          npm run test:phase6-population-capacity
+          npm run test:bounded-national-economy
+
+      - name: Verify shared world trade and commercial profile regressions
+        run: |
+          set -euo pipefail
+          npm run test:global-trade
+          npm run test:autonomous-national-trade
+          npm run test:commercial-baseline
+
+      - name: Verify government investment and private-enterprise compatibility
+        run: |
+          set -euo pipefail
+          npm run test:government-investment
+          npm run test:private-enterprise-lifecycle
+
+      - name: Report explicit Android test policy
+        run: echo "Android Build and Android 9 WebView tests are intentionally skipped."

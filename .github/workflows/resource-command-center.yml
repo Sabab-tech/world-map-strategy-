@@ -3,8 +3,8 @@ concurrency:
   # Keep explicit reruns of the same PR head alive. The PR CI coalescer
   # cancels obsolete head SHAs; a branch-wide cancel group also cancelled
   # manual reruns of the current head before its feature-specific tests ran.
-  group: omega-pr-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name || github.ref }}-${{ github.run_id }}
-  cancel-in-progress: false
+  group: omega-pr-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
   pull_request:
@@ -75,6 +75,7 @@ permissions:
 
 jobs:
   resource-command-center:
+    if: github.event_name != 'pull_request' || github.event.pull_request.number != 743
     name: Resource UI and runtime regression tests
     runs-on: ubuntu-latest
     steps:

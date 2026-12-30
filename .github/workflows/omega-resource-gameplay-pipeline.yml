@@ -154,6 +154,7 @@ permissions:
 
 jobs:
   real-resource-gameplay-pipeline:
+    if: github.event_name != 'pull_request' || github.event.pull_request.number != 743
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

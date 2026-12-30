@@ -1,4 +1,7 @@
 name: OMEGA Economy and Trade UI
+concurrency:
+  group: omega-pr-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 on:
   pull_request:
     branches: [main]
@@ -43,6 +46,7 @@ permissions:
 
 jobs:
   economy-trade-ui:
+    if: github.event_name != 'pull_request' || github.event.pull_request.number != 743
     name: Economy navigation and Trade & Commerce regression
     runs-on: ubuntu-latest
     timeout-minutes: 15

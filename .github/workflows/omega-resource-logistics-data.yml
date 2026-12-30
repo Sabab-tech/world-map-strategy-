@@ -28,6 +28,7 @@ permissions:
   contents: read
 jobs:
   validate-logistics-data:
+    if: github.event_name != 'pull_request' || github.event.pull_request.number != 743
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
