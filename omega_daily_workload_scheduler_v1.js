@@ -250,6 +250,13 @@
     const tracked=task.finally(()=>{if(inFlightPromise===tracked){inFlightPromise=null;inFlightKey=null;}});
     inFlightKey=key;inFlightPromise=tracked;return tracked;
   }
+  function getActiveSlice(){
+    if(!activeSlice)return null;
+    return{id:activeSlice.id,label:activeSlice.label,pageId:activeSlice.pageId,
+      countryId:activeSlice.countryId,targetTurn:activeSlice.targetTurn,
+      periodTurn:activeSlice.periodTurn,startedAt:activeSlice.startedAt,
+      elapsedMs:Number(Math.max(0,now()-activeSlice.startedAt).toFixed(2))};
+  }
   function diagnostics(){
     const root=state(),store=root?ensureStore(root):null;
     const activeElapsedMs=activeSlice?Math.max(0,now()-activeSlice.startedAt):0;
@@ -270,7 +277,7 @@
           maxLongTaskMs:row.maxLongTaskMs??null,longAnimationFrameCount:row.longAnimationFrameCount??null
         })):[]}:store?.lastPlan||null};
   }
-  const API=Object.freeze({VERSION,LIMITS,registerDomain,runPlan,diagnostics,
+  const API=Object.freeze({VERSION,LIMITS,registerDomain,runPlan,getActiveSlice,diagnostics,
     dispose(){
       domains.clear();registeredDomainCache=null;disabledDomainCache=null;
       activeSlice=null;lastSlice=null;inFlightKey=null;inFlightPromise=null;return true;

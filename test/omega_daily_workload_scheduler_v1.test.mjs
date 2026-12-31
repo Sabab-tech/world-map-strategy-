@@ -100,6 +100,11 @@ test('diagnostics identify the exact active daily slice while its task is pendin
   const running=h.api.runPlan({countryId:'BGD',sessionId:'SESSION-1',targetTurn:1,maxSlices:8,budgetMs:10000});
   await started;
   const diagnostics=h.api.diagnostics();
+  const activeSnapshot=h.api.getActiveSlice();
+  assert.equal(activeSnapshot.id,'resources');
+  assert.equal(activeSnapshot.periodTurn,1);
+  assert.equal(activeSnapshot.lastPlan,undefined,
+    'the frequent HUD path receives only the active slice, not the full completed plan');
   assert.equal(diagnostics.processing,true);
   assert.equal(diagnostics.activeSlice.id,'resources');
   assert.equal(diagnostics.activeSlice.periodTurn,1);
@@ -107,6 +112,7 @@ test('diagnostics identify the exact active daily slice while its task is pendin
   release();
   const result=await running;
   assert.equal(result.status,'COMPLETED');
+  assert.equal(h.api.getActiveSlice(),null);
   assert.equal(h.api.diagnostics().activeSlice,null);
   assert.equal(h.api.diagnostics().lastSlice.status,'COMPLETED');
 });

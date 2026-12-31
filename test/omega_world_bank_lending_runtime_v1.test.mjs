@@ -668,3 +668,34 @@ test('World Bank lending screens use direct banking language without redundant g
       tab + ' panel must not label itself as a game or disclaim real-world status');
   }
 });
+
+
+test('cooperative World Bank assessment yields between bounded country batches',async()=>{
+  const {context}=makeRuntime();
+  const api=context.OmegaWorldBankLending;
+  await api.init();
+  let yields=0;
+  context.setTimeout=callback=>{yields++;return setTimeout(callback,0);};
+  const result=await api.evaluateAllCooperatively(true,{batchSize:1});
+  assert.equal(result.countriesAssessed,3);
+  assert.equal(result.turn,1);
+  assert.equal(yields,2,'three country assessments with one-country batches must yield twice');
+  const metrics=api.diagnostics().cooperativeAssessment;
+  assert.equal(metrics.countryCount,3);
+  assert.equal(metrics.batchCount,3);
+  assert.equal(metrics.lastStatus,'COMPLETED');
+});
+
+test('a committed day runs one credit reassessment and skips a cached reference refresh pass',async()=>{
+  const {context}=makeRuntime();
+  const api=context.OmegaWorldBankLending;
+  await api.init();
+  const before=api.diagnostics().cooperativeAssessment.runs;
+  context.dispatchEvent(new context.CustomEvent('OMEGA_SIMULATION_TURN_COMMITTED',{
+    detail:{turn:2,simulationTurn:2,stepDurationMs:86400000}
+  }));
+  await Promise.resolve();await Promise.resolve();await Promise.resolve();await Promise.resolve();
+  const after=api.diagnostics().cooperativeAssessment;
+  assert.equal(after.runs,before+1,'Finance mutations and an already-fresh WDI cache must not start duplicate full scans');
+  assert.equal(after.turn,2);
+});
