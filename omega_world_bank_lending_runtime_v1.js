@@ -98,6 +98,11 @@
   let renderForcePending = false;
   let assessmentQueued = false;
   let forceAssessmentPending = false;
+  let turnCommitProcessing = false;
+  let cooperativeAssessmentPromise = null;
+  let cooperativeAssessmentDirty = false;
+  let cooperativeAssessmentMetrics = { runs:0,turn:null,countryCount:0,batchCount:0,
+    maxBatchDurationMs:0,totalDurationMs:0,lastStatus:'NOT_RUN' };
 
   const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
   const own = (object, key) => !!object && Object.prototype.hasOwnProperty.call(object, key);
@@ -839,6 +844,86 @@
       } catch (_) {}
     }
     return clone(bank.lastEvaluationSummary);
+  }
+  function assessmentClockNow(){
+    return global.performance&&typeof global.performance.now==='function'
+      ?global.performance.now():Date.now();
+  }
+  function yieldWorldBankAssessmentToBrowser(){
+    return new Promise(resolve=>{
+      if(typeof global.setTimeout==='function')global.setTimeout(resolve,0);
+      else Promise.resolve().then(resolve);
+    });
+  }
+  async function runCooperativeAssessmentPass(force,batchSize){
+    const bank=store(true),turnNumber=currentTurn();
+    if(!force&&finite(bank.lastEvaluatedTurn)===turnNumber&&isObject(bank.lastEvaluationSummary))
+      return Object.assign({cached:true},clone(bank.lastEvaluationSummary));
+    const root=rootState(),facility=getFacilitySnapshot(bank),next={};
+    let eligible=0,conditional=0,insufficient=0,materialChangeCount=0,batchCount=0,maxBatchDurationMs=0;
+    const startedAt=assessmentClockNow();let batchStartedAt=startedAt;
+    for(let index=0;index<profiles.length;index++){
+      const profile=profiles[index];
+      const assessment=scoreCountry(profile,{root:root,bank:bank,facility:facility});
+      if(assessment){
+        next[assessment.countryCode]=assessment;
+        if(assessment.decision==='ELIGIBLE')eligible++;
+        else if(assessment.decision==='CONDITIONAL')conditional++;
+        else if(assessment.decision==='DATA_INSUFFICIENT')insufficient++;
+        const previous=bank.assessmentsByCountry[assessment.countryCode];
+        const previousScore=finite(previous&&previous.score),currentScore=finite(assessment.score);
+        const previousLimit=Math.max(0,finite(previous&&previous.maxLoanUsd)||0);
+        const currentLimit=Math.max(0,finite(assessment.maxLoanUsd)||0);
+        const materiallyChanged=!previous||previous.decision!==assessment.decision||
+          (previousScore===null)!==(currentScore===null)||
+          (previousScore!==null&&currentScore!==null&&Math.abs(previousScore-currentScore)>=2)||
+          Math.abs(previousLimit-currentLimit)>=Math.max(50000000,previousLimit*0.01);
+        if(materiallyChanged){
+          bankLedger({type:'COUNTRY_CREDIT_ASSESSMENT',countryCode:assessment.countryCode,
+            countryName:assessment.countryName,decision:assessment.decision,creditScore:assessment.score,
+            confidencePct:assessment.confidencePct,suggestedFacilityUsd:assessment.maxLoanUsd},true);
+          materialChangeCount++;
+        }
+      }
+      if((index+1)%batchSize===0&&index+1<profiles.length){
+        const endedAt=assessmentClockNow();
+        maxBatchDurationMs=Math.max(maxBatchDurationMs,Math.max(0,endedAt-batchStartedAt));
+        batchCount++;await yieldWorldBankAssessmentToBrowser();batchStartedAt=assessmentClockNow();
+      }
+    }
+    const endedAt=assessmentClockNow();
+    if(profiles.length){maxBatchDurationMs=Math.max(maxBatchDurationMs,Math.max(0,endedAt-batchStartedAt));batchCount++;}
+    bank.assessmentsByCountry=next;bank.lastEvaluatedTurn=turnNumber;bank.lastEvaluatedAt=new Date().toISOString();
+    bank.lastEvaluationSummary={ok:true,turn:turnNumber,countriesAssessed:Object.keys(next).length,
+      eligible,conditional,insufficient,materiallyChangedCountries:materialChangeCount};
+    cooperativeAssessmentMetrics={runs:cooperativeAssessmentMetrics.runs+1,turn:turnNumber,
+      countryCount:Object.keys(next).length,batchCount,maxBatchDurationMs:Number(maxBatchDurationMs.toFixed(2)),
+      totalDurationMs:Number(Math.max(0,endedAt-startedAt).toFixed(2)),lastStatus:'COMPLETED'};
+    if(materialChangeCount>0){
+      try{if(typeof global.dispatchEvent==='function'&&typeof global.CustomEvent==='function')
+        global.dispatchEvent(new global.CustomEvent('OMEGA_WORLD_BANK_ASSESSMENTS_UPDATED',
+          {detail:clone(bank.lastEvaluationSummary)}));}catch(_){}
+    }
+    return clone(bank.lastEvaluationSummary);
+  }
+  function evaluateAllCooperatively(force,options){
+    if(cooperativeAssessmentPromise){if(force)cooperativeAssessmentDirty=true;return cooperativeAssessmentPromise;}
+    const nav=global.navigator||{},constrained=/Android|Mobile|iPhone|iPad/i.test(String(nav.userAgent||''))||
+      (finite(nav.deviceMemory)!==null&&finite(nav.deviceMemory)<=4)||
+      (finite(nav.hardwareConcurrency)!==null&&finite(nav.hardwareConcurrency)<=4);
+    const requested=finite(options&&options.batchSize);
+    const batchSize=Math.max(1,Math.min(16,Math.floor(requested||(constrained?4:8))));
+    const task=(async()=>{
+      let result=null,repeat=0;
+      do{
+        cooperativeAssessmentDirty=false;
+        result=await runCooperativeAssessmentPass(!!force||repeat>0,batchSize);
+        repeat++;
+      }while(cooperativeAssessmentDirty&&repeat<3);
+      return result;
+    })();
+    const tracked=task.finally(()=>{if(cooperativeAssessmentPromise===tracked)cooperativeAssessmentPromise=null;});
+    cooperativeAssessmentPromise=tracked;return tracked;
   }
   function getLoanList(value) {
     const profile = resolveProfile(value);
@@ -2375,7 +2460,7 @@
     if (typeof global.setTimeout !== 'function') {
       const runForce = forceAssessmentPending;
       forceAssessmentPending = false;
-      evaluateAll(runForce);
+      evaluateAllCooperatively(runForce).then(()=>queueRender(true)).catch(()=>queueRender(true));
       queueRender(true);
       return;
     }
@@ -2384,7 +2469,7 @@
       const runForce = forceAssessmentPending;
       assessmentQueued = false;
       forceAssessmentPending = false;
-      evaluateAll(runForce);
+      evaluateAllCooperatively(runForce).then(()=>queueRender(true)).catch(()=>queueRender(true));
       queueRender(true);
     }, 0);
   }
@@ -2407,9 +2492,14 @@
       if (action) {
         const command = action.getAttribute('data-owb-action');
         if (command === 'recalculate') {
-          const result = evaluateAll(true);
-          uiState.notice = 'Reassessed ' + result.countriesAssessed + ' country profiles for turn ' + result.turn + '.';
-          renderPanel(true);
+          action.disabled = true;
+          evaluateAllCooperatively(true).then(result=>{
+            uiState.notice = 'Reassessed ' + result.countriesAssessed + ' country profiles for turn ' + result.turn + '.';
+            queueRender(true);
+          }).catch(error=>{
+            uiState.notice = 'Credit reassessment failed: ' + String(error&&error.message||error);
+            queueRender(true);
+          }).finally(()=>{action.disabled=false;});
         } else if (command === 'refresh-data') {
           action.disabled = true;
           refreshWorldBankData(true).then(result => {
@@ -2530,7 +2620,8 @@
           + Math.max(0, finite(loan.accruedInterestUsd) || 0)), 0),
       referenceStatus: bank.reference.status || 'UNAVAILABLE',
       referenceUpdatedAt: bank.reference.refreshedAt || null,
-      lastEvaluatedTurn: bank.lastEvaluatedTurn
+      lastEvaluatedTurn: bank.lastEvaluatedTurn,
+      cooperativeAssessment: clone(cooperativeAssessmentMetrics)
     };
   }
   async function init() {
@@ -2545,7 +2636,7 @@
       buildProfileIndex();
       store(true);
       loadReferenceCache();
-      evaluateAll(true);
+      await evaluateAllCooperatively(true);
       initialized = true;
       installObserver();
       global.addEventListener && global.addEventListener('OMEGA_SIMULATION_TURN_COMMITTED', function (event) {
@@ -2557,15 +2648,24 @@
             && global.Omega.Simulation.clock.stepDurationMs) ?? DAY_MS;
         // The institution's own funding claims and the borrower's scheduled contracts
         // both advance on the authoritative OMEGA daily clock, exactly once per turn.
-        processTurn(turn, stepDurationMs);
-        serviceCountryLoansOnTurn(turn, stepDurationMs);
-        evaluateAll(true);
-        refreshWorldBankData(false).catch(() => {});
-        queueRender(true);
+        turnCommitProcessing = true;
+        try {
+          processTurn(turn, stepDurationMs);
+          serviceCountryLoansOnTurn(turn, stepDurationMs);
+        } finally {
+          turnCommitProcessing = false;
+        }
+        // Exactly one complete assessment per committed day, split into browser-yielding batches.
+        evaluateAllCooperatively(true).then(()=>queueRender(true)).catch(()=>queueRender(true));
+        // A fresh cached reference snapshot is not a data change and must not trigger a second scan.
+        refreshWorldBankData(false).then(async result=>{
+          if(result&&result.ok&&result.cached!==true)await evaluateAllCooperatively(true);
+          queueRender(true);
+        }).catch(()=>queueRender(true));
       });
       global.addEventListener && global.addEventListener('OMEGA_FINANCE_STATE_UPDATED', function (event) {
         const detail = event && event.detail || {};
-        scheduleAssessment(!!detail.action);
+        if(!turnCommitProcessing)scheduleAssessment(!!detail.action);
         queueRender(true);
       });
       global.addEventListener && global.addEventListener('OMEGA_WORLD_BANK_LENDING_UPDATED', function () {
@@ -2579,8 +2679,8 @@
         global.Omega.WorldBankLending = api;
       } catch (_) {}
       queueRender(false);
-      refreshWorldBankData(false).then(result => {
-        if (result && result.ok) evaluateAll(true);
+      refreshWorldBankData(false).then(async result => {
+        if (result && result.ok && result.cached !== true) await evaluateAllCooperatively(true);
         queueRender(true);
       }).catch(() => queueRender(true));
       return diagnostics();
@@ -2615,6 +2715,7 @@
     resolveWorldBankCountry: matchProfileForISO,
     getNegotiationBounds: function (value, purpose) { const assessment = scoreCountry(value); if (!assessment) return null; const b = negotiationBounds(assessment, purpose || 'infrastructure'); return { minimumRatePct: b.minimumRatePct, maximumRatePct: b.maximumRatePct, minimumTermYears: b.minimumTermYears, maximumTermYears: b.maximumTermYears, minimumGraceYears: b.minimumGraceYears, maximumGraceYears: b.maximumGraceYears, base: clone(b.base) }; },
     evaluateAll: evaluateAll,
+    evaluateAllCooperatively: evaluateAllCooperatively,
     refreshWorldBankData: refreshWorldBankData,
     requestLoan: requestLoan,
     getLoans: getLoanList,

@@ -318,9 +318,10 @@
     var status = String(sim && sim.status || 'READY').toUpperCase();
     var running = status === 'RUNNING' && !(clock && clock.paused);
     var workloadApi = g.Omega && g.Omega.DailyWorkloadScheduler;
-    var workloadSnapshot = workloadApi && typeof workloadApi.diagnostics === 'function'
-      ? workloadApi.diagnostics() : null;
-    var activeSlice = workloadSnapshot && workloadSnapshot.activeSlice || null;
+    // The clock ticks every 500 ms. Read only the small active-slice snapshot;
+    // diagnostics() clones the complete last plan and is intentionally not used here.
+    var activeSlice = workloadApi && typeof workloadApi.getActiveSlice === 'function'
+      ? workloadApi.getActiveSlice() : null;
     var activeParticipant = sim && sim.activeTurnParticipant || null;
     var activeFinalizer = sim && sim.activeTurnFinalizer || null;
     var resourceStage = g.__OMEGA_RESOURCE_ECONOMY_ACTIVE_STAGE__ || null;
@@ -389,8 +390,13 @@
     updateControls(sim);
 
     var country = playerCountry(sim);
-    var refreshCountryResources = forceResourceHudRefresh === true ||
-      (country || null) !== lastResourceHudCountry || turn !== lastResourceHudTurn;
+    var turnInProgress = sim.stepInProgress === true;
+    if (turnInProgress && forceResourceHudRefresh === true) pendingResourceHudRefresh = true;
+    // Resource views must not rebuild from half-committed production/warehouse
+    // state while a day is running. STEP_COMPLETED performs the final refresh.
+    var refreshCountryResources = !turnInProgress && (pendingResourceHudRefresh === true ||
+      forceResourceHudRefresh === true || (country || null) !== lastResourceHudCountry ||
+      turn !== lastResourceHudTurn);
     if (refreshCountryResources && country && typeof g.updateGlobalResourceHUD === 'function') {
       try { g.updateGlobalResourceHUD(country); } catch (_) {}
     }
@@ -455,8 +461,11 @@
       var assetsText = values.length ? values.slice(0, 5).join('  ·  ') : 'Assets/resources not recorded';
       if (assetNode.textContent !== assetsText) assetNode.textContent = assetsText;
     }
-    lastResourceHudCountry = country || null;
-    lastResourceHudTurn = turn;
+    if (refreshCountryResources) {
+      lastResourceHudCountry = country || null;
+      lastResourceHudTurn = turn;
+      pendingResourceHudRefresh = false;
+    }
     updateClockProgress();
   }
   // Finance, resource and turn events can arrive in bursts during one day.

@@ -888,3 +888,39 @@ test('universal action progress covers legacy controls, mining actions and resou
   assert.ok(map.includes('Skipping malformed country geometry.') && map.includes('WORLD_FEATURE_RENDER_FAILURE_RATE'),
     'a small number of bad country features should be isolated, while widespread render failures get a diagnostic');
 });
+
+
+test('game lifecycle defers resource HUD rebuilds until a full day is committed',()=>{
+  const source=read('omega_game_lifecycle_runtime_v1.js');
+  const start=source.indexOf('function updateHud(forceResourceHudRefresh)');
+  const end=source.indexOf('function queueHudUpdate(',start);
+  assert.ok(start>=0&&end>start,'the canonical HUD update path must exist');
+  const update=source.slice(start,end);
+  assert.match(update,/sim\.stepInProgress === true/);
+  assert.match(update,/!turnInProgress && \(pendingResourceHudRefresh === true/);
+  assert.match(update,/pendingResourceHudRefresh = false/);
+});
+
+test('500ms clock updates use a minimal active-slice snapshot instead of full scheduler diagnostics',()=>{
+  const lifecycle=read('omega_game_lifecycle_runtime_v1.js');
+  const daily=read('omega_daily_workload_scheduler_v1.js');
+  const start=lifecycle.indexOf('function updateClockProgress()');
+  const end=lifecycle.indexOf('function updateHud(',start);
+  const update=lifecycle.slice(start,end);
+  assert.match(update,/workloadApi\.getActiveSlice\(\)/);
+  assert.doesNotMatch(update,/workloadApi\.diagnostics\(\)/);
+  assert.match(daily,/function getActiveSlice\(\)/);
+  assert.match(daily,/getActiveSlice,diagnostics/);
+});
+
+test('World Bank daily assessment is sliced and cached WDI refresh cannot duplicate the 197-country scan',()=>{
+  const source=read('omega_world_bank_lending_runtime_v1.js');
+  assert.match(source,/async function runCooperativeAssessmentPass\(/);
+  assert.match(source,/await yieldWorldBankAssessmentToBrowser\(\)/);
+  const turnStart=source.indexOf("global.addEventListener && global.addEventListener('OMEGA_SIMULATION_TURN_COMMITTED'");
+  const turnEnd=source.indexOf("global.addEventListener && global.addEventListener('OMEGA_FINANCE_STATE_UPDATED'",turnStart);
+  const turnHandler=source.slice(turnStart,turnEnd);
+  assert.match(turnHandler,/evaluateAllCooperatively\(true\)/);
+  assert.match(turnHandler,/result\.cached!==true/);
+  assert.match(source,/if\(!turnCommitProcessing\)scheduleAssessment/);
+});
